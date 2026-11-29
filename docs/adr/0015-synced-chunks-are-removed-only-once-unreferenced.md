@@ -5,7 +5,7 @@ A document too large for one `storage.sync` item is split into chunks (SYNC-18).
 A browser removes a chunk key only when every one of these holds:
 
 - **It parses as a chunk of a known document key.** Anything else, including keys a newer version of the extension wrote, is left alone.
-- **The document's base no longer points at that generation.** The base is a pointer to a different generation, a single-item document, or a tombstone. A base that is missing or `null` doesn't count, because another browser's chunks can arrive before its pointer does (SYNC-13).
+- **The document's base no longer points at that generation, and that generation is older than the base.** The base is a pointer to a different generation, a single-item document, or a tombstone. A base that is missing or `null` doesn't count, because another browser's chunks can arrive before its pointer does (SYNC-13). For the same reason, the chunks' own generation must read whole and lose to the base under SYNC-11's order. A newer generation is a rewrite whose pointer hasn't arrived yet.
 - **The base's current form is complete and supported here.** A pointer's own chunks have all arrived, and the document isn't a newer version (SYNC-23). Until then a reader might still be assembling it, so nothing of that document is touched.
 - **This browser holds no pending push of that document.** Its local generation equals its `pushed` entry, so its next push can't need the chunk.
 
@@ -23,6 +23,6 @@ Any browser that syncs may clean, and two browsers removing the same keys conver
 ## Consequences
 
 - A rewritten large filter frees its old room one cleanup opportunity after the new generation fully arrives, which is at least 5 s after the push.
-- Orphan chunks whose base never arrives are never removed by this rule. They stay counted, and Clear all data removes them (DATA-40).
+- Orphan chunks whose base never arrives are never removed by this rule. Neither is a generation that can't be read whole, or one newer than its base. They stay counted, and Clear all data removes them (DATA-40).
 - The rule needs no new stored state. Each condition is checked against the local copy and a fresh read of the synced copy.
-- The cleanup code isn't built yet. It belongs beside `planSyncTombstoneCleanup` in `src/background/store/tombstone-expiry.ts`, and its tests should cover each condition above, including a pointer whose chunks are still arriving and a newer-version document.
+- `planSupersededChunkCleanup` in `src/background/store/tombstone-expiry.ts` implements this rule. The writer's cleanup turn runs it beside `planSyncTombstoneCleanup` and sends both plans' keys in one `remove()`. When the fresh read differs from what the plans saw, the turn skips the call, and the next pass plans again.

@@ -274,7 +274,7 @@ import {
 import { LEGACY_DELETE_KEYS } from "./legacy"
 import type { SyncMutationPace } from "./sync-mutation-pacing"
 import { cleanReceivedSetupRemoval } from "./received-setup-removal"
-import { hasExpiryCandidate, planLocalTombstoneExpiry, planSyncTombstoneCleanup, withoutPushed } from "./tombstone-expiry"
+import { hasExpiryCandidate, planLocalTombstoneExpiry, planSupersededChunkCleanup, planSyncTombstoneCleanup, withoutPushed } from "./tombstone-expiry"
 import { receiveDeliberateReset, authorizeReceivedResetRecovery, receivedResetKey, type SyncResetReceiveHost, type ReceivedResetResult } from "./sync-reset-receive"
 import {
   executeInterimRetention,
@@ -2031,13 +2031,15 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     }
   }
 
-  // G18's cleanup turn: one paced remove of expired synced tombstones this browser no longer holds, never in a push's opportunity.
-  async function cleanExpiredTombstones(event: SyncEvent | undefined, records: JsonObject, remote: JsonObject): Promise<SyncFlushResult> {
+  // The cleanup turn: one paced remove of G18's expired synced tombstones this browser no longer holds and of ADR 0015's
+  // superseded chunks, never in a push's opportunity.
+  async function cleanSyncedCopy(event: SyncEvent | undefined, records: JsonObject, remote: JsonObject): Promise<SyncFlushResult> {
     const port = deps.sync
     if (!port.remove || (event?.kind !== "start" && event?.kind !== "sync")) return { kind: "idle" }
     const time = clock()
     if (!time) return { kind: "unavailable" }
-    const keys = planSyncTombstoneCleanup({ local: records, sync: remote, wall: time.wall })
+    const observed = { local: records, sync: remote, wall: time.wall },
+      keys = [...planSyncTombstoneCleanup(observed), ...planSupersededChunkCleanup(observed)].sort()
     if (keys.length === 0) return { kind: "idle" }
     if (!admitted(event, time)) return { kind: "unavailable" }
     const notBefore = Math.max(quietUntil, mutationPace.nextInvocation)
@@ -2745,7 +2747,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     if (plan.kind === "refused") return plan.reason === "sync-full" ? { kind: "blocked" } : { kind: "unavailable" }
     if (plan.kind !== "planned") return { kind: "unavailable" }
     if (plan.sent.length + plan.repairs.length === 0 && isJsonObject(records) && isJsonObject(observedRemote)) {
-      const cleanup = await cleanExpiredTombstones(event, records, observedRemote)
+      const cleanup = await cleanSyncedCopy(event, records, observedRemote)
       if (cleanup.kind !== "idle") return cleanup
     }
     if (plan.sent.length === 0 && plan.repairs.length === 0) return { kind: "idle" }

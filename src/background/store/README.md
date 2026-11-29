@@ -82,6 +82,8 @@ DATA-09 and DATA-10 in `.scratch/rebuild/spec/04-features-accounts-data.md` defi
 
 - `encodeSyncDocument({ key, document })` accepts a canonical `DocumentKey` and a final JSON-form document. It validates known semantics with the existing model, then returns an entire deterministic batch or a refusal. It preserves the supplied JSON, including omitted default fields, unknown extensions and the exact stamp. Absent input is invalid. A valid newer version returns `newer-version` without encoded items. An unrepresentable stamp or key returns `item-too-large` without partial items.
 - `readSyncDocument({ key, items })` accepts the full currently observed snapshot. It returns `absent`, `incomplete`, `invalid`, `newer-version`, `value` or `deleted`. Only the last two contain candidates, with their full original JSON and separately decoded model view. Reading never normalizes data, supplies a replacement document after an error, or changes the caller's last good copy.
+- `parseSyncChunkKey(name)` splits `s:<document>@<gen>.<index>` into its canonical `DocumentKey`, generation and index. The first `@` ends the document and the last `.` starts a canonical decimal index. Any other key yields nothing.
+- `readSyncGeneration({ key, gen, items })` reads one generation from its chunks alone, as when no pointer names it. Its indexes must run from 0 without a gap, and the assembled JSON's stamp must name that generation. It returns the same results as `readSyncDocument`.
 - `projectSyncWrite({ current, set })` overlays a complete proposed set onto the entire current snapshot by exact key. It returns `fits`, `full` with measured usage and failed bounds, or `invalid`. It performs no write or deletion.
 
 The key argument already carries the model's validated account and playlist brands. This module does not infer ownership from IDs. Item wrappers and arrays are typed caller-owned snapshots. Item values cross the untrusted JSON boundary.
@@ -128,7 +130,7 @@ Every resulting item costs `utf8(key) + utf8(compactDataJson(value)) + 4`. The s
 
 All three limits must fit. A proposed set that fits alone can exceed the full snapshot's budget. Promised cleanup provides no delete credit. Only a fresh snapshot confirming removal changes occupancy. Already overfull snapshots remain measurable, and an actual smaller replacement can restore a fit. Complete incoming documents remain valid even if browser-side merging exceeds the ordinary budget.
 
-The later writer normalizes an intended edit, materializes JSON, supplies a fresh stamp, encodes every changed document and projects one combined set before any ordinary local commit while sync is on. It owns snapshot freshness, serialization of operations, native quota failures, durable pending state, retries, no-op suppression and cleanup of only its own chunks. It also owns joins, history, tombstone retention and SYNC-16 automatic-update headroom. A successful projection saves, queues and acknowledges nothing. A mark or label refresh may use the headroom up to the browsers' quota. Past the quota it is saved locally anyway, with `sync.deferred[document] = gen` in the same batch (SYNC-16). Admission leaves a deferred document out, so it never refuses another edit, and each flush adds deferred documents that now fit, in key order. Acknowledging a document's push removes its deferred entry, and a later ordinary edit to it is pending as usual. Runtime integration must preserve existing session-access safeguards until verified replacements exist.
+The later writer normalizes an intended edit, materializes JSON, supplies a fresh stamp, encodes every changed document and projects one combined set before any ordinary local commit while sync is on. It owns snapshot freshness, serialization of operations, native quota failures, durable pending state, retries, no-op suppression and cleanup of superseded chunks (ADR 0015). It also owns joins, history, tombstone retention and SYNC-16 automatic-update headroom. A successful projection saves, queues and acknowledges nothing. A mark or label refresh may use the headroom up to the browsers' quota. Past the quota it is saved locally anyway, with `sync.deferred[document] = gen` in the same batch (SYNC-16). Admission leaves a deferred document out, so it never refuses another edit, and each flush adds deferred documents that now fit, in key order. Acknowledging a document's push removes its deferred entry, and a later ordinary edit to it is pending as usual. Runtime integration must preserve existing session-access safeguards until verified replacements exist.
 
 ## Wire verification
 
@@ -455,9 +457,14 @@ nothing to send or repair, and only with the optional `SyncStorage.remove` port,
 starting owner supplies and the synthetic browser adapter doesn't. It removes an expired
 synced Setup tombstone with its account's synced Filter tombstones, each with the chunks of
 its own generation. It skips an account if this browser still holds any of those documents
-or their `pushed` entries, or if any synced document of the account is live. Other chunks
-stay. It waits for the shared five-second spacing and the quiet period, rechecks complete
-local and sync snapshots, invokes one `remove`, reads sync back and returns `cleaned`. A
+or their `pushed` entries, or if any synced document of the account is live. The same
+`remove` drops superseded chunks (ADR 0015). Their document's base must read complete and
+supported and name another generation, a single item or a tombstone. This browser must hold
+no pending push of the document, and the chunks' generation must read whole and lose to the
+base under SYNC-11. A rewrite whose chunks arrive before its pointer keeps them, and so does
+a generation missing a chunk. The turn waits for the shared five-second spacing and the
+quiet period, rechecks complete local and sync snapshots, invokes one `remove`, reads sync
+back and returns `cleaned`. A
 rejected `remove` stops automatic work, and the next start plans the cleanup again. A
 browser whose clock runs behind can push back a tombstone another browser removed, and the
 cleanup repeats until both clocks are past the 30 days. A browser that was offline for over

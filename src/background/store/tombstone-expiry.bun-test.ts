@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { createLocalFilterWriter, type SyncAutomaticResult } from "./local-filter-writer"
 import { encodeSyncDocument } from "./sync-codec"
+import { planSupersededChunkCleanup } from "./tombstone-expiry"
 import type { AccountRemovalHost, RemovalLocalKey } from "./account-removal-execution"
 import type { RemovalSessionKey } from "./account-removal-session"
 import { removalFixture } from "../../../tools/fixtures/account-removal-execution/run"
@@ -576,10 +577,7 @@ test("rewriting a large filter frees its old chunks, so edits keep fitting the s
 
 const older = filter("kept-old", 10, 70),
   current = filter("kept-current", 20, 70)
-const chunkCases: Record<
-  string,
-  { readonly current: JsonObject; readonly present: JsonObject; readonly removed: boolean; readonly change?: (state: State) => void; readonly status?: string }
-> = {
+const chunkCases: Record<string, { readonly current: JsonObject; readonly present: JsonObject; readonly removed: boolean; readonly change?: (state: State) => void; readonly status?: string }> = {
   "removes an older generation under a pointer to a newer one": { current, present: chunks(kept, older), removed: true },
   "removes an older generation under a single-item document": { current: filter("kept-current", 20, 1), present: chunks(kept, older), removed: true },
   "removes an older generation under a tombstone": { current: { v: 1, gen: "kept-current", at: 20, by: "writer", deleted: true }, present: chunks(kept, older), removed: true },
@@ -677,4 +675,61 @@ test("two browsers removing the same superseded chunks converge", async () => {
     await one.dispose()
     await two.dispose()
   }
+})
+
+// States the writer never reaches with a cleanup turn, because planSyncWrite stops the pass first, still keep every chunk.
+const plannerCases: Record<string, { readonly change: (state: State) => void; readonly removed: boolean }> = {
+  "removes an older generation under a pointer to a newer one": { change: () => undefined, removed: true },
+  "removes an older generation that ties the base's time and loses on its writer": {
+    change: state => Object.assign(state.sync, chunks(kept, { ...older, at: 20, by: "another" })),
+    removed: true
+  },
+  "keeps a generation that ties the base's time and wins on its writer": {
+    change: state => Object.assign(state.sync, chunks(kept, { ...older, at: 20, by: "zeta" })),
+    removed: false
+  },
+  "keeps an older generation under a null base": {
+    change: state => {
+      state.sync[base(kept)] = null
+    },
+    removed: false
+  },
+  "keeps an older generation under a pointer whose own chunks are still arriving": {
+    change: state => Object.assign(state.sync, without(encoded(kept, { ...filter("kept-rewrite", 30, 71), by: "elsewhere" }), [`${base(kept)}@kept-rewrite.1`])),
+    removed: false
+  },
+  "keeps an older generation under an unreadable base": {
+    change: state => {
+      state.sync[base(kept)] = { v: 1, gen: "kept-broken", at: 30, by: "elsewhere" }
+    },
+    removed: false
+  },
+  "keeps an older generation while this browser has a pending push": {
+    change: state => {
+      state.local[kept] = { ...current, gen: "kept-pending", at: 25 }
+    },
+    removed: false
+  },
+  "keeps an older generation in another browser's history": {
+    change: state => {
+      state.sync["s:meta"] = { ...json(state.sync["s:meta"]), id: "other" }
+    },
+    removed: false
+  },
+  "keeps an older generation while a reset is under way": {
+    change: state => {
+      state.sync["s:meta"] = { ...json(state.sync["s:meta"]), reset: true }
+    },
+    removed: false
+  }
+}
+
+test.each(Object.keys(plannerCases))("the superseded-chunk plan %s", name => {
+  const { change, removed } = plannerCases[name]!
+  const seed = liveSeed(state => {
+    place(state, kept, current)
+    Object.assign(state.sync, chunks(kept, older))
+    change(state)
+  })
+  expect(planSupersededChunkCleanup({ local: seed.local, sync: seed.sync, wall: removedAt })).toEqual(removed ? Object.keys(chunks(kept, older)).sort() : [])
 })

@@ -11,8 +11,9 @@ import {
   type DocumentKey,
   type Tombstone
 } from "../../shared/model"
+import { isRecord } from "../../shared/model/codec"
 import type { JsonObject } from "../../shared/contracts/json"
-import { readSyncDocument, type RawSyncItem } from "./sync-codec"
+import { parseSyncChunkKey, readSyncDocument, readSyncGeneration, type RawSyncItem } from "./sync-codec"
 
 export const TOMBSTONE_LIFETIME = 30 * 24 * 60 * 60 * 1000
 
@@ -107,7 +108,7 @@ export function planLocalTombstoneExpiry(observed: Observed): LocalTombstoneExpi
 }
 
 // The synced copies this browser no longer holds: an expired Setup tombstone with its account's Filter tombstones,
-// each with the chunks of its own generation. Older generations' chunks stay under ARC-MOD-21's ownership rule.
+// each with the chunks of its own generation. Older generations' chunks go through planSupersededChunkCleanup.
 export function planSyncTombstoneCleanup(observed: Observed): readonly string[] {
   const pushed = sameHistory(observed)
   if (!pushed) return []
@@ -129,6 +130,37 @@ export function planSyncTombstoneCleanup(observed: Observed): readonly string[] 
     for (const { baseKey, gen } of tombstones) removed.push(...Object.keys(sync).filter(item => item === baseKey || item.startsWith(`${baseKey}@${gen}.`)))
   }
   return removed.sort()
+}
+
+// ADR 0015: the chunks of a generation its document's base has moved past. The base must be complete and supported here,
+// and this browser must hold no pending push of the document. The generation must read whole from its chunks and lose to
+// the base under SYNC-11, so a rewrite whose chunks arrive before its pointer (SYNC-13) keeps them.
+export function planSupersededChunkCleanup(observed: Observed): readonly string[] {
+  const pushed = sameHistory(observed)
+  if (!pushed) return []
+  const { local, sync } = observed,
+    items: RawSyncItem[] = Object.entries(sync).map(([key, value]) => ({ key, value }))
+  const superseded = (key: DocumentKey, gen: string) => {
+    const head = readSyncDocument({ key, items }),
+      name = documentKey(key),
+      held = local[name]
+    if (head.kind !== "value" && head.kind !== "deleted") return false
+    const base = head.kind === "value" ? head.value.document : head.document
+    if (base.gen === gen || (isRecord(held) ? held.gen : undefined) !== pushed[name]) return false
+    const old = readSyncGeneration({ key, gen, items })
+    if (old.kind !== "value" && old.kind !== "deleted") return false
+    const stamp = old.kind === "value" ? old.value.document : old.document
+    return stamp.at < base.at || (stamp.at === base.at && stamp.by < base.by)
+  }
+  const verdicts = new Map<string, boolean>()
+  return Object.keys(sync)
+    .filter(name => {
+      const chunk = parseSyncChunkKey(name),
+        generation = name.slice(0, name.lastIndexOf("."))
+      if (chunk && !verdicts.has(generation)) verdicts.set(generation, superseded(chunk.key, chunk.gen))
+      return chunk !== undefined && verdicts.get(generation) === true
+    })
+    .sort()
 }
 
 export function withoutPushed(history: JsonObject, names: readonly string[]): JsonObject {

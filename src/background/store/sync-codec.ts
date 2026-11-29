@@ -6,6 +6,7 @@ import {
   decodeStamp,
   DOCUMENT_VERSION,
   documentKey,
+  parseDocumentKey,
   type DocumentKey,
   type Filter,
   type Settings,
@@ -225,6 +226,10 @@ export function readSyncDocument(input: { key: DocumentKey; items: readonly RawS
     chunks.set(index, item.value)
   }
   if (chunks.size !== n) return { kind: "incomplete", gen: stamp.gen, expected: n, received: chunks.size }
+  return assemble(input.key, chunks, embedded => sameStamp(stamp, embedded))
+}
+
+function assemble(key: DocumentKey, chunks: ReadonlyMap<number, string>, matches: (embedded: Stamp) => boolean): ReadSyncResult {
   const text = [...chunks]
     .sort(([left], [right]) => left - right)
     .map(([, fragment]) => fragment)
@@ -238,8 +243,34 @@ export function readSyncDocument(input: { key: DocumentKey; items: readonly RawS
   } catch {
     return invalid("chunks", "shape")
   }
-  if (!sameStamp(stamp, embedded)) return invalid("chunks", "stamp-mismatch")
-  return decodeCandidate(input.key, parsed.value)
+  if (!matches(embedded)) return invalid("chunks", "stamp-mismatch")
+  return decodeCandidate(key, parsed.value)
+}
+
+/** Splits `s:<document>@<gen>.<index>` into its document, generation and index. Any other key yields nothing. */
+export function parseSyncChunkKey(name: string): { readonly key: DocumentKey; readonly gen: string; readonly index: number } | undefined {
+  const at = name.indexOf("@"),
+    dot = name.lastIndexOf("."),
+    indexText = name.slice(dot + 1)
+  if (!name.startsWith("s:") || at < 0 || dot <= at + 1 || !/^(0|[1-9][0-9]*)$/.test(indexText) || !Number.isSafeInteger(Number(indexText))) return
+  const key = parseDocumentKey(`doc:${name.slice(2, at)}`)
+  return key && syncKey(key) === name.slice(0, at) ? { key, gen: name.slice(at + 1, dot), index: Number(indexText) } : undefined
+}
+
+/** Reads one generation from its chunks alone, as when no pointer names it. Its indexes must run from 0 without a gap. */
+export function readSyncGeneration(input: { key: DocumentKey; gen: string; items: readonly RawSyncItem[] }): ReadSyncResult {
+  const chunks = new Map<number, string>()
+  for (const item of input.items) {
+    const chunk = parseSyncChunkKey(item.key)
+    if (!chunk || chunk.gen !== input.gen || documentKey(chunk.key) !== documentKey(input.key)) continue
+    if (chunks.has(chunk.index)) return invalid("items", "duplicate-key")
+    if (typeof item.value !== "string" || item.value.length === 0) return invalid("chunks", "shape")
+    chunks.set(chunk.index, item.value)
+  }
+  if (chunks.size === 0) return { kind: "absent" }
+  const expected = Math.max(...chunks.keys()) + 1
+  if (chunks.size !== expected) return { kind: "incomplete", gen: input.gen, expected, received: chunks.size }
+  return assemble(input.key, chunks, embedded => embedded.gen === input.gen)
 }
 
 export function projectSyncWrite(input: { current: readonly RawSyncItem[]; set: readonly RawSyncItem[]; limits?: SyncLimits }): SyncProjection {

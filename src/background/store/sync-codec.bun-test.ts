@@ -20,7 +20,9 @@ import {
 import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
 import {
   encodeSyncDocument,
+  parseSyncChunkKey,
   readSyncDocument,
+  readSyncGeneration,
   projectSyncWrite,
   SINGLE_DOCUMENT_BYTES,
   SYNC_ITEM_BYTES,
@@ -670,7 +672,17 @@ describe("13. actual browser artifact, graph and prototype hooks", () => {
         { timeout: 15000 }
       )
     )
-    expect(evidence.exports).toEqual(["SINGLE_DOCUMENT_BYTES", "SYNC_BUDGET_BYTES", "SYNC_BUDGET_ITEMS", "SYNC_ITEM_BYTES", "encodeSyncDocument", "projectSyncWrite", "readSyncDocument"])
+    expect(evidence.exports).toEqual([
+      "SINGLE_DOCUMENT_BYTES",
+      "SYNC_BUDGET_BYTES",
+      "SYNC_BUDGET_ITEMS",
+      "SYNC_ITEM_BYTES",
+      "encodeSyncDocument",
+      "parseSyncChunkKey",
+      "projectSyncWrite",
+      "readSyncDocument",
+      "readSyncGeneration"
+    ])
     expect(evidence).toMatchObject({ single: "single", roundTrip: "value", equal: true, incomplete: "incomplete", deleted: "deleted", reads: 0, calls: 0 })
     expect(evidence.projection.kind).toBe("fits")
     expect(evidence.projection.usage.bytes).toBe(98304)
@@ -681,5 +693,26 @@ describe("13. actual browser artifact, graph and prototype hooks", () => {
     expect(evidence.enumerable.absent).toEqual({ kind: "absent" })
     expect(evidence.enumerable.projection).toEqual(evidence.projection)
     expect(evidence.enumerable.usage).toEqual(evidence.usage)
+  })
+})
+
+describe("chunk keys and generations read without a pointer", () => {
+  test("a chunk key splits at the first @ and the last dot, and anything else is no chunk", () => {
+    expect(parseSyncChunkKey("s:settings@g.0")).toEqual({ key: settingsKey, gen: "g", index: 0 })
+    expect(parseSyncChunkKey(`s:setup:${acct}@gen.3`)).toEqual({ key: setupKey, gen: "gen", index: 3 })
+    expect(parseSyncChunkKey(`s:filter:${acct}:WL@a@b.é.12`)).toEqual({ key: filterKey, gen: "a@b.é", index: 12 })
+    const others = ["s:settings", "s:settings@g", "s:settings@.0", "s:settings@g.01", "s:settings@g.x", "s:settings@g.-1", "s:settings@g.1e3", "s:settings@g.99999999999999999999"]
+    for (const name of [...others, "settings@g.0", "s:meta@g.0", "s:list@g.0", `s:filter:${acct}@g.0`]) expect({ name, chunk: parseSyncChunkKey(name) }).toEqual({ name, chunk: undefined })
+  })
+
+  test("a generation reads from its own chunks alone, whole or not at all", () => {
+    const chunks = literalChunks(small, "g").slice(1)
+    const value = readSyncGeneration({ key: settingsKey, gen: "g", items: [...chunks].reverse() })
+    expect(value.kind === "value" && value.json).toEqual(small)
+    expect(readSyncGeneration({ key: settingsKey, gen: "g", items: [{ key: "s:settings", value: { ...stamp, gen: "other", n: 1 } }, ...chunks] }).kind).toBe("value")
+    expect(readSyncGeneration({ key: settingsKey, gen: "g", items: chunks.filter(item => !item.key.endsWith(".1")) })).toEqual({ kind: "incomplete", gen: "g", expected: 3, received: 2 })
+    expect(readSyncGeneration({ key: settingsKey, gen: "g", items: literalChunks({ ...small, gen: "other" }, "g").slice(1) })).toEqual({ kind: "invalid", field: "chunks", reason: "stamp-mismatch" })
+    expect(readSyncGeneration({ key: settingsKey, gen: "h", items: chunks })).toEqual({ kind: "absent" })
+    expect(readSyncGeneration({ key: setupKey, gen: "g", items: chunks })).toEqual({ kind: "absent" })
   })
 })
