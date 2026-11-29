@@ -37,7 +37,8 @@ export function createLanes(clock: GatewayClock) {
     run<T>(lane: Lane, work: (scope: JobScope) => Promise<T>, budget = 10_000): Promise<T | JobFailure> {
       if (disposed) return Promise.resolve({ ok: false, reason: "unavailable" })
       return new Promise(resolve => {
-        let active = true
+        let active = true,
+          started = false
         let stopTimer = () => {}
         const cleanups = new Set<() => void>()
         const deadline = clock.now() + budget
@@ -81,6 +82,7 @@ export function createLanes(clock: GatewayClock) {
               entry.expire()
               return
             }
+            started = true
             try {
               void work(scope).then(finish, () => finish({ ok: false, reason: "unconfirmed" }))
             } catch {
@@ -88,7 +90,8 @@ export function createLanes(clock: GatewayClock) {
             }
           },
           expire() {
-            finish({ ok: false, reason: disposed ? "unavailable" : "unconfirmed" })
+            // Only work that started can have sent anything.
+            finish({ ok: false, reason: disposed || !started ? "unavailable" : "unconfirmed" })
           }
         }
         owned.add(entry)
