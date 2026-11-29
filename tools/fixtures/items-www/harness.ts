@@ -1,6 +1,7 @@
 import { createGateway } from "../../../src/page/gateway"
 import { wwwGateway } from "../../../src/page/gateway/www"
 import { createLiveReadPort } from "../../../src/page/live-reads"
+import { wwwLiveReads } from "../../../src/page/live-reads/www"
 import { defineRaw, installRawPlayer } from "../../../src/page/live-read.specimens"
 import { rawNavigation } from "../../../src/page/gateway.specimens"
 import { servePage } from "../../../src/page/channel"
@@ -59,7 +60,7 @@ export async function itemsFixture(dom = false) {
   window.history.replaceState(null, "", "https://www.youtube.com/")
   const restoreConfig = defineRaw(window, "ytcfg", { get: (key: string) => (key === "LOGGED_IN" ? false : undefined) })
   let navigation: unknown = rawNavigation("other")
-  const page = createLiveReadPort({ site: "www", document, window, bindings: { navigation: { read: () => navigation } } })
+  const page = createLiveReadPort({ site: wwwLiveReads, document, window, bindings: { navigation: { read: () => navigation } } })
   const gateway = createGateway({ site: wwwGateway, page, now: () => 0 })
   const build = "items-www-synthetic"
   const pageType = "HOME"

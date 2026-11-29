@@ -1,5 +1,5 @@
-import type { Site, WatchId } from "../shared/contracts"
-import type { PageEvent, PageReadPort } from "./read-port"
+import type { WatchId } from "../shared/contracts"
+import type { PageEvent, PageRead, PageReadPort } from "./read-port"
 import { readWatches } from "./read-port"
 import { field } from "./read-parsers"
 
@@ -15,10 +15,27 @@ export interface LiveReadPort extends PageReadPort {
   readonly disposed: boolean
   dispose(): void
 }
+/** What the shared port lends one site's own reads. */
+export type LivePage = {
+  readonly window: Window
+  readonly document: Document
+  readonly bindings: LiveReadBindings
+  /** The player root with this id, read as every player read is. */
+  player(id: string): unknown
+}
+/** The reads a site answers itself. Every page answers navigation, location and the watch player the same way. */
+export type SiteRead = Exclude<PageRead, "navigation" | "location" | "watchPlayer">
+/** One site's own reads: the player roots its streams follow, and the reads and watches only that site has. */
+export type SiteReads = {
+  readonly players: readonly string[]
+  read(what: SiteRead, target: Element | undefined): unknown
+  has(id: WatchId): boolean
+}
+export type LiveSite = (page: LivePage) => SiteReads
 
 type Sink = (detail: unknown) => void
 type Root = { node: Element; video: Element | null; ad: boolean; media: boolean; stops: (() => void)[] }
-const targetRenderers = [
+export const targetRenderers = [
   "ytmusic-responsive-list-item-renderer",
   "ytmusic-two-row-item-renderer",
   "ytmusic-player-queue-item",
@@ -32,17 +49,18 @@ const targetRenderers = [
   "yt-lockup-view-model",
   "ytm-shorts-lockup-view-model"
 ].join(",")
+export const modernRenderers = "yt-lockup-view-model, ytm-shorts-lockup-view-model"
 
-function invoke(receiver: unknown, name: string): unknown {
+export function invoke(receiver: unknown, name: string): unknown {
   const method = field(receiver, name)
   return typeof method === "function" ? Reflect.apply(method, receiver, []) : undefined
 }
-function callable(receiver: unknown, name: string): boolean {
+export function callable(receiver: unknown, name: string): boolean {
   return typeof field(receiver, name) === "function"
 }
 
-export function createLiveReadPort(options: { site: Site; window: Window; document: Document; bindings?: LiveReadBindings }): LiveReadPort {
-  const { site, window: win, document: doc } = options
+export function createLiveReadPort(options: { site: LiveSite; window: Window; document: Document; bindings?: LiveReadBindings }): LiveReadPort {
+  const { window: win, document: doc } = options
   const bindings = options.bindings ?? {}
   const sinks: Record<PageEvent, Set<Sink>> = {
     navigation: new Set(),
@@ -57,6 +75,7 @@ export function createLiveReadPort(options: { site: Site; window: Window; docume
   let queueStop: (() => void) | undefined
   let rawNavigation: unknown
   let disposed = false
+  const siteReads = options.site({ window: win, document: doc, bindings, player })
 
   function emit(event: PageEvent, detail?: unknown): void {
     if (disposed) return
@@ -102,7 +121,7 @@ export function createLiveReadPort(options: { site: Site; window: Window; docume
       stopRoots()
       return
     }
-    for (const id of site === "www" ? ["movie_player", "shorts-player"] : ["movie_player"]) {
+    for (const id of siteReads.players) {
       const node = doc.getElementById(id)
       const video = node?.querySelector("video") ?? null
       const old = roots.get(id)
@@ -235,54 +254,6 @@ export function createLiveReadPort(options: { site: Site; window: Window; docume
       }
     }
   }
-  /**
-   * A channel card in search results draws its shelf's lockups itself, so they hold no data. The card's data holds
-   * theirs, and each lockup carries its item's tracking params.
-   */
-  function shelved(lockup: Element): unknown {
-    const tracking = field(lockup, "veContainer", "trackingParams")
-    const props = field(lockup.closest("yt-official-card-view-model"), "rawProps")
-    const contents = callable(props, "data") ? field(invoke(props, "data"), "contents") : undefined
-    if (typeof tracking !== "string" || !Array.isArray(contents)) return undefined
-    for (const content of contents) {
-      const items: unknown = field(content, "horizontalShelfViewModel", "items")
-      if (!Array.isArray(items)) continue
-      for (const item of items) {
-        const data = field(item, "lockupViewModel")
-        if (field(data, "rendererContext", "loggingContext", "loggingDirectives", "trackingParams") === tracking) return data
-      }
-    }
-    return undefined
-  }
-  function targetData(target?: Element): unknown {
-    if (!target) return undefined
-    const renderer = target.closest(targetRenderers)
-    if (!renderer) return undefined
-    const modern = renderer.matches("yt-lockup-view-model, ytm-shorts-lockup-view-model")
-    if (!modern) return field(renderer, "data")
-    if (site !== "www" || !renderer.isConnected || renderer.ownerDocument !== doc || renderer.closest("ytd-ad-slot-renderer, ytd-in-feed-ad-layout-renderer")) return undefined
-    const key = renderer.matches("yt-lockup-view-model") ? "lockupViewModel" : "shortsLockupViewModel"
-    const props = field(renderer, "rawProps")
-    const own = callable(props, "data") ? invoke(props, "data") : field(renderer, "data")
-    // A data property YouTube never set reads as a symbol.
-    const data = own === undefined || typeof own === "symbol" ? shelved(renderer) : own
-    const wrapped = field(data, key)
-    const direct = field(renderer, key)
-    const other = key === "lockupViewModel" ? "shortsLockupViewModel" : "lockupViewModel"
-    if (field(data, other) !== undefined || field(renderer, other) !== undefined) return undefined
-    if (
-      wrapped !== undefined &&
-      ["contentId", "videoId", "contentType", "onTap", "title", "metadata", "overlayMetadata", "rendererContext", "navigationEndpoint"].some(name => field(data, name) !== undefined)
-    )
-      return undefined
-    const candidate = wrapped ?? data
-    if (candidate !== undefined && direct !== undefined && candidate !== direct) return undefined
-    const raw = candidate ?? direct
-    if (key === "lockupViewModel" ? field(raw, "metadata", "lockupMetadataViewModel") === undefined : field(raw, "overlayMetadata") === undefined || field(raw, "onTap") === undefined) return undefined
-    return raw
-  }
-  const app = () => doc.querySelector("ytmusic-app")
-  const queue = () => field(app(), "queue")
   function present(id: WatchId): boolean {
     if (disposed) return false
     if (id === readWatches.identity) return callable(field(win, "ytcfg"), "get")
@@ -292,21 +263,7 @@ export function createLiveReadPort(options: { site: Site; window: Window; docume
       const node = doc.getElementById(id === readWatches.watchPlayer ? "movie_player" : "shorts-player")
       return node !== null && callable(node, "getVideoData") && callable(node, "getPlayerResponse")
     }
-    if (id === readWatches.targetData)
-      return [...doc.querySelectorAll(targetRenderers)].some(
-        renderer =>
-          "data" in renderer ||
-          (site === "www" &&
-            renderer.matches("yt-lockup-view-model, ytm-shorts-lockup-view-model") &&
-            ("lockupViewModel" in renderer || "shortsLockupViewModel" in renderer || callable(field(renderer, "rawProps"), "data")))
-      )
-    if (id === readWatches.targetContext) return site === "music" && doc.querySelector(targetRenderers) !== null
-    if (id === readWatches.mediaMetadata) return site === "music" && field(win, "navigator", "mediaSession") !== undefined
-    if (id === readWatches.musicQueue) return site === "music" && callable(queue(), "getItems")
-    if (id === readWatches.musicState) return site === "music" && bindings.musicState !== undefined
-    if (id === readWatches.castPlayer) return site === "music" && bindings.castPlayer !== undefined
-    if (id === readWatches.queueChanges) return site === "music" && bindings.queueChanges !== undefined
-    return false
+    return siteReads.has(id)
   }
   return {
     get disposed() {
@@ -327,20 +284,8 @@ export function createLiveReadPort(options: { site: Site; window: Window; docume
           return { pathname: win.location.pathname, search: win.location.search }
         case "watchPlayer":
           return player("movie_player")
-        case "shortsPlayer":
-          return site === "www" ? player("shorts-player") : undefined
-        case "targetData":
-          return targetData(target)
-        case "targetContext":
-          return site === "music" && target?.closest(targetRenderers) ? { inAutomix: target.closest("#automix-contents") !== null } : undefined
-        case "mediaMetadata":
-          return site === "music" ? field(win, "navigator", "mediaSession", "metadata") : undefined
-        case "musicQueue":
-          return site === "music" ? invoke(queue(), "getItems") : undefined
-        case "musicState":
-          return site === "music" ? bindings.musicState?.read() : undefined
-        case "castPlayer":
-          return site === "music" ? bindings.castPlayer?.read() : undefined
+        default:
+          return siteReads.read(what, target)
       }
     },
     on(event, changed) {

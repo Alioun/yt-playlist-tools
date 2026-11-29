@@ -1,6 +1,7 @@
 import { createGateway } from "../../../src/page/gateway"
 import { musicGateway } from "../../../src/page/gateway/music"
 import { createLiveReadPort } from "../../../src/page/live-reads"
+import { musicLiveReads } from "../../../src/page/live-reads/music"
 import { defineRaw, installRawPlayer } from "../../../src/page/live-read.specimens"
 import { rawNavigation, rawMusicPlayer } from "../../../src/page/gateway.specimens"
 import type { PageRead } from "../../../src/page/read-port"
@@ -69,7 +70,7 @@ export async function musicFixture(dom = false, overrides: Partial<Record<PageRe
   const restoreMedia = defineRaw(window.navigator, "mediaSession", mediaSession)
   let queueChanged = () => {}
   const native = createLiveReadPort({
-    site: "music",
+    site: musicLiveReads,
     document,
     window,
     bindings: {

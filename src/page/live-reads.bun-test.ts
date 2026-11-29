@@ -3,6 +3,8 @@ import { createGateway } from "./gateway"
 import { wwwGateway } from "./gateway/www"
 import { musicGateway } from "./gateway/music"
 import { createLiveReadPort } from "./live-reads"
+import { musicLiveReads } from "./live-reads/music"
+import { wwwLiveReads } from "./live-reads/www"
 import { defineRaw, installRawPlayer, trackNativeEvents } from "./live-read.specimens"
 import { rawListRow, rawNavigation, rawPlayer, rawQueueItem, rawSong, syntheticIdentity, syntheticNextVideo, syntheticVideo } from "./gateway.specimens"
 import { readRoutes, readWatches } from "./read-port"
@@ -10,6 +12,7 @@ import { accountLabelRoute } from "./gateway/port"
 import { readLiveAccountMenu } from "./adapters/live-account-menu"
 
 const siteGateways = { www: wwwGateway, music: musicGateway }
+const siteReads = { www: wwwLiveReads, music: musicLiveReads }
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -29,7 +32,7 @@ function localPage(site: "www" | "music" = "www") {
     })
   )
   let navigation: unknown = rawNavigation()
-  const page = createLiveReadPort({ site, window, document: doc, bindings: { navigation: { read: () => navigation } } })
+  const page = createLiveReadPort({ site: siteReads[site], window, document: doc, bindings: { navigation: { read: () => navigation } } })
   cleanups.push(() => page.dispose())
   const gateway = createGateway({ site: siteGateways[site], page, accountMenu: () => readLiveAccountMenu(doc), now: () => 10 })
   cleanups.push(() => gateway.dispose())
@@ -144,7 +147,7 @@ test("replacement counting players drop old listeners and stale callbacks publis
 test("the raw event cache exists only while navigation is watched and nav streams own no timeupdate listener", () => {
   const doc = document.implementation.createHTMLDocument("Synthetic navigation"),
     player = installRawPlayer(doc)
-  const page = createLiveReadPort({ site: "www", window, document: doc }),
+  const page = createLiveReadPort({ site: wwwLiveReads, window, document: doc }),
     gateway = createGateway({ site: wwwGateway, page })
   const tracked = trackNativeEvents(player.video)
   cleanups.push(
@@ -246,7 +249,7 @@ test("Music live metadata and explicit raw state bindings work without a player 
   doc.body.append(app)
   cleanups.push(defineRaw(window.navigator, "mediaSession", { metadata: { title: "Song", artist: "Artist", artwork: [] } }))
   const page = createLiveReadPort({
-    site: "music",
+    site: musicLiveReads,
     window,
     document: doc,
     bindings: {
@@ -277,7 +280,7 @@ test("Music notifications have one owned binding, with exact release and no stal
     starts = 0,
     stops = 0
   const page = createLiveReadPort({
-    site: "music",
+    site: musicLiveReads,
     window,
     document: doc,
     bindings: {
@@ -403,7 +406,7 @@ test("a YouTube page answers its own players and cards, and none of YouTube Musi
   const lockup = doc.createElement("yt-lockup-view-model")
   defineRaw(lockup, "rawProps", { data: () => ({}) })
   doc.body.append(lockup)
-  const page = createLiveReadPort({ site: "www", window, document: doc, bindings })
+  const page = createLiveReadPort({ site: wwwLiveReads, window, document: doc, bindings })
   cleanups.push(() => page.dispose())
   expect(presence(page)).toEqual({
     identity: true,
@@ -429,7 +432,7 @@ test("a YouTube Music page answers its own reads, and no Shorts player or modern
     row = doc.createElement("ytmusic-responsive-list-item-renderer")
   defineRaw(row, "data", rawListRow())
   doc.body.append(row)
-  const page = createLiveReadPort({ site: "music", window, document: doc, bindings })
+  const page = createLiveReadPort({ site: musicLiveReads, window, document: doc, bindings })
   cleanups.push(() => page.dispose())
   expect(presence(page)).toEqual({
     identity: true,

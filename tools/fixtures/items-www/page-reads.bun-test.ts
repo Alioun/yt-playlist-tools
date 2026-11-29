@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { createLiveReadPort } from "../../../src/page/live-reads"
+import { musicLiveReads } from "../../../src/page/live-reads/music"
+import { wwwLiveReads } from "../../../src/page/live-reads/www"
 import { createGateway } from "../../../src/page/gateway"
 import { wwwGateway } from "../../../src/page/gateway/www"
 import { musicGateway } from "../../../src/page/gateway/music"
@@ -10,6 +12,7 @@ import { readRoutes, readWatches } from "../../../src/page/read-port"
 import { firstVideo, secondVideo, shortVideo, legacyData, lockupData, shortsData } from "./specimens"
 
 const siteGateways = { www: wwwGateway, music: musicGateway }
+const siteReads = { www: wwwLiveReads, music: musicLiveReads }
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -17,7 +20,7 @@ afterEach(() => {
 })
 function pageFixture(site: "www" | "music" = "www") {
   const doc = document.implementation.createHTMLDocument("Explicitly synthetic renderer data")
-  const page = createLiveReadPort({ site, document: doc, window })
+  const page = createLiveReadPort({ site: siteReads[site], document: doc, window })
   const gateway = createGateway({ site: siteGateways[site], page, now: () => 0 })
   cleanups.push(
     () => gateway.dispose(),
