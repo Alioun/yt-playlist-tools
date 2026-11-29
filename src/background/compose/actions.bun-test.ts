@@ -23,12 +23,13 @@ import type { KnownTab } from "../tabs/tabs"
 import type { NativeSender } from "../adapters/sender-origin"
 import type { Job, JobInvocation, JobResult, MembershipRow, RouteId, SetVideoId } from "../../shared/contracts"
 import type { AccountKey, PlaylistId, VideoId } from "../../shared/model"
-import { projectionSeed, projectionWorld, document as doc, a, b, alpha, beta, video } from "../../../tools/fixtures/tab-projection/harness"
+import { projectionSeed, projectionWorld, document as doc, a, b, alpha, beta, video, otherVideo } from "../../../tools/fixtures/tab-projection/harness"
 import { build } from "../../../tools/fixtures/page-link/support"
 import { syntheticHealth, tabContext } from "../../../tools/fixtures/tab-view/harness"
 import { englishI18n } from "../../../tools/fixtures/localization/scripted"
 
 type Listener = (message: unknown, sender: NativeSender, respond: (answer?: unknown) => void) => boolean
+type StoreOwner = Parameters<typeof composeActions>[0]["owner"]
 const route = "fixture-route" as RouteId
 const disposers: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -94,6 +95,8 @@ function world(
     music?: { rows: MembershipRow[] | "unavailable" | "unconfirmed" | "timeout"; fallback?: MembershipRow[] | "failed"; incognito?: boolean; youtube?: AccountKey }
     /** Where the Music picker's health records go, beside the list the world keeps. */
     health?: ReturnType<typeof createMusicMembershipHealth>
+    /** Wraps the store owner the actions read, so a case can time or fail its reads. */
+    owner?: (owner: StoreOwner) => StoreOwner
   } = {}
 ) {
   const initial = seed(options.settings)
@@ -106,13 +109,15 @@ function world(
     opened: unknown[] = [],
     logs: string[] = []
   const known = { tabId: 9, acct: options.tabAccount === undefined ? a : options.tabAccount, privateTab: options.music?.incognito ?? false } as unknown as KnownTab
+  // A tab the registry knows other than tab 9, or tab 9 once it shows another account.
+  const shown = new Map<number, KnownTab>()
   const fallbackNeeds: RoutingNeed[] = []
   const membershipHealth: string[] = []
   const tabs = {
     async known(target: ViewTarget) {
       const youtube = options.music?.youtube
       const held = youtube ? [known, { tabId: 10, acct: youtube, privateTab: known.privateTab } as unknown as KnownTab] : [known]
-      return target.kind === "account" ? held.filter(row => row.acct === target.acct) : [known]
+      return target.kind === "account" ? held.filter(row => row.acct === target.acct) : [(target.kind === "tab" && shown.get(target.tabId)) || known]
     },
     async runIn<J extends Job>(tabId: number, invocation: JobInvocation<J>): Promise<TabJobOutcome<J>> {
       if (options.music && invocation.job.kind === "membership") {
@@ -162,7 +167,7 @@ function world(
   const actions = composeActions({
     native: native as never,
     build,
-    owner: store.owner,
+    owner: options.owner?.(store.owner) ?? store.owner,
     tabs,
     playlists,
     async musicMembershipHealth(tab, acct, record) {
@@ -235,7 +240,10 @@ function world(
     const rows = store.removal.state().session.recentAdds
     return Array.isArray(rows) ? rows : []
   }
-  return { store, site, page, actions, tabs, ensured, ticks, view, recentAdds, opened, logs, fallbackNeeds, membershipHealth }
+  function shows(tabId: number, acct: AccountKey, privateTab: boolean) {
+    shown.set(tabId, { tabId, acct, privateTab } as unknown as KnownTab)
+  }
+  return { store, site, page, actions, tabs, ensured, ticks, view, recentAdds, opened, logs, fallbackNeeds, membershipHealth, shows }
 }
 
 const musicRows = [
@@ -606,6 +614,52 @@ test("a request naming another account than the tab's registry entry is refused 
   const { page, site } = world({ tabAccount: b, pageAccount: a })
   expect(await page.add({ site: "www", video, via: "shortcut", shortcut: "orig01" as never })).toEqual({ kind: "no-tab" })
   expect(site.jobs).toEqual([])
+})
+
+test("an add runs on the account its own action loaded, never on one another tab's action loaded meanwhile (ARC-MSG-05)", async () => {
+  let meanwhile: (() => Promise<void>) | null = null
+  const w = world({
+    prepare: initial => {
+      initial.local[`doc:setup:${b}`] = doc({ label: { name: "Beta" }, quickSave: beta })
+    },
+    owner: owner => ({
+      ...owner,
+      async readTabProjection(request) {
+        const read = await owner.readTabProjection(request)
+        const run = meanwhile
+        meanwhile = null
+        await run?.()
+        return read
+      }
+    })
+  })
+  const quick = { site: "www", video, via: "quick-save", opener: "quick-save" } as const
+  meanwhile = async () => {
+    // Tab 9 now shows account b, and a private window's tab quick-saves as b, which loads b's setup.
+    w.shows(9, b, false)
+    w.shows(10, b, true)
+    const other = await w.actions.addInTab({ tabId: 10, incognito: true, site: "www" }, { ...quick, video: otherVideo })
+    expect(other.kind === "report" && other.outcomes).toEqual({ [beta]: { kind: "added" } })
+  }
+  // Tab 9's action loaded account a, so it never writes with b's quick-save playlist.
+  expect(await w.actions.addInTab({ tabId: 9, incognito: false, site: "www" }, quick)).toEqual({ kind: "no-tab" })
+  expect(w.site.lists.get(beta)).toEqual(new Set([otherVideo]))
+})
+
+test("an action whose projection read fails sends nothing, rather than run on the last action's settings", async () => {
+  let fail = false
+  const w = world({
+    owner: owner => ({ ...owner, readTabProjection: request => (fail ? Promise.resolve({ kind: "unavailable", reason: "stale" }) : owner.readTabProjection(request)) })
+  })
+  const quick = { site: "www", video, via: "quick-save", opener: "quick-save" } as const
+  expect((await w.page.add(quick)).kind).toBe("report")
+  fail = true
+  w.site.jobs.length = 0
+  expect(await w.page.add({ ...quick, video: otherVideo })).toMatchObject({ kind: "stopped", outcomes: {} })
+  w.site.lists.get(beta)?.add(video)
+  expect(await w.page.remove({ site: "www", video, playlist: beta, opener: "quick-save", tick: null })).toMatchObject({ kind: "stopped", removed: false })
+  expect(await w.actions.batch({ playlist: alpha, videos: [otherVideo], auto: false, acct: a }, { kind: "tab", tabId: 9, incognito: false })).toMatchObject({ kind: "stopped" })
+  expect(w.site.jobs).toEqual([])
 })
 
 test("an untick removes the entry and offers Undo, and a pick in choose mode stores the quick-save playlist", async () => {
