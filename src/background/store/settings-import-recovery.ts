@@ -2,22 +2,12 @@ import type { Origin } from "../../shared/contracts/results"
 import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
 import { agreementOrigin } from "./consent-agreement"
 import { readConsentDevice, type Agreement } from "./consent-withdrawal"
-import { classifyConsentWork, parseConsentJobs, type ConsentJobs, type HeldJobSelection, type Permission } from "./consent-recovery"
+import { classifyConsentWork, type HeldJobSelection } from "./consent-recovery"
 import { sameSyncJson } from "./sync-write-admission"
-import { importCounter, importJson, importObject, parseAcceptedSettingsImport, readSettingsImport, settingsImportKey, type AcceptedSettingsImport } from "./settings-import-persistence"
+import { importJson, importObject, parseAcceptedSettingsImport, readSettingsImport, settingsImportKey, type AcceptedSettingsImport } from "./settings-import-persistence"
 import type { SettingsImportResult } from "./settings-import-execution"
+import { parseConsentJobs, type ConsentJobs, type ConsentSettingsImportJob, type SettingsImportIdentity } from "./consent-jobs"
 
-export type SettingsImportIdentity = {
-  readonly deviceId: string
-  readonly occurrence: number
-  readonly operation: { readonly kind: "settings-import"; readonly record: JsonObject }
-  readonly original: Agreement
-}
-export type ConsentSettingsImportJob = {
-  readonly identity: SettingsImportIdentity
-  readonly progress: { readonly kind: "accepted" | "terminal" }
-  readonly permission: Permission
-}
 export type SettingsImportView = {
   readonly kind: "settings-import"
   readonly selection: HeldJobSelection
@@ -28,21 +18,6 @@ export type SettingsImportView = {
   readonly resume: "current-agreement" | "held" | "blocked"
   readonly observation: "valid" | "invalid" | "newer-version"
   readonly inspection: JsonObject
-}
-export function parseSettingsImportIdentity(raw: unknown): SettingsImportIdentity | undefined {
-  if (
-    !importObject(raw) ||
-    Object.keys(raw).length !== 4 ||
-    typeof raw.deviceId !== "string" ||
-    !importCounter(raw.occurrence) ||
-    !importObject(raw.operation) ||
-    Object.keys(raw.operation).length !== 2 ||
-    raw.operation.kind !== "settings-import"
-  )
-    return
-  const record = parseAcceptedSettingsImport(raw.operation.record)
-  if (!record || record.occurrence !== raw.occurrence || record.control.deviceId !== raw.deviceId || !isJsonValue(raw.original) || !sameSyncJson(record.original, raw.original)) return
-  return { deviceId: raw.deviceId, occurrence: raw.occurrence, operation: { kind: "settings-import", record: importJson(record) }, original: record.original }
 }
 export function importJob(ledger: ConsentJobs, occurrence: number): ConsentSettingsImportJob | undefined {
   const job = ledger.jobs.find(entry => entry.identity.occurrence === occurrence)

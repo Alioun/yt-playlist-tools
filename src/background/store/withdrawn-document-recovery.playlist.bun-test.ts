@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
-import { parseConsentJobs, consentJobsKey } from "./consent-recovery"
 import { consentObject, readConsentDevice } from "./consent-withdrawal"
 import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { interimSnapshot } from "../../../tools/fixtures/interim-conversion/run"
 import { heldReady, copy, createWithdrawnPlaylistInput, createWithdrawnPlaylistHarness, selectPlaylist, submittedPlaylistStage } from "../../../tools/fixtures/withdrawn-document-recovery/run"
 import { stages, playlistFixture, openPlaylist, recoverPlaylist, playlistExecution } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
 import { completedPlaylistRecord } from "./withdrawn-document-record"
+import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
 
 for (const syncing of [false, true])
   for (const images of [

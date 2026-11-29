@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
-import { createConsentRecovery, parseConsentJobs, consentJobsKey } from "./consent-recovery"
+import { createConsentRecovery } from "./consent-recovery"
 import { consentObject } from "./consent-withdrawal"
 import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { interimSnapshot } from "../../../tools/fixtures/interim-conversion/run"
@@ -10,6 +10,7 @@ import { isAccountKey } from "../../shared/model"
 import { executeExactRetainedPlaylist, readExactPlaylistSync, type RetainedPlaylistExecution } from "./withdrawn-document-recovery"
 import { playlistFixture, openPlaylist, recoverPlaylist, playlistExecution, open, recover } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
 import { completedPlaylistRecord, isAcceptedPlaylistRecord } from "./withdrawn-document-record"
+import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
 
 test("playlist composed stable completed sibling retains the complete old job and witness in original order", async () => {
   const previous = await open()

@@ -2,13 +2,11 @@ import { expect, test } from "bun:test"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, StartupReadinessError } from "./local-filter-writer"
 import { consentObject, readConsentDevice, sameConsentValue } from "./consent-withdrawal"
 import {
-  parseConsentJobs,
   acceptedRemovalLedger,
   createConsentRecovery,
   executeExactRetainedV1Acceptance,
   executeExactRetainedAgreement,
   type ExactRetainedV1AcceptancePermit,
-  consentJobsKey,
   executeExactRetainedInstallation,
   type ExactRetainedInstallationPermit
 } from "./consent-recovery"
@@ -35,6 +33,7 @@ import {
   retainedInstallationSeed
 } from "../../../tools/fixtures/consent-recovery/cases"
 import { pendingAccountRemovalKey } from "./account-removal-record"
+import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
 
 for (const synced of [false, true])
   test(`held agreement and exact removal preserve current consent, ${synced ? "synced" : "local"}`, async () => {

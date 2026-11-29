@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
-import { createConsentRecovery, parseConsentJobs, consentJobsKey } from "./consent-recovery"
+import { createConsentRecovery } from "./consent-recovery"
 import { consentObject } from "./consent-withdrawal"
 import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { interimSnapshot, renewWithdrawalAgreement } from "../../../tools/fixtures/interim-conversion/run"
@@ -10,6 +10,7 @@ import { executeExactRetainedPlaylist, readExactPlaylistSync, type ExactRetained
 import { stages, playlistFixture, openPlaylist, recoverPlaylist, playlistExecution } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
 import { readRetainedRecovery } from "./interim-checkpoint"
 import { isAcceptedPlaylistRecord } from "./withdrawn-document-record"
+import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
 
 for (const stage of stages)
   for (const channel of ["explicit", "startup", "accounts", "ownership"] as const)

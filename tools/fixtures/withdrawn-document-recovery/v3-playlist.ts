@@ -2,7 +2,6 @@ import { createHash } from "node:crypto"
 import type { JsonObject } from "../../../src/shared/contracts/json"
 import { createStartingLocalFilterWriter } from "../../../src/background/store/local-filter-writer"
 import { readConsentDevice, sameConsentValue } from "../../../src/background/store/consent-withdrawal"
-import { parseConsentJobs, consentJobsKey } from "../../../src/background/store/consent-recovery"
 import type { PlaylistRecoveryStage } from "../../../src/background/store/withdrawn-document-recovery"
 import { createGlobalPlaylistRestoreHarness, installAuthorityFixture, globalPlaylistRestoreSelection, recoveryUi } from "../interim-recovery-review/run"
 import { renewWithdrawalAgreement } from "../interim-conversion/run"
@@ -10,6 +9,7 @@ import { copy, heldReady, selectPlaylist, submittedPlaylistStage, createWithdraw
 import { startingCanonical } from "../../../src/background/store/interim-recovery-record"
 import { readRetainedRecovery } from "../../../src/background/store/interim-checkpoint"
 import { isAcceptedPlaylistRecord, completedPlaylistRecord } from "../../../src/background/store/withdrawn-document-record"
+import { parseConsentJobs, consentJobsKey } from "../../../src/background/store/consent-jobs"
 
 function check(value: unknown, label: string): asserts value {
   if (!value) throw new Error(label)

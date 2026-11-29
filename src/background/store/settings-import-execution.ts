@@ -4,7 +4,6 @@ import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
 import { createImportPlanner, type ImportPlan } from "../../shared/settings-file"
 import { agreementOrigin } from "./consent-agreement"
 import { readConsentDevice } from "./consent-withdrawal"
-import { consentJobsKey, parseConsentJobs, type ConsentJobs } from "./consent-recovery"
 import { type AccountRemovalHost, type RemovalLocalKey, removalLocalName } from "./account-removal-execution"
 import type { RemovalSessionEffect } from "./account-removal-session"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
@@ -12,8 +11,9 @@ import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
 import { planSettingsImport, type ImportSyncFacts, type SettingsImportPlan } from "./settings-import-plan"
 import { sameSyncJson } from "./sync-write-admission"
 import { importJson, importObject, readSettingsImport, settingsImportKey, type AcceptedSettingsImport, type SettingsImportContinuation } from "./settings-import-persistence"
-import { consumeSettingsImportPermit, importJob, importPermissionCurrent, type ConsentSettingsImportJob, type ExactSettingsImportPermit } from "./settings-import-recovery"
+import { consumeSettingsImportPermit, importJob, importPermissionCurrent, type ExactSettingsImportPermit } from "./settings-import-recovery"
 import { pendingAccountRemovalKey, removalProgressShards } from "./account-removal-record"
+import { consentJobsKey, parseConsentJobs, type ConsentJobs, type ConsentSettingsImportJob } from "./consent-jobs"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
 const confirmationBrand = Symbol("settings-import-confirmation")

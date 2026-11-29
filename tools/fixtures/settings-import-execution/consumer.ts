@@ -1,8 +1,8 @@
 import { deepStrictEqual, strictEqual, ok } from "node:assert"
-import { parseConsentJobs } from "../../../src/background/store/consent-recovery"
 import { readSettingsImport } from "../../../src/background/store/settings-import-persistence"
 import { expectedPuts, expectedTombstones, expectedSession, removedNames } from "../settings-import-plan/specimens"
 import { world, initial, payload, fileText, ui, object, A, B, C, D, E, F, settingsImportKey } from "./harness"
+import { parseConsentJobs } from "../../../src/background/store/consent-jobs"
 
 export async function consume(syncOn: boolean) {
   const seed = initial(syncOn),

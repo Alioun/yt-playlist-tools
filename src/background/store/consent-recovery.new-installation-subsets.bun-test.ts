@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
-import { parseConsentJobs, consentJobsKey } from "./consent-recovery"
 import { newInstallationStage } from "../../../tools/fixtures/interim-conversion/run"
 import { origin, newInstallationOwner, newInstallationInput } from "../../../tools/fixtures/consent-recovery/cases"
+import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
 
 for (const rejected of [false])
   for (let mask = 0; mask < 64; mask++)

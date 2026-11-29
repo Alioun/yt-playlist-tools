@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
-import { parseConsentJobs, consentJobsKey } from "./consent-recovery"
 import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { heldReady, copy, createWithdrawnPlaylistHarness, submittedPlaylistStage } from "../../../tools/fixtures/withdrawn-document-recovery/run"
 import { stages, openPlaylist, recoverPlaylist, playlistExecution, installedFixture, contractCompleted, fixedDocuments, outbound } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
+import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
 
 for (const stage of stages)
   test(`installed-V3 playlist restart after ${stage} replays nothing until a fresh explicit recover`, async () => {

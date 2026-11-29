@@ -1,4 +1,4 @@
-import type { ExactRemovalPermit, RemovalJobIdentity, ExactRecoveryResult } from "./consent-recovery"
+import type { ExactRemovalPermit, ExactRecoveryResult } from "./consent-recovery"
 
 function negative() {
   // @ts-expect-error A caller cannot construct the reference-private execution permit.
@@ -11,14 +11,7 @@ function negative() {
 }
 void negative
 
-import {
-  executeExactRetainedAgreement,
-  type ExactRetainedAgreementPermit,
-  type RetainedAgreementJobIdentity,
-  type ConsentRetainedAgreementJob,
-  type RetainedAgreementRecoveryPorts,
-  type RetainedAgreementRecoveryExecution
-} from "./consent-recovery"
+import { executeExactRetainedAgreement, type ExactRetainedAgreementPermit, type RetainedAgreementRecoveryPorts, type RetainedAgreementRecoveryExecution } from "./consent-recovery"
 import type { createLocalFilterWriter } from "./local-filter-writer"
 type LocalFilterWriter = ReturnType<typeof createLocalFilterWriter>
 import type { JsonObject } from "../../shared/contracts/json"
@@ -104,8 +97,6 @@ void [retainedPositive, retainedNegative]
 import {
   executeExactRetainedV1Acceptance,
   type ExactRetainedV1AcceptancePermit,
-  type RetainedV1Descriptor,
-  type ConsentRetainedV1Proposal,
   type RetainedV1RecoveryJob,
   type RetainedV1RecoveryCompletion,
   type RetainedV1AcceptancePorts,
@@ -198,14 +189,7 @@ function v1Negative(
 }
 void [v1Positive, v1Negative]
 
-import {
-  executeExactRetainedInstallation,
-  type ExactRetainedInstallationPermit,
-  type RetainedInstallationPorts,
-  type RetainedInstallationJobIdentity,
-  type ConsentRetainedInstallationJob,
-  type RetainedInstallationExecution
-} from "./consent-recovery"
+import { executeExactRetainedInstallation, type ExactRetainedInstallationPermit, type RetainedInstallationPorts, type RetainedInstallationExecution } from "./consent-recovery"
 import type { ConfirmedRetainedAgreementV2, InstalledRetainedInstallationV3, InterimInstallationReview } from "./interim-installation"
 function installationPositive(
   permit: ExactRetainedInstallationPermit,
@@ -303,10 +287,19 @@ import {
   type ExactRetainedInstallationAcceptancePermit,
   type RetainedInstallationAcceptancePorts,
   type RetainedInstallationAcceptanceBatch,
-  type RetainedInstallationDescriptor,
-  type ConsentRetainedInstallationProposal,
   type RetainedInstallationAcceptanceJob
 } from "./consent-recovery"
+import type {
+  RemovalJobIdentity,
+  RetainedAgreementJobIdentity,
+  ConsentRetainedAgreementJob,
+  RetainedV1Descriptor,
+  ConsentRetainedV1Proposal,
+  RetainedInstallationJobIdentity,
+  ConsentRetainedInstallationJob,
+  RetainedInstallationDescriptor,
+  ConsentRetainedInstallationProposal
+} from "./consent-jobs"
 function installationAcceptancePositive(
   descriptor: RetainedInstallationDescriptor,
   permit: ExactRetainedInstallationAcceptancePermit,

@@ -4,12 +4,10 @@ import {
   executeExactRetainedPlaylist,
   readExactPlaylistSync,
   type ExactRetainedFilterPermit,
-  type ConsentRetainedFilterJob,
   type FilterTerminalPorts,
   type FilterRecoveryPorts,
   type RetainedFilterExecution,
   type ExactRetainedPlaylistPermit,
-  type ConsentRetainedPlaylistJob,
   type PlaylistTerminalPorts,
   type PlaylistRecoveryPorts,
   type RetainedPlaylistExecution,
@@ -25,8 +23,7 @@ import {
   type ExactRetainedV1AcceptancePermit,
   type ExactRetainedInstallationPermit,
   type ExactRetainedInstallationAcceptancePermit,
-  type ExactRecoveryResult,
-  type ConsentJobs
+  type ExactRecoveryResult
 } from "./consent-recovery"
 import type { createLocalFilterWriter } from "./local-filter-writer"
 import type { JsonObject } from "../../shared/contracts/json"
@@ -44,6 +41,7 @@ import type {
   CompletedPlaylistRecord,
   RegisteredPlaylistWitness
 } from "./withdrawn-document-record"
+import type { ConsentJobs, ConsentRetainedFilterJob, ConsentRetainedPlaylistJob } from "./consent-jobs"
 type LocalFilterWriter = ReturnType<typeof createLocalFilterWriter>
 
 function positive(

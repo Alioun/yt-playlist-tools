@@ -1,7 +1,6 @@
 import { readConsentDevice } from "../../../src/background/store/consent-withdrawal"
 import { createStoreLifecycle } from "../../../src/background/store/store-lifecycle"
 import { createLifecycleHarness, settingsOrigin, type LifecycleStores } from "../device-lifecycle/run"
-import { parseConsentJobs } from "../../../src/background/store/consent-recovery"
 import { isInterimSourceKey, isInterimCanonicalKey } from "../../../src/background/store/interim-persistence"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, StartupReadinessError } from "../../../src/background/store/local-filter-writer"
 import { accountRemovalLocalName, type AccountRemovalHost, type RemovalLocalKey } from "../../../src/background/store/account-removal-execution"
@@ -9,6 +8,7 @@ import { isAccountKey, isPlaylistId, type AccountKey } from "../../../src/shared
 import { isJsonValue, type JsonObject, type JsonValue } from "../../../src/shared/contracts/json"
 import type { RemovalSessionKey } from "../../../src/background/store/account-removal-session"
 import { parsePendingAccountRemoval, pendingAccountRemovalKey } from "../../../src/background/store/account-removal-record"
+import { parseConsentJobs } from "../../../src/background/store/consent-jobs"
 
 function object(value: unknown): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)

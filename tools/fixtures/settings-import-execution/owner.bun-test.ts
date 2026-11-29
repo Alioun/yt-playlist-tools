@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test"
-import { parseConsentJobs } from "../../../src/background/store/consent-recovery"
 import { readSettingsImport } from "../../../src/background/store/settings-import-persistence"
 import { defaultSettings, defaultSetup } from "../../../src/shared/model"
 import { SYNC_BUDGET_ITEMS } from "../../../src/background/store/sync-codec"
 import type { JsonObject } from "../../../src/shared/contracts/json"
 import { old, syncInventory } from "../settings-import-plan/specimens"
 import { world, ui, initial, payload, fileText, object, A, B, C, settingsImportKey, type Fault } from "./harness"
+import { parseConsentJobs } from "../../../src/background/store/consent-jobs"
 
 test("private, pre-consent, invalid and stale input cause no mutation", async () => {
   for (const mode of ["private", "pre-consent", "invalid", "stale", "forged", "unconfirmed"] as const) {

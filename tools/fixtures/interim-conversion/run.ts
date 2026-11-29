@@ -1,5 +1,5 @@
 import { deriveInterimInstallationEffect } from "../../../src/background/store/interim-installation"
-import { parseConsentJobs, consentJobsKey, type HeldWorkRead, type HeldWorkView } from "../../../src/background/store/consent-recovery"
+import type { HeldWorkRead, HeldWorkView } from "../../../src/background/store/consent-recovery"
 import { readConsentDevice } from "../../../src/background/store/consent-withdrawal"
 import { createStoreLifecycle } from "../../../src/background/store/store-lifecycle"
 import { createLifecycleHarness, settingsOrigin } from "../device-lifecycle/run"
@@ -12,6 +12,7 @@ import { isAccountKey, isPlaylistId } from "../../../src/shared/model/validation
 import { decodeDocument, decodeFilter, decodeSettings, decodeSetup } from "../../../src/shared/model"
 import { readRetainedCheckpoint } from "../../../src/background/store/interim-checkpoint"
 import { executeInterimRetention, projectInterimNote } from "../../../src/background/store/interim-retention"
+import { parseConsentJobs, consentJobsKey } from "../../../src/background/store/consent-jobs"
 
 const A = "AAAAAAAAAAAAAAAA",
   B = "BBBBBBBBBBBBBBBB",

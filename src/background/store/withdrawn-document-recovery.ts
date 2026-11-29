@@ -3,7 +3,7 @@ import { documentKey, parseDocumentKey, decodeSyncState, type AccountKey, type P
 import type { Origin } from "../../shared/contracts/results"
 import { agreementOrigin, detachAgreement, type AgreementWrite } from "./consent-agreement"
 import { consentObject, readConsentDevice, sameConsentValue as same, freezeConsentValue, type Agreement } from "./consent-withdrawal"
-import { consentJobsKey, parseConsentJobs, type ConsentJobs, type ConsentRetainedAgreementJob, type HeldJobSelection } from "./consent-recovery"
+import type { HeldJobSelection } from "./consent-recovery"
 import type { RecoveryHost } from "./interim-recovery-execution"
 import { interimConversionKey, isInterimSourceKey, isInterimCanonicalKey, type InterimPersistenceSnapshot } from "./interim-persistence"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
@@ -26,18 +26,14 @@ import {
   type CompletedFilterRecord,
   type RetainedPlaylistJobIdentity,
   type CompletedPlaylistRecord,
-  type RegisteredDocumentWitness,
   type AcceptedFilterRecord,
   type AcceptedPlaylistRecord,
   type RegisteredFilterWitness,
   type RegisteredPlaylistWitness
 } from "./withdrawn-document-record"
+import { consentJobsKey, parseConsentJobs, type ConsentJobs, type ConsentRetainedFilterJob, type ConsentRetainedPlaylistJob } from "./consent-jobs"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
-type Permission = ConsentRetainedAgreementJob["permission"]
-export type ConsentRetainedFilterJob =
-  | { readonly identity: RetainedFilterJobIdentity; readonly progress: { readonly kind: "accepted" }; readonly permission: Extract<Permission, { kind: "held" | "prepared" | "armed" }> }
-  | { readonly identity: RetainedFilterJobIdentity; readonly progress: { readonly kind: "terminal" }; readonly permission: Exclude<Permission, { kind: "held" }> }
 export type RetainedFilterView = {
   readonly kind: "retained-filter-replacement"
   readonly selection: HeldJobSelection
@@ -83,9 +79,6 @@ export type FilterRecoveryPorts = FilterTerminalPorts & { setFilter(effect: Filt
 const exactFilter = Symbol("exact-retained-filter")
 export type ExactRetainedFilterPermit = { readonly [exactFilter]: true }
 
-export type ConsentRetainedPlaylistJob =
-  | { readonly identity: RetainedPlaylistJobIdentity; readonly progress: { readonly kind: "accepted" }; readonly permission: Extract<Permission, { kind: "held" | "prepared" | "armed" }> }
-  | { readonly identity: RetainedPlaylistJobIdentity; readonly progress: { readonly kind: "terminal" }; readonly permission: Exclude<Permission, { kind: "held" }> }
 export type RetainedPlaylistView = {
   readonly kind: "retained-playlist-restore"
   readonly selection: HeldJobSelection
@@ -131,44 +124,9 @@ export type PlaylistRecoveryPorts = PlaylistTerminalPorts & { setPlaylist(effect
 const exactPlaylist = Symbol("exact-retained-playlist")
 export type ExactRetainedPlaylistPermit = { readonly [exactPlaylist]: true }
 
-function integer(raw: unknown): raw is number {
-  return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
-}
-function exact(raw: JsonObject, keys: readonly string[]) {
-  return Object.keys(raw).length === keys.length && keys.every(key => Object.hasOwn(raw, key))
-}
 function json(raw: unknown): JsonObject {
   if (!consentObject(raw)) throw new TypeError("Expected complete JSON object")
   return detachAgreement(raw)
-}
-export function parseRegisteredDocumentWitnesses(raw: unknown, ledger: ConsentJobs): RegisteredDocumentWitness[] | undefined {
-  const jobs = ledger.jobs.filter(job => job.identity.operation.kind === "retained-filter-replacement" || job.identity.operation.kind === "retained-playlist-restore")
-  if (!Array.isArray(raw) || raw.length !== jobs.length) return
-  const witnesses: RegisteredDocumentWitness[] = [],
-    occurrences = new Set<number>()
-  for (const value of raw) {
-    if (!consentObject(value) || !exact(value, ["descriptor", "registration"]) || !consentObject(value.descriptor) || !consentObject(value.registration)) return
-    const d = value.descriptor,
-      r = value.registration
-    if (
-      !exact(d, ["kind", "deviceId", "accepted"]) ||
-      d.deviceId !== ledger.deviceId ||
-      !exact(r, ["kind", "occurrence"]) ||
-      r.kind !== "registered" ||
-      !integer(r.occurrence) ||
-      occurrences.has(r.occurrence)
-    )
-      return
-    const job = jobs.find(job => job.identity.occurrence === r.occurrence)
-    if (!job || job.identity.operation.kind !== d.kind || !same(job.identity.operation.record, d.accepted) || witnesses.some(w => same(w.descriptor, d))) return
-    const registration = { kind: "registered", occurrence: r.occurrence } as const
-    if (d.kind === "retained-filter-replacement" && isAcceptedFilterRecord(d.accepted)) witnesses.push({ descriptor: { kind: d.kind, deviceId: ledger.deviceId, accepted: d.accepted }, registration })
-    else if (d.kind === "retained-playlist-restore" && isAcceptedPlaylistRecord(d.accepted))
-      witnesses.push({ descriptor: { kind: d.kind, deviceId: ledger.deviceId, accepted: d.accepted }, registration })
-    else return
-    occurrences.add(r.occurrence)
-  }
-  return witnesses
 }
 function isLedger(raw: unknown): raw is ConsentJobs & JsonObject {
   return consentObject(raw) && parseConsentJobs(raw) !== undefined

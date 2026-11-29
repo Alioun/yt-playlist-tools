@@ -1,17 +1,11 @@
 import { expect, test } from "bun:test"
 import { consentObject } from "./consent-withdrawal"
-import {
-  parseConsentJobs,
-  createConsentRecovery,
-  consentJobsKey,
-  executeExactRetainedInstallationAcceptance,
-  type ExactRetainedInstallationAcceptancePermit,
-  executeExactRetainedInstallation
-} from "./consent-recovery"
+import { createConsentRecovery, executeExactRetainedInstallationAcceptance, type ExactRetainedInstallationAcceptancePermit, executeExactRetainedInstallation } from "./consent-recovery"
 import type { JsonObject } from "../../shared/contracts/json"
 import { renewWithdrawalAgreement, createInterimHarness, interimSnapshot, withdrawalConfirmedInstallationFixture, newInstallationStage } from "../../../tools/fixtures/interim-conversion/run"
 import { interimConversionKey } from "./interim-persistence"
 import { origin, newInstallationOwner, newInstallationInput, completedNewInstallation, rawObject, confirmedInstallationSeed } from "../../../tools/fixtures/consent-recovery/cases"
+import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
 
 test("new installation draft allocates only in the exact two-key acceptance and finishes installed done held", async () => {
   const { before, view, result, states, batches, records } = await completedNewInstallation()
