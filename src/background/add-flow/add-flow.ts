@@ -167,7 +167,7 @@ export const CREATED_MS = 30_000
 export const CHUNK = 50
 
 type Undo = { kind: UndoHandle["kind"]; acct: AccountKey; site: Site; auto: boolean; entries: Entry[] }
-type Ordinary = Undo & { kind: "add" | "remove"; scope: Scope; lane: string }
+type Ordinary = Undo & { kind: "add" | "remove"; listed: boolean; scope: Scope; lane: string }
 type Reopen = NonNullable<Extract<UndoReport, { kind: "undone" }>["reopen"]>
 // Where an Undo's record lives. An add's or an untick's lives in this engine. A gather's lives in session memory, so a later engine can undo it.
 type UndoSource = {
@@ -176,6 +176,8 @@ type UndoSource = {
   reread(): (Undo & { reopen?: Reopen }) | undefined
   // Whether the record still grants its writes.
   authorized(): boolean
+  // Whether Recent adds can hold an entry that names this Undo, so the Undo drops it.
+  readonly listed: boolean
   // After the removals, failed or not. A gather's record keeps the entries Undo could not remove.
   leave?(work: Undo, revision: SessionRevision | undefined): Promise<void>
 }
@@ -325,7 +327,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     return written
   }
 
-  function keep(undo: Undo & { kind: "add" | "remove" }, scope: Scope, lane: string, revision: SessionRevision | undefined): UndoHandle | null {
+  function keep(undo: Omit<Ordinary, "scope" | "lane">, scope: Scope, lane: string, revision: SessionRevision | undefined): UndoHandle | null {
     if (!undo.entries.length || !facts.current(revision, undo.acct)) return null
     const id = `${instance}:${++serial}`
     undos.set(id, { ...undo, scope, lane })
@@ -422,6 +424,8 @@ export function createAddFlow(ports: Ports): AddFlow {
           record,
           reread: () => gatherUndo(scope, handle.id),
           authorized,
+          // A gather's record does not say whether Recent adds listed it, and a later engine can undo it.
+          listed: scope === "normal",
           async leave(work, revision) {
             if (!authorized()) return
             const added = work.entries.map(({ video, identity }) => ({ video, setVideoId: identity.setVideoId ?? null }))
@@ -433,7 +437,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     const record = undos.get(handle.id)
     if (record?.kind !== handle.kind || record.scope !== scope) return
     const authorized = () => undos.get(handle.id) === record
-    return { record, reread: () => (authorized() ? record : undefined), authorized }
+    return { record, reread: () => (authorized() ? record : undefined), authorized, listed: record.listed }
   }
 
   // DATA-52: each add with an *added* outcome is one entry, never from a private window, and its Undo removes it.
@@ -446,7 +450,6 @@ export function createAddFlow(ports: Ports): AddFlow {
     undo: UndoHandle | null,
     revision: SessionRevision | undefined
   ) {
-    if (scope !== "normal" || !view.recentAdds) return
     const titles = view.titles(acct)
     const [first, ...rest] = (Object.keys(outcomes) as PlaylistId[]).filter(id => outcomes[id]?.kind === "added").map(id => ({ id, title: titles[id] ?? "" }))
     if (!first) return
@@ -551,8 +554,9 @@ export function createAddFlow(ports: Ports): AddFlow {
           }
         )
         active()
-        const undo = keep({ kind: "add", acct, site: request.site, auto: request.via === "auto-add", entries: written.entries }, scope, exec.lane, revisionOf(exec))
-        listRecent(view, scope, acct, request, written.outcomes, undo, revisionOf(exec))
+        const listed = scope === "normal" && view.recentAdds
+        const undo = keep({ kind: "add", acct, site: request.site, auto: request.via === "auto-add", entries: written.entries, listed }, scope, exec.lane, revisionOf(exec))
+        if (listed) listRecent(view, scope, acct, request, written.outcomes, undo, revisionOf(exec))
         if (request.via === "auto-add") {
           const outcomes: Record<PlaylistId, Outcome> = { ...early, ...written.outcomes }
           for (const playlist of written.held) outcomes[playlist] = { kind: "failed", failure: "membership-unreadable" }
@@ -635,7 +639,8 @@ export function createAddFlow(ports: Ports): AddFlow {
                   acct,
                   site: request.site,
                   auto: false,
-                  entries: [{ playlist: request.playlist, video: request.video, identity: { videoId: request.video } }]
+                  entries: [{ playlist: request.playlist, video: request.video, identity: { videoId: request.video } }],
+                  listed: false
                 },
                 scope,
                 exec.lane,
@@ -695,7 +700,7 @@ export function createAddFlow(ports: Ports): AddFlow {
             active()
             if (failure) return failed(failure)
             undos.delete(handle.id)
-            if (scope === "normal" && handle.kind !== "remove") note(scope, [{ kind: "recent-add-undone", acct: work.acct, undo: handle.id }], revisionOf(exec))
+            if (source.listed) note(scope, [{ kind: "recent-add-undone", acct: work.acct, undo: handle.id }], revisionOf(exec))
             return work.reopen ? { kind: "undone", reopen: work.reopen } : { kind: "undone" }
           }
         )

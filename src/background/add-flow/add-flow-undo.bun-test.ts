@@ -118,13 +118,13 @@ describe("what each Undo writes to the session", () => {
     expect(yt.has(a, lists.later, videoAt(1))).toBe(true)
   })
 
-  test("an automatic add's Undo skips the video before it removes it", async () => {
+  test("an automatic add's Undo skips the video before it removes it, and with Recent adds off writes no Recent adds change", async () => {
     const { session, yt } = world()
     const added = handle(await yt.flow.add({ via: "auto-add", site: "www", video: videoAt(1), playlists: [playlist], channel: null }, normal))
     const before = session.changes.length
     expect(await yt.flow.undo(added, normal)).toEqual({ kind: "undone" })
     await yt.flow.pause(false)
-    expect(sorted(session.changes.slice(before))).toEqual(["forget", "pause", "recent-add-undone", "skip"])
+    expect(sorted(session.changes.slice(before))).toEqual(["forget", "pause", "skip"])
   })
 
   test("a gather's Undo ends its record, forgets its entries and drops its Recent adds entry", async () => {
