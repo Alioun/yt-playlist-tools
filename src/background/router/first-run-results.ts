@@ -1,4 +1,5 @@
-import type { AgreeChange, AgreementAnswer, DestinationChange, DestinationAnswer, FeatureApplication, FirstRunFeature } from "../../shared/contracts/first-run"
+import type { AgreeChange, AgreementAnswer, DestinationChange, DestinationAnswer, FeatureApplication } from "../../shared/contracts/first-run"
+import type { FirstRunFeature } from "../../shared/contracts/vocabulary"
 import type { AgreementAccess, AgreementApplication, AgreementResult } from "../store/consent-agreement"
 import type { SetupDestinationResult } from "../store/setup-edit-execution"
 import { confirmsAutoAdd, type AutoAddChoiceChange, type AutoAddChoiceAnswer } from "../../shared/contracts/auto-add-choice"

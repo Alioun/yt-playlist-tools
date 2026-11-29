@@ -1,6 +1,6 @@
 import { objectShape } from "./object-shape"
 import { isThumbnailCorner } from "../model/validation"
-import { isFirstRunFeature, type FirstRunFeature } from "./first-run"
+import { isFirstRunFeature, type FirstRunFeature } from "./vocabulary"
 import type { Settings } from "../model"
 import type { featureSettings } from "../model/first-run-view"
 

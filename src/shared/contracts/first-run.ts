@@ -10,7 +10,7 @@ import {
 } from "./shared-settings"
 import { isKeySettingChange, isKeySettingAnswer, type KeySettingChange, type KeySettingAnswer } from "./key-settings"
 import { objectShape } from "./object-shape"
-import { isFeatureId, type FeatureId } from "./vocabulary"
+import { isFirstRunFeature, type FirstRunFeature } from "./vocabulary"
 import { isAccountKey, isPlaylistId, isShortcutId, type AccountKey, type PlaylistId, type ShortcutId } from "../model/validation"
 import type { RpcContract } from "../rpc/rpc"
 import {
@@ -25,7 +25,6 @@ import {
 } from "./auto-add-choice"
 export type { AutoAddReadChange, AutoAddChoiceChange, AutoAddReadAnswer, AutoAddChoiceAnswer } from "./auto-add-choice"
 
-export type FirstRunFeature = Exclude<FeatureId, "sync">
 export type PermissionNeeds = { readonly music: boolean; readonly browserMenu: boolean }
 export type PermissionGrant = PermissionNeeds
 export type FeatureApplication =
@@ -74,9 +73,6 @@ const integer = (value: unknown): value is number => typeof value === "number" &
 const positive = (value: unknown) => integer(value) && value > 0
 const boolean = (value: unknown) => typeof value === "boolean"
 const playlist = (value: unknown) => value === null || isPlaylistId(value)
-export function isFirstRunFeature(value: unknown): value is FirstRunFeature {
-  return isFeatureId(value) && value !== "sync"
-}
 export function isFeatureSelection(value: unknown): value is readonly FirstRunFeature[] {
   return Array.isArray(value) && value.length <= 11 && value.every(isFirstRunFeature) && new Set(value).size === value.length
 }

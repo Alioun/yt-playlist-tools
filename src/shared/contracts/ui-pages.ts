@@ -118,7 +118,7 @@ export type NotePercentage = "keep" | "immediate" | "half"
 export type NoteAgreeChange = {
   readonly displayedVersion: number
   readonly attempt: number
-  readonly selected: readonly import("./first-run").FirstRunFeature[]
+  readonly selected: readonly import("./vocabulary").FirstRunFeature[]
   readonly syncOn: boolean
   readonly percentage: NotePercentage
 }

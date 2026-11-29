@@ -1,5 +1,4 @@
-import type { FirstRunFeature } from "../contracts/first-run"
-import type { Site } from "../contracts/vocabulary"
+import type { FirstRunFeature, Site } from "../contracts/vocabulary"
 import { featureSettings } from "../model/first-run-view"
 import type { Settings } from "../model/types"
 import type { Snapshot } from "../model/settings-view"

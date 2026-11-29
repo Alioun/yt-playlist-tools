@@ -1,5 +1,5 @@
 import { isJsonValue } from "../contracts/json"
-import type { FirstRunFeature } from "../contracts/first-run"
+import type { FirstRunFeature } from "../contracts/vocabulary"
 import { DecodeError } from "./codec"
 import { decodeDevice } from "./decodeDevice"
 import { decodeSetup } from "./decodeSetup"

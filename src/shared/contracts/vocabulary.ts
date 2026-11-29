@@ -2,6 +2,7 @@ import type { Device } from "../model"
 
 export type Site = "www" | "music"
 export type FeatureId = "auto-add" | "shortcuts" | "quick-save" | "queue-button" | "watch-button" | "card-menu" | "browser-menu" | "music-actions" | "music-keys" | "any-tab-keys" | "gather" | "sync"
+export type FirstRunFeature = Exclude<FeatureId, "sync">
 export type JobId =
   | "account"
   | "accountLabel"
@@ -121,6 +122,9 @@ export function isSite(value: unknown): value is Site {
 }
 export function isFeatureId(value: unknown): value is FeatureId {
   return typeof value === "string" && Object.hasOwn(features, value)
+}
+export function isFirstRunFeature(value: unknown): value is FirstRunFeature {
+  return isFeatureId(value) && value !== "sync"
 }
 export function isJobId(value: unknown): value is JobId {
   return typeof value === "string" && Object.hasOwn(jobs, value)
