@@ -146,20 +146,8 @@ export function monitorWorld(seed = compactSeed()) {
     session: world.session,
     owner: {
       writable: () => !stopped,
-      shared() {
-        throw Error("Synthetic Monitor consumer never changes feature choices")
-      },
-      account() {
-        throw Error("Synthetic Monitor consumer never executes destination jobs")
-      },
       mark() {
         throw Error("Synthetic Monitor consumer never marks a playlist")
-      },
-      recentAdds() {
-        throw Error("Synthetic Monitor consumer never lists an add")
-      },
-      titles() {
-        throw Error("Synthetic Monitor consumer never lists an add")
       }
     },
     async execution() {

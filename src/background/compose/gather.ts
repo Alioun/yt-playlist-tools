@@ -2,8 +2,7 @@ import type { NativeBrowser } from "../adapters/browser"
 import { createGatherBrowser, type GatherBrowser } from "../adapters/gather-browser"
 import { authenticateTab, runtimeTransport, tabTarget, timerDeadline, type RuntimePort } from "../adapters/runtime"
 import type { NativeSender } from "../adapters/sender-origin"
-import type { AddFlow } from "../add-flow/add-flow"
-import { createGather, type Destination, type Gather, type GatherResult, type GatherState, type GatherTarget, type Scope } from "../gather/gather"
+import { createGather, type Destination, type GatherPorts, type Gather, type GatherResult, type GatherState, type GatherTarget, type Scope } from "../gather/gather"
 import { lastLine, progressLine, resultLine, undoLine, waitingLine, type CopyContext, type GatherSummary } from "../gather/copy"
 import { createGatherTriggers, type WakeReason } from "../gather/triggers"
 import type { Registrar } from "../registrar/ports"
@@ -42,7 +41,7 @@ export function composeGather(deps: {
   readonly owner: Owner
   readonly tabs: Tabs
   readonly nativeTabs: Pick<TabNativePort, "query" | "get">
-  readonly addFlow: Pick<AddFlow, "batch" | "undo" | "settle">
+  readonly addFlow: GatherPorts["addFlow"]
   readonly settings: (incognito: boolean) => Promise<Settings | null>
   readonly registrar: Pick<Registrar, "ensure">
   readonly i18n: I18n

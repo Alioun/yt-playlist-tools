@@ -1,8 +1,41 @@
 import { isRouteId, isSetVideoId, type Job, type JobData, type JobFailure, type JobInvocation, type JobOf, type MembershipRow, type Origin, type SetVideoId } from "../../../src/shared/contracts"
 import { isAccountKey, isChannelId, isPlaylistId, isShortcutId, isVideoId, type AccountKey, type PlaylistId, type VideoId } from "../../../src/shared/model"
-import { createAddFlow, type AddFlow, type Answer, type Execution, type Facts, type Feature, type FlowJob, type Mark, type Shared, type Target } from "../../../src/background/add-flow/add-flow"
+import {
+  createAddFlow,
+  type AddFlow,
+  type AddReport,
+  type AddRequest,
+  type Answer,
+  type BatchReport,
+  type BatchRequest,
+  type Execution,
+  type Facts,
+  type Feature,
+  type FlowJob,
+  type Mark,
+  type RemoveReport,
+  type RemoveRequest,
+  type Shared,
+  type Target,
+  type View
+} from "../../../src/background/add-flow/add-flow"
 import { emptySessionRevision, parseSessionMemory, planSessionChange, type SessionPort } from "../../../src/background/store/session-memory"
 import type { JsonObject } from "../../../src/shared/contracts/json"
+
+// An engine whose adds, unticks and gathers each read a fresh view, as a composition loads one per action.
+export type ViewedFlow = Omit<AddFlow, "add" | "remove" | "batch"> & {
+  add(request: AddRequest, origin: Origin): Promise<AddReport>
+  remove(request: RemoveRequest, origin: Origin): Promise<RemoveReport>
+  batch(request: BatchRequest, origin: Origin): Promise<BatchReport>
+}
+export function viewed(flow: AddFlow, view: () => View): ViewedFlow {
+  return {
+    ...flow,
+    add: (request, origin) => flow.add(request, origin, view()),
+    remove: (request, origin) => flow.remove(request, origin, view()),
+    batch: (request, origin) => flow.batch(request, origin, view())
+  }
+}
 
 // An always-confirming session area for instance-level cases. Owner integration lives in tools/fixtures/add-flow-session.
 export function memorySession(): SessionPort & { readonly raw: JsonObject } {
@@ -175,38 +208,43 @@ export function harness(options: { session?: SessionPort; clock?: number; recent
 
   const session = options.session ?? memorySession()
   // Each engine is a new worker: same YouTube world, owner and wall clock, fresh in-memory state.
-  const engine = (port: SessionPort, generation: string): AddFlow =>
-    createAddFlow({
-      async execution(origin) {
-        const id = origin.kind === "tab" ? origin.tabId : serving
-        const tab = tabs.get(id)
-        if (!tab) return null
-        const lane = `tab ${id} load ${tab.load}`
-        return { lane, acct: tab.acct, run: execution(lane) }
-      },
-      owner: {
-        shared: feature => shared.get(feature.kind) ?? { on: true, feedback: true },
-        account(feature, acct) {
-          accountReads.push(feature)
-          return { targets: setups.get(`${acct} ${featureKey(feature)}`) ?? [], created: { ...created } }
+  const mark = (change: Mark, origin: Origin) => {
+    marks.push([change, origin])
+  }
+  // The store-like owner's view reads its maps at each call, so a case can change a setting between actions.
+  const view = (): View => ({
+    shared: feature => shared.get(feature.kind) ?? { on: true, feedback: true },
+    account(feature, acct) {
+      accountReads.push(feature)
+      return { targets: setups.get(`${acct} ${featureKey(feature)}`) ?? [], created: { ...created } }
+    },
+    mark,
+    recentAdds: options.recentAdds ?? false,
+    titles: () => ({ ...options.titles })
+  })
+  const engine = (port: SessionPort, generation: string): ViewedFlow =>
+    viewed(
+      createAddFlow({
+        async execution(origin) {
+          const id = origin.kind === "tab" ? origin.tabId : serving
+          const tab = tabs.get(id)
+          if (!tab) return null
+          const lane = `tab ${id} load ${tab.load}`
+          return { lane, acct: tab.acct, run: execution(lane) }
         },
-        writable: () => writable,
-        mark: (change, origin) => {
-          marks.push([change, origin])
-        },
-        recentAdds: () => options.recentAdds ?? false,
-        titles: () => ({ ...options.titles })
-      },
-      session: port,
-      generation: () => generation,
-      now: () => clock,
-      wait(ms) {
-        delays.push(ms)
-        if (hanging) return new Promise<void>(() => {})
-        clock += ms
-        return Promise.resolve()
-      }
-    })
+        owner: { writable: () => writable, mark },
+        session: port,
+        generation: () => generation,
+        now: () => clock,
+        wait(ms) {
+          delays.push(ms)
+          if (hanging) return new Promise<void>(() => {})
+          clock += ms
+          return Promise.resolve()
+        }
+      }),
+      view
+    )
   const flow = engine(session, "engine")
 
   return {

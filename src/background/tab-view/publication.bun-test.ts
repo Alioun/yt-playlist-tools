@@ -531,7 +531,7 @@ test("internal automatic Undo publishes the actual private skip through the real
     const origin = { kind: "tab", tabId: 9, incognito: true } as const
     const video = videoAt(1),
       stored = h.removal.state().session
-    const added = await h.flow.add({ via: "auto-add", site: "www", video, playlists: [lists.music], channel: null }, origin)
+    const added = await h.actions.flow.add({ via: "auto-add", site: "www", video, playlists: [lists.music], channel: null }, origin)
     if (added.kind !== "report" || !added.undo) throw Error("Missing actual automatic Undo")
     await settle()
     await h.advance(250)

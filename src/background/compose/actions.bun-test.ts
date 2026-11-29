@@ -558,9 +558,8 @@ test("AddFlow learns when this browser created a playlist, so an add to it waits
       initial.local[`cache:${a}`] = { listAt: null, playlists: [], order: {}, created: [{ id: beta, title: "New one", privacy: "PRIVATE", at }], labelAt: null }
     }
   })
-  const view = createAddFlowOwner(store.owner, () => true)
-  await view.load(false, a, "www")
-  expect(view.port.account({ kind: "shortcut", shortcut: "orig01" as never }, a)).toEqual({ targets: [{ playlist: beta }], created: { [beta]: at } })
+  const view = await createAddFlowOwner(store.owner, () => true).load(false, a, "www")
+  expect(view?.account({ kind: "shortcut", shortcut: "orig01" as never }, a)).toEqual({ targets: [{ playlist: beta }], created: { [beta]: at } })
 })
 
 test("the page picker saves this browser's Sort A–Z and last visibility through the store", async () => {

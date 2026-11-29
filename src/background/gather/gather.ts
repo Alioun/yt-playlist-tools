@@ -2,7 +2,7 @@ import type { JobOf, Origin } from "../../shared/contracts"
 import type { AccountKey, PlaylistId, Settings, VideoId } from "../../shared/model"
 import { languageTitle, order, videoOf, type GatherAccess, type GatherLanguage, type GatherOrderedVideo } from "../../shared/rules/gather"
 import type { Deadline } from "../../shared/rpc/rpc"
-import type { AddFlow, BatchOutcomes, BatchRecord, VideoOutcome } from "../add-flow/add-flow"
+import type { AddFlow, BatchOutcomes, BatchRecord, BatchReport, BatchRequest, VideoOutcome } from "../add-flow/add-flow"
 import { sessionAccountCurrent, type GatherClosedTab, type GatherClosing, type GatherRecord, type SessionEdit, type SessionPort, type SessionRevision } from "../store/session-memory"
 import type { GatherNativePort, GatherTab, Requester, Tabs } from "../tabs/ports"
 
@@ -24,7 +24,8 @@ export type GatherTarget =
   | { readonly kind: "signed-out" | "no-tab" }
 export type GatherPorts = {
   readonly native: GatherNativePort
-  readonly addFlow: Pick<AddFlow, "batch" | "undo" | "settle">
+  // `batch` loads its own view of the owner before it runs.
+  readonly addFlow: Pick<AddFlow, "undo" | "settle"> & { batch(request: BatchRequest, origin: Origin): Promise<BatchReport> }
   readonly tabs: Pick<Tabs, "runIn">
   // The canonical owner. Normal gathers' records, `paced` and `kept` go through it; a private window's stay in this module's memory.
   readonly session: Pick<SessionPort, "read" | "change">

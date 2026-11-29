@@ -4,9 +4,9 @@
 
 ```ts
 const flow = createAddFlow({ execution, owner, session: { read: store.readSession, change: store.changeSession }, now: Date.now, wait, generation: () => crypto.randomUUID() })
-const report = await flow.add({ via: "shortcut", site: "www", video, shortcut }, origin)
+const report = await flow.add({ via: "shortcut", site: "www", video, shortcut }, origin, view)
 if (report.kind === "report" && report.toast) show(toastText(report.toast, titles, "www"), report.undo)
-const removed = await flow.remove({ site: "www", video, playlist, opener: "quick-save", tick }, origin)
+const removed = await flow.remove({ site: "www", video, playlist, opener: "quick-save", tick }, origin, view)
 if (removed.kind === "removed") retainForFeedback(removed)
 await flow.undo(handle, origin)
 flow.release(handle)
@@ -20,7 +20,9 @@ await flow.quiesce()
 
 `execution(origin, site)` resolves a page through the later Tabs caller. It returns an account, a `lane` for one page load and seven typed job methods. Every invocation carries its account pin. Each actual request checks owner authority, lane failures, account pauses and its pin after waiting for the lane. The real executor must enforce that pin against the page's live account.
 
-`owner.shared(feature)` captures the feature's switch and Show feedback. For picker operations the later owner resolves `{ kind: "picker", opener }` to the opener's settings. `owner.account(feature, acct)` reads account targets and creation times. `owner.writable()` represents consent and lifecycle authority. `owner.recentAdds()` reads Keep a list of recent adds, and `owner.titles(acct)` names the account's cached playlists, so every add with an added outcome outside a private window lists one Recent adds entry, and its Undo drops it (DATA-52). Each `owner.mark(change, origin)` retains the private-window origin. The store owns private-window refusal. That wiring is not built.
+`owner.writable()` represents consent and lifecycle authority. Each `owner.mark(change, origin)` retains the private-window origin, and the store owns private-window refusal.
+
+Each `add`, `remove` and `batch` takes a `view`, which the caller loads from the owner for that action alone, so a concurrent action in another tab never changes what it reads. A caller whose load fails runs no action. `view.shared(feature)` captures the feature's switch and Show feedback. For picker operations the view resolves `{ kind: "picker", opener }` to the opener's settings. `view.account(feature, acct)` reads account targets and creation times, and is null for an account other than the one the view was loaded for. That ends an add as `no-tab` and an untick as `account-changed`. `view.recentAdds` is Keep a list of recent adds, and `view.titles(acct)` names the account's cached playlists, so every add with an added outcome outside a private window lists one Recent adds entry, and its Undo drops it (DATA-52). `view.mark` skips a mark the view already shows. Undo has no view, so its marks go through `owner.mark`.
 
 `now()` is wall time. It drives recent-add memory, account pauses and new-playlist waits, and every persisted deadline compares across workers. `wait(ms)` serves only the new-playlist wait. AddFlow creates no timer. Shutdown interrupts that wait through its stopping promise.
 

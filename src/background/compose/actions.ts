@@ -1,4 +1,17 @@
-import { createAddFlow, type AccountSettings, type AddFlow, type Feature, type Opener, type Owner, type Shared, type Target } from "../add-flow/add-flow"
+import {
+  createAddFlow,
+  type AccountSettings,
+  type AddFlow,
+  type BatchReport,
+  type BatchRequest,
+  type Feature,
+  type Mark,
+  type Opener,
+  type Owner,
+  type Shared,
+  type Target,
+  type View
+} from "../add-flow/add-flow"
 import { authenticateTab, runtimeTransport, timerDeadline, type RuntimePort, type TabContext } from "../adapters/runtime"
 import type { NativeSender, SenderOriginPorts } from "../adapters/sender-origin"
 import { createTabsExecution } from "../gather/execution"
@@ -26,7 +39,6 @@ import type { PopupAddRequest, PopupRemoveRequest, UiMembershipAnswer, UiRemoveA
 import type { JobOf } from "../../shared/contracts"
 import { cacheRows } from "../../shared/model/account-cache"
 import { decodeSettings } from "../../shared/model/decodeSettings"
-import { defaultSettings } from "../../shared/model/defaults"
 import type { AccountKey, Filter, PlaylistId, Settings, Setup, VideoId } from "../../shared/model"
 import { createRpc } from "../../shared/rpc/rpc"
 
@@ -47,15 +59,11 @@ const switches: Partial<Record<FeatureId, (settings: Settings) => Switch>> = {
 }
 
 /**
- * AddFlow reads the owner synchronously, so each action first loads the tab's projection: shared settings for
- * every feature's switch and Show feedback, Keep a list of recent adds, and the acting account's setup, filters
- * and cached playlist titles (ARC-MSG-05).
+ * AddFlow reads its view synchronously, so each action first loads the tab's projection into a view of its own:
+ * shared settings for every feature's switch and Show feedback, Keep a list of recent adds, and the acting
+ * account's setup, filters and cached playlist titles (ARC-MSG-05). A failed read loads no view.
  */
 export function createAddFlowOwner(owner: Pick<StartingOwner, "readTabProjection" | "readPlaylistCache" | "markPlaylists">, writable: () => boolean) {
-  let settings: Settings = defaultSettings()
-  // Keep a list of recent adds is on by default (DATA-52).
-  let recentAdds = true
-  const accounts = new Map<AccountKey, AccountView>()
   // Cached titles name playlists in toasts and Recent adds; creation times hold an add to a new playlist until it's 30 s old (YT-ADD-39).
   async function cached(acct: AccountKey, incognito: boolean, site: Site): Promise<Pick<AccountView, "titles" | "created">> {
     const read = await owner.readPlaylistCache({ acct, private: incognito }).catch(() => null)
@@ -69,23 +77,55 @@ export function createAddFlowOwner(owner: Pick<StartingOwner, "readTabProjection
       created: Object.fromEntries(read.cache.created.map(row => [row.id, row.at]))
     }
   }
-  async function load(incognito: boolean, acct: AccountKey | null, site: Site): Promise<void> {
-    const read = await owner.readTabProjection({ private: incognito, account: acct === null ? { kind: "unknown" } : { kind: "signed-in", acct } })
-    if (read.kind !== "projection") return
+  // A mark is the setup's own write, so it syncs; a private window writes none (YT-ADD-36).
+  function mark(change: Mark, origin: Origin) {
+    if (origin.kind !== "tab" && origin.kind !== "ui") return
+    void owner.markPlaylists({ acct: change.acct, private: origin.incognito, marks: [{ playlist: change.playlist, mark: change.mark }] }).catch(() => {})
+  }
+  async function load(incognito: boolean, acct: AccountKey | null, site: Site): Promise<View | null> {
+    const read = await owner.readTabProjection({ private: incognito, account: acct === null ? { kind: "unknown" } : { kind: "signed-in", acct } }).catch(() => null)
+    if (read?.kind !== "projection") return null
     const projection = read.projection
-    if (projection.settings.kind === "value") settings = decodeSettings(projection.settings.settings)
-    recentAdds = projection.recentAdds
-    if (projection.account.kind !== "signed-in") return
-    const setup = projection.account.setup
-    const filters = new Map<PlaylistId, Filter>()
-    for (const entry of projection.account.filters) {
-      if (entry.state.kind === "value" || entry.state.kind === "default") filters.set(entry.playlist, structuredClone(entry.state.filter) as Filter)
+    if (projection.settings.kind !== "value") return null
+    const settings = decodeSettings(projection.settings.settings)
+    let account: (AccountView & { readonly acct: AccountKey }) | null = null
+    if (projection.account.kind === "signed-in") {
+      const setup = projection.account.setup
+      const filters = new Map<PlaylistId, Filter>()
+      for (const entry of projection.account.filters) {
+        if (entry.state.kind === "value" || entry.state.kind === "default") filters.set(entry.playlist, structuredClone(entry.state.filter) as Filter)
+      }
+      account = {
+        acct: projection.account.acct,
+        setup: setup.kind === "value" && setup.view.kind === "live" ? (structuredClone(setup.view.setup) as Setup) : null,
+        filters,
+        ...(await cached(projection.account.acct, incognito, site))
+      }
     }
-    accounts.set(projection.account.acct, {
-      setup: setup.kind === "value" && setup.view.kind === "live" ? (structuredClone(setup.view.setup) as Setup) : null,
-      filters,
-      ...(await cached(projection.account.acct, incognito, site))
-    })
+    const of = (acct: AccountKey) => (account?.acct === acct ? account : null)
+    return {
+      shared(feature): Shared {
+        const opener = opened(feature)
+        // Playing now shows only while the YouTube Music section is on, whichever of its features are (YM-POP-10).
+        if (opener === "playing-now") return { on: settings.musicSection, feedback: true }
+        // The popup's own picker sheet answers in place, so no feature switch gates it (UI-POP-14).
+        if (opener === "popup") return { on: true, feedback: true }
+        const current = switches[opener]?.(settings)
+        return { on: current?.on === true, feedback: current?.feedback !== false }
+      },
+      account(feature, acct): AccountSettings | null {
+        const view = of(acct)
+        return view && { targets: targets(feature, view, settings), created: view.created }
+      },
+      mark(change, origin) {
+        // Every confirmed add clears its playlist's mark, so a playlist already in that state costs no store turn.
+        const marks = of(change.acct)?.setup?.marks
+        if (marks && (marks[change.playlist] ?? "clear") === change.mark) return
+        mark(change, origin)
+      },
+      recentAdds: projection.recentAdds,
+      titles: acct => of(acct)?.titles ?? {}
+    }
   }
   function opened(feature: Feature): Opener {
     switch (feature.kind) {
@@ -98,13 +138,13 @@ export function createAddFlowOwner(owner: Pick<StartingOwner, "readTabProjection
         return feature.opener
     }
   }
-  function targets(feature: Feature, view: AccountView | undefined): readonly Target[] {
-    const setup = view?.setup
+  function targets(feature: Feature, view: AccountView, settings: Settings): readonly Target[] {
+    const setup = view.setup
     switch (feature.kind) {
       case "auto-add":
         return (setup?.autoAdd ?? []).map(({ pl }) => {
           const playlist = pl as PlaylistId,
-            filter = view?.filters.get(playlist)
+            filter = view.filters.get(playlist)
           return filter ? { playlist, filter } : { playlist }
         })
       case "shortcut": {
@@ -122,31 +162,8 @@ export function createAddFlowOwner(owner: Pick<StartingOwner, "readTabProjection
         return []
     }
   }
-  const port: Owner = {
-    shared(feature): Shared {
-      const opener = opened(feature)
-      // Playing now shows only while the YouTube Music section is on, whichever of its features are (YM-POP-10).
-      if (opener === "playing-now") return { on: settings.musicSection, feedback: true }
-      // The popup's own picker sheet answers in place, so no feature switch gates it (UI-POP-14).
-      if (opener === "popup") return { on: true, feedback: true }
-      const current = switches[opener]?.(settings)
-      return { on: current?.on === true, feedback: current?.feedback !== false }
-    },
-    account(feature, acct): AccountSettings {
-      return { targets: targets(feature, accounts.get(acct)), created: accounts.get(acct)?.created ?? {} }
-    },
-    writable,
-    // A mark is the setup's own write, so it syncs; a private window writes none (YT-ADD-36).
-    mark(change, origin) {
-      if (origin.kind !== "tab" && origin.kind !== "ui") return
-      // Every confirmed add clears its playlist's mark, so a playlist already in that state costs no store turn.
-      const marks = accounts.get(change.acct)?.setup?.marks
-      if (marks && (marks[change.playlist] ?? "clear") === change.mark) return
-      void owner.markPlaylists({ acct: change.acct, private: origin.incognito, marks: [{ playlist: change.playlist, mark: change.mark }] }).catch(() => {})
-    },
-    recentAdds: () => recentAdds,
-    titles: acct => accounts.get(acct)?.titles ?? {}
-  }
+  // Undo carries no view, so its marks always reach the store.
+  const port: Owner = { writable, mark }
   return { port, load }
 }
 
@@ -159,7 +176,7 @@ export type MusicChecks = "complete" | "incomplete" | "noYouTubeTab"
 export type Actions = {
   readonly flow: AddFlow
   /** A gather's batch, once the projection is loaded, so it records Recent adds only while Keep a list of recent adds is on (DATA-52). */
-  batch: AddFlow["batch"]
+  batch(request: BatchRequest, origin: Origin): Promise<BatchReport>
   /** An explicit add in a tab the background chose, as that tab's account (YT-ANY-05, YT-BM-04). */
   addInTab(tab: ActingTab, request: TabAddRequest): Promise<TabAddReport>
   /** Playing now's save in the tab it read, only while that tab still shows `acct` in the popup's window kind (ARC-ACC-68). */
@@ -217,14 +234,15 @@ export function composeActions(deps: {
     const [known] = await tabs.known({ kind: "tab", tabId: context.origin.tabId })
     return known !== undefined && known.acct === acct && known.privateTab === context.origin.incognito
   }
-  function titlesOf(acct: AccountKey | null, ids: readonly PlaylistId[]): PlaylistTitles {
+  function titlesOf(loaded: View, acct: AccountKey | null, ids: readonly PlaylistId[]): PlaylistTitles {
     if (acct === null) return {}
-    const known = view.port.titles(acct)
+    const known = loaded.titles(acct)
     return Object.fromEntries(ids.flatMap(id => (known[id] ? [[id, known[id]]] : [])))
   }
   async function addIn(tab: ActingTab, acct: AccountKey | null, request: TabAddRequest | PopupAddRequest): Promise<TabAddReport> {
-    await view.load(tab.incognito, acct, tab.site)
-    const { memory: _memory, ...report } = await flow.add(request, { kind: "tab", tabId: tab.tabId, incognito: tab.incognito })
+    const loaded = await view.load(tab.incognito, acct, tab.site)
+    if (!loaded) return { kind: "stopped", outcomes: {}, pending: [], feedback: false, toast: null, undo: null, titles: {} }
+    const { memory: _memory, ...report } = await flow.add(request, { kind: "tab", tabId: tab.tabId, incognito: tab.incognito }, loaded)
     if (report.kind !== "report" && report.kind !== "stopped") return report
     const ids = Object.keys(report.outcomes) as PlaylistId[]
     if (ids.length)
@@ -238,7 +256,7 @@ export function composeActions(deps: {
       report.kind === "report" && report.toast === null && request.via === "picker" && (request.opener === "browser-menu" || request.opener === "any-tab-keys")
         ? toastPlan({ kind: "quick-save", outcomes: report.outcomes as Record<PlaylistId, ExplicitOutcome> }, report.feedback)
         : report.toast
-    return { ...report, toast, titles: titlesOf(acct, ids) } as TabAddReport
+    return { ...report, toast, titles: titlesOf(loaded, acct, ids) } as TabAddReport
   }
   function requestOf(context: TabContext): Requester {
     return { windowId: context.windowId, incognito: context.origin.incognito, activeTabId: context.origin.tabId }
@@ -303,9 +321,10 @@ export function composeActions(deps: {
       },
       async "tab.remove"({ acct, request }, context) {
         if (request.site !== context.site || !(await pinned(context, acct))) return { kind: "no-tab" }
-        await view.load(context.origin.incognito, acct, context.site)
-        const { memory: _memory, ...report } = await flow.remove(request, context.origin)
-        return report.kind === "removed" ? { ...report, titles: titlesOf(acct, [report.playlist]) } : report
+        const loaded = await view.load(context.origin.incognito, acct, context.site)
+        if (!loaded) return { kind: "stopped", removed: false, playlist: request.playlist, video: request.video, undo: null }
+        const { memory: _memory, ...report } = await flow.remove(request, context.origin, loaded)
+        return report.kind === "removed" ? { ...report, titles: titlesOf(loaded, acct, [report.playlist]) } : report
       },
       async "tab.undo"({ acct, request }, context): Promise<TabUndoReport> {
         if (!(await pinned(context, acct))) return { kind: "no-tab" }
@@ -438,8 +457,9 @@ export function composeActions(deps: {
       const [known] = await tabs.known({ kind: "tab", tabId: tab.tabId })
       if (!known) return { kind: "no-tab" }
       if (known.acct !== acct || known.privateTab !== tab.incognito) return { kind: "account-changed" }
-      await view.load(tab.incognito, acct, tab.site)
-      const report = await flow.remove(request, { kind: "tab", tabId: tab.tabId, incognito: tab.incognito })
+      const loaded = await view.load(tab.incognito, acct, tab.site)
+      if (!loaded) return { kind: "failed" }
+      const report = await flow.remove(request, { kind: "tab", tabId: tab.tabId, incognito: tab.incognito }, loaded)
       return report.kind === "removed" ? { kind: "removed", undo: report.undo } : report.kind === "no-tab" ? { kind: "no-tab" } : { kind: "failed" }
     },
     membershipFromPopup: membership,
@@ -460,8 +480,9 @@ export function composeActions(deps: {
       }
     },
     async batch(request, origin) {
-      await view.load(origin.kind === "tab" || origin.kind === "ui" ? origin.incognito : false, request.acct ?? null, "www")
-      return flow.batch(request, origin)
+      const loaded = await view.load(origin.kind === "tab" || origin.kind === "ui" ? origin.incognito : false, request.acct ?? null, "www")
+      if (!loaded) return { kind: "stopped", outcomes: [], pending: [...new Set(request.videos)], undo: null }
+      return flow.batch(request, origin, loaded)
     },
     async settings(incognito) {
       const read = await owner.readTabProjection({ private: incognito, account: { kind: "unknown" } }).catch(() => null)

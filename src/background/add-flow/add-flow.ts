@@ -61,12 +61,18 @@ export type Shared = { on: boolean; feedback: boolean }
 export type AccountSettings = { targets: readonly Target[]; created: Readonly<Partial<Record<PlaylistId, number>>> }
 export type Mark = { acct: AccountKey; playlist: PlaylistId; mark: "missing" | "full" | "clear" }
 export type Owner = {
-  shared(feature: Feature): Shared
-  account(feature: Feature, acct: AccountKey): AccountSettings
   writable(): boolean
   mark(change: Mark, origin: Origin): void
+}
+// What one action read from the owner before it started. Each add, untick and gather gets its own, so no other tab's action changes it.
+export type View = {
+  shared(feature: Feature): Shared
+  // Null for an account other than the one the view was read for.
+  account(feature: Feature, acct: AccountKey): AccountSettings | null
+  // Skips a mark the view already shows.
+  mark(change: Mark, origin: Origin): void
   // `device.recentAdds` (DATA-52). Off, no add is listed in Recent adds.
-  recentAdds(): boolean
+  recentAdds: boolean
   // The account's known playlist titles, for Recent adds. An unknown title is listed as empty.
   titles(acct: AccountKey): Readonly<Partial<Record<PlaylistId, string>>>
 }
@@ -161,10 +167,10 @@ export type UndoReport = MemoryStatus &
   )
 
 export type AddFlow = {
-  add(request: AddRequest, origin: Origin): Promise<AddReport>
-  remove(request: RemoveRequest, origin: Origin): Promise<RemoveReport>
+  add(request: AddRequest, origin: Origin, view: View): Promise<AddReport>
+  remove(request: RemoveRequest, origin: Origin, view: View): Promise<RemoveReport>
   undo(handle: UndoHandle, origin: Origin): Promise<UndoReport>
-  batch(request: BatchRequest, origin: Origin): Promise<BatchReport>
+  batch(request: BatchRequest, origin: Origin, view: View): Promise<BatchReport>
   // Records which of a gather's planned tabs the after-close check read back as gone, in the record's own scope.
   settle(handle: UndoHandle, closed: readonly GatherClosedTab[], origin: Origin): Promise<MemoryReport>
   pause(paused: boolean): Promise<MemoryReport>
@@ -461,8 +467,8 @@ export function createAddFlow(ports: Ports): AddFlow {
     })
   }
 
-  function mark(change: Mark, origin: Origin): void {
-    if (!halted && ports.owner.writable()) ports.owner.mark(change, origin)
+  function mark(marks: Pick<Owner, "mark">, change: Mark, origin: Origin): void {
+    if (!halted && ports.owner.writable()) marks.mark(change, origin)
   }
 
   function observe(exec: Execution, acct: AccountKey, scope: Scope, failure: Failure): ExplicitFailure {
@@ -502,6 +508,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     playlist: PlaylistId,
     video: VideoId,
     origin: Origin,
+    marks: Pick<Owner, "mark">,
     authorized = () => true
   ): Promise<[ExplicitOutcome, Entry | null]> {
     const answer =
@@ -511,12 +518,12 @@ export function createAddFlow(ports: Ports): AddFlow {
     if (answer.kind === "held") return [{ kind: "failed", failure: answer.failure }, null]
     if (answer.kind === "fact") {
       if (answer.fact === "duplicate") return [{ kind: "already-in" }, null]
-      if (answer.fact === "missing" || answer.fact === "full") mark({ acct, playlist, mark: answer.fact }, origin)
+      if (answer.fact === "missing" || answer.fact === "full") mark(marks, { acct, playlist, mark: answer.fact }, origin)
       return [{ kind: "failed", failure: observe(exec, acct, scope, answer.fact) }, null]
     }
     if (!answer.result.ok) return [{ kind: "failed", failure: observe(exec, acct, scope, failureOf(answer.result)) }, null]
     note(scope, [{ kind: "recent", tuple: { acct, playlist, video, at: ports.now() } }], authorities.get(exec))
-    mark({ acct, playlist, mark: "clear" }, origin)
+    mark(marks, { acct, playlist, mark: "clear" }, origin)
     const id = answer.result.data.setVideoId
     // Success means a confirmed new addition. Known membership and duplicate facts never reach this branch.
     const identity: RemovalIdentity = id !== null ? { setVideoId: id } : { videoId: video }
@@ -549,7 +556,8 @@ export function createAddFlow(ports: Ports): AddFlow {
     targets: readonly PlaylistId[],
     created: AccountSettings["created"],
     origin: Origin,
-    written: Written
+    written: Written,
+    view: View
   ): Promise<Written> {
     const early = blocked(exec, acct, scope)
     if (early) {
@@ -582,7 +590,7 @@ export function createAddFlow(ports: Ports): AddFlow {
         written.outcomes[playlist] = { kind: "failed", failure: stop }
         continue
       }
-      const [outcome, entry] = await addOne(exec, request.site, acct, scope, playlist, request.video, origin)
+      const [outcome, entry] = await addOne(exec, request.site, acct, scope, playlist, request.video, origin, view)
       written.outcomes[playlist] = outcome
       if (entry) written.entries.push(entry)
     }
@@ -604,7 +612,8 @@ export function createAddFlow(ports: Ports): AddFlow {
     entries: readonly Entry[],
     revision: SessionRevision | undefined,
     auto: boolean,
-    plan: BatchRecord | null
+    plan: BatchRecord | null,
+    recentAdds: boolean
   ): Promise<UndoHandle | null> {
     const [first, ...rest] = entries.map(entry => ({ video: entry.video, setVideoId: entry.identity.setVideoId ?? null }))
     const refused = plan?.refused?.length ? { refused: plan.refused } : {}
@@ -628,7 +637,7 @@ export function createAddFlow(ports: Ports): AddFlow {
           : { windowId: plan.windowId }
     const record = { id, at: ports.now(), auto, acct, playlist, added: [first, ...rest] as const, ...closedFacts }
     // A private gather is never listed in Recent adds.
-    const recent = scope === "normal" && plan?.recent && ports.owner.recentAdds() ? { recent: { ...plan.recent, at: record.at } } : {}
+    const recent = scope === "normal" && plan?.recent && recentAdds ? { recent: { ...plan.recent, at: record.at } } : {}
     const kept = await remember(scope, [{ kind: "gather", record, ...recent, ...refused }], revision)
     return kept.kind === "remembered" ? { kind: "gather", id } : null
   }
@@ -674,9 +683,17 @@ export function createAddFlow(ports: Ports): AddFlow {
   }
 
   // DATA-52: each add with an *added* outcome is one entry, never from a private window, and its Undo removes it.
-  function listRecent(scope: Scope, acct: AccountKey, request: AddRequest, outcomes: Readonly<Record<PlaylistId, ExplicitOutcome>>, undo: UndoHandle | null, revision: SessionRevision | undefined) {
-    if (scope !== "normal" || !ports.owner.recentAdds()) return
-    const titles = ports.owner.titles(acct)
+  function listRecent(
+    view: View,
+    scope: Scope,
+    acct: AccountKey,
+    request: AddRequest,
+    outcomes: Readonly<Record<PlaylistId, ExplicitOutcome>>,
+    undo: UndoHandle | null,
+    revision: SessionRevision | undefined
+  ) {
+    if (scope !== "normal" || !view.recentAdds) return
+    const titles = view.titles(acct)
     const [first, ...rest] = (Object.keys(outcomes) as PlaylistId[]).filter(id => outcomes[id]?.kind === "added").map(id => ({ id, title: titles[id] ?? "" }))
     if (!first) return
     const feature =
@@ -709,7 +726,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     }
   }
 
-  function add(request: AddRequest, origin: Origin) {
+  function add(request: AddRequest, origin: Origin, view: View) {
     const progress: Written = { outcomes: {}, held: [], entries: [] }
     const early: Record<PlaylistId, Outcome> = {}
     const scope = scopeOf(origin)
@@ -719,7 +736,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     return track<AddReport>(
       async () => {
         const feature = featureOf(request)
-        const shared = ports.owner.shared(feature)
+        const shared = view.shared(feature)
         feedback = shared.feedback
         const quiet: AddReport = { kind: "report", outcomes: {}, toast: null, feedback, undo: null }
         if (!shared.on) return quiet
@@ -728,7 +745,8 @@ export function createAddFlow(ports: Ports): AddFlow {
         const acct = exec.acct
         if (acct === null) return request.via === "auto-add" ? quiet : { kind: "signed-out" }
         reportingAccount = acct
-        const settings = ports.owner.account(feature, acct)
+        const settings = view.account(feature, acct)
+        if (!settings) return { kind: "no-tab" }
         const targets: readonly Target[] =
           "playlist" in request ? [{ playlist: request.playlist }] : request.via === "auto-add" ? settings.targets.filter(({ playlist }) => request.playlists.includes(playlist)) : settings.targets
         if (!targets.length) {
@@ -775,12 +793,12 @@ export function createAddFlow(ports: Ports): AddFlow {
                     early[playlist] = { kind: "skipped" }
                     return false
                   })
-            return write(exec, request, acct, scope, ready, settings.created, origin, progress)
+            return write(exec, request, acct, scope, ready, settings.created, origin, progress, view)
           }
         )
         active()
         const undo = keep({ kind: "add", acct, site: request.site, auto: request.via === "auto-add", entries: written.entries }, scope, exec.lane, authorities.get(exec))
-        listRecent(scope, acct, request, written.outcomes, undo, authorities.get(exec))
+        listRecent(view, scope, acct, request, written.outcomes, undo, authorities.get(exec))
         if (request.via === "auto-add") {
           const outcomes: Record<PlaylistId, Outcome> = { ...early, ...written.outcomes }
           for (const playlist of written.held) outcomes[playlist] = { kind: "failed", failure: "membership-unreadable" }
@@ -809,19 +827,20 @@ export function createAddFlow(ports: Ports): AddFlow {
     )
   }
 
-  function remove(request: RemoveRequest, origin: Origin) {
+  function remove(request: RemoveRequest, origin: Origin, view: View) {
     let removed = false
     let reportingAccount: AccountKey | null = null
     const scope = scopeOf(origin)
     return track<RemoveReport>(
       async () => {
-        const { feedback } = ports.owner.shared({ kind: "picker", opener: request.opener })
+        const { feedback } = view.shared({ kind: "picker", opener: request.opener })
         const exec = await ports.execution(origin, request.site)
         if (!exec) return { kind: "no-tab" }
         const acct = exec.acct
         if (acct === null) return { kind: "signed-out" }
         reportingAccount = acct
-        const autoAdd = ports.owner.account({ kind: "auto-add" }, acct).targets
+        const autoAdd = view.account({ kind: "auto-add" }, acct)?.targets
+        if (!autoAdd) return { kind: "failed", failure: "account-changed" }
         if (await load()) return { kind: "failed", failure: "not-sent" }
         if (normal) authorities.set(exec, normal.revision)
         const key = tuple(acct, request.playlist, request.video)
@@ -959,7 +978,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     const membership = await read(exec, record.acct, scope, entry.video)
     if (membership.kind === "failed") return membership.failure
     if (!holds(membership, entry.playlist)) {
-      const [outcome] = await addOne(exec, record.site, record.acct, scope, entry.playlist, entry.video, origin, authorized)
+      const [outcome] = await addOne(exec, record.site, record.acct, scope, entry.playlist, entry.video, origin, ports.owner, authorized)
       if (outcome.kind === "failed") return outcome.failure
     }
     record.entries = []
@@ -1031,7 +1050,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     return null
   }
 
-  function batch(request: BatchRequest, origin: Origin) {
+  function batch(request: BatchRequest, origin: Origin, view: View) {
     let reportingAccount: AccountKey | null = null
     const videos = [...new Set(request.videos)]
     const outcomes = new Map<VideoId, VideoOutcome>()
@@ -1097,7 +1116,7 @@ export function createAddFlow(ports: Ports): AddFlow {
               const answer = await send(exec, acct, scope, () => exec.run.addBatch({ job: { kind: "addBatch", playlistId: request.playlist, videoIds: chunk }, acct }))
               const failure = answer.kind === "held" ? answer.failure : answer.kind === "fact" ? answer.fact : answer.kind === "result" && !answer.result.ok ? failureOf(answer.result) : null
               if (failure !== null) {
-                if (failure === "missing" || failure === "full") mark({ acct, playlist: request.playlist, mark: failure }, origin)
+                if (failure === "missing" || failure === "full") mark(view, { acct, playlist: request.playlist, mark: failure }, origin)
                 const seen = observe(exec, acct, scope, failure)
                 fail(chunk, seen)
                 fail(later, unsent(seen))
@@ -1122,12 +1141,12 @@ export function createAddFlow(ports: Ports): AddFlow {
                   note(scope, [{ kind: "recent", tuple: { acct, playlist: request.playlist, video: result.videoId, at: ports.now() } }], authorities.get(exec))
                 }
               }
-              if (results.some(result => result.setVideoId !== undefined)) mark({ acct, playlist: request.playlist, mark: "clear" }, origin)
+              if (results.some(result => result.setVideoId !== undefined)) mark(view, { acct, playlist: request.playlist, mark: "clear" }, origin)
             }
             active()
             const plan = request.record ? await request.record(observed()) : null
             active()
-            const undo = await keepGather(scope, acct, request.playlist, entries, authorities.get(exec), request.auto, plan)
+            const undo = await keepGather(scope, acct, request.playlist, entries, authorities.get(exec), request.auto, plan, view.recentAdds)
             return { kind: "report", outcomes: observed(), undo, ...(exec.served ? { served: exec.served() } : {}) }
           }
         )

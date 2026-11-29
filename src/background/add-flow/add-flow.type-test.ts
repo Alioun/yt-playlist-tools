@@ -1,9 +1,10 @@
 import type { Origin } from "../../shared/contracts"
 import type { AccountKey, ChannelId, PlaylistId, ShortcutId, VideoId } from "../../shared/model"
 import type { PrivateSkipRequest, PrivateSkipRead } from "./add-flow"
-import type { AddFlow, AddReport, AddRequest, Answer, BatchReport, BatchRequest, Execution, RemoveReport, RemoveRequest, UndoHandle, UndoReport } from "./add-flow"
+import type { AddFlow, AddReport, AddRequest, Answer, BatchReport, BatchRequest, Execution, RemoveReport, RemoveRequest, UndoHandle, UndoReport, View } from "./add-flow"
 
 declare const flow: AddFlow
+declare const view: View
 declare const exec: Execution
 declare const origin: Origin
 declare const video: VideoId
@@ -21,9 +22,9 @@ export const accepted: AddRequest[] = [
   { via: "picker", site: "www", video, playlist, opener: "watch-button" },
   { via: "choose-shortcut", site: "www", video, playlist, opener: "shortcuts" }
 ]
-export const report: Promise<AddReport> = flow.add(quick, origin)
-export const untick: Promise<RemoveReport> = flow.remove({ site: "www", video, playlist, opener: "quick-save", tick: null }, origin)
-export const gathered: Promise<BatchReport> = flow.batch({ playlist, videos: [video], auto: false }, origin)
+export const report: Promise<AddReport> = flow.add(quick, origin, view)
+export const untick: Promise<RemoveReport> = flow.remove({ site: "www", video, playlist, opener: "quick-save", tick: null }, origin, view)
+export const gathered: Promise<BatchReport> = flow.batch({ playlist, videos: [video], auto: false }, origin, view)
 export const undone: Promise<UndoReport> = flow.undo({ kind: "gather", id: "engine:1" }, origin)
 export const drained: Promise<void> = flow.quiesce()
 declare const privateContext: PrivateSkipRequest

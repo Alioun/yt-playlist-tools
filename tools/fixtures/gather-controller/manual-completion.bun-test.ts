@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test"
-import { createAddFlow, type Owner } from "../../../src/background/add-flow/add-flow"
+import { createAddFlow } from "../../../src/background/add-flow/add-flow"
 import { createGatherBrowser, type GatherBrowser } from "../../../src/background/adapters/gather-browser"
 import { createTabsExecution } from "../../../src/background/gather/execution"
 import { createGather } from "../../../src/background/gather/gather"
 import { a, nativeTab, signedIn } from "../tabs/harness"
 import { gatherFixture, later, normalWindow, privateWindow, video, watch } from "./harness"
+import { viewed } from "../add-flow/harness"
 
 const v = [1, 2, 3, 4, 5].map(video)
 // Everything the owner holds outside storage.session: local and sync.
@@ -292,14 +293,8 @@ describe("the real AddFlow execution adapter over Tabs", () => {
       return { ok: false, reason: "unavailable" }
     }
     // The settings owner is the composition's Store port. Only the page-native job runner and the browser tab strip are fakes.
-    const owner: Owner = {
-      shared: () => ({ on: true, feedback: true }),
-      account: () => ({ targets: [], created: {} }),
-      writable: () => true,
-      mark: () => {},
-      recentAdds: () => true,
-      titles: () => ({})
-    }
+    const owner = { writable: () => true, mark: () => {} }
+    const view = () => ({ shared: () => ({ on: true, feedback: true }), account: () => ({ targets: [], created: {} }), mark: () => {}, recentAdds: true, titles: () => ({}) })
     const flow = createAddFlow({
       execution: createTabsExecution(f.tabs.engine, async origin => ({ windowId: origin.windowId, incognito: origin.incognito, activeTabId: 10 })),
       owner,
@@ -308,7 +303,7 @@ describe("the real AddFlow execution adapter over Tabs", () => {
       wait: async () => {},
       generation: () => "adapter"
     })
-    const gather = createGather({ ...f.ports(), addFlow: flow })
+    const gather = createGather({ ...f.ports(), addFlow: viewed(flow, view) })
     const gathered = await f.drive(gather.now(normalWindow))
     expect(gathered).toMatchObject({ kind: "playlist", saved: 2, closed: 2 })
     expect(jobs.length > 0 && jobs.every(job => job.startsWith("10:"))).toBe(true)
