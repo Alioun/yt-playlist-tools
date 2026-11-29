@@ -10,6 +10,7 @@ import type { Feedback } from "../../kit/feedback"
 import type { OverlayKit } from "../../kit/overlay"
 import type { ToastContent, ToastHandle } from "../../kit/toaster/types"
 import type { ThumbnailCorner } from "../../../shared/model/validation"
+import { endCardOf, type EndCard } from "./end-cards"
 import { glyph } from "./glyphs"
 import { busy, failedForMs, idle, outcomeOf, pageOutcomes, settled, toastOf, visuals, type QueueEntry, type QueueOutcome } from "./model"
 
@@ -192,6 +193,19 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     announce(outcome, title, video, revision, after.feedback)
   }
 
+  /** A click on an end card while the queue plays puts that video next and plays it. YouTube would put it behind the next entry. */
+  async function playNext(card: EndCard) {
+    const answer = await page.run<JobOf<"queuePlayNext">>({ job: { kind: "queuePlayNext", videoId: card.videoId } })
+    if (scope.disposed || answer.ok) return
+    // Unavailable means nothing was sent, so YouTube's own click still plays the video. A synthetic click passes our listener.
+    if (answer.reason === "unavailable") {
+      if (card.link.isConnected) card.link.click()
+      return
+    }
+    const kind = answer.reason === "unconfirmed" ? "unconfirmed" : "failed"
+    context.feedback.use(scope)?.toaster.show({ text: text.toast(kind, card.title), tone: tones[kind], auto: false, action: null })
+  }
+
   const address = () => document.location.pathname + document.location.search
   let shownAt = address()
   let stopNav: Dispose = nothing
@@ -220,6 +234,13 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
   scope.on(document, "focusin", refresh, true)
   scope.on(document, "pointerout", event => { if (event.relatedTarget === null) conceal() }, true)
   scope.on(document, "fullscreenchange", refresh)
+  scope.on(document, "click", event => {
+    const card = endCardOf(event, document)
+    if (!card || !authority(view.read())?.working) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    void playNext(card)
+  }, true)
 }
 
 export const queueButton: FeatureDefinition<"www", QueueButtonServices> = { id: "queue-button", start }

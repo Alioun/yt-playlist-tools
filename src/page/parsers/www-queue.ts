@@ -5,7 +5,8 @@ import type { VideoId } from "../../shared/model/validation"
 import { field, parseTargetVideo } from "../read-parsers"
 
 export type QueueEntry = { videoId: VideoId; setVideoId: SetVideoId }
-export type QueuePanel = { listId: QueueListId; entries: QueueEntry[] }
+/** `current` is the playing entry, null when the playing video is YouTube's display row ahead of the list, and undefined when unknown. */
+export type QueuePanel = { listId: QueueListId; entries: QueueEntry[]; current?: SetVideoId | null }
 export type QueueCard = { videoId: VideoId; command: Record<string, unknown> }
 /** videoId is the video of the added entry that setVideoId names. */
 export type QueueAnswer = { status: string | undefined; setVideoId: SetVideoId | undefined; videoId: VideoId | undefined; noisy: boolean }
@@ -34,14 +35,34 @@ export function parseQueuePanel(candidates: unknown): QueuePanel | undefined {
     if (!Array.isArray(contents)) return undefined
     const entries: QueueEntry[] = []
     const seen = new Set<string>()
-    for (const item of contents) {
+    let current: SetVideoId | null | undefined
+    const at = field(data, "currentIndex")
+    for (const [index, item] of contents.entries()) {
       const entry = panelEntry(item)
+      if (index === at) current = entry === null ? null : entry?.setVideoId
       if (entry === null) continue
       if (!entry || seen.has(entry.setVideoId)) return undefined
       seen.add(entry.setVideoId)
       entries.push(entry)
     }
-    return { listId, entries }
+    return { listId, entries, ...(current === undefined ? {} : { current }) }
+  }
+  return undefined
+}
+/** The command YouTube runs when its queue row for this entry is clicked. */
+export function parseQueueRowCommand(candidates: unknown, listId: QueueListId, setVideoId: SetVideoId): Record<string, unknown> | undefined {
+  if (!Array.isArray(candidates)) return undefined
+  for (const data of candidates) {
+    if (field(data, "playlistId") !== listId) continue
+    const contents = field(data, "contents")
+    if (!Array.isArray(contents)) return undefined
+    for (const item of contents) {
+      const renderer = field(item, "playlistPanelVideoRenderer")
+      if (field(renderer, "playlistSetVideoId") !== setVideoId) continue
+      const command = field(renderer, "navigationEndpoint")
+      return record(command) && record(command.watchEndpoint) ? command : undefined
+    }
+    return undefined
   }
   return undefined
 }

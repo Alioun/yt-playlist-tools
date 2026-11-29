@@ -1,12 +1,12 @@
 import type { BreakageKind, JobFailure, JobOf, QueueListId, SetVideoId } from "../../shared/contracts"
 import type { PageJobResult } from "../../shared/contracts/page"
 import type { VideoId } from "../../shared/model/validation"
-import { hasQueueList, isQueueToast, parseQueueAnswer, parseQueueCard, parseQueuePanel } from "../parsers/www-queue"
+import { hasQueueList, isQueueToast, parseQueueAnswer, parseQueueCard, parseQueuePanel, parseQueueRowCommand } from "../parsers/www-queue"
 import type { QueueAnswer, QueueCard, QueuePanel } from "../parsers/www-queue"
 import { parseTargetVideo } from "../read-parsers"
 import type { GatewayClock, JobScope } from "./lanes"
 import type { AttemptContext, Dispatch, HttpAnswer, PageUiRoute, RequestRoute } from "./port"
-import { queueAddEdit, queueList, queueRefresh, queueRemoveEdit } from "./requests"
+import { queueAddEdit, queueList, queueMoveAfter, queueRefresh, queueRemoveEdit } from "./requests"
 import type { QueueCommand } from "./requests"
 
 export interface WwwQueuePort {
@@ -20,7 +20,7 @@ export interface WwwQueuePort {
   onMenu(target: Element, at: { x: number; y: number }, opened: () => void): () => void
   openMenu(target: Element): unknown
 }
-export type QueueRoutes = { add: RequestRoute; undo: RequestRoute; list: RequestRoute; menu: PageUiRoute }
+export type QueueRoutes = { add: RequestRoute; undo: RequestRoute; next: RequestRoute; list: RequestRoute; menu: PageUiRoute }
 type Outcome = { kind: "answer"; answer: HttpAnswer; parsed: QueueAnswer } | { kind: "lost" } | { kind: "timeout" }
 type Dispatched =
   | { kind: "not-sent"; cause: "missing" | "preflight" }
@@ -37,6 +37,7 @@ const listChecks = [0, 250, 750, 1_500, 3_000, 5_000, 7_500]
 const removalAnswer = 1_500
 const laneMargin = 100
 const unavailable: JobFailure = { ok: false, reason: "unavailable" }
+const unconfirmed: JobFailure = { ok: false, reason: "unconfirmed" }
 
 export function createWwwQueue(options: {
   port: WwwQueuePort
@@ -389,6 +390,69 @@ export function createWwwQueue(options: {
     }
   }
 
+  /** Puts an end-screen video right after the playing entry and plays it, so the rest of the queue keeps its order. */
+  async function playNext(job: JobOf<"queuePlayNext">, scope: JobScope): Promise<PageJobResult<JobOf<"queuePlayNext">>> {
+    const route = routes.next
+    const before = panel(route)
+    // Only a failure before the first edit is unavailable, since the tab then leaves the click to YouTube.
+    if (!before || before.current === undefined || before.entries.some(entry => entry.videoId === job.videoId)) return unavailable
+    const { listId, current } = before
+    const owned = new Set<() => void>()
+    try {
+      const added = await send(queueAddEdit(listId, job.videoId), scope, route)
+      const blocked = notSent(added, route)
+      if (blocked || added.kind !== "sent") return blocked ?? unavailable
+      owned.add(added.stop)
+      await within(added.settled, scope, addWindow)
+      const answer = added.outcome()
+      const refusal = rejected(answer)
+      if (refusal) {
+        refused(refusal, route)
+        return refusal
+      }
+      const entry = answer?.kind === "answer" && answer.parsed.status === "STATUS_SUCCEEDED" && answer.parsed.videoId === job.videoId ? answer.parsed.setVideoId : undefined
+      if (!entry) {
+        uncertain(answer, route)
+        return unconfirmed
+      }
+      const moved = await send(queueMoveAfter(listId, entry, current), scope, route)
+      if (moved.kind !== "sent") {
+        notSent(moved, route)
+        return unconfirmed
+      }
+      owned.add(moved.stop)
+      await within(moved.settled, scope, confirmWindow)
+      const moveAnswer = moved.outcome()
+      const moveRefusal = rejected(moveAnswer)
+      if (moveRefusal) refused(moveRefusal, route)
+      else uncertain(moveAnswer, route)
+      if (moveAnswer?.kind !== "answer" || moveRefusal) return unconfirmed
+      // YouTube refreshes its queue after an add on its own, but not after a move.
+      const refresh = await send(queueRefresh(listId), scope, route)
+      if (refresh.kind === "not-sent") notice(refresh.cause === "missing" ? "missing" : "threw", route)
+      if (refresh.kind === "sent") owned.add(refresh.stop)
+      let command: Record<string, unknown> | undefined
+      await observe(scope, addChecks, addWindow, () => {
+        const now = panel(route)
+        if (now?.listId !== listId) return false
+        const playing = current === null ? -1 : now.entries.findIndex(item => item.setVideoId === current)
+        if ((current !== null && playing < 0) || now.entries[playing + 1]?.setVideoId !== entry) return false
+        command = parseQueueRowCommand(port.panel(), listId, entry)
+        return command !== undefined
+      })
+      if (!command || !scope.active || disposed) return unconfirmed
+      const played = await send({ endpoint: command }, scope, route)
+      if (played.kind !== "sent") {
+        notSent(played, route)
+        return unconfirmed
+      }
+      played.stop()
+      return { ok: true, data: { played: true }, route: route.id }
+    } finally {
+      for (const stop of owned) stop()
+    }
+  }
+
   async function addList(job: JobOf<"queueAddList">, scope: JobScope): Promise<PageJobResult<JobOf<"queueAddList">>> {
     const route = routes.list
     const before = panel(route)
@@ -493,6 +557,7 @@ export function createWwwQueue(options: {
   return {
     add,
     undo,
+    playNext,
     addList,
     menu,
     dispose() {

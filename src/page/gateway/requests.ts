@@ -54,6 +54,10 @@ export function queueAddEdit(listId: QueueListId, videoId: VideoId): QueueComman
 export function queueRemoveEdit(listId: QueueListId, setVideoId: SetVideoId): QueueCommand {
   return { endpoint: edit(listId, [{ action: "ACTION_REMOVE_VIDEO", setVideoId }]).endpoint }
 }
+/** Without a predecessor YouTube moves the entry to the front of the list, behind its display row for the first video. */
+export function queueMoveAfter(listId: QueueListId, setVideoId: SetVideoId, predecessor: SetVideoId | null): QueueCommand {
+  return { endpoint: edit(listId, [{ action: "ACTION_MOVE_VIDEO_AFTER", setVideoId, ...(predecessor === null ? {} : { movedSetVideoIdPredecessor: predecessor }) }]).endpoint }
+}
 export function queueRefresh(listId: QueueListId): QueueCommand {
   return { endpoint: { refreshPlaylistCommand: { listId } } }
 }
@@ -103,7 +107,19 @@ export function isWrite(job: Job): boolean {
   return ["add", "remove", "addBatch", "removeBatch", "save", "unsave", "create"].includes(job.kind)
 }
 export function needsAccount(job: Job): boolean {
-  return !["channelOf", "resolveChannel", "queueAdd", "queueUndo", "queueAddList", "openCardMenu", "queueInsert", "queueRemove", "queueRemoveIds", "queueMove", "queueReinsert", "navigate"].includes(
-    job.kind
-  )
+  return ![
+    "channelOf",
+    "resolveChannel",
+    "queueAdd",
+    "queueUndo",
+    "queuePlayNext",
+    "queueAddList",
+    "openCardMenu",
+    "queueInsert",
+    "queueRemove",
+    "queueRemoveIds",
+    "queueMove",
+    "queueReinsert",
+    "navigate"
+  ].includes(job.kind)
 }

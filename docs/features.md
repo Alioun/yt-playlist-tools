@@ -10,7 +10,7 @@ What Perchling for YouTube™ 2.0 does. Every feature starts off, and nothing ru
 - **Playlist shortcuts.** Up to 20 keys, each saving to its own playlist, with your own labels. Alt+W saves to Watch Later. Shortcuts don't fire while you type, and Ctrl shortcuts work.
 - **Auto-add.** Saves the videos you actually watch to playlists you pick, once you've watched enough of each. You set how much for each playlist, and channel filters allow or deny channels. Shorts too, if you want. It never adds a video twice.
 - **Watch-page button.** Shows auto-add's status under the video, with Save to any playlist.
-- **Queue button on thumbnails.** Adds a video to the end of the queue, with Undo.
+- **Queue button on thumbnails.** Adds a video to the end of the queue, with Undo. While a queue plays, a click on a video in YouTube's end screen plays it next and keeps the rest of the queue in order.
 - **Card menu.** Right-click a video for YouTube's own ⋮ menu.
 - **Save from the browser's menu.** Adds Save to ▸ to the browser's right-click menu on YouTube video links and watch pages.
 - **Create playlists** from any chooser.

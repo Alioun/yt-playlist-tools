@@ -142,6 +142,7 @@ const fixtures = {
   videoInfo: { job: { kind: "videoInfo" }, data: videoInfo },
   queueAdd: { job: { kind: "queueAdd", videoId: video }, data: { confirmed: false, quiet: true } },
   queueUndo: { job: { kind: "queueUndo", listId, setVideoId: setId }, data: null },
+  queuePlayNext: { job: { kind: "queuePlayNext", videoId: video }, data: { played: true } },
   queueAddList: { job: { kind: "queueAddList", videoIds: [video, video2] }, data: { confirmed: false, count: 1 } },
   openCardMenu: { job: { kind: "openCardMenu", videoId: video, at: { x: 10, y: 20 } }, data: null },
   itemInfo: { job: { kind: "itemInfo" }, data: item },
@@ -571,7 +572,7 @@ describe("account boundary and catalogue support", () => {
   })
   test("reports catalogue support independently of routes and availability", () => {
     const both = new Set(["account", "accountLabel", "membership", "create"])
-    const www = new Set(["playlists", "add", "remove", "addBatch", "removeBatch", "channelOf", "resolveChannel", "videoInfo", "queueAdd", "queueUndo", "queueAddList", "openCardMenu"])
+    const www = new Set(["playlists", "add", "remove", "addBatch", "removeBatch", "channelOf", "resolveChannel", "videoInfo", "queueAdd", "queueUndo", "queuePlayNext", "queueAddList", "openCardMenu"])
     for (const { job } of Object.values(fixtures)) {
       expect(supportsJob("www", job.kind)).toBe(both.has(job.kind) || www.has(job.kind))
       expect(supportsJob("music", job.kind)).toBe(both.has(job.kind) || !www.has(job.kind))

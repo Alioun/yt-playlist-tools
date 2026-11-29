@@ -19,6 +19,7 @@ export type JobId =
   | "videoInfo"
   | "queueAdd"
   | "queueUndo"
+  | "queuePlayNext"
   | "queueAddList"
   | "openCardMenu"
   | "itemInfo"
@@ -82,6 +83,7 @@ const jobs = {
   videoInfo: true,
   queueAdd: true,
   queueUndo: true,
+  queuePlayNext: true,
   queueAddList: true,
   openCardMenu: true,
   itemInfo: true,

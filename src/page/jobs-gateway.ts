@@ -21,8 +21,8 @@ import type { createMusicQueueEdits } from "./gateway/music-queue-edit"
 import type { createMusicLibrary } from "./gateway/music-library"
 import type { Jobs, JobContext } from "./jobs-port"
 
-type QueueJobId = "queueAdd" | "queueUndo" | "queueAddList" | "openCardMenu"
-const queueJobs: readonly QueueJobId[] = ["queueAdd", "queueUndo", "queueAddList", "openCardMenu"]
+type QueueJobId = "queueAdd" | "queueUndo" | "queuePlayNext" | "queueAddList" | "openCardMenu"
+const queueJobs: readonly QueueJobId[] = ["queueAdd", "queueUndo", "queuePlayNext", "queueAddList", "openCardMenu"]
 type MusicJobId = "queueInsert" | "queueRemove" | "queueRemoveIds" | "queueMove" | "queueReinsert" | "like" | "library" | "navigate"
 const musicJobs: readonly MusicJobId[] = ["queueInsert", "queueRemove", "queueRemoveIds", "queueMove", "queueReinsert", "like", "library", "navigate"]
 
@@ -130,9 +130,10 @@ export function createJobsGateway(options: {
   function queueRoutes() {
     const add = commandRoute("queueAdd"),
       undo = commandRoute("queueUndo"),
+      next = commandRoute("queuePlayNext"),
       list = commandRoute("queueAddList")
     const menu = table.openCardMenu.find((route): route is PageUiRoute => route.kind === "page-ui")
-    return add && undo && list && menu ? { add, undo, list, menu } : undefined
+    return add && undo && next && list && menu ? { add, undo, next, list, menu } : undefined
   }
   const routesForQueue = site === "www" ? queueRoutes() : undefined
   const queue =
@@ -162,6 +163,8 @@ export function createJobsGateway(options: {
       }
       case "queueUndo":
         return lanes.run("app-state", scope => queue.undo(job, scope), budget)
+      case "queuePlayNext":
+        return lanes.run("app-state", scope => queue.playNext(job, scope), budget)
       case "queueAddList":
         return lanes.run("app-state", scope => queue.addList(job, scope), budget)
     }

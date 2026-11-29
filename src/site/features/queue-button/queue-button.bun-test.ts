@@ -541,3 +541,74 @@ test("host disposal releases every listener, deadline and host", async () => {
   expect(f.scopes.every(scope => scope.disposed && scope.resourceCount === 0)).toBe(true)
   expect(f.timers.count).toBe(0)
 })
+
+/** YouTube's suggestion grid at a video's end, beside its queue panel. */
+function endScreen(queue = true) {
+  const player = document.createElement("div")
+  player.id = "movie_player"
+  player.innerHTML = `<div class="ytp-fullscreen-grid-stills-container"><a class="ytp-modern-videowall-still" href="https://www.youtube.com/watch?v=${videoB}" data-is-list="false" data-is-mix="false"><span class="ytp-modern-videowall-still-info-title">End card video</span></a></div>`
+  const panel = document.createElement("ytd-playlist-panel-renderer")
+  panel.setAttribute("playlist-type", queue ? "TLPQ" : "PLsynthetic")
+  document.body.append(player, panel)
+  const link = player.querySelector("a")
+  if (!link) throw new Error("Missing end card")
+  let youtube = 0
+  link.addEventListener("click", event => { youtube++; event.preventDefault() })
+  return { link, youtube: () => youtube, remove: () => { player.remove(); panel.remove() } }
+}
+function clickCard(link: Element, init: MouseEventInit = {}, trusted = true) {
+  const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...init })
+  if (trusted) Object.defineProperty(event, "isTrusted", { value: true })
+  link.dispatchEvent(event)
+  return event
+}
+
+test("a click on an end card while the queue plays puts that video next, and YouTube never sees the click", async () => {
+  const f = await setup()
+  const screen = endScreen()
+  try {
+    f.respond(async () => ({ ok: true, data: { played: true }, route: f.route }))
+    const event = clickCard(screen.link)
+    await settle()
+    expect(event.defaultPrevented).toBe(true)
+    expect(screen.youtube()).toBe(0)
+    expect(f.runs("queuePlayNext").map(run => JSON.stringify(run.job))).toEqual([JSON.stringify({ kind: "queuePlayNext", videoId: videoB })])
+    expect(f.toast()).toBeNull()
+  } finally { screen.remove() }
+})
+
+test("YouTube keeps an end-card click without a queue, with a modifier, from a script, or while the feature is off", async () => {
+  const f = await setup()
+  const plain = endScreen(false)
+  try {
+    clickCard(plain.link)
+    expect(plain.youtube()).toBe(1)
+  } finally { plain.remove() }
+  const screen = endScreen()
+  try {
+    clickCard(screen.link, { ctrlKey: true })
+    clickCard(screen.link, {}, false)
+    await f.publish(queueView({ on: false }))
+    clickCard(screen.link)
+    await settle()
+    expect(screen.youtube()).toBe(3)
+    expect(f.runs("queuePlayNext")).toHaveLength(0)
+  } finally { screen.remove() }
+})
+
+test("an end-card click the page could not start goes back to YouTube, and a refused one says so", async () => {
+  const f = await setup()
+  const screen = endScreen()
+  try {
+    f.respond(async () => ({ ok: false, reason: "unavailable" }))
+    clickCard(screen.link)
+    await settle()
+    expect(screen.youtube()).toBe(1)
+    expect(f.runs("queuePlayNext")).toHaveLength(1)
+    f.respond(async () => ({ ok: false, reason: "failed" }))
+    clickCard(screen.link)
+    await settle()
+    expect(screen.youtube()).toBe(1)
+    expect(f.toast()?.content.text).toBe("Couldn't add “End card video”")
+  } finally { screen.remove() }
+})

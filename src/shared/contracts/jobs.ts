@@ -35,6 +35,8 @@ export type JobInputById = {
   /** The video that was clicked. The page adds no other, whatever the card holds by then. */
   queueAdd: { videoId: VideoId }
   queueUndo: { listId: QueueListId; setVideoId: SetVideoId }
+  /** The end-screen video to play now, ahead of the rest of the queue. */
+  queuePlayNext: { videoId: VideoId }
   queueAddList: { videoIds: VideoId[] }
   /** `at` is the right-click's viewport point, where the menu opens. */
   openCardMenu: { videoId: VideoId; at: { x: number; y: number } }
@@ -76,6 +78,7 @@ export type JobDataById = {
   videoInfo: VideoInfo
   queueAdd: QueueAddData
   queueUndo: null
+  queuePlayNext: { played: true }
   queueAddList: { confirmed: boolean; count: number }
   openCardMenu: null
   itemInfo: ItemInfo
@@ -143,6 +146,7 @@ const inputFields = {
   videoInfo: {},
   queueAdd: { videoId: isVideoId },
   queueUndo: { listId: isQueueListId, setVideoId: isSetVideoId },
+  queuePlayNext: { videoId: isVideoId },
   queueAddList: { videoIds: v => list(v, isVideoId, 1, 199) },
   openCardMenu: { videoId: isVideoId, at: v => shape(v, { x: finite, y: finite }) },
   itemInfo: {},
@@ -208,6 +212,7 @@ const dataGuards = {
   queueAdd: v =>
     shape(v, { confirmed: x => x === false, quiet: boolean }) || shape(v, { confirmed: x => x === true, quiet: boolean }, { undo: x => shape(x, { listId: isQueueListId, setVideoId: isSetVideoId }) }),
   queueUndo: noData,
+  queuePlayNext: v => shape(v, { played: x => x === true }),
   queueAddList: (v, job) =>
     job.kind === "queueAddList" &&
     shape(v, { confirmed: boolean, count: integer }) &&
@@ -295,6 +300,7 @@ const jobSites = {
   videoInfo: ["www"],
   queueAdd: ["www"],
   queueUndo: ["www"],
+  queuePlayNext: ["www"],
   queueAddList: ["www"],
   openCardMenu: ["www"],
   itemInfo: ["music"],

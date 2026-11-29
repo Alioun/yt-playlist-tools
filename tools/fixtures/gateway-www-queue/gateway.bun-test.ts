@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { parseQueueCard, parseQueuePanel } from "../../../src/page/parsers/www-queue"
 import type { JobOf } from "../../../src/shared/contracts"
-import { isPlaylistId } from "../../../src/shared/model/validation"
+import { isPlaylistId, isVideoId } from "../../../src/shared/model/validation"
 import {
   added,
   answer,
@@ -414,6 +414,122 @@ test("Undo sends nothing for an unreadable panel or the same entry ID under anot
   expect(await second).toEqual({ ok: false, reason: "failed" })
   expect(other.calls.length).toBe(0)
   released(other)
+})
+
+const videoC = checked(isVideoId, "queueVideoC")
+const rowCommand = (videoId: string, setVideoId: string) => ({ watchEndpoint: { videoId, playlistId: listA, playlistSetVideoId: setVideoId } })
+/** The queue as YouTube's panel shows it: an optional display row for the first video, each entry's row command, and the playing row. */
+function playing(w: QueueWorld, at: string | null, display = false) {
+  w.port.panel = () => {
+    if (!w.state.listId) return undefined
+    const rows = w.state.entries.map(item => ({
+      playlistPanelVideoRenderer: { videoId: item.videoId, playlistSetVideoId: item.setVideoId, navigationEndpoint: rowCommand(item.videoId, item.setVideoId) }
+    }))
+    const contents = display ? [{ playlistPanelVideoRenderer: { videoId: videoC, indexText: { simpleText: "1" } } }, ...rows] : rows
+    const currentIndex = at === null ? 0 : (display ? 1 : 0) + w.state.entries.findIndex(item => item.setVideoId === at)
+    return [{ playlistId: w.state.listId, contents, currentIndex }]
+  }
+}
+/** YouTube's answer to a move: the entry now follows its predecessor, or leads the list without one. */
+const moves = pending((world, call) => {
+  const action = (call.endpoint.playlistEditEndpoint as { actions: { setVideoId: string; movedSetVideoIdPredecessor?: string }[] }).actions[0]
+  const moved = world.state.entries.find(item => item.setVideoId === action?.setVideoId)
+  if (!action || !moved) return answer({ status: "STATUS_FAILED" })
+  const rest = world.state.entries.filter(item => item !== moved)
+  const at = action.movedSetVideoIdPredecessor === undefined ? 0 : rest.findIndex(item => item.setVideoId === action.movedSetVideoIdPredecessor) + 1
+  world.replace(listA, [...rest.slice(0, at), moved, ...rest.slice(at)])
+  return answer(succeeded)
+})
+const silent = pending(() => {})
+const playNext = (w: QueueWorld, videoId = videoA) => w.gateway.run({ kind: "queuePlayNext", videoId })
+
+test("an end-screen video plays right after the playing entry, ahead of the rest of the queue", async () => {
+  const w = queueWorld()
+  w.replace(listA, [
+    { videoId: videoB, setVideoId: "entry-old-1" },
+    { videoId: videoC, setVideoId: "entry-old-2" }
+  ])
+  playing(w, "entry-old-1")
+  w.scripts.push(
+    pending(world => answer(added(world.add(videoA)))),
+    moves,
+    silent,
+    silent
+  )
+  const result = playNext(w)
+  await settle(w, 1_000)
+  expect(await result).toEqual(success("queuePlayNext", { played: true }))
+  expect(w.calls.map(call => call.endpoint)).toEqual([
+    editEndpoint(listA, { action: "ACTION_ADD_VIDEO", addedVideoId: videoA }),
+    editEndpoint(listA, { action: "ACTION_MOVE_VIDEO_AFTER", setVideoId: "entry-1", movedSetVideoIdPredecessor: "entry-old-1" }),
+    { refreshPlaylistCommand: { listId: listA } },
+    rowCommand(videoA, "entry-1")
+  ])
+  expect(w.state.entries.map(item => item.videoId)).toEqual([videoB, videoA, videoC])
+  expect(kinds(w)).toEqual([])
+  released(w)
+})
+
+test("while YouTube's display row for the first video plays, the end-screen video leads the list", async () => {
+  const w = queueWorld()
+  w.replace(listA, [{ videoId: videoB, setVideoId: "entry-old-1" }])
+  playing(w, null, true)
+  w.scripts.push(
+    pending(world => answer(added(world.add(videoA)))),
+    moves,
+    silent,
+    silent
+  )
+  const result = playNext(w)
+  await settle(w, 1_000)
+  expect(await result).toEqual(success("queuePlayNext", { played: true }))
+  expect(w.calls[1]?.endpoint).toEqual(editEndpoint(listA, { action: "ACTION_MOVE_VIDEO_AFTER", setVideoId: "entry-1" }))
+  expect(w.state.entries.map(item => item.videoId)).toEqual([videoA, videoB])
+  released(w)
+})
+
+test("an end-screen video already queued, an unknown playing entry or no queue sends nothing", async () => {
+  for (const setup of [
+    (w: QueueWorld) => {
+      w.replace(listA, [{ videoId: videoA, setVideoId: "entry-old-1" }])
+      playing(w, "entry-old-1")
+    },
+    (w: QueueWorld) => w.replace(listA, [{ videoId: videoB, setVideoId: "entry-old-1" }]),
+    () => {}
+  ]) {
+    const w = queueWorld()
+    setup(w)
+    const result = playNext(w)
+    await settle(w, 1_000)
+    expect(await result).toEqual({ ok: false, reason: "unavailable" })
+    expect(w.calls.length).toBe(0)
+    released(w)
+  }
+})
+
+test("a refused add fails, and an add whose move goes unanswered stays unconfirmed and never plays", async () => {
+  const refused = queueWorld()
+  refused.replace(listA, [{ videoId: videoB, setVideoId: "entry-old-1" }])
+  playing(refused, "entry-old-1")
+  refused.scripts.push(pending(() => answer({ status: "STATUS_FAILED" })))
+  const first = playNext(refused)
+  await settle(refused, 1_000)
+  expect(await first).toMatchObject({ ok: false, reason: "failed" })
+  expect(refused.calls.length).toBe(1)
+  released(refused)
+  const stuck = queueWorld()
+  stuck.replace(listA, [{ videoId: videoB, setVideoId: "entry-old-1" }])
+  playing(stuck, "entry-old-1")
+  stuck.scripts.push(
+    pending(world => answer(added(world.add(videoA)))),
+    silent
+  )
+  const second = playNext(stuck)
+  await settle(stuck, 3_000)
+  expect(await second).toEqual({ ok: false, reason: "unconfirmed" })
+  expect(stuck.calls.length).toBe(2)
+  expect(kinds(stuck)).toEqual(["timeout"])
+  released(stuck)
 })
 
 test("queueAddList sends every ID in order and confirms every occurrence", async () => {

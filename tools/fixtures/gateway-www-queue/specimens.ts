@@ -19,6 +19,7 @@ export const undoOf = (setVideoId: string) => ({ listId: listA, setVideoId: entr
 const routeIds = {
   queueAdd: "command.queueAdd",
   queueUndo: "command.queueUndo",
+  queuePlayNext: "command.queuePlayNext",
   queueAddList: "command.queueAddList",
   openCardMenu: "page-ui.openCardMenu"
 } as const
