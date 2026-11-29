@@ -192,6 +192,17 @@ test("plain requests read no cookies or signing session and carry no authorizati
   dispatch.cancel()
 })
 
+test("a request the signer reports pending is already sent, so an admission that closes next never loses its answer", async () => {
+  const p = dummy()
+  const dispatching = dispatchWwwRequest({ port: p.port, spec: p.spec, signed: false, context: p.context })
+  p.block({ ok: false, reason: "accountChanged" })
+  const dispatch = await dispatching
+  check(dispatch.kind === "pending", "Plain request was unavailable")
+  check(p.sent.length === 1, "A pending request was never sent")
+  same(await dispatch.answer.catch(() => "lost"), { http: 200, body: added() }, "A request admitted at its last check lost its answer")
+  dispatch.cancel()
+})
+
 test("Music can never enter the www signer even with a misleading origin", async () => {
   const p = dummy("music")
   const dispatch = await dispatchWwwRequest({ port: p.port, spec: p.spec, signed: true, context: p.context })
