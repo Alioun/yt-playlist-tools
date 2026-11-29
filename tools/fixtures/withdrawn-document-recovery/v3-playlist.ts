@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import type { JsonObject } from "../../../src/shared/contracts/json"
 import { createStartingLocalFilterWriter } from "../../../src/background/store/local-filter-writer"
 import { readConsentDevice, sameConsentValue } from "../../../src/background/store/consent-withdrawal"
-import type { PlaylistRecoveryStage } from "../../../src/background/store/withdrawn-document-recovery"
+import type { DocumentRecoveryStage } from "../../../src/background/store/withdrawn-document-recovery"
 import { createGlobalPlaylistRestoreHarness, installAuthorityFixture, globalPlaylistRestoreSelection, recoveryUi } from "../interim-recovery-review/run"
 import { renewWithdrawalAgreement } from "../interim-conversion/run"
 import { copy, heldReady, selectPlaylist, submittedPlaylistStage, createWithdrawnPlaylistHarness, writePlaylistObservation, type FilterStores } from "./run"
@@ -97,7 +97,7 @@ export async function createInstalledPlaylistInput(options: { readonly images?: 
   }
 }
 
-const stages = ["register", "prepare", "authorize", "documents", "retire", "record", "done"] as const satisfies readonly PlaylistRecoveryStage[]
+const stages = ["register", "prepare", "authorize", "documents", "retire", "record", "done"] as const satisfies readonly DocumentRecoveryStage[]
 const allocations = ["stamp", "generation", "sync-get", "sync-set", "sync-subscribe", "timer"]
 function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex")

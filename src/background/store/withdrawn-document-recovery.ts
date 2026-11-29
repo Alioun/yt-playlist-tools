@@ -21,7 +21,18 @@ import {
   type RegisteredFilterWitness,
   type RegisteredPlaylistWitness
 } from "./withdrawn-document-record"
-import { consentJobsKey, retainedLedgerFor, retainedFilterJob, retainedPlaylistJob, replaceJob, type ConsentJobs, type ConsentRetainedFilterJob, type ConsentRetainedPlaylistJob } from "./consent-jobs"
+import {
+  consentJobsKey,
+  retainedLedgerFor,
+  retainedFilterJob,
+  retainedPlaylistJob,
+  replaceJob,
+  type ConsentJob,
+  type ConsentJobs,
+  type ConsentRetainedFilterJob,
+  type ConsentRetainedPlaylistJob,
+  type Permission
+} from "./consent-jobs"
 import {
   withdrawnFilterDifference,
   localSnapshot,
@@ -34,7 +45,7 @@ import {
 import {
   observe,
   stop,
-  authorize,
+  authorize as authorizeAccount,
   authorizePlaylist,
   readPlaylistAccounts,
   failure,
@@ -43,74 +54,52 @@ import {
   ObservationError,
   type Observation,
   type ObservationFailure,
+  type ObservationSource,
   type AuthorityTracker,
   type PlaylistAuthorityTracker
 } from "./withdrawn-document-observation"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
-export type FilterRecoveryStage = "register" | "prepare" | "authorize" | "documents" | "retire" | "record" | "done"
+export type DocumentRecoveryStage = "register" | "prepare" | "authorize" | "documents" | "retire" | "record" | "done"
 type Revision = { readonly owner: number; readonly authority: number; readonly snapshot: number }
-export type FilterRecoveryMutation = { readonly stage: FilterRecoveryStage; readonly write: AgreementWrite; readonly observed: { readonly before: Revision; readonly after: Revision } }
-export type RetainedFilterExecution =
-  | {
-      readonly kind: "confirmed"
-      readonly identity: RetainedFilterJobIdentity
-      readonly original: Agreement
-      readonly current: Agreement
-      readonly activation: "held"
-      readonly mutations: readonly FilterRecoveryMutation[]
-    }
+type DocumentRecoveryMutation = { readonly stage: DocumentRecoveryStage; readonly write: AgreementWrite; readonly observed: { readonly before: Revision; readonly after: Revision } }
+type ConfirmedExecution<Identity> = {
+  readonly kind: "confirmed"
+  readonly identity: Identity
+  readonly original: Agreement
+  readonly current: Agreement
+  readonly activation: "held"
+  readonly mutations: readonly DocumentRecoveryMutation[]
+}
+type RetainedDocumentExecution<Identity> =
+  | ConfirmedExecution<Identity>
   | {
       readonly kind: "failed"
-      readonly identity: RetainedFilterJobIdentity
-      readonly stage: FilterRecoveryStage
+      readonly identity: Identity
+      readonly stage: DocumentRecoveryStage
       readonly write: Extract<AgreementWrite, { kind: "rejected" }>
-      readonly mutations: readonly FilterRecoveryMutation[]
+      readonly mutations: readonly DocumentRecoveryMutation[]
     }
   | {
       readonly kind: "unconfirmed"
-      readonly identity: RetainedFilterJobIdentity
-      readonly stage: FilterRecoveryStage
+      readonly identity: Identity
+      readonly stage: DocumentRecoveryStage
       readonly write: AgreementWrite
       readonly observation: ObservationFailure
-      readonly mutations: readonly FilterRecoveryMutation[]
+      readonly mutations: readonly DocumentRecoveryMutation[]
     }
-  | { readonly kind: "unavailable"; readonly identity: RetainedFilterJobIdentity; readonly reason: "stale" | "disposed"; readonly mutations: readonly [] }
-  | { readonly kind: "preflight-failed"; readonly identity: RetainedFilterJobIdentity; readonly error: unknown; readonly mutations: readonly [] }
-export type FilterTerminalPorts = { setLedger(ledger: ConsentJobs): Promise<void>; setCompleted(record: CompletedFilterRecord): Promise<void> }
+  | { readonly kind: "unavailable"; readonly identity: Identity; readonly reason: "stale" | "disposed"; readonly mutations: readonly [] }
+  | { readonly kind: "preflight-failed"; readonly identity: Identity; readonly error: unknown; readonly mutations: readonly [] }
+type TerminalPorts<Completed> = { setLedger(ledger: ConsentJobs): Promise<void>; setCompleted(record: Completed): Promise<void> }
+
+export type RetainedFilterExecution = RetainedDocumentExecution<RetainedFilterJobIdentity>
+export type FilterTerminalPorts = TerminalPorts<CompletedFilterRecord>
 export type FilterRecoveryPorts = FilterTerminalPorts & { setFilter(effect: FilterReplacementEffect): Promise<void> }
 const exactFilter = Symbol("exact-retained-filter")
 export type ExactRetainedFilterPermit = { readonly [exactFilter]: true }
 
-export type PlaylistRecoveryStage = "register" | "prepare" | "authorize" | "documents" | "retire" | "record" | "done"
-export type PlaylistRecoveryMutation = { readonly stage: PlaylistRecoveryStage; readonly write: AgreementWrite; readonly observed: { readonly before: Revision; readonly after: Revision } }
-export type RetainedPlaylistExecution =
-  | {
-      readonly kind: "confirmed"
-      readonly identity: RetainedPlaylistJobIdentity
-      readonly original: Agreement
-      readonly current: Agreement
-      readonly activation: "held"
-      readonly mutations: readonly PlaylistRecoveryMutation[]
-    }
-  | {
-      readonly kind: "failed"
-      readonly identity: RetainedPlaylistJobIdentity
-      readonly stage: PlaylistRecoveryStage
-      readonly write: Extract<AgreementWrite, { kind: "rejected" }>
-      readonly mutations: readonly PlaylistRecoveryMutation[]
-    }
-  | {
-      readonly kind: "unconfirmed"
-      readonly identity: RetainedPlaylistJobIdentity
-      readonly stage: PlaylistRecoveryStage
-      readonly write: AgreementWrite
-      readonly observation: ObservationFailure
-      readonly mutations: readonly PlaylistRecoveryMutation[]
-    }
-  | { readonly kind: "unavailable"; readonly identity: RetainedPlaylistJobIdentity; readonly reason: "stale" | "disposed"; readonly mutations: readonly [] }
-  | { readonly kind: "preflight-failed"; readonly identity: RetainedPlaylistJobIdentity; readonly error: unknown; readonly mutations: readonly [] }
-export type PlaylistTerminalPorts = { setLedger(ledger: ConsentJobs): Promise<void>; setCompleted(record: CompletedPlaylistRecord): Promise<void> }
+export type RetainedPlaylistExecution = RetainedDocumentExecution<RetainedPlaylistJobIdentity>
+export type PlaylistTerminalPorts = TerminalPorts<CompletedPlaylistRecord>
 export type PlaylistRecoveryPorts = PlaylistTerminalPorts & { setPlaylist(effect: PlaylistRestoreEffect): Promise<void> }
 const exactPlaylist = Symbol("exact-retained-playlist")
 export type ExactRetainedPlaylistPermit = { readonly [exactPlaylist]: true }
@@ -125,7 +114,34 @@ function ledgerFor(records: JsonObject, deviceId: string): ConsentJobs {
   return ledger
 }
 
-type Dependencies = {
+type DocumentTypes = {
+  readonly identity: RetainedFilterJobIdentity | RetainedPlaylistJobIdentity
+  readonly effect: FilterReplacementEffect | PlaylistRestoreEffect
+  readonly completed: CompletedFilterRecord | CompletedPlaylistRecord
+  readonly permit: ExactRetainedFilterPermit | ExactRetainedPlaylistPermit
+  readonly tracker: AuthorityTracker | PlaylistAuthorityTracker
+}
+type FilterDocument = {
+  readonly identity: RetainedFilterJobIdentity
+  readonly effect: FilterReplacementEffect
+  readonly completed: CompletedFilterRecord
+  readonly permit: ExactRetainedFilterPermit
+  readonly tracker: AuthorityTracker
+}
+type PlaylistDocument = {
+  readonly identity: RetainedPlaylistJobIdentity
+  readonly effect: PlaylistRestoreEffect
+  readonly completed: CompletedPlaylistRecord
+  readonly permit: ExactRetainedPlaylistPermit
+  readonly tracker: PlaylistAuthorityTracker
+}
+type DocumentView<Identity> = { readonly identity: Identity; readonly current: Agreement; readonly progress: "accepted" | "terminal"; readonly registration: "unregistered" | "registered" }
+type DocumentJob<Identity> = { readonly identity: Identity } & (
+  | { readonly progress: { readonly kind: "accepted" }; readonly permission: Extract<Permission, { kind: "held" | "prepared" | "armed" }> }
+  | { readonly progress: { readonly kind: "terminal" }; readonly permission: Exclude<Permission, { kind: "held" }> }
+)
+
+type Dependencies<D extends DocumentTypes> = {
   observe(): Promise<Readonly<Record<string, unknown>>>
   observeRetainedAgreement?(): Promise<InterimPersistenceSnapshot | undefined>
   revision(): number
@@ -133,42 +149,105 @@ type Dependencies = {
   uncertainty(): void
   set(items: JsonObject): Promise<void>
   readonly host: RecoveryHost
-  readSync(permit: ExactRetainedFilterPermit): Promise<unknown>
-  execute(permit: ExactRetainedFilterPermit): Promise<RetainedFilterExecution>
+  readSync(permit: D["permit"]): Promise<unknown>
+  execute(permit: D["permit"]): Promise<RetainedDocumentExecution<D["identity"]>>
 }
 type Capture = { readonly origin: UiOrigin; readonly records: JsonObject; readonly revision: number }
-type ObservedDependencies = Dependencies & { observationEpoch(): number; allowSnapshots(records?: JsonObject, accepted?: AcceptedFilterRecord): void }
+type ObservedDependencies<D extends DocumentTypes> = Dependencies<D> & {
+  observationEpoch(): number
+  allowSnapshots(records?: JsonObject, accepted?: AcceptedFilterRecord | AcceptedPlaylistRecord): void
+}
+
+type AuthorityPolicy<D extends DocumentTypes> = {
+  authorize(deps: Pick<ObservationSource, "host" | "stopped">, identity: D["identity"], tracker: D["tracker"]): Promise<ClaimAuthority>
+  /** "executor" admits sync only at the executor's stages. "every-write" admits it around every write and in the completion check, so the permit reads sync for the whole attempt. */
+  readonly syncAdmission: "executor" | "every-write"
+}
+/** A filter belongs to one account, so each check reads that account's singular authority. */
+const filterAuthority: AuthorityPolicy<FilterDocument> = {
+  authorize(deps, identity, tracker) {
+    const { key } = parsedFilterKey(identity.operation.record)
+    return authorizeAccount(deps, key.acct, key.playlist, tracker)
+  },
+  syncAdmission: "executor"
+}
+/** A playlist restore checks the browser's plural account set. */
+const playlistAuthority: AuthorityPolicy<PlaylistDocument> = {
+  authorize(deps, identity, tracker) {
+    const { key, playlist } = parsedPlaylistKey(identity.operation.record)
+    return authorizePlaylist(deps, key.acct, playlist, tracker)
+  },
+  syncAdmission: "every-write"
+}
+
+type DocumentKind<D extends DocumentTypes> = {
+  readonly name: "filter" | "playlist"
+  readonly authority: AuthorityPolicy<D>
+  readonly permits: WeakMap<D["permit"], DocumentAttempt<D>>
+  readonly executing: WeakMap<D["permit"], DocumentAttempt<D>>
+  permit(): D["permit"]
+  difference(view: Pick<DocumentView<D["identity"]>, "identity" | "progress" | "current">, records: JsonObject, snapshot: InterimPersistenceSnapshot): boolean
+  job(ledger: ConsentJobs, identity: D["identity"]): DocumentJob<D["identity"]> | undefined
+  /** Widens a job of this kind to the ledger's job union. */
+  entry(job: DocumentJob<D["identity"]>): ConsentJob
+  effect(identity: D["identity"]): D["effect"]
+  completed(identity: D["identity"]): D["completed"]
+}
+const filterDocument: DocumentKind<FilterDocument> = {
+  name: "filter",
+  authority: filterAuthority,
+  permits: new WeakMap(),
+  executing: new WeakMap(),
+  permit: () => Object.freeze({ [exactFilter]: true }),
+  difference: withdrawnFilterDifference,
+  job: retainedFilterJob,
+  entry: job => job,
+  effect: identity => parsedFilterKey(identity.operation.record).effect,
+  completed: completedFilterRecord
+}
+const playlistDocument: DocumentKind<PlaylistDocument> = {
+  name: "playlist",
+  authority: playlistAuthority,
+  permits: new WeakMap(),
+  executing: new WeakMap(),
+  permit: () => Object.freeze({ [exactPlaylist]: true }),
+  difference: withdrawnPlaylistDifference,
+  job: retainedPlaylistJob,
+  entry: job => job,
+  effect: identity => parsedPlaylistKey(identity.operation.record).effect,
+  completed: completedPlaylistRecord
+}
+
 const terminalStages = ["retire", "record", "done"] as const
-type Attempted = { readonly stage: FilterRecoveryStage; readonly write: AgreementWrite }
-class FilterAttempt {
-  readonly mutations: FilterRecoveryMutation[] = []
-  readonly identity: RetainedFilterJobIdentity
+type Attempted = { readonly stage: DocumentRecoveryStage; readonly write: AgreementWrite }
+class DocumentAttempt<D extends DocumentTypes> {
+  readonly mutations: DocumentRecoveryMutation[] = []
+  readonly identity: D["identity"]
   readonly current: Agreement
   readonly generation: number
   readonly control: JsonObject
   readonly device: JsonObject
   readonly authorityRevision: number
-  readonly origin: UiOrigin
   live = true
   last: Attempted | undefined
   remote: JsonObject | undefined
   constructor(
-    readonly deps: ObservedDependencies,
-    readonly selected: RetainedFilterView,
+    readonly kind: DocumentKind<D>,
+    readonly deps: ObservedDependencies<D>,
+    readonly selected: DocumentView<D["identity"]>,
     public observation: Observation,
     readonly authority: ClaimAuthority,
-    readonly tracker: AuthorityTracker,
-    origin: UiOrigin
+    readonly tracker: D["tracker"],
+    readonly permit: D["permit"]
   ) {
     const read = readConsentDevice(observation.records)
-    if (read.kind !== "supported" || read.control?.state.kind !== "agreed") throw new TypeError("Invalid current filter authority")
+    if (read.kind !== "supported" || read.control?.state.kind !== "agreed") throw new TypeError(`Invalid current ${kind.name} authority`)
     this.generation = read.control.generation
     this.identity = selected.identity
     this.current = selected.current
     this.control = json(observation.records["consent:state"])
     this.device = json(observation.records.device)
     this.authorityRevision = tracker.revision
-    this.origin = freezeConsentValue(detachAgreement(origin))
   }
   revision(): Revision {
     return { owner: this.deps.revision(), authority: this.tracker.revision, snapshot: this.deps.observationEpoch() }
@@ -178,7 +257,7 @@ class FilterAttempt {
     if (!this.live) throw new ObservationError({ kind: "stopped" })
   }
   progress(records = this.observation.records) {
-    return retainedFilterJob(ledgerFor(records, this.identity.deviceId), this.identity)?.progress.kind ?? this.selected.progress
+    return this.kind.job(ledgerFor(records, this.identity.deviceId), this.identity)?.progress.kind ?? this.selected.progress
   }
   valid(observation: Observation) {
     const read = readConsentDevice(observation.records)
@@ -188,14 +267,13 @@ class FilterAttempt {
       read.control.generation === this.generation &&
       same(observation.records["consent:state"], this.control) &&
       same(read.raw, this.device) &&
-      !withdrawnFilterDifference({ identity: this.identity, progress: this.progress(observation.records), current: this.current }, observation.records, observation.snapshot)
+      !this.kind.difference({ identity: this.identity, progress: this.progress(observation.records), current: this.current }, observation.records, observation.snapshot)
     )
   }
   async fresh() {
     this.stopped()
     if (this.observation.revision !== this.deps.revision() || this.observation.epoch !== this.deps.observationEpoch()) throw new ObservationError({ kind: "different" })
-    const { key } = parsedFilterKey(this.identity.operation.record),
-      authority = await authorize(this.deps, key.acct, key.playlist, this.tracker)
+    const authority = await this.kind.authority.authorize(this.deps, this.identity, this.tracker)
     this.stopped()
     const next = await observe(this.deps)
     this.stopped()
@@ -204,7 +282,7 @@ class FilterAttempt {
       throw new ObservationError({ kind: "different" })
     return next
   }
-  interrupt(error: unknown): RetainedFilterExecution {
+  interrupt(error: unknown): RetainedDocumentExecution<D["identity"]> {
     if (this.last) {
       this.live = false
       this.deps.uncertainty()
@@ -213,9 +291,10 @@ class FilterAttempt {
     if (error instanceof ObservationError) return { kind: "unavailable", identity: this.identity, reason: error.observation.kind === "stopped" ? "disposed" : "stale", mutations: [] }
     return { kind: "preflight-failed", identity: this.identity, error, mutations: [] }
   }
-  async mutate(stage: FilterRecoveryStage, batch: JsonObject, setter: () => Promise<void>): Promise<RetainedFilterExecution | undefined> {
+  async mutate(stage: DocumentRecoveryStage, batch: JsonObject, setter: () => Promise<void>): Promise<RetainedDocumentExecution<D["identity"]> | undefined> {
+    const everyWrite = this.kind.authority.syncAdmission === "every-write"
     try {
-      await this.fresh()
+      await (everyWrite ? this.admission() : this.fresh())
     } catch (error) {
       return this.interrupt(error)
     }
@@ -239,8 +318,7 @@ class FilterAttempt {
       this.stopped()
       const after = await observe(this.deps)
       this.stopped()
-      const { key } = parsedFilterKey(this.identity.operation.record),
-        auth = await authorize(this.deps, key.acct, key.playlist, this.tracker)
+      const auth = await this.kind.authority.authorize(this.deps, this.identity, this.tracker)
       this.stopped()
       const final = await observe(this.deps)
       this.stopped()
@@ -253,6 +331,7 @@ class FilterAttempt {
         throw new ObservationError({ kind: "different" })
       }
       this.observation = final
+      if (everyWrite) await this.admission()
       this.mutations.push({ stage, write, observed: { before: revision, after: this.revision() } })
     } catch (error) {
       return this.interrupt(error)
@@ -260,12 +339,12 @@ class FilterAttempt {
       this.deps.allowSnapshots()
     }
   }
-  async admission(permit: ExactRetainedFilterPermit) {
+  async admission() {
     await this.fresh()
     this.stopped()
-    const { effect } = parsedFilterKey(this.identity.operation.record)
+    const effect = this.kind.effect(this.identity)
     if (effect.admission.kind === "off") return
-    const remote = await this.deps.readSync(permit)
+    const remote = await this.deps.readSync(this.permit)
     this.stopped()
     if (!consentObject(remote)) throw new ObservationError({ kind: "different" })
     if (this.remote && !same(this.remote, remote)) throw new ObservationError({ kind: "different" })
@@ -274,72 +353,89 @@ class FilterAttempt {
     await this.fresh()
     this.stopped()
   }
-  confirmed(): Extract<RetainedFilterExecution, { kind: "confirmed" }> {
+  confirmed(): ConfirmedExecution<D["identity"]> {
     return { kind: "confirmed", identity: this.identity, original: this.identity.original, current: this.current, activation: "held", mutations: [...this.mutations] }
   }
 }
-const permits = new WeakMap<ExactRetainedFilterPermit, FilterAttempt>()
-const executing = new WeakMap<ExactRetainedFilterPermit, FilterAttempt>()
-export async function readExactFilterSync(permit: ExactRetainedFilterPermit, read: () => Promise<unknown>): Promise<unknown> {
-  const attempt = executing.get(permit)
-  if (!attempt || !attempt.live) throw new Error("No live exact filter authority")
+
+async function readExactSync<D extends DocumentTypes>(kind: DocumentKind<D>, permit: D["permit"], read: () => Promise<unknown>): Promise<unknown> {
+  const attempt = kind.executing.get(permit)
+  if (!attempt || !attempt.live) throw new Error(`No live exact ${kind.name} authority`)
   attempt.stopped()
   const result = await read()
   attempt.stopped()
   return result
 }
-async function terminal(attempt: FilterAttempt, ports: FilterTerminalPorts, permit: ExactRetainedFilterPermit): Promise<RetainedFilterExecution> {
+async function terminal<D extends DocumentTypes>(attempt: DocumentAttempt<D>, ports: TerminalPorts<D["completed"]>): Promise<RetainedDocumentExecution<D["identity"]>> {
   for (const stage of terminalStages) {
-    await attempt.admission(permit)
+    await attempt.admission()
     const ledger = ledgerFor(attempt.observation.records, attempt.identity.deviceId),
-      job = retainedFilterJob(ledger, attempt.identity),
-      completed = completedFilterRecord(attempt.identity)
+      job = attempt.kind.job(ledger, attempt.identity),
+      completed = attempt.kind.completed(attempt.identity)
     if (!job || job.progress.kind !== "terminal" || job.permission.kind === "held" || job.permission.kind === "prepared") throw new ObservationError({ kind: "different" })
     if (stage === "retire" && job.permission.kind === "retiring") continue
     if (stage === "record" && same(attempt.observation.records[interimConversionKey], completed)) continue
     if (stage !== "retire" && job.permission.kind !== "retiring") throw new ObservationError({ kind: "different" })
     if (stage === "done" && !same(attempt.observation.records[interimConversionKey], completed)) throw new ObservationError({ kind: "different" })
-    const next = replaceJob(ledger, {
-      identity: attempt.identity,
-      progress: { kind: "terminal" },
-      permission: stage === "done" ? { kind: "done" } : { kind: "retiring", generation: attempt.generation, current: attempt.current }
-    })
+    const next = replaceJob(
+      ledger,
+      attempt.kind.entry({
+        identity: attempt.identity,
+        progress: { kind: "terminal" },
+        permission: stage === "done" ? { kind: "done" } : { kind: "retiring", generation: attempt.generation, current: attempt.current }
+      })
+    )
     const batch: JsonObject = stage === "record" ? { [interimConversionKey]: completed } : json({ [consentJobsKey]: next })
     const failed = await attempt.mutate(stage, batch, () => (stage === "record" ? ports.setCompleted(completed) : ports.setLedger(next)))
     if (failed) return failed
   }
-  if (attempt.identity.operation.record.pending.effect.admission.kind === "synced") await attempt.admission(permit)
+  if (attempt.identity.operation.record.pending.effect.admission.kind === "synced") await attempt.admission()
   return attempt.confirmed()
 }
-export async function executeExactRetainedFilter(permit: ExactRetainedFilterPermit, ports: FilterRecoveryPorts): Promise<RetainedFilterExecution> {
-  const attempt = permits.get(permit)
-  permits.delete(permit)
-  if (!attempt || !attempt.live) throw new TypeError("Invalid or consumed exact filter permit")
-  executing.set(permit, attempt)
+async function executeExact<D extends DocumentTypes>(
+  kind: DocumentKind<D>,
+  permit: D["permit"],
+  ports: TerminalPorts<D["completed"]>,
+  setDocuments: (effect: D["effect"]) => Promise<void>
+): Promise<RetainedDocumentExecution<D["identity"]>> {
+  const attempt = kind.permits.get(permit)
+  kind.permits.delete(permit)
+  if (!attempt || !attempt.live) throw new TypeError(`Invalid or consumed exact ${kind.name} permit`)
+  kind.executing.set(permit, attempt)
   try {
-    if (attempt.progress() === "terminal") return await terminal(attempt, { setLedger: ports.setLedger, setCompleted: ports.setCompleted }, permit)
-    await attempt.admission(permit)
-    const { key, effect } = parsedFilterKey(attempt.identity.operation.record)
-    if (!same(attempt.observation.records[documentKey(key)], effect.after) || !same(recoveryHistory(attempt.observation.records), effect.history.after)) {
-      const batch: JsonObject = { [documentKey(key)]: effect.after }
+    if (attempt.progress() === "terminal") return await terminal(attempt, { setLedger: ports.setLedger, setCompleted: ports.setCompleted })
+    await attempt.admission()
+    const effect = kind.effect(attempt.identity)
+    if (!same(attempt.observation.records[documentKey(effect.key)], effect.after) || !same(recoveryHistory(attempt.observation.records), effect.history.after)) {
+      const batch: JsonObject = { [documentKey(effect.key)]: effect.after }
       if (effect.history.after.kind === "present") batch.sync = effect.history.after.raw
-      const failed = await attempt.mutate("documents", batch, () => ports.setFilter(effect))
+      const failed = await attempt.mutate("documents", batch, () => setDocuments(effect))
       if (failed) return failed
     }
-    await attempt.admission(permit)
+    await attempt.admission()
     const ledger = ledgerFor(attempt.observation.records, attempt.identity.deviceId)
-    const next = replaceJob(ledger, { identity: attempt.identity, progress: { kind: "terminal" }, permission: { kind: "retiring", generation: attempt.generation, current: attempt.current } })
+    const next = replaceJob(
+      ledger,
+      kind.entry({ identity: attempt.identity, progress: { kind: "terminal" }, permission: { kind: "retiring", generation: attempt.generation, current: attempt.current } })
+    )
     const failed = await attempt.mutate("retire", json({ [consentJobsKey]: next }), () => ports.setLedger(next))
     if (failed) return failed
-    return await terminal(attempt, { setLedger: ports.setLedger, setCompleted: ports.setCompleted }, permit)
+    return await terminal(attempt, { setLedger: ports.setLedger, setCompleted: ports.setCompleted })
   } catch (error) {
     return attempt.interrupt(error)
   } finally {
-    permits.delete(permit)
-    executing.delete(permit)
+    kind.permits.delete(permit)
+    kind.executing.delete(permit)
   }
 }
-export function createWithdrawnFilterRecovery(deps: Dependencies) {
+
+export function readExactFilterSync(permit: ExactRetainedFilterPermit, read: () => Promise<unknown>): Promise<unknown> {
+  return readExactSync(filterDocument, permit, read)
+}
+export function executeExactRetainedFilter(permit: ExactRetainedFilterPermit, ports: FilterRecoveryPorts): Promise<RetainedFilterExecution> {
+  return executeExact(filterDocument, permit, ports, effect => ports.setFilter(effect))
+}
+export function createWithdrawnFilterRecovery(deps: Dependencies<FilterDocument>) {
   const tracker: AuthorityTracker = { revision: 0 }
   const reviews = new WeakMap<RetainedFilterView, number>()
   const snapshots = new Map<string, unknown>()
@@ -356,7 +452,7 @@ export function createWithdrawnFilterRecovery(deps: Dependencies) {
     deps.uncertainty()
   }
   const host = deps.host
-  const ownedDeps: ObservedDependencies = {
+  const ownedDeps: ObservedDependencies<FilterDocument> = {
     ...deps,
     uncertainty,
     host:
@@ -408,7 +504,8 @@ export function createWithdrawnFilterRecovery(deps: Dependencies) {
       readonly completionCheck: ObservationFailure | { readonly kind: "complete" } | { readonly kind: "not-complete" }
       readonly records?: JsonObject
     }> {
-      let attempt: FilterAttempt | undefined
+      let attempt: DocumentAttempt<FilterDocument> | undefined
+      const permit = filterDocument.permit()
       const unavailable = (): RetainedFilterExecution => ({ kind: "unavailable", identity: selected.identity, reason: deps.stopped() ? "disposed" : "stale", mutations: [] })
       const incomplete = (execution: RetainedFilterExecution) => ({ execution, completionCheck: { kind: "not-complete" as const } })
       try {
@@ -428,8 +525,8 @@ export function createWithdrawnFilterRecovery(deps: Dependencies) {
         )
           return incomplete(unavailable())
         const { key } = parsedFilterKey(selected.identity.operation.record),
-          auth = await authorize(ownedDeps, key.acct, key.playlist, tracker)
-        attempt = new FilterAttempt(ownedDeps, selected, observation, auth, tracker, origin)
+          auth = await authorizeAccount(ownedDeps, key.acct, key.playlist, tracker)
+        attempt = new DocumentAttempt(filterDocument, ownedDeps, selected, observation, auth, tracker, permit)
         await attempt.fresh()
         if (selected.registration === "unregistered") {
           const identity = selected.identity
@@ -453,16 +550,15 @@ export function createWithdrawnFilterRecovery(deps: Dependencies) {
           if (failed) return incomplete(failed)
           ledger = next
         }
-        const permit: ExactRetainedFilterPermit = Object.freeze({ [exactFilter]: true })
-        permits.set(permit, attempt)
+        filterDocument.permits.set(permit, attempt)
         let execution: RetainedFilterExecution
         try {
           execution = await deps.execute(permit)
         } catch (error) {
           execution = attempt.interrupt(error)
         } finally {
-          permits.delete(permit)
-          executing.delete(permit)
+          filterDocument.permits.delete(permit)
+          filterDocument.executing.delete(permit)
         }
         if (execution.kind !== "confirmed") return incomplete(execution)
         try {
@@ -512,222 +608,13 @@ export function createWithdrawnFilterRecovery(deps: Dependencies) {
   }
 }
 
-type PlaylistRecoveryDependencies = {
-  observe(): Promise<Readonly<Record<string, unknown>>>
-  observeRetainedAgreement?(): Promise<InterimPersistenceSnapshot | undefined>
-  revision(): number
-  stopped(): boolean
-  uncertainty(): void
-  set(items: JsonObject): Promise<void>
-  readonly host: RecoveryHost
-  readSync(permit: ExactRetainedPlaylistPermit): Promise<unknown>
-  execute(permit: ExactRetainedPlaylistPermit): Promise<RetainedPlaylistExecution>
+export function readExactPlaylistSync(permit: ExactRetainedPlaylistPermit, read: () => Promise<unknown>): Promise<unknown> {
+  return readExactSync(playlistDocument, permit, read)
 }
-type PlaylistCapture = { readonly origin: UiOrigin; readonly records: JsonObject; readonly revision: number }
-type ObservedPlaylistDependencies = PlaylistRecoveryDependencies & { observationEpoch(): number; allowSnapshots(records?: JsonObject, accepted?: AcceptedPlaylistRecord): void }
-
-class PlaylistAttempt {
-  readonly mutations: PlaylistRecoveryMutation[] = []
-  readonly identity: RetainedPlaylistJobIdentity
-  readonly current: Agreement
-  readonly generation: number
-  readonly control: JsonObject
-  readonly device: JsonObject
-  readonly authorityRevision: number
-  readonly origin: UiOrigin
-  live = true
-  last: Attempted | undefined
-  remote: JsonObject | undefined
-  constructor(
-    readonly deps: ObservedPlaylistDependencies,
-    readonly selected: RetainedPlaylistView,
-    public observation: Observation,
-    readonly authority: ClaimAuthority,
-    readonly tracker: PlaylistAuthorityTracker,
-    origin: UiOrigin,
-    readonly permit: ExactRetainedPlaylistPermit
-  ) {
-    const read = readConsentDevice(observation.records)
-    if (read.kind !== "supported" || read.control?.state.kind !== "agreed") throw new TypeError("Invalid current playlist authority")
-    this.generation = read.control.generation
-    this.identity = selected.identity
-    this.current = selected.current
-    this.control = json(observation.records["consent:state"])
-    this.device = json(observation.records.device)
-    this.authorityRevision = tracker.revision
-    this.origin = freezeConsentValue(detachAgreement(origin))
-  }
-  revision(): Revision {
-    return { owner: this.deps.revision(), authority: this.tracker.revision, snapshot: this.deps.observationEpoch() }
-  }
-  stopped() {
-    stop(this.deps)
-    if (!this.live) throw new ObservationError({ kind: "stopped" })
-  }
-  progress(records = this.observation.records) {
-    return retainedPlaylistJob(ledgerFor(records, this.identity.deviceId), this.identity)?.progress.kind ?? this.selected.progress
-  }
-  valid(observation: Observation) {
-    const read = readConsentDevice(observation.records)
-    return (
-      read.kind === "supported" &&
-      read.control?.state.kind === "agreed" &&
-      read.control.generation === this.generation &&
-      same(observation.records["consent:state"], this.control) &&
-      same(read.raw, this.device) &&
-      !withdrawnPlaylistDifference({ identity: this.identity, progress: this.progress(observation.records), current: this.current }, observation.records, observation.snapshot)
-    )
-  }
-  async fresh() {
-    this.stopped()
-    if (this.observation.revision !== this.deps.revision() || this.observation.epoch !== this.deps.observationEpoch()) throw new ObservationError({ kind: "different" })
-    const { key, playlist } = parsedPlaylistKey(this.identity.operation.record),
-      authority = await authorizePlaylist(this.deps, key.acct, playlist, this.tracker)
-    this.stopped()
-    const next = await observe(this.deps)
-    this.stopped()
-    if (!same(authority, this.authority) || this.authorityRevision !== this.tracker.revision) throw new ObservationError({ kind: "authority" })
-    if (!same(next.records, this.observation.records) || next.revision !== this.observation.revision || next.epoch !== this.observation.epoch || !this.valid(next))
-      throw new ObservationError({ kind: "different" })
-    return next
-  }
-  interrupt(error: unknown): RetainedPlaylistExecution {
-    if (this.last) {
-      this.live = false
-      this.deps.uncertainty()
-      return { kind: "unconfirmed", identity: this.identity, ...this.last, observation: failure(error), mutations: [...this.mutations] }
-    }
-    if (error instanceof ObservationError) return { kind: "unavailable", identity: this.identity, reason: error.observation.kind === "stopped" ? "disposed" : "stale", mutations: [] }
-    return { kind: "preflight-failed", identity: this.identity, error, mutations: [] }
-  }
-  async mutate(stage: PlaylistRecoveryStage, batch: JsonObject, setter: () => Promise<void>): Promise<RetainedPlaylistExecution | undefined> {
-    try {
-      await this.admission(this.permit)
-    } catch (error) {
-      return this.interrupt(error)
-    }
-    const before = this.observation,
-      revision = this.revision()
-    try {
-      this.stopped()
-    } catch (error) {
-      return this.interrupt(error)
-    }
-    let write: AgreementWrite = { kind: "resolved" }
-    this.last = { stage, write }
-    this.deps.allowSnapshots({ ...before.records, ...batch }, this.identity.operation.record)
-    try {
-      await setter()
-    } catch (error) {
-      write = { kind: "rejected", error }
-    }
-    this.last = { stage, write }
-    try {
-      this.stopped()
-      const after = await observe(this.deps)
-      this.stopped()
-      const { key, playlist } = parsedPlaylistKey(this.identity.operation.record),
-        auth = await authorizePlaylist(this.deps, key.acct, playlist, this.tracker)
-      this.stopped()
-      const final = await observe(this.deps)
-      this.stopped()
-      confirmDocumentObservation(before, after, final, auth, this.authority, this.tracker.revision, this.authorityRevision)
-      if (!same(final.records, { ...before.records, ...batch }) || !this.valid(final)) {
-        if (write.kind === "rejected" && same(final.records, before.records) && this.valid(final)) {
-          this.live = false
-          return { kind: "failed", identity: this.identity, stage, write, mutations: [...this.mutations] }
-        }
-        throw new ObservationError({ kind: "different" })
-      }
-      this.observation = final
-      await this.admission(this.permit)
-      this.mutations.push({ stage, write, observed: { before: revision, after: this.revision() } })
-    } catch (error) {
-      return this.interrupt(error)
-    } finally {
-      this.deps.allowSnapshots()
-    }
-  }
-  async admission(permit: ExactRetainedPlaylistPermit) {
-    await this.fresh()
-    this.stopped()
-    const { effect } = parsedPlaylistKey(this.identity.operation.record)
-    if (effect.admission.kind === "off") return
-    const remote = await this.deps.readSync(permit)
-    this.stopped()
-    if (!consentObject(remote)) throw new ObservationError({ kind: "different" })
-    if (this.remote && !same(this.remote, remote)) throw new ObservationError({ kind: "different" })
-    this.remote = freezeConsentValue(json(remote))
-    validateSyncedDocument(this.observation.records, remote, effect)
-    await this.fresh()
-    this.stopped()
-  }
-  confirmed(): Extract<RetainedPlaylistExecution, { kind: "confirmed" }> {
-    return { kind: "confirmed", identity: this.identity, original: this.identity.original, current: this.current, activation: "held", mutations: [...this.mutations] }
-  }
+export function executeExactRetainedPlaylist(permit: ExactRetainedPlaylistPermit, ports: PlaylistRecoveryPorts): Promise<RetainedPlaylistExecution> {
+  return executeExact(playlistDocument, permit, ports, effect => ports.setPlaylist(effect))
 }
-const playlistPermits = new WeakMap<ExactRetainedPlaylistPermit, PlaylistAttempt>()
-const playlistExecuting = new WeakMap<ExactRetainedPlaylistPermit, PlaylistAttempt>()
-export async function readExactPlaylistSync(permit: ExactRetainedPlaylistPermit, read: () => Promise<unknown>): Promise<unknown> {
-  const attempt = playlistExecuting.get(permit)
-  if (!attempt || !attempt.live) throw new Error("No live exact playlist authority")
-  attempt.stopped()
-  const result = await read()
-  attempt.stopped()
-  return result
-}
-async function terminalPlaylist(attempt: PlaylistAttempt, ports: PlaylistTerminalPorts, permit: ExactRetainedPlaylistPermit): Promise<RetainedPlaylistExecution> {
-  for (const stage of terminalStages) {
-    await attempt.admission(permit)
-    const ledger = ledgerFor(attempt.observation.records, attempt.identity.deviceId),
-      job = retainedPlaylistJob(ledger, attempt.identity),
-      completed = completedPlaylistRecord(attempt.identity)
-    if (!job || job.progress.kind !== "terminal" || job.permission.kind === "held" || job.permission.kind === "prepared") throw new ObservationError({ kind: "different" })
-    if (stage === "retire" && job.permission.kind === "retiring") continue
-    if (stage === "record" && same(attempt.observation.records[interimConversionKey], completed)) continue
-    if (stage !== "retire" && job.permission.kind !== "retiring") throw new ObservationError({ kind: "different" })
-    if (stage === "done" && !same(attempt.observation.records[interimConversionKey], completed)) throw new ObservationError({ kind: "different" })
-    const next = replaceJob(ledger, {
-      identity: attempt.identity,
-      progress: { kind: "terminal" },
-      permission: stage === "done" ? { kind: "done" } : { kind: "retiring", generation: attempt.generation, current: attempt.current }
-    })
-    const batch: JsonObject = stage === "record" ? { [interimConversionKey]: completed } : json({ [consentJobsKey]: next })
-    const failed = await attempt.mutate(stage, batch, () => (stage === "record" ? ports.setCompleted(completed) : ports.setLedger(next)))
-    if (failed) return failed
-  }
-  if (attempt.identity.operation.record.pending.effect.admission.kind === "synced") await attempt.admission(permit)
-  return attempt.confirmed()
-}
-export async function executeExactRetainedPlaylist(permit: ExactRetainedPlaylistPermit, ports: PlaylistRecoveryPorts): Promise<RetainedPlaylistExecution> {
-  const attempt = playlistPermits.get(permit)
-  playlistPermits.delete(permit)
-  if (!attempt || !attempt.live) throw new TypeError("Invalid or consumed exact playlist permit")
-  playlistExecuting.set(permit, attempt)
-  try {
-    if (attempt.progress() === "terminal") return await terminalPlaylist(attempt, { setLedger: ports.setLedger, setCompleted: ports.setCompleted }, permit)
-    await attempt.admission(permit)
-    const { key, effect } = parsedPlaylistKey(attempt.identity.operation.record)
-    if (!same(attempt.observation.records[documentKey(key)], effect.after) || !same(recoveryHistory(attempt.observation.records), effect.history.after)) {
-      const batch: JsonObject = { [documentKey(key)]: effect.after }
-      if (effect.history.after.kind === "present") batch.sync = effect.history.after.raw
-      const failed = await attempt.mutate("documents", batch, () => ports.setPlaylist(effect))
-      if (failed) return failed
-    }
-    await attempt.admission(permit)
-    const ledger = ledgerFor(attempt.observation.records, attempt.identity.deviceId)
-    const next = replaceJob(ledger, { identity: attempt.identity, progress: { kind: "terminal" }, permission: { kind: "retiring", generation: attempt.generation, current: attempt.current } })
-    const failed = await attempt.mutate("retire", json({ [consentJobsKey]: next }), () => ports.setLedger(next))
-    if (failed) return failed
-    return await terminalPlaylist(attempt, { setLedger: ports.setLedger, setCompleted: ports.setCompleted }, permit)
-  } catch (error) {
-    return attempt.interrupt(error)
-  } finally {
-    playlistPermits.delete(permit)
-    playlistExecuting.delete(permit)
-  }
-}
-export function createWithdrawnPlaylistRecovery(deps: PlaylistRecoveryDependencies) {
+export function createWithdrawnPlaylistRecovery(deps: Dependencies<PlaylistDocument>) {
   const tracker: PlaylistAuthorityTracker = { revision: 0 }
   const reviews = new WeakMap<RetainedPlaylistView, { readonly epoch: number; readonly authority: number }>()
   const snapshots = new Map<string, unknown>()
@@ -744,7 +631,7 @@ export function createWithdrawnPlaylistRecovery(deps: PlaylistRecoveryDependenci
     deps.uncertainty()
   }
   const host = deps.host
-  const ownedDeps: ObservedPlaylistDependencies = {
+  const ownedDeps: ObservedDependencies<PlaylistDocument> = {
     ...deps,
     uncertainty,
     host:
@@ -790,15 +677,15 @@ export function createWithdrawnPlaylistRecovery(deps: PlaylistRecoveryDependenci
     },
     async recover(
       origin: UiOrigin,
-      capture: PlaylistCapture,
+      capture: Capture,
       selected: RetainedPlaylistView
     ): Promise<{
       readonly execution: RetainedPlaylistExecution
       readonly completionCheck: ObservationFailure | { readonly kind: "complete" } | { readonly kind: "not-complete" }
       readonly records?: JsonObject
     }> {
-      let attempt: PlaylistAttempt | undefined
-      const permit: ExactRetainedPlaylistPermit = Object.freeze({ [exactPlaylist]: true })
+      let attempt: DocumentAttempt<PlaylistDocument> | undefined
+      const permit = playlistDocument.permit()
       const unavailable = (): RetainedPlaylistExecution => ({ kind: "unavailable", identity: selected.identity, reason: deps.stopped() ? "disposed" : "stale", mutations: [] })
       const incomplete = (execution: RetainedPlaylistExecution) => ({ execution, completionCheck: { kind: "not-complete" as const } })
       try {
@@ -831,8 +718,8 @@ export function createWithdrawnPlaylistRecovery(deps: PlaylistRecoveryDependenci
         const { key, playlist } = parsedPlaylistKey(selected.identity.operation.record),
           auth = await authorizePlaylist(ownedDeps, key.acct, playlist, tracker)
         if (captured.authority !== tracker.revision) return incomplete(unavailable())
-        attempt = new PlaylistAttempt(ownedDeps, selected, observation, auth, tracker, origin, permit)
-        playlistExecuting.set(permit, attempt)
+        attempt = new DocumentAttempt(playlistDocument, ownedDeps, selected, observation, auth, tracker, permit)
+        playlistDocument.executing.set(permit, attempt)
         await attempt.fresh()
         if (selected.registration === "unregistered") {
           const identity = selected.identity
@@ -856,19 +743,19 @@ export function createWithdrawnPlaylistRecovery(deps: PlaylistRecoveryDependenci
           if (failed) return incomplete(failed)
           ledger = next
         }
-        playlistPermits.set(permit, attempt)
+        playlistDocument.permits.set(permit, attempt)
         let execution: RetainedPlaylistExecution
         try {
           execution = await deps.execute(permit)
         } catch (error) {
           execution = attempt.interrupt(error)
         } finally {
-          playlistPermits.delete(permit)
+          playlistDocument.permits.delete(permit)
         }
         if (execution.kind !== "confirmed") return incomplete(execution)
         try {
-          playlistExecuting.set(permit, attempt)
-          await attempt.admission(permit)
+          playlistDocument.executing.set(permit, attempt)
+          await attempt.admission()
           const final = await observe(ownedDeps)
           attempt.stopped()
           const job = retainedPlaylistJob(ledgerFor(final.records, attempt.identity.deviceId), attempt.identity)
@@ -908,8 +795,8 @@ export function createWithdrawnPlaylistRecovery(deps: PlaylistRecoveryDependenci
       } catch (error) {
         return incomplete(attempt ? attempt.interrupt(error) : error instanceof ObservationError ? unavailable() : { kind: "preflight-failed", identity: selected.identity, error, mutations: [] })
       } finally {
-        playlistPermits.delete(permit)
-        playlistExecuting.delete(permit)
+        playlistDocument.permits.delete(permit)
+        playlistDocument.executing.delete(permit)
         if (attempt) attempt.live = false
       }
     }

@@ -1,7 +1,7 @@
 import type { JsonObject } from "../../../src/shared/contracts/json"
 import { createStartingLocalFilterWriter, StartupReadinessError } from "../../../src/background/store/local-filter-writer"
 import { consentObject, sameConsentValue, readConsentDevice } from "../../../src/background/store/consent-withdrawal"
-import type { FilterRecoveryStage, PlaylistRecoveryStage } from "../../../src/background/store/withdrawn-document-recovery"
+import type { DocumentRecoveryStage } from "../../../src/background/store/withdrawn-document-recovery"
 import { createRecoveryHarness, recoveryAgree, recoveryPrepare, recoveryUi, recoveryAcceptanceFixture, recoverySyncFixture, recoveryEqual } from "../interim-recovery-review/run"
 import { renewWithdrawalAgreement } from "../interim-conversion/run"
 import { createStoreLifecycle } from "../../../src/background/store/store-lifecycle"
@@ -76,7 +76,7 @@ export async function selectFilter(owner: ReturnType<typeof createStartingLocalF
   check(view?.kind === "retained-filter-replacement", "Fresh explicit accepted filter selection exists")
   return { review, view }
 }
-export function submittedStage(items: JsonObject): FilterRecoveryStage {
+export function submittedStage(items: JsonObject): DocumentRecoveryStage {
   if (Object.hasOwn(items, "interimConversion")) return "record"
   if (!Object.hasOwn(items, "consent:jobs")) return "documents"
   const ledger = parseConsentJobs(items["consent:jobs"])
@@ -245,7 +245,7 @@ export async function selectPlaylist(owner: ReturnType<typeof createStartingLoca
   check(view?.kind === "retained-playlist-restore", "Fresh explicit accepted playlist selection exists")
   return { review, view }
 }
-export function submittedPlaylistStage(items: JsonObject): PlaylistRecoveryStage {
+export function submittedPlaylistStage(items: JsonObject): DocumentRecoveryStage {
   if (Object.hasOwn(items, "interimConversion")) return "record"
   if (!Object.hasOwn(items, "consent:jobs")) return "documents"
   const job = parseConsentJobs(items["consent:jobs"])?.jobs.findLast(job => job.identity.operation.kind === "retained-playlist-restore")
@@ -387,7 +387,7 @@ export async function observeWithdrawnFilterV2() {
     recipeEvidence(input)
     const f = createWithdrawnFilterHarness(input.stores),
       h = f.h
-    const boundaries: { stage: FilterRecoveryStage; stores: FilterStores }[] = []
+    const boundaries: { stage: DocumentRecoveryStage; stores: FilterStores }[] = []
     const ports = h.deps.recovery
     check(ports.kind === "fixture", "Recovery host is concrete")
     const trace = <T>(kind: string, result: T): T => {
@@ -915,7 +915,7 @@ export async function observeWithdrawnPlaylistV2() {
     recipeEvidence(input)
     const f = createWithdrawnPlaylistHarness(input.stores),
       h = f.h
-    const boundaries: { stage: PlaylistRecoveryStage; stores: FilterStores }[] = []
+    const boundaries: { stage: DocumentRecoveryStage; stores: FilterStores }[] = []
     const ports = h.deps.recovery
     check(ports.kind === "fixture", "Recovery host is concrete")
     const trace = <T>(kind: string, result: T): T => {
@@ -1153,7 +1153,7 @@ export async function observeWithdrawnPlaylistV2() {
   const baseline = createWithdrawnPlaylistHarness(source.stores),
     baselineHost = baseline.h.deps.recovery
   check(baselineHost.kind === "fixture", "Playlist stopping baseline host exists")
-  const baselineStages: PlaylistRecoveryStage[] = [],
+  const baselineStages: DocumentRecoveryStage[] = [],
     baselineTrace: { kind: string; stage: string; ordinal: number }[] = []
   let baselineLookup = 0,
     latest = "before-register"
