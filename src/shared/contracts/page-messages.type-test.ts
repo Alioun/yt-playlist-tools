@@ -17,19 +17,9 @@ import type {
   StreamData,
   JobInvocation
 } from "./index"
-import type {
-  PageHelloSnapshot,
-  PageHelloAnswer,
-  PageRequestPayloadByKind,
-  PageCoreMessage,
-  PageAnswerByKind,
-  PageGatewayMessage,
-  PageRunAnswer,
-  PageStreamEvent,
-  PageJobData,
-  PageAccountData
-} from "./page"
-import { isPageHelloAnswer, isPageRunAnswerFor, isPageStreamEventFor } from "./page"
+import type { PageJobData, PageAccountData } from "./page"
+import type { PageHelloSnapshot, PageHelloAnswer, PageRequestPayloadByKind, PageCoreMessage, PageAnswerByKind, PageGatewayMessage, PageRunAnswer, PageStreamEvent } from "./page-messages"
+import { isPageHelloAnswer, isPageRunAnswerFor, isPageStreamEventFor } from "./page-messages"
 import type { AccountKey, VideoId, PlaylistId } from "../model"
 // @ts-expect-error Raw hello snapshots belong to the page entrypoint.
 import type { PageHelloSnapshot as RootHelloSnapshot } from "./index"

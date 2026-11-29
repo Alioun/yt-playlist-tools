@@ -6,11 +6,10 @@ import type {
   AccountData, BreakageSignal, BuildId, DiagnosticVocabulary, Job, JobFailure, JobInvocation,
   JobResult, MessageHeader, PageRequestId, PageWatchId, ProbeReport, Site, Stream, StreamData
 } from "../../shared/contracts"
-import {
-  isPageHelloAnswer, isPageJobDataFor, isPageNeedEvent, isPageProbeAnswerFor, isPageRetireMessage,
-  isPageRunAnswerFor, isPageSignalEvent, isPageStreamEventFor
-} from "../../shared/contracts/page"
-import type { PageAccountData, PageHelloSnapshot, PageRequestMessage } from "../../shared/contracts/page"
+import { isPageJobDataFor } from "../../shared/contracts/page"
+import { isPageHelloAnswer, isPageNeedEvent, isPageProbeAnswerFor, isPageRetireMessage, isPageRunAnswerFor, isPageSignalEvent, isPageStreamEventFor } from "../../shared/contracts/page-messages"
+import type { PageAccountData } from "../../shared/contracts/page"
+import type { PageHelloSnapshot, PageRequestMessage } from "../../shared/contracts/page-messages"
 import { isAccountKey } from "../../shared/model/validation"
 import type { PageChannel } from "../../shared/rpc/page-channel"
 

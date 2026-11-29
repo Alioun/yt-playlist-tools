@@ -1,6 +1,6 @@
 import { CONTRACT_VERSION, isBuildId, isPageRequestId, isPageType, isPageWatchId, isRouteId, isWatchId, parseJsonText } from "../../../src/shared/contracts"
 import type { Job, PageRequestId, PageWatchId, Stream, StreamData } from "../../../src/shared/contracts"
-import { isPageHelloAnswer, isPageProbeAnswerFor, isPageRunAnswerFor, isPageStreamEventFor } from "../../../src/shared/contracts/page"
+import { isPageHelloAnswer, isPageProbeAnswerFor, isPageRunAnswerFor, isPageStreamEventFor } from "../../../src/shared/contracts/page-messages"
 import type { PageJobResult } from "../../../src/shared/contracts/page"
 import { createDirectPageChannel } from "../../../src/shared/rpc/page-channel"
 import { servePage, type PageGatewayOperations } from "../../../src/page/channel"

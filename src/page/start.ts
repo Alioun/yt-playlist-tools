@@ -1,5 +1,6 @@
 import { isPageType, parseJsonText, type BreakageSignal, type BuildId, type DiagnosticPageType, type Job, type PageType, type Site } from "../shared/contracts"
-import { isPageRetireMessage, type PageHelloSnapshot, type PageJobResult, type PageNavigationType } from "../shared/contracts/page"
+import type { PageJobResult } from "../shared/contracts/page"
+import { isPageRetireMessage, type PageHelloSnapshot, type PageNavigationType } from "../shared/contracts/page-messages"
 import { createDomPageChannel, pageJobsEvent, pageJobsPresenceEvent, pagePresenceEvent, type PageChannel } from "../shared/rpc/page-channel"
 import { servePage, type PageEndpoint } from "./channel"
 import { composeGateway, type Gateway } from "./compose"

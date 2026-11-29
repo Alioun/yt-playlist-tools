@@ -1,17 +1,8 @@
 import { CONTRACT_VERSION, parseJsonText, supportsStream } from "../shared/contracts"
 import type { BreakageSignal, BuildId, DiagnosticVocabulary, Job, MessageHeader, PageRequestId, PageWatchId, ProbeReport, Site, Stream, StreamData } from "../shared/contracts"
-import { isPageHelloAnswer, isPageProbeAnswerFor, isPageRequestMessage, isPageRetireMessage, isPageRunAnswerFor, isPageSignalEvent, isPageStreamEventFor } from "../shared/contracts/page"
-import type {
-  PageGatewayMessage,
-  PageHelloAnswer,
-  PageHelloSnapshot,
-  PageJobResult,
-  PageNeedEvent,
-  PageProbeAnswer,
-  PageRequestMessage,
-  PageRunAnswer,
-  PageSignalEvent
-} from "../shared/contracts/page"
+import { isPageHelloAnswer, isPageProbeAnswerFor, isPageRequestMessage, isPageRetireMessage, isPageRunAnswerFor, isPageSignalEvent, isPageStreamEventFor } from "../shared/contracts/page-messages"
+import type { PageJobResult } from "../shared/contracts/page"
+import type { PageGatewayMessage, PageHelloAnswer, PageHelloSnapshot, PageNeedEvent, PageProbeAnswer, PageRequestMessage, PageRunAnswer, PageSignalEvent } from "../shared/contracts/page-messages"
 import type { PageChannel } from "../shared/rpc/page-channel"
 
 export interface PageGatewayOperations {

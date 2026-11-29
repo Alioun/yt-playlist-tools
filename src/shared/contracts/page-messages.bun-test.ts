@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import * as safe from "./index"
-import { isPageRequestMessage, isPageHelloAnswer, isPageRunAnswerFor, isPageStreamEventFor, isPageProbeAnswerFor, isPageSignalEvent, isPageRetireMessage } from "./page"
+import { isPageRequestMessage, isPageHelloAnswer, isPageRunAnswerFor, isPageStreamEventFor, isPageProbeAnswerFor, isPageSignalEvent, isPageRetireMessage } from "./page-messages"
 import { isVideoId, isPlaylistId } from "../model/validation"
 import type { Job, Stream, StreamData, JsonValue } from "./index"
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { isBuildId, isRouteId, isWatchId, isPageRequestId, isPageWatchId, isProbeReport, isProbeReportFor, isBreakageSignal, isShapeOutline, makeShapeOutline } from "./index"
-import { isPageSignalEvent } from "./page"
+import { isPageSignalEvent } from "./page-messages"
 import type { BreakageKind, BreakageSignal, DiagnosticVocabulary, JsonValue, ShapeOutline } from "./index"
 
 function checked<T>(guard: (value: unknown) => value is T, value: unknown): T {

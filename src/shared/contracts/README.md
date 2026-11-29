@@ -127,7 +127,7 @@ git diff --check
 
 ## Page messages
 
-`page.ts` explicitly exports the page envelope types and contextual guards. The safe root exports page IDs and safe diagnostic contracts only. It has no runtime dependency on `page.ts` or `page-messages.ts`. The existing raw result definitions remain in `page.ts`. Its re-export cycle calls no guard during module initialization.
+`page-messages.ts` exports the page envelope types and contextual guards. The safe root exports page IDs and safe diagnostic contracts only. It has no runtime dependency on `page.ts` or `page-messages.ts`. The raw result definitions stay in `page.ts`, which `page-messages.ts` imports and which imports nothing back.
 
 Every envelope has flat own `v`, `build`, and `kind` fields. The wire uses the following payloads.
 
@@ -154,8 +154,8 @@ The hello snapshot contains the raw C1 account branch, opaque `PageType`, option
 `isPageRunAnswerFor` requires the exact pending ID and actual job, preserving C1 batch order and count checks. `isPageStreamEventFor` requires the active subscription ID and actual stream. `isPageProbeAnswerFor` requires the pending ID, site, and applicable static watch IDs. `isPageHelloAnswer` requires the expected build and site. `isPageSignalEvent` also requires trusted diagnostic vocabulary. There is no generic gateway receive guard.
 
 ```ts
-import { isPageRunAnswerFor } from "./page"
-import type { PageRunAnswer } from "./page"
+import { isPageRunAnswerFor } from "./page-messages"
+import type { PageRunAnswer } from "./page-messages"
 import type { BuildId, Job, PageRequestId } from "./index"
 
 function receive<J extends Job>(

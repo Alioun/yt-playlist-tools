@@ -1,5 +1,6 @@
 import type { BreakageSignal, JobOf, JobResult, ProbeReport, StreamData } from "../shared/contracts"
-import type { PageAccountData, PageHelloSnapshot, PageJobResult } from "../shared/contracts/page"
+import type { PageAccountData, PageJobResult } from "../shared/contracts/page"
+import type { PageHelloSnapshot } from "../shared/contracts/page-messages"
 import type { PageChannel } from "../shared/rpc/page-channel"
 import { servePage } from "./channel"
 import type { PageEndpoint, PageGatewayOperations, PageServeEndpoint, PageServeOptions } from "./channel"

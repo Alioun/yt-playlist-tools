@@ -1,5 +1,6 @@
 import type { JobFailure, JobOf, JobResult, MusicAdFailure, NowPlaying, RouteId, StreamData } from "./index"
-import type { PageJobResult, PageRunAnswer } from "./page"
+import type { PageJobResult } from "./page"
+import type { PageRunAnswer } from "./page-messages"
 
 declare const route: RouteId
 declare const song: NowPlaying

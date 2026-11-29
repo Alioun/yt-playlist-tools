@@ -1,7 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { servePage } from "../../../src/page/channel"
 import { isBuildId, isPageType } from "../../../src/shared/contracts"
-import type { PageHelloSnapshot } from "../../../src/shared/contracts/page"
+import type { PageHelloSnapshot } from "../../../src/shared/contracts/page-messages"
 import { createDirectPageChannel, createDomPageChannel } from "../../../src/shared/rpc/page-channel"
 import type { PageChannel } from "../../../src/shared/rpc/page-channel"
 import { createPageLink } from "../../../src/site/core/page-link"
