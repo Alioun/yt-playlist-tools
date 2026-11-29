@@ -7,9 +7,8 @@ const root = fileURLToPath(new URL("../../", import.meta.url))
 const aliases = { "@/*": ["./src/*"] }
 const cycles = (sources: Source[]) => importCycles(runtimeImportGraph(sources, aliases))
 
-test("no runtime import cycle reaches src/background/store", () => {
-  const store = importCycles(runtimeImportGraph(readSources(root), readAliases(root))).filter(cycle => cycle.some(file => file.startsWith("src/background/store/")))
-  expect(store.map(formatCycle)).toEqual([])
+test("no runtime import cycle exists under src", () => {
+  expect(importCycles(runtimeImportGraph(readSources(root), readAliases(root))).map(formatCycle)).toEqual([])
 })
 
 describe("runtime import cycles", () => {
