@@ -577,6 +577,27 @@ test("a click on an end card while the queue plays puts that video next, and You
   } finally { screen.remove() }
 })
 
+test("a double-click on an end card plays it next once, and YouTube never sees either click", async () => {
+  const f = await setup()
+  const screen = endScreen()
+  try {
+    const first = f.deferred<unknown>()
+    // The page answers a second play-next of a video already queued with unavailable.
+    let started = 0
+    f.respond(() => ++started === 1 ? first.promise : Promise.resolve({ ok: false, reason: "unavailable" }))
+    const clicks = [clickCard(screen.link), clickCard(screen.link, { detail: 2 })]
+    await settle()
+    first.resolve({ ok: true, data: { played: true }, route: f.route })
+    await settle()
+    expect(clicks.map(event => event.defaultPrevented)).toEqual([true, true])
+    expect(screen.youtube()).toBe(0)
+    expect(f.runs("queuePlayNext")).toHaveLength(1)
+    clickCard(screen.link)
+    await settle()
+    expect(f.runs("queuePlayNext")).toHaveLength(2)
+  } finally { screen.remove() }
+})
+
 test("YouTube keeps an end-card click without a queue, with a modifier, from a script, or while the feature is off", async () => {
   const f = await setup()
   const plain = endScreen(false)
