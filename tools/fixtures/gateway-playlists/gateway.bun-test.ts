@@ -644,6 +644,19 @@ test("ambiguous duplicate-video batch answers never invent occurrence correlatio
   p.gateway.dispose()
 })
 
+test("an account label shown in the page answers while a playlist request holds the lane", async () => {
+  const p = recorded("www", () => ({ activeAccountHeaderRenderer: { accountName: { simpleText: "Ceph" } } })),
+    waiting = held()
+  p.scripts.push(waiting.script)
+  const reading = p.gateway.run({ kind: "playlists" })
+  await drain()
+  const label = await p.gateway.run({ kind: "accountLabel" })
+  check(label.ok && label.data.name === "Ceph" && p.calls.length === 1, "A page read waited behind a playlist request")
+  p.clock.advance(10_100)
+  await reading
+  p.gateway.dispose()
+})
+
 test("unavailable account labels stay unavailable instead of persisting a made-up name", async () => {
   for (const site of ["www", "music"] as const) {
     const p = recorded(site)

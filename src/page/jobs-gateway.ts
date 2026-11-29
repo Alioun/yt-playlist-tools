@@ -278,10 +278,6 @@ export function createJobsGateway(options: {
   async function requestJob(job: Job, scope: JobScope): Promise<PageJobResult> {
     const blocked = guard.check(needsAccount(job))
     if (blocked) return blocked
-    if (job.kind === "accountLabel") {
-      const label = parseLabel(options.accountMenu?.())
-      if (label && label.name.trim()) return { ok: true, data: label, route: accountLabelRoute.id }
-    }
     const location = reads.read("location", job.kind)
     const first = requestFor(job, typeof field(location, "pathname") === "string" && String(field(location, "pathname")).startsWith("/shorts/"))
     if (!first) return { ok: false, reason: "failed" }
@@ -337,6 +333,12 @@ export function createJobsGateway(options: {
         if (!table[job.kind].some(route => route.kind === "request")) return { ok: false, reason: "unavailable" }
         const blocked = guard.check(needsAccount(job))
         if (blocked) return blocked
+        // A page read skips the lane, so a label the page shows never waits behind a playlist request.
+        if (job.kind === "accountLabel") {
+          const label = parseLabel(options.accountMenu?.())
+          const shown: unknown = label && label.name.trim() ? { ok: true, data: label, route: accountLabelRoute.id } : undefined
+          if (isPageJobResultFor<J>(job, shown)) return shown
+        }
         const result: unknown = await lanes.run("playlist", scope => requestJob(job, scope), ctx?.budget)
         return isPageJobResultFor<J>(job, result) ? result : { ok: false, reason: "unavailable" }
       } catch {

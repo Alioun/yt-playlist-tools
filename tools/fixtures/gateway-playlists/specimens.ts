@@ -89,7 +89,7 @@ export type Script = (call: Call) => Dispatch | Promise<Dispatch>
 export function response(body: unknown, http = 200): Script {
   return () => ({ kind: "pending", answer: Promise.resolve({ http, body }), cancel() {} })
 }
-export function recorded(site: Site = "www") {
+export function recorded(site: Site = "www", accountMenu?: () => unknown) {
   const page = scriptedPage(),
     clock = new Clock(),
     calls: Call[] = [],
@@ -118,7 +118,7 @@ export function recorded(site: Site = "www") {
     }
   }
   const signals: unknown[] = []
-  const gateway = createGateway({ site: siteGateways[site], page: page.port, requests: port, clock, signals: signal => signals.push(signal) })
+  const gateway = createGateway({ site: siteGateways[site], page: page.port, requests: port, clock, signals: signal => signals.push(signal), ...(accountMenu ? { accountMenu } : {}) })
   return {
     page,
     clock,
