@@ -2744,6 +2744,11 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     const observedRemote = await readJoinSync()
     if (isJsonObject(records) && isJsonObject(observedRemote) && (await signalJoinHistory(records, observedRemote))) return { kind: "unavailable" }
     let plan = planSyncWrite({ local: records, sync: observedRemote, intent: { kind: "flush" } })
+    // A cleanup turn only removes keys, so it can free the room a refused push needs, and the next flush plans it again.
+    if (plan.kind === "refused" && plan.reason === "sync-full" && isJsonObject(records) && isJsonObject(observedRemote)) {
+      const cleanup = await cleanSyncedCopy(event, records, observedRemote)
+      return cleanup.kind === "idle" ? { kind: "blocked" } : cleanup
+    }
     if (plan.kind === "refused") return plan.reason === "sync-full" ? { kind: "blocked" } : { kind: "unavailable" }
     if (plan.kind !== "planned") return { kind: "unavailable" }
     if (plan.sent.length + plan.repairs.length === 0 && isJsonObject(records) && isJsonObject(observedRemote)) {

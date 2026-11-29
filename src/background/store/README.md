@@ -453,23 +453,27 @@ mismatched readback `unavailable`. Both stop automatic work like a failed receiv
 
 The cleanup turn is one paced opportunity of the outbound attempt, so it uses the existing
 ticket and adds no timer. It runs only for start and sync events, only when the plan has
-nothing to send or repair, and only with the optional `SyncStorage.remove` port, which the
-starting owner supplies and the synthetic browser adapter doesn't. It removes an expired
-synced Setup tombstone with its account's synced Filter tombstones, each with the chunks of
-its own generation. It skips an account if this browser still holds any of those documents
-or their `pushed` entries, or if any synced document of the account is live. The same
-`remove` drops superseded chunks (ADR 0015). Their document's base must read complete and
-supported and name another generation, a single item or a tombstone. This browser must hold
-no pending push of the document, and the chunks' generation must read whole and lose to the
-base under SYNC-11. A rewrite whose chunks arrive before its pointer keeps them, and so does
-a generation missing a chunk. The turn waits for the shared five-second spacing and the
-quiet period, rechecks complete local and sync snapshots, invokes one `remove`, reads sync
-back and returns `cleaned`. A
-rejected `remove` stops automatic work, and the next start plans the cleanup again. A
-browser whose clock runs behind can push back a tombstone another browser removed, and the
-cleanup repeats until both clocks are past the 30 days. A browser that was offline for over
-30 days can push a live copy back once the tombstone is gone (SYNC-07). Other browsers then
-see a remote-only live document, which still blocks their plans.
+nothing to send or repair or is refused as `sync-full`, and only with the optional
+`SyncStorage.remove` port, which the starting owner supplies and the synthetic browser
+adapter doesn't. A removal only frees room, so a refused push stays pending and the next
+pass plans it again. A refused pass with nothing to remove returns `blocked`. It removes an
+expired synced Setup tombstone with its account's synced Filter tombstones, each with the
+chunks of its own generation. It skips an account if this browser still holds any of those
+documents or their `pushed` entries, or if any synced document of the account is live. The
+same `remove` drops superseded chunks (ADR 0015). Their document's base must read complete
+and supported and name another generation, a single item or a tombstone. This browser must
+not hold the chunks' generation, and that generation must read whole and lose to the base
+under SYNC-11. A pending push writes only the local generation, so it keeps that one and
+lets the others go. Otherwise a browser whose edit was refused as full could never free its
+own document's dead chunks. A rewrite whose chunks arrive before its pointer keeps them, and
+so does a generation missing a chunk. The turn waits for the shared five-second spacing and
+the quiet period, rechecks complete local and sync snapshots, invokes one `remove`, reads
+sync back and returns `cleaned`. A rejected `remove` stops automatic work, and the next
+start plans the cleanup again. A browser whose clock runs behind can push back a tombstone
+another browser removed, and the cleanup repeats until both clocks are past the 30 days. A
+browser that was offline for over 30 days can push a live copy back once the tombstone is
+gone (SYNC-07). Other browsers then see a remote-only live document, which still blocks
+their plans.
 
 A local edit that recreates the account between the two turns is refused until the cleanup
 removes the synced tombstone, because a different synced generation without a matching

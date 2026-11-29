@@ -133,20 +133,18 @@ export function planSyncTombstoneCleanup(observed: Observed): readonly string[] 
 }
 
 // ADR 0015: the chunks of a generation its document's base has moved past. The base must be complete and supported here,
-// and this browser must hold no pending push of the document. The generation must read whole from its chunks and lose to
-// the base under SYNC-11, so a rewrite whose chunks arrive before its pointer (SYNC-13) keeps them.
+// and this browser must not hold that generation, since a pending push writes only the local one. The generation must read
+// whole from its chunks and lose to the base under SYNC-11, so a rewrite whose chunks arrive before its pointer (SYNC-13) keeps them.
 export function planSupersededChunkCleanup(observed: Observed): readonly string[] {
-  const pushed = sameHistory(observed)
-  if (!pushed) return []
+  if (!sameHistory(observed)) return []
   const { local, sync } = observed,
     items: RawSyncItem[] = Object.entries(sync).map(([key, value]) => ({ key, value }))
   const superseded = (key: DocumentKey, gen: string) => {
     const head = readSyncDocument({ key, items }),
-      name = documentKey(key),
-      held = local[name]
+      held = local[documentKey(key)]
     if (head.kind !== "value" && head.kind !== "deleted") return false
     const base = head.kind === "value" ? head.value.document : head.document
-    if (base.gen === gen || (isRecord(held) ? held.gen : undefined) !== pushed[name]) return false
+    if (base.gen === gen || (isRecord(held) && held.gen === gen)) return false
     const old = readSyncGeneration({ key, gen, items })
     if (old.kind !== "value" && old.kind !== "deleted") return false
     const stamp = old.kind === "value" ? old.value.document : old.document
