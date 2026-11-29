@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { deriveInterimInstallationEffect, readInterimInstallationHistory, retainedInstallationDifference } from "./interim-installation"
-import { readRetainedCheckpoint, retainedCheckpointDifference, projectInterimNote, projectInterimInstallationNote } from "./interim-persistence"
+import { retainedCheckpointDifference, projectInterimNote, projectInterimInstallationNote } from "./interim-persistence"
 import { createStartingLocalFilterWriter, StartupReadinessError } from "./local-filter-writer"
 import { createInterimHarness, interimSnapshot, runInterimConversion } from "../../../tools/fixtures/interim-conversion/run"
 import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
@@ -198,6 +198,7 @@ test("disposal drains explicit continuation at both remaining write stages witho
 import { recoveredRetainedInstallationDifference } from "./interim-installation"
 import { withdrawalRetainedInstallationFixture } from "../../../tools/fixtures/interim-conversion/run"
 import { withdrawalConfirmedInstallationFixture } from "../../../tools/fixtures/interim-conversion/run"
+import { readRetainedCheckpoint } from "./interim-checkpoint"
 test("new installation draft comparison requires exact confirmed V2 and canonical before-images", async () => {
   const fixture = await withdrawalConfirmedInstallationFixture(),
     h = createInterimHarness(fixture.stores.local),

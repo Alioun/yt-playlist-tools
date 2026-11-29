@@ -270,7 +270,6 @@ import {
   projectInterimNote,
   projectInterimInstallationNote,
   interimConversionKey,
-  readRetainedCheckpoint,
   retainedAgreementDevice,
   retainedCheckpointDifference,
   isInterimCanonicalKey,
@@ -294,6 +293,7 @@ import {
   type AuthorityAnchorV5,
   type RetainedArchiveV5
 } from "./interim-recovery-record"
+import { readRetainedCheckpoint } from "./interim-checkpoint"
 
 export type SettingsRead = SettingsView | { readonly kind: "unavailable"; readonly reason: "consent-held" | "startup" | "newer-layout" | "disposed" | "stale" }
 export type SettingsEvent = { readonly kind: "settings-changed"; readonly source: "local" | "sync" }

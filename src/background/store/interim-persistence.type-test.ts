@@ -48,7 +48,7 @@ function negative(deps: Parameters<typeof createLocalFilterWriter>[0], old: Star
 }
 void negative
 
-import { readRetainedCheckpoint, type RetainedAgreementV2, type RetainedAgreementEffect, type RetainedCheckpointRead, type RetainedInterim } from "./interim-persistence"
+import type { RetainedAgreementV2, RetainedAgreementEffect, RetainedInterim } from "./interim-persistence"
 export type SuccessorProofs = [
   Check<Equal<typeof readRetainedCheckpoint, (raw: unknown) => RetainedCheckpointRead>>,
   Check<Equal<RetainedAgreementV2["v"], 2>>,
@@ -100,6 +100,7 @@ export type RecoveryPersistenceProofs = [
 
 import { recoveredRetainedAgreementDifference } from "./interim-persistence"
 import type { RetainedRecoveryV4 } from "./interim-recovery-record"
+import { readRetainedCheckpoint, type RetainedCheckpointRead } from "./interim-checkpoint"
 function recoveredComparisonPositive(
   checkpoint: import("../../shared/model/settings-view").Snapshot<RetainedAgreementV2>,
   current: InterimPersistenceSnapshot,

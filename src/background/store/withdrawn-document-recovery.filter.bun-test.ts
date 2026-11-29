@@ -3,7 +3,6 @@ import { createStartingLocalFilterWriter } from "./local-filter-writer"
 import { createConsentRecovery, parseConsentJobs, consentJobsKey } from "./consent-recovery"
 import { consentObject, readConsentDevice } from "./consent-withdrawal"
 import { isAcceptedFilterRecord, completedFilterRecord, executeExactRetainedFilter, readExactFilterSync, type ExactRetainedFilterPermit, type RetainedFilterView } from "./withdrawn-document-recovery"
-import { readRetainedRecovery } from "./interim-recovery-execution"
 import { createStoreLifecycle } from "./store-lifecycle"
 import { createLifecycleHarness, settingsOrigin } from "../../../tools/fixtures/device-lifecycle/run"
 import { createRecoveryHarness, recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
@@ -12,6 +11,7 @@ import { createWithdrawnFilterInput, createWithdrawnFilterHarness, heldReady, se
 import type { JsonObject } from "../../shared/contracts/json"
 import { isAccountKey } from "../../shared/model"
 import { stages, fixture, open, execution, recover } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
+import { readRetainedRecovery } from "./interim-checkpoint"
 
 for (const [documentAfter, historyAfter] of [
   [false, false],

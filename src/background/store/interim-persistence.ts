@@ -1,15 +1,12 @@
 import {
-  deriveInterimInstallationEffect,
   readInterimInstallationHistory,
   retainedInstallationDifference,
   type RetainedInstallationV3,
   type RetainedInstallationHistory,
-  type ConfirmedRetainedAgreementV2,
   type InterimInstallationDifference
 } from "./interim-installation"
 import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
-import { readRetainedRecovery } from "./interim-recovery-execution"
-import { coversArchivedSource, currentAuthorityAnchor, readCanonicalAuthorityRecord } from "./interim-canonical-authority"
+import { coversArchivedSource, currentAuthorityAnchor } from "./interim-canonical-authority"
 import { isRecord } from "../../shared/model/codec"
 import { isKey } from "../../shared/model/keys"
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION } from "../../shared/model/documents"
@@ -22,6 +19,7 @@ import type { LocalWriteStorage } from "./local-filter-writer"
 import { planInterimConversion, type HistoricalFact, type InterimConversionContext, type InterimConversionInput, type InterimConversionPlan } from "./interim-conversion"
 import { sameSyncJson } from "./sync-write-admission"
 import { recoveryHistory, archiveRetained, retainedRecoveryDifference, type RetainedRecoveryV4, type RetainedCanonicalAuthorityV5 } from "./interim-recovery-record"
+import { readRetainedCheckpoint } from "./interim-checkpoint"
 
 export const interimConversionKey = "interimConversion"
 const markers = ["savedAccountKeys", "sessionConsent", "sessionGeneration", "legacyClaimed"]
@@ -87,12 +85,6 @@ export type RetainedAgreementV2 = {
 export type AcceptedRetainedAgreementV2 = Omit<RetainedAgreementV2, "agreement"> & {
   readonly agreement: { readonly kind: "accepted"; readonly effect: RetainedAgreementEffect }
 }
-export type RetainedCheckpointRead =
-  | RetainedInterimRead
-  | { readonly kind: "agreement"; readonly checkpoint: Snapshot<RetainedAgreementV2> }
-  | { readonly kind: "installation"; readonly checkpoint: Snapshot<RetainedInstallationV3> }
-  | { readonly kind: "recovery"; readonly checkpoint: Snapshot<RetainedRecoveryV4> }
-  | { readonly kind: "authority"; readonly checkpoint: Snapshot<RetainedCanonicalAuthorityV5> }
 
 type WriteObservation = { readonly kind: "resolved" } | { readonly kind: "rejected"; readonly error: unknown }
 export type InterimRetentionResult =
@@ -140,7 +132,7 @@ export type InterimNoteRead =
 function same(left: unknown, right: unknown): boolean {
   return isJsonValue(left) && isJsonValue(right) && sameSyncJson(left, right)
 }
-function dataRecord(raw: unknown): raw is Record<string, unknown> {
+export function dataRecord(raw: unknown): raw is Record<string, unknown> {
   return (
     isRecord(raw) &&
     Reflect.ownKeys(raw).every(key => {
@@ -149,7 +141,7 @@ function dataRecord(raw: unknown): raw is Record<string, unknown> {
     })
   )
 }
-function jsonObject(raw: unknown): raw is JsonObject {
+export function jsonObject(raw: unknown): raw is JsonObject {
   return dataRecord(raw) && isJsonValue(raw)
 }
 function fact(raw: unknown): raw is HistoricalFact {
@@ -175,13 +167,13 @@ function conversionContext(raw: unknown): raw is InterimConversionContext {
     return false
   return dataRecord(raw.documentGenerations) && Object.entries(raw.documentGenerations).every(([key, gen]) => parseDocumentKey(key) && typeof gen === "string" && gen.trim() !== "")
 }
-function copy<T>(value: T): T {
+export function copy<T>(value: T): T {
   // Callers validate JSON before copying, so no serialization hook can run.
   if (value === null || typeof value !== "object") return value
   const result = Array.isArray(value) ? value.map(child => copy(child)) : Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copy(child)]))
   return result as T
 }
-function frozen<T>(value: T): Snapshot<T> {
+export function frozen<T>(value: T): Snapshot<T> {
   const cloned = copy(value)
   const pending: unknown[] = [cloned]
   while (pending.length) {
@@ -254,78 +246,6 @@ export function retainedAgreementDevice(retained: Snapshot<RetainedInterim>, con
   } catch {
     return
   }
-}
-export function readRetainedCheckpoint(raw: unknown): RetainedCheckpointRead {
-  if (!isRecord(raw)) return readRetainedInterim(raw)
-  const version = Object.getOwnPropertyDescriptor(raw, "v")?.value
-  if (typeof version === "number" && Number.isSafeInteger(version) && version > 5) return { kind: "newer-version", version }
-  if (version === 5) return readCanonicalAuthorityRecord(raw)
-  if (version === 4) return readRetainedRecovery(raw)
-  if (version === 3) {
-    if (
-      !jsonObject(raw) ||
-      raw.kind !== "retained-interim" ||
-      !dataRecord(raw.installation) ||
-      Object.keys(raw.installation).length !== 2 ||
-      !["accepted", "installed"].includes(String(raw.installation.kind)) ||
-      !dataRecord(raw.installation.history)
-    )
-      return { kind: "invalid" }
-    const nested = readRetainedCheckpoint(raw.agreed),
-      history = raw.installation.history
-    if (
-      nested.kind !== "agreement" ||
-      nested.checkpoint.agreement.kind !== "confirmed" ||
-      !((history.kind === "absent" && Object.keys(history).length === 1) || (history.kind === "present" && Object.keys(history).length === 2 && jsonObject(history.raw)))
-    )
-      return { kind: "invalid" }
-    const checked = readInterimInstallationHistory(history.kind === "absent" ? {} : { sync: history.raw as JsonObject })
-    const agreed = { ...nested.checkpoint, agreement: { ...nested.checkpoint.agreement, kind: "confirmed" as const } }
-    if (checked.kind !== "history" || deriveInterimInstallationEffect(agreed).kind !== "effect") return { kind: "invalid" }
-    const checkpoint: RetainedInstallationV3 = {
-      ...raw,
-      v: 3,
-      kind: "retained-interim",
-      agreed: copy(raw.agreed as unknown as ConfirmedRetainedAgreementV2),
-      installation: { kind: raw.installation.kind === "accepted" ? "accepted" : "installed", history: checked.history }
-    }
-    return { kind: "installation", checkpoint: frozen(checkpoint) }
-  }
-  if (version !== 2) return readRetainedInterim(raw)
-  if (
-    !jsonObject(raw) ||
-    raw.kind !== "retained-interim" ||
-    !dataRecord(raw.agreement) ||
-    !["accepted", "confirmed"].includes(String(raw.agreement.kind)) ||
-    Object.keys(raw.agreement).some(key => !["kind", "effect"].includes(key)) ||
-    !dataRecord(raw.agreement.effect) ||
-    Object.keys(raw.agreement.effect).some(key => !["consent", "device"].includes(key))
-  )
-    return { kind: "invalid" }
-  const original = readRetainedInterim(raw.retained),
-    effect = raw.agreement.effect
-  if (
-    original.kind !== "valid" ||
-    !jsonObject(effect.consent) ||
-    Object.keys(effect.consent).length !== 2 ||
-    effect.consent.v !== CONSENT_VERSION ||
-    typeof effect.consent.at !== "number" ||
-    !Number.isSafeInteger(effect.consent.at) ||
-    effect.consent.at < 0 ||
-    !jsonObject(effect.device)
-  )
-    return { kind: "invalid" }
-  const consent = { v: CONSENT_VERSION, at: effect.consent.at }
-  const device = retainedAgreementDevice(original.checkpoint, consent)
-  if (!device || !same(device, effect.device)) return { kind: "invalid" }
-  const checkpoint: RetainedAgreementV2 = {
-    ...raw,
-    v: 2,
-    kind: "retained-interim",
-    retained: copy(raw.retained as unknown as RetainedInterim),
-    agreement: { kind: raw.agreement.kind === "accepted" ? "accepted" : "confirmed", effect: { consent, device } }
-  }
-  return { kind: "agreement", checkpoint: frozen(checkpoint) }
 }
 function newer(current: unknown): number | undefined {
   if (!dataRecord(current) || !dataRecord(current.canonical)) return

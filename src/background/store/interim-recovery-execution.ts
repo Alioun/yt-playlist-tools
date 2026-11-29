@@ -1,4 +1,4 @@
-import { coversArchivedSource, readCanonicalAuthorityRecord } from "./interim-canonical-authority"
+import { coversArchivedSource } from "./interim-canonical-authority"
 import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
 import {
   CONSENT_VERSION,
@@ -16,16 +16,8 @@ import type { Snapshot } from "../../shared/model/settings-view"
 import type { UiOrigin } from "./account-removal-execution"
 import type { ClaimAuthority, ClaimAuthorityState } from "./local-claim-writer"
 import { agreementOrigin, detachAgreement, freezeAgreement } from "./consent-agreement"
-import { retainedInstallationDifference, type ConfirmedRetainedAgreementV2 } from "./interim-installation"
-import {
-  interimConversionKey,
-  isInterimCanonicalKey,
-  isInterimSourceKey,
-  readRetainedCheckpoint,
-  retainedCheckpointDifference,
-  type InterimPersistenceSnapshot,
-  type StoreStartupHost
-} from "./interim-persistence"
+import { retainedInstallationDifference } from "./interim-installation"
+import { interimConversionKey, isInterimCanonicalKey, isInterimSourceKey, retainedCheckpointDifference, type InterimPersistenceSnapshot, type StoreStartupHost } from "./interim-persistence"
 import { openInterimRecoveryReview, type RecoveryItemId, type RecoveryReviewView } from "./interim-recovery-review"
 import { prepareFirstEditHistory, type StoredEditHistory } from "./first-edit-provenance"
 import { planSyncWrite, sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
@@ -34,14 +26,8 @@ import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persiste
 import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
 import { pendingAccountRemovalKey } from "./account-removal-record"
 import {
-  stored,
-  startingCanonical,
   recoveryRetained,
-  validateDiscardResolution,
-  recoveryLocatorIdentity,
   resolutions,
-  validateEffect,
-  documentResolution,
   documentPending,
   effectKey,
   resolutionItem,
@@ -59,9 +45,6 @@ import {
   type RecoveryScope,
   type RecoveryUnavailable,
   type RetainedRecoveryV4,
-  type InstalledRetainedV3,
-  type RecoveryOverlay,
-  type RecoveryResolution,
   type RecoveryStoredObject,
   type RecoveryCheckpoint,
   type RecoveryLocator,
@@ -73,6 +56,7 @@ import {
   type FilterReplacementEffect,
   type RetainedCanonicalAuthorityV5
 } from "./interim-recovery-record"
+import { readRetainedCheckpoint, readCanonicalAuthorityRecord, readRetainedRecovery } from "./interim-checkpoint"
 
 export type RecoveryCapture = { readonly kind: "interim-recovery-capture" }
 export type PlaylistDestinationChoice = { readonly kind: "interim-playlist-destination-choice" }
@@ -162,89 +146,6 @@ function json(raw: unknown): JsonObject {
 }
 function same(a: unknown, b: unknown): boolean {
   return isJsonValue(a) && isJsonValue(b) && sameSyncJson(a, b)
-}
-function exact(raw: JsonObject, keys: readonly string[]): boolean {
-  return Object.keys(raw).length === keys.length && keys.every(key => Object.hasOwn(raw, key))
-}
-export function readRetainedRecovery(raw: unknown): { readonly kind: "recovery"; readonly checkpoint: Snapshot<RetainedRecoveryV4> } | { readonly kind: "invalid" } {
-  const invalid = { kind: "invalid" } as const
-  try {
-    if (
-      !object(raw) ||
-      raw.v !== 4 ||
-      raw.kind !== "retained-interim" ||
-      !object(raw.basis) ||
-      !exact(raw.basis, ["checkpoint", "history"]) ||
-      !object(raw.basis.checkpoint) ||
-      ![2, 3].includes(Number(raw.basis.checkpoint.v)) ||
-      !Array.isArray(raw.resolutions) ||
-      !object(raw.pending)
-    )
-      return invalid
-    const read = readRetainedCheckpoint(raw.basis.checkpoint),
-      history = stored(raw.basis.history)
-    let basisCheckpoint: Snapshot<ConfirmedRetainedAgreementV2 | InstalledRetainedV3>
-    if (read.kind === "agreement" && read.checkpoint.agreement.kind === "confirmed") basisCheckpoint = { ...read.checkpoint, agreement: { ...read.checkpoint.agreement, kind: "confirmed" } }
-    else if (read.kind === "installation" && read.checkpoint.installation.kind === "installed")
-      basisCheckpoint = { ...read.checkpoint, installation: { ...read.checkpoint.installation, kind: "installed" } }
-    else return invalid
-    const canonical = startingCanonical(basisCheckpoint)
-    if (!canonical || !history) return invalid
-    const device = decodeDevice(canonical.device)
-    if (device.consent?.v !== CONSENT_VERSION) return invalid
-    if (history.kind === "absent") {
-      if (device.syncOn) return invalid
-    } else {
-      const state = decodeSyncState(history.raw)
-      if (device.syncOn ? state.joined === null || !["ok", "full", "update-needed"].includes(state.status) : state.status !== "off") return invalid
-    }
-    const original = recoveryRetained(basisCheckpoint)
-    if (
-      read.kind === "installation" &&
-      retainedInstallationDifference({
-        checkpoint: read.checkpoint,
-        history,
-        current: {
-          source: json(original.source),
-          canonical,
-          checkpoint: { kind: "present", value: read.checkpoint },
-          historicalAuthorization: original.historicalAuthorization,
-          priorCredentialPresence: original.priorCredentialPresence
-        }
-      })
-    )
-      return invalid
-    let overlay: RecoveryOverlay = { canonical, history }
-    const resolutions: RecoveryResolution[] = [],
-      locators = new Set<string>()
-    for (const resolution of raw.resolutions) {
-      const discard = validateDiscardResolution(resolution, original, overlay.canonical)
-      if (discard) {
-        const identity = recoveryLocatorIdentity(discard.item)
-        if (locators.has(identity)) return invalid
-        locators.add(identity)
-        resolutions.push(discard)
-        continue
-      }
-      if (!object(resolution) || !exact(resolution, ["kind", "effect"]) || (resolution.kind !== "filter-replaced" && resolution.kind !== "playlist-restored")) return invalid
-      const effect = validateEffect(resolution.effect, original, overlay)
-      if (!effect || resolution.kind !== documentResolution(effect).kind || locators.has(recoveryLocatorIdentity(effect.item))) return invalid
-      locators.add(recoveryLocatorIdentity(effect.item))
-      resolutions.push(documentResolution(effect))
-      overlay = { canonical: { ...overlay.canonical, [documentKey(effect.key)]: effect.after }, history: effect.history.after }
-    }
-    let pending: RetainedRecoveryV4["pending"]
-    if (raw.pending.kind === "none" && exact(raw.pending, ["kind"])) pending = { kind: "none" }
-    else if ((raw.pending.kind === "filter-replacement" || raw.pending.kind === "playlist-restore") && exact(raw.pending, ["kind", "effect"])) {
-      const effect = validateEffect(raw.pending.effect, original, overlay)
-      if (!effect || raw.pending.kind !== effect.kind || locators.has(recoveryLocatorIdentity(effect.item))) return invalid
-      pending = documentPending(effect)
-    } else return invalid
-    const checkpoint: unknown = { ...raw, v: 4, kind: "retained-interim", basis: { checkpoint: basisCheckpoint, history }, resolutions, pending }
-    return { kind: "recovery", checkpoint: freezeAgreement(checkpoint) as Snapshot<RetainedRecoveryV4> }
-  } catch {
-    return invalid
-  }
 }
 
 function resolvedItems(checkpoint: RecoveryCheckpoint): readonly RecoveryLocator[] {

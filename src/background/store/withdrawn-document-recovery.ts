@@ -4,7 +4,7 @@ import type { Origin } from "../../shared/contracts/results"
 import { agreementOrigin, detachAgreement, type AgreementWrite } from "./consent-agreement"
 import { consentObject, readConsentDevice, type Agreement } from "./consent-withdrawal"
 import { consentJobsKey, parseConsentJobs, sameConsentValue as same, freezeConsentValue, type ConsentJobs, type ConsentRetainedAgreementJob, type HeldJobSelection } from "./consent-recovery"
-import { readRetainedRecovery, type RecoveryHost } from "./interim-recovery-execution"
+import type { RecoveryHost } from "./interim-recovery-execution"
 import type { ConfirmedRetainedAgreementV2 } from "./interim-installation"
 import { interimConversionKey, isInterimSourceKey, isInterimCanonicalKey, type InterimPersistenceSnapshot } from "./interim-persistence"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
@@ -24,6 +24,7 @@ import {
   type RecoveryStoredObject,
   type InstalledRetainedV3
 } from "./interim-recovery-record"
+import { readRetainedRecovery } from "./interim-checkpoint"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
 export type AcceptedFilterRecord = Omit<RetainedRecoveryV4, "basis" | "pending"> & {

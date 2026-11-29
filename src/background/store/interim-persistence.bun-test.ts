@@ -2,7 +2,6 @@ import { expect, test } from "bun:test"
 import {
   executeInterimRetention,
   readRetainedInterim,
-  readRetainedCheckpoint,
   recoveredRetainedV1AgreementDifference,
   retainedCheckpointDifference,
   projectInterimNote,
@@ -50,6 +49,7 @@ test("V1 recovery comparison pins complete history and permits only the current-
 })
 import type { InterimConversionContext } from "./interim-conversion"
 import { createRecoveryHarness, recoveryAgree, recoveryDiscardSelection, recoveryAcceptanceFixture, recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
+import { readRetainedCheckpoint } from "./interim-checkpoint"
 
 const context: InterimConversionContext = { deviceId: "fixture", at: 1, platform: { browser: "chrome", os: "linux" }, commands: [], interimShortcutId: "conv01", documentGenerations: {} }
 
@@ -416,7 +416,7 @@ test("owned v2 accepts only the exact consent overlay and preserves both root ex
   expect(accepted.kind).toBe("committed")
   await starting.dispose()
   const saved = h.records()
-  const { readRetainedCheckpoint } = await import("./interim-persistence")
+  const { readRetainedCheckpoint } = await import("./interim-checkpoint")
   const receipt = readRetainedCheckpoint(saved.interimConversion)
   if (receipt.kind !== "agreement") throw Error("Invalid actual receipt")
   expect(receipt.checkpoint.retained.v).toBe(1)

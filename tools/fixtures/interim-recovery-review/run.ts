@@ -6,11 +6,12 @@ import { openInterimRecoveryReview } from "../../../src/background/store/interim
 import type { RecoveryObservation } from "../../../src/background/store/interim-recovery-review"
 import { createInterimHarness, interimSnapshot } from "../interim-conversion/run"
 import { createStartingLocalFilterWriter, StartupReadinessError } from "../../../src/background/store/local-filter-writer"
-import { isInterimCanonicalKey, isInterimSourceKey, readRetainedCheckpoint } from "../../../src/background/store/interim-persistence"
+import { isInterimCanonicalKey, isInterimSourceKey } from "../../../src/background/store/interim-persistence"
 import type { RecoveryHost, RecoveryOwnership } from "../../../src/background/store/interim-recovery-execution"
 import type { ClaimAuthorityState } from "../../../src/background/store/local-claim-writer"
 import { isJsonValue, type JsonObject } from "../../../src/shared/contracts/json"
 import { isAccountKey, isPlaylistId, type PlaylistId } from "../../../src/shared/model/validation"
+import { readRetainedCheckpoint } from "../../../src/background/store/interim-checkpoint"
 
 const clone = <T>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)))
 function jsonObject(value: unknown): value is JsonObject {

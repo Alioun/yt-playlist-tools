@@ -12,7 +12,6 @@ import { readSyncJoinCheckpoint, pendingSyncJoinKey } from "./sync-join-persiste
 import { receivedResetKey, receivedResetResumable, readReceivedReset, type ReceivedResetResult } from "./sync-reset-receive"
 import {
   interimConversionKey,
-  readRetainedCheckpoint,
   readRetainedInterim,
   retainedAgreementDevice,
   isInterimSourceKey,
@@ -71,6 +70,7 @@ import {
 import type { SettingsImportResult } from "./settings-import-execution"
 import { settingsImportKey } from "./settings-import-persistence"
 import { parsePendingAccountRemoval, pendingAccountRemovalKey } from "./account-removal-record"
+import { readRetainedCheckpoint } from "./interim-checkpoint"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
 export function freezeConsentValue<T>(value: T): T {
