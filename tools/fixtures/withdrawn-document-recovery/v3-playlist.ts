@@ -3,12 +3,13 @@ import type { JsonObject } from "../../../src/shared/contracts/json"
 import { createStartingLocalFilterWriter } from "../../../src/background/store/local-filter-writer"
 import { readConsentDevice, sameConsentValue } from "../../../src/background/store/consent-withdrawal"
 import { parseConsentJobs, consentJobsKey } from "../../../src/background/store/consent-recovery"
-import { isAcceptedPlaylistRecord, completedPlaylistRecord, type PlaylistRecoveryStage } from "../../../src/background/store/withdrawn-document-recovery"
+import type { PlaylistRecoveryStage } from "../../../src/background/store/withdrawn-document-recovery"
 import { createGlobalPlaylistRestoreHarness, installAuthorityFixture, globalPlaylistRestoreSelection, recoveryUi } from "../interim-recovery-review/run"
 import { renewWithdrawalAgreement } from "../interim-conversion/run"
 import { copy, heldReady, selectPlaylist, submittedPlaylistStage, createWithdrawnPlaylistHarness, writePlaylistObservation, type FilterStores } from "./run"
 import { startingCanonical } from "../../../src/background/store/interim-recovery-record"
 import { readRetainedRecovery } from "../../../src/background/store/interim-checkpoint"
+import { isAcceptedPlaylistRecord, completedPlaylistRecord } from "../../../src/background/store/withdrawn-document-record"
 
 function check(value: unknown, label: string): asserts value {
   if (!value) throw new Error(label)

@@ -4,7 +4,6 @@ import { parseConsentJobs, consentJobsKey } from "./consent-recovery"
 import { consentObject, readConsentDevice, sameConsentValue } from "./consent-withdrawal"
 import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { heldReady, copy, createWithdrawnPlaylistHarness, selectPlaylist, submittedPlaylistStage } from "../../../tools/fixtures/withdrawn-document-recovery/run"
-import { isAcceptedPlaylistRecord, parseRetainedPlaylistIdentity } from "./withdrawn-document-recovery"
 import { createInstalledPlaylistInput } from "../../../tools/fixtures/withdrawn-document-recovery/v3-playlist"
 import {
   stages,
@@ -18,6 +17,7 @@ import {
   offersPlaylist,
   outbound
 } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
+import { isAcceptedPlaylistRecord, parseRetainedPlaylistIdentity } from "./withdrawn-document-record"
 
 for (const images of [
   [false, false],

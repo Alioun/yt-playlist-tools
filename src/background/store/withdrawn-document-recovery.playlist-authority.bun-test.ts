@@ -7,8 +7,9 @@ import { interimSnapshot } from "../../../tools/fixtures/interim-conversion/run"
 import { heldReady, submittedStage, copy, createWithdrawnPlaylistInput, createWithdrawnPlaylistHarness, selectPlaylist } from "../../../tools/fixtures/withdrawn-document-recovery/run"
 import type { JsonObject } from "../../shared/contracts/json"
 import { isAccountKey } from "../../shared/model"
-import { completedPlaylistRecord, isAcceptedPlaylistRecord, executeExactRetainedPlaylist, readExactPlaylistSync, type RetainedPlaylistExecution } from "./withdrawn-document-recovery"
+import { executeExactRetainedPlaylist, readExactPlaylistSync, type RetainedPlaylistExecution } from "./withdrawn-document-recovery"
 import { playlistFixture, openPlaylist, recoverPlaylist, playlistExecution, open, recover } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
+import { completedPlaylistRecord, isAcceptedPlaylistRecord } from "./withdrawn-document-record"
 
 test("playlist composed stable completed sibling retains the complete old job and witness in original order", async () => {
   const previous = await open()

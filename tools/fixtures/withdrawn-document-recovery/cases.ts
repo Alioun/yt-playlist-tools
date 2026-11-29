@@ -13,8 +13,9 @@ import {
   selectPlaylist
 } from "./run"
 import type { JsonObject } from "../../../src/shared/contracts/json"
-import type { RetainedPlaylistExecution, AcceptedPlaylistRecord } from "../../../src/background/store/withdrawn-document-recovery"
+import type { RetainedPlaylistExecution } from "../../../src/background/store/withdrawn-document-recovery"
 import { createInstalledPlaylistInput } from "./v3-playlist"
+import type { AcceptedPlaylistRecord } from "../../../src/background/store/withdrawn-document-record"
 
 export const stages = ["register", "prepare", "authorize", "documents", "retire", "record", "done"] as const
 let playlistInput: ReturnType<typeof createWithdrawnPlaylistInput> | undefined

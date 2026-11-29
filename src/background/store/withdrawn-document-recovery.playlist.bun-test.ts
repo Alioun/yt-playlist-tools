@@ -5,8 +5,8 @@ import { consentObject, readConsentDevice } from "./consent-withdrawal"
 import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { interimSnapshot } from "../../../tools/fixtures/interim-conversion/run"
 import { heldReady, copy, createWithdrawnPlaylistInput, createWithdrawnPlaylistHarness, selectPlaylist, submittedPlaylistStage } from "../../../tools/fixtures/withdrawn-document-recovery/run"
-import { completedPlaylistRecord } from "./withdrawn-document-recovery"
 import { stages, playlistFixture, openPlaylist, recoverPlaylist, playlistExecution } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
+import { completedPlaylistRecord } from "./withdrawn-document-record"
 
 for (const syncing of [false, true])
   for (const images of [

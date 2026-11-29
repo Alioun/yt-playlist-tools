@@ -2,7 +2,7 @@ import type { JsonObject } from "../../../src/shared/contracts/json"
 import { createStartingLocalFilterWriter, StartupReadinessError } from "../../../src/background/store/local-filter-writer"
 import { consentObject, sameConsentValue } from "../../../src/background/store/consent-withdrawal"
 import { parseConsentJobs } from "../../../src/background/store/consent-recovery"
-import { isAcceptedFilterRecord, completedFilterRecord, type FilterRecoveryStage } from "../../../src/background/store/withdrawn-document-recovery"
+import type { FilterRecoveryStage, PlaylistRecoveryStage } from "../../../src/background/store/withdrawn-document-recovery"
 import { createRecoveryHarness, recoveryAgree, recoveryPrepare, recoveryUi, recoveryAcceptanceFixture, recoverySyncFixture, recoveryEqual } from "../interim-recovery-review/run"
 import { renewWithdrawalAgreement } from "../interim-conversion/run"
 import { createStoreLifecycle } from "../../../src/background/store/store-lifecycle"
@@ -11,8 +11,8 @@ import { createLifecycleHarness, settingsOrigin } from "../device-lifecycle/run"
 import { interimSnapshot } from "../interim-conversion/run"
 import { isAccountKey } from "../../../src/shared/model"
 import { globalPlaylistRestoreSelection } from "../interim-recovery-review/run"
-import { isAcceptedPlaylistRecord, completedPlaylistRecord, type PlaylistRecoveryStage } from "../../../src/background/store/withdrawn-document-recovery"
 import type { ClaimAuthority } from "../../../src/background/store/local-claim-writer"
+import { isAcceptedFilterRecord, completedFilterRecord, isAcceptedPlaylistRecord, completedPlaylistRecord } from "../../../src/background/store/withdrawn-document-record"
 
 export type FilterStores = { readonly local: JsonObject; readonly session: JsonObject; readonly sync: JsonObject }
 export function copy<T>(value: T): T {

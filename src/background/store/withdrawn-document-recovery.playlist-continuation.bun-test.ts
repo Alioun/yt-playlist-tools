@@ -6,9 +6,10 @@ import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { interimSnapshot, renewWithdrawalAgreement } from "../../../tools/fixtures/interim-conversion/run"
 import { heldReady, copy, createWithdrawnPlaylistHarness, selectPlaylist, submittedPlaylistStage } from "../../../tools/fixtures/withdrawn-document-recovery/run"
 import type { JsonObject } from "../../shared/contracts/json"
-import { isAcceptedPlaylistRecord, executeExactRetainedPlaylist, readExactPlaylistSync, type ExactRetainedPlaylistPermit, type RetainedPlaylistView } from "./withdrawn-document-recovery"
+import { executeExactRetainedPlaylist, readExactPlaylistSync, type ExactRetainedPlaylistPermit, type RetainedPlaylistView } from "./withdrawn-document-recovery"
 import { stages, playlistFixture, openPlaylist, recoverPlaylist, playlistExecution } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
 import { readRetainedRecovery } from "./interim-checkpoint"
+import { isAcceptedPlaylistRecord } from "./withdrawn-document-record"
 
 for (const stage of stages)
   for (const channel of ["explicit", "startup", "accounts", "ownership"] as const)
