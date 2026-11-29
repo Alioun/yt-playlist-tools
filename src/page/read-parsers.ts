@@ -330,7 +330,23 @@ function itemType(raw: unknown): { kind: ItemKind; type: ItemType } | undefined 
   return kind ? { kind, type: { kind: "browse", pageType } } : undefined
 }
 
-export function parseItem(raw: unknown, inAutomix: boolean): ItemInfo | undefined {
+/**
+ * A list row (musicResponsiveListItemRenderer) has no title of its own. Its first column holds the title, and a
+ * song's title run, or else its play button, holds the watch endpoint. The row names its video in playlistItemData.
+ */
+function listRow(raw: unknown): unknown {
+  const columns = list(field(raw, "flexColumns"))
+  if (!columns || typeof raw !== "object" || raw === null || field(raw, "title") !== undefined) return raw
+  const title = field(columns[0], "musicResponsiveListItemFlexColumnRenderer", "text")
+  const run = list(field(title, "runs"))?.find(entry => field(entry, "navigationEndpoint") !== undefined)
+  const play = field(raw, "overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint")
+  const endpoint = field(raw, "navigationEndpoint") ?? field(run, "navigationEndpoint") ?? (isNavigationEndpoint(play) ? play : undefined)
+  const videoId = field(raw, "videoId") ?? field(raw, "playlistItemData", "videoId")
+  return { ...raw, title, ...(endpoint !== undefined ? { navigationEndpoint: endpoint } : {}), ...(videoId !== undefined ? { videoId } : {}) }
+}
+
+export function parseItem(item: unknown, inAutomix: boolean): ItemInfo | undefined {
+  const raw = listRow(item)
   const declaredVideo = field(raw, "videoId")
   const endpointVideo = field(raw, "navigationEndpoint", "watchEndpoint", "videoId")
   if (declaredVideo !== undefined && endpointVideo !== undefined && declaredVideo !== endpointVideo) return undefined
@@ -362,10 +378,12 @@ export function parseItem(raw: unknown, inAutomix: boolean): ItemInfo | undefine
     }
     const toggle = field(item, "toggleMenuServiceItemRenderer")
     if (toggle !== undefined) {
-      const selected = field(toggle, "isToggled")
+      // YouTube leaves a false isToggled out. A signed-out page's toggle opens a sign-in prompt and is no library toggle.
+      const selected = field(toggle, "isToggled") ?? false
       const active = field(toggle, selected === true ? "toggledServiceEndpoint" : "defaultServiceEndpoint")
-      if (typeof selected !== "boolean" || !isLibraryEndpoint(active)) return undefined
-      endpoints.library = { inLibrary: selected, endpoint: active }
+      const library = ["feedbackEndpoint", "likeEndpoint"].some(key => field(active, key) !== undefined)
+      if (typeof selected !== "boolean" || (library && !isLibraryEndpoint(active))) return undefined
+      if (library && isLibraryEndpoint(active)) endpoints.library = { inLibrary: selected, endpoint: active }
     }
   }
   const like = field(raw, "likeStatus")

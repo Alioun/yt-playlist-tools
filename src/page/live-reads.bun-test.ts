@@ -4,7 +4,7 @@ import { wwwGateway } from "./gateway/www"
 import { musicGateway } from "./gateway/music"
 import { createLiveReadPort } from "./live-reads"
 import { defineRaw, installRawPlayer, trackNativeEvents } from "./live-read.specimens"
-import { rawNavigation, rawPlayer, rawQueueItem, rawSong, syntheticIdentity, syntheticNextVideo, syntheticVideo } from "./gateway.specimens"
+import { rawListRow, rawNavigation, rawPlayer, rawQueueItem, rawSong, syntheticIdentity, syntheticNextVideo, syntheticVideo } from "./gateway.specimens"
 import { readRoutes, readWatches } from "./read-port"
 import { accountLabelRoute } from "./gateway/port"
 import { readLiveAccountMenu } from "./adapters/live-account-menu"
@@ -187,12 +187,27 @@ test("live targeted row data comes from the closest actual renderer and sets no 
     button = h.doc.createElement("button")
   row.append(button)
   h.doc.body.append(row)
-  defineRaw(row, "data", rawSong())
+  defineRaw(row, "data", rawListRow())
   expect(await h.gateway.run({ kind: "itemInfo" }, { target: button })).toHaveProperty("ok", true)
   expect(row.attributes.length + button.attributes.length).toBe(0)
   const unrelated = h.doc.createElement("div")
-  defineRaw(unrelated, "data", rawSong())
+  defineRaw(unrelated, "data", rawListRow())
   expect(await h.gateway.run({ kind: "itemInfo" }, { target: unrelated })).toEqual({ ok: false, reason: "unavailable" })
+})
+
+test("a list row's song comes from its title column, with its queue and library actions", async () => {
+  const h = localPage("music"),
+    row = h.doc.createElement("ytmusic-responsive-list-item-renderer")
+  h.doc.body.append(row)
+  defineRaw(row, "data", rawListRow())
+  const read = await h.gateway.run({ kind: "itemInfo" }, { target: row })
+  expect(read).toMatchObject({ ok: true, data: { kind: "song", title: "Synthetic song", videoId: syntheticVideo, endpoints: { library: { inLibrary: false } } } })
+  expect(read.ok && Object.keys(read.data.endpoints).sort()).toEqual(["end", "library", "next"])
+  // Signed out, the library toggle opens a sign-in prompt: the row keeps its other actions.
+  defineRaw(row, "data", rawListRow(syntheticVideo, { modalEndpoint: {} }))
+  const signedOut = await h.gateway.run({ kind: "itemInfo" }, { target: row })
+  expect(signedOut).toMatchObject({ ok: true, data: { kind: "song", videoId: syntheticVideo } })
+  expect(signedOut.ok && signedOut.data.endpoints.library).toBeUndefined()
 })
 
 test("account labels read YouTube's active account header instead of inventing a name", async () => {

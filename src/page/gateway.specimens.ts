@@ -70,6 +70,26 @@ export function rawSong(videoId = syntheticVideo, index = 7) {
     }
   }
 }
+/** A song row in a YouTube Music list, as search and playlist pages send it: the title sits in the first column. */
+export function rawListRow(videoId = syntheticVideo, library: Record<string, unknown> = { feedbackEndpoint: { feedbackToken: "synthetic-add" } }) {
+  const watch = { watchEndpoint: { videoId, watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { musicVideoType: "MUSIC_VIDEO_TYPE_ATV" } } } }
+  const column = (runs: unknown[]) => ({ musicResponsiveListItemFlexColumnRenderer: { text: { runs } } })
+  return {
+    flexColumns: [column([{ text: "Synthetic song", navigationEndpoint: watch }]), column([{ text: "Song" }, { text: " • " }, { text: "Synthetic artist" }])],
+    overlay: { musicItemThumbnailOverlayRenderer: { content: { musicPlayButtonRenderer: { playNavigationEndpoint: watch } } } },
+    playlistItemData: { videoId },
+    menu: {
+      menuRenderer: {
+        items: [
+          { menuNavigationItemRenderer: { navigationEndpoint: { modalEndpoint: {} } } },
+          { menuServiceItemRenderer: { serviceEndpoint: { queueAddEndpoint: { queueTarget: { videoId }, queueInsertPosition: "INSERT_AFTER_CURRENT_VIDEO" } } } },
+          { menuServiceItemRenderer: { serviceEndpoint: { queueAddEndpoint: { queueTarget: { videoId }, queueInsertPosition: "INSERT_AT_END" } } } },
+          { toggleMenuServiceItemRenderer: { defaultServiceEndpoint: library, toggledServiceEndpoint: { feedbackEndpoint: { feedbackToken: "synthetic-remove" } } } }
+        ]
+      }
+    }
+  }
+}
 export function rawQueueItem(videoId = syntheticVideo, index = 7, extra: Record<string, unknown> = {}) {
   return { playlistPanelVideoRenderer: { ...rawSong(videoId, index), videoId, ...extra } }
 }
