@@ -225,9 +225,11 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     announce(outcome, title, video, revision, after.feedback)
   }
 
+  let playingNext = false
   /** A click on an end card while the queue plays puts that video next and plays it. YouTube would put it behind the next entry. */
   async function playNext(card: EndCard) {
-    const answer = await page.run<JobOf<"queuePlayNext">>({ job: { kind: "queuePlayNext", videoId: card.videoId } })
+    playingNext = true
+    const answer = await page.run<JobOf<"queuePlayNext">>({ job: { kind: "queuePlayNext", videoId: card.videoId } }).finally(() => { playingNext = false })
     if (scope.disposed || answer.ok) return
     // Unavailable means nothing was sent, so YouTube's own click still plays the video. A synthetic click passes our listener.
     if (answer.reason === "unavailable") {
@@ -271,7 +273,8 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     if (!card || !authority(view.read())?.working) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    void playNext(card)
+    // A double-click's second click would find the video already queued and fall back to YouTube, which queues it again.
+    if (!playingNext) void playNext(card)
   }, true)
 }
 
