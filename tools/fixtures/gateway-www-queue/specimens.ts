@@ -86,9 +86,12 @@ export function panelData(listId: string, entries: Entry[]) {
 export function answer(body: unknown, http = 200): HttpAnswer {
   return { http, body }
 }
-export function added(setVideoId: string, extra: Record<string, unknown> = {}) {
-  return { status: "STATUS_SUCCEEDED", playlistEditResults: [{ playlistEditVideoAddedResultData: { setVideoId } }], actions: [{ refreshPlaylistCommand: {} }], ...extra }
+/** An edit's answer as YouTube sends it: the added entry, and the refresh that later shows it in the queue's data. */
+export function added(setVideoId: string, extra: Record<string, unknown> = {}, videoId: string = videoA) {
+  return { status: "STATUS_SUCCEEDED", playlistEditResults: [{ playlistEditVideoAddedResultData: { videoId, setVideoId } }], actions: [{ refreshPlaylistCommand: {} }], ...extra }
 }
+/** A success that names no added entry, so only the queue's data can confirm the add. */
+export const succeeded = { status: "STATUS_SUCCEEDED" }
 export const noisyToast = { addToToastAction: { item: { notificationActionRenderer: {} } } }
 export const toastAction = { actionName: "yt-open-popup-action", args: [{ openPopupAction: { popupType: "TOAST" } }] }
 export const menuPoint = { x: 640, y: 360 }

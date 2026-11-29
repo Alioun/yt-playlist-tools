@@ -7,7 +7,8 @@ import { field, parseTargetVideo } from "../read-parsers"
 export type QueueEntry = { videoId: VideoId; setVideoId: SetVideoId }
 export type QueuePanel = { listId: QueueListId; entries: QueueEntry[] }
 export type QueueCard = { videoId: VideoId; command: Record<string, unknown> }
-export type QueueAnswer = { status: string | undefined; setVideoId: SetVideoId | undefined; noisy: boolean }
+/** videoId is the video of the added entry that setVideoId names. */
+export type QueueAnswer = { status: string | undefined; setVideoId: SetVideoId | undefined; videoId: VideoId | undefined; noisy: boolean }
 
 const queueList = "PLAYLIST_EDIT_LIST_TYPE_QUEUE"
 const searchLimit = 4000
@@ -103,16 +104,19 @@ export function parseQueueAnswer(body: unknown): QueueAnswer {
   const status = field(body, "status")
   const results = field(body, "playlistEditResults")
   let setVideoId: SetVideoId | undefined
+  let videoId: VideoId | undefined
   if (Array.isArray(results)) {
     for (const result of results) {
       const id = field(result, "playlistEditVideoAddedResultData", "setVideoId")
       if (isSetVideoId(id)) {
         setVideoId = id
+        const video = field(result, "playlistEditVideoAddedResultData", "videoId")
+        if (isVideoId(video)) videoId = video
         break
       }
     }
   }
-  return { status: typeof status === "string" ? status : undefined, setVideoId, noisy: toastIn(body, 0) }
+  return { status: typeof status === "string" ? status : undefined, setVideoId, videoId, noisy: toastIn(body, 0) }
 }
 export function isQueueToast(detail: unknown): boolean {
   if (field(detail, "actionName") !== "yt-open-popup-action") return false

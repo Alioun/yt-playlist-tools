@@ -20,6 +20,7 @@ import {
   queueWorld,
   scrubbed,
   settle,
+  succeeded,
   success,
   toastAction,
   undoOf,
@@ -149,12 +150,28 @@ test("a first add that waits its turn queues the clicked video after YouTube rew
 test("callback success without a panel effect is confirmed false with no Undo", async () => {
   const w = queueWorld()
   w.replace(listA, [])
-  w.scripts.push(pending(() => answer(added("entry-claimed"))))
+  w.scripts.push(pending(() => answer(succeeded)))
   const result = queueAdd(w)
   await settle(w, 5_000)
   expect(await result).toEqual(success("queueAdd", { confirmed: false, quiet: true }))
   expect(w.calls.length).toBe(1)
   released(w)
+})
+
+test("YouTube's answer naming the added entry confirms the add before the queue's data shows it", async () => {
+  const w = queueWorld()
+  w.replace(listA, [])
+  w.scripts.push(pending(() => answer(added("entry-1"))))
+  expect(await queueAdd(w)).toEqual(success("queueAdd", { confirmed: true, quiet: true, undo: undoOf("entry-1") }))
+  expect(w.state.entries).toEqual([])
+  released(w)
+  const other = queueWorld()
+  other.replace(listA, [])
+  other.scripts.push(pending(() => answer(added("entry-claimed", {}, videoB))))
+  const result = queueAdd(other)
+  await settle(other, 5_000)
+  expect(await result).toEqual(success("queueAdd", { confirmed: false, quiet: true }))
+  released(other)
 })
 
 test("an entry in a replaced queue list never confirms the add", async () => {
@@ -231,7 +248,7 @@ test("stale targets and unrecognised cards send nothing", async () => {
 test("an add still confirms when its entry takes three seconds to show in the queue's data", async () => {
   const w = queueWorld()
   w.replace(listA, [])
-  w.scripts.push(pending(() => answer(added("entry-1"))))
+  w.scripts.push(pending(() => answer(succeeded)))
   const result = queueAdd(w)
   await settle(w, 2_900)
   expect(w.add(videoA)).toBe("entry-1")

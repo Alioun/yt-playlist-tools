@@ -32,8 +32,8 @@ function labelOn(ui: QueueFixture, target: ReturnType<typeof card>) {
 }
 const queued = (world: QueueWorld) => world.state.entries.map(entry => entry.videoId)
 const addsTheVideoAsked = pending((queue, call) => {
-  const edit = call.endpoint.playlistEditEndpoint as { actions: { addedVideoId: string }[] }
-  return answer(added(queue.add(edit.actions[0]!.addedVideoId)))
+  const videoId = (call.endpoint.playlistEditEndpoint as { actions: { addedVideoId: string }[] }).actions[0]!.addedVideoId
+  return answer(added(queue.add(videoId), {}, videoId))
 })
 
 test("a click queues the clicked video when YouTube gives its card another video while the add waits its turn", async () => {

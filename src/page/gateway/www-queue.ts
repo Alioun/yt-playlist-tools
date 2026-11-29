@@ -159,7 +159,8 @@ export function createWwwQueue(options: {
       }
     })
   }
-  function observe(scope: JobScope, checks: readonly number[], limit: number, look: () => boolean): Promise<boolean> {
+  /** Looks at each check offset, and again once wake settles, so an answer never waits for the next offset. */
+  function observe(scope: JobScope, checks: readonly number[], limit: number, look: () => boolean, wake?: Promise<unknown>): Promise<boolean> {
     return new Promise(resolve => {
       const start = clock.now()
       let active = true
@@ -177,11 +178,11 @@ export function createWwwQueue(options: {
       stopScope = scope.onClose(() => finish(false))
       if (!active) return
       let index = 0
-      const step = () => {
-        if (!active) return
+      const probe = () => {
+        if (!active) return true
         if (!scope.active || disposed) {
           finish(false)
-          return
+          return true
         }
         let found = false
         try {
@@ -189,10 +190,11 @@ export function createWwwQueue(options: {
         } catch {
           found = false
         }
-        if (found) {
-          finish(true)
-          return
-        }
+        if (found) finish(true)
+        return found
+      }
+      const step = () => {
+        if (probe()) return
         index++
         const next = offsets[index]
         if (next === undefined) {
@@ -202,6 +204,7 @@ export function createWwwQueue(options: {
         stopTimer = clock.after(Math.max(0, next - (clock.now() - start)), step)
       }
       step()
+      void wake?.then(probe, probe)
     })
   }
   function rejected(outcome: Outcome | undefined): JobFailure | undefined {
@@ -283,12 +286,19 @@ export function createWwwQueue(options: {
       let failure: JobFailure | undefined
       let undo: { listId: QueueListId; setVideoId: SetVideoId } | undefined
       let confirmed = false
-      await observe(scope, addChecks, addWindow, () => {
+      const look = () => {
         const outcome = sent.outcome()
         failure = rejected(outcome)
         if (failure) return true
         if (outcome?.kind === "answer" && outcome.parsed.noisy) noisy = true
-        // Only the queue's own data confirms. YouTube opens the miniplayer before a first add is answered, and when it fails.
+        // YouTube's answer to our edit names the entry it added, about a second before the queue's data refreshes to show it.
+        const answered = outcome?.kind === "answer" && outcome.parsed.status === "STATUS_SUCCEEDED" && outcome.parsed.videoId === card.videoId ? outcome.parsed.setVideoId : undefined
+        if (before && answered) {
+          confirmed = true
+          undo = { listId: before.listId, setVideoId: answered }
+          return true
+        }
+        // Otherwise only the queue's own data confirms. YouTube opens the miniplayer before a first add is answered, and when it fails.
         const after = panel(route)
         if (!after || (before && after.listId !== before.listId)) return false
         const fresh = after.entries.filter(entry => entry.videoId === card.videoId && !known.has(entry.setVideoId))
@@ -298,7 +308,8 @@ export function createWwwQueue(options: {
         confirmed = true
         undo = entry ? { listId: after.listId, setVideoId: entry.setVideoId } : undefined
         return true
-      })
+      }
+      await observe(scope, addChecks, addWindow, look, sent.settled)
       const outcome = sent.outcome()
       if (outcome?.kind === "answer" && outcome.parsed.noisy) noisy = true
       if (failure) {
