@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter, createLocalFilterWriter } from "./local-filter-writer"
 import { readRetainedCheckpoint, executeInterimRetention, projectInterimNote } from "./interim-persistence"
-import { readRetainedRecovery, retainedRecoveryDifference } from "./interim-recovery-execution"
+import { readRetainedRecovery } from "./interim-recovery-execution"
 import {
   createRecoveryHarness,
   recoveryHeld,
@@ -25,6 +25,7 @@ import {
   installAuthorityFixture,
   releaseAuthorityFixture
 } from "../../../tools/fixtures/interim-recovery-review/run"
+import { retainedRecoveryDifference } from "./interim-recovery-record"
 
 async function playlistCanonical() {
   const h = createGlobalPlaylistRestoreHarness(),

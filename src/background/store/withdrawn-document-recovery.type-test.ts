@@ -27,7 +27,6 @@ import {
 } from "./consent-recovery"
 import type { createLocalFilterWriter } from "./local-filter-writer"
 import type { JsonObject } from "../../shared/contracts/json"
-import type { PlaylistRestoreEffect } from "./interim-recovery-execution"
 import type { InstalledRetainedInstallationV3, AcceptedRetainedInstallationV3 } from "./interim-installation"
 import {
   executeExactRetainedPlaylist,
@@ -44,7 +43,7 @@ import {
   type RetainedPlaylistExecution,
   type RetainedPlaylistView
 } from "./withdrawn-document-recovery"
-import type { FilterReplacementEffect } from "./interim-recovery-execution"
+import type { PlaylistRestoreEffect, FilterReplacementEffect } from "./interim-recovery-record"
 type LocalFilterWriter = ReturnType<typeof createLocalFilterWriter>
 
 function positive(

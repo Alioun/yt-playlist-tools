@@ -4,17 +4,14 @@ import type {
   RetainedControllerCapability,
   CanonicalAuthorityRead,
   CanonicalAuthorityReview,
-  CanonicalAuthorityResult,
-  RetainedCanonicalAuthorityV5,
-  RetainedArchiveV5,
-  AuthorityAnchorV5,
-  FixtureRetirementReceipt
+  CanonicalAuthorityResult
 } from "./interim-canonical-authority"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
 import type { UiOrigin } from "./account-removal-execution"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { RetainedInstallationV3 } from "./interim-installation"
 import type { RecoveryTransactionResult } from "./interim-recovery-execution"
+import type { RetainedCanonicalAuthorityV5, RetainedArchiveV5, AuthorityAnchorV5, FixtureRetirementReceipt } from "./interim-recovery-record"
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 type Check<T extends true> = T

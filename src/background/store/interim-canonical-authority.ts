@@ -2,11 +2,13 @@ import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
 import { decodeSyncState } from "../../shared/model"
 import type { Snapshot } from "../../shared/model/settings-view"
 import { detachAgreement, freezeAgreement } from "./consent-agreement"
-import { readInterimInstallationHistory, type RetainedInstallationHistory } from "./interim-installation"
-import { interimConversionKey, isInterimCanonicalKey, isInterimSourceKey, readRetainedCheckpoint, type RetainedInterim } from "./interim-persistence"
+import { readInterimInstallationHistory } from "./interim-installation"
+import { interimConversionKey, isInterimCanonicalKey, isInterimSourceKey, readRetainedCheckpoint } from "./interim-persistence"
+import { readRetainedRecovery } from "./interim-recovery-execution"
+import { LEGACY_DELETE_KEYS } from "./legacy"
+import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
+import { sameSyncJson } from "./sync-write-admission"
 import {
-  readRetainedRecovery,
-  recoveryRetained,
   startingCanonical,
   validateArchivedReplacement,
   validateArchivedRestore,
@@ -15,38 +17,19 @@ import {
   recoveryLocatorIdentity,
   documentResolution,
   documentPending,
-  type RecoveryPending,
+  archiveResolutions,
+  archiveRetained,
   type RecoveryResolution,
   type InstalledRetainedV3,
   type RecoveryStoredObject,
-  type RetainedRecoveryV4
-} from "./interim-recovery-execution"
-import { LEGACY_DELETE_KEYS } from "./legacy"
-import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
-import { sameSyncJson } from "./sync-write-admission"
+  type RetainedCanonicalAuthorityV5,
+  type FixtureRetirementReceipt,
+  type RetainedArchiveV5,
+  type AuthorityAnchorV5,
+  type AuthorityHandoffV5,
+  type CompletedRecoveryV4
+} from "./interim-recovery-record"
 
-export type CompletedRecoveryV4 = Omit<RetainedRecoveryV4, "basis" | "pending"> & {
-  readonly basis: { readonly checkpoint: InstalledRetainedV3; readonly history: RecoveryStoredObject }
-  readonly pending: { readonly kind: "none" }
-}
-export type RetainedArchiveV5 = { readonly kind: "installed-v3"; readonly checkpoint: InstalledRetainedV3 } | { readonly kind: "completed-v4"; readonly checkpoint: CompletedRecoveryV4 }
-export type AuthorityAnchorV5 = {
-  readonly canonical: JsonObject
-  readonly history: RetainedInstallationHistory
-  readonly join: { readonly kind: "absent" } | { readonly kind: "off"; readonly raw: JsonObject }
-}
-export type FixtureRetirementReceipt = { readonly kind: "fixture-producers-retired"; readonly handoffId: string; readonly sourceEpoch: string }
-export type AuthorityHandoffV5 =
-  | { readonly kind: "accepted"; readonly handoffId: string; readonly sourceEpoch: string; readonly anchor: AuthorityAnchorV5 }
-  | { readonly kind: "canonical"; readonly handoffId: string; readonly sourceEpoch: string; readonly anchor: AuthorityAnchorV5; readonly retirement: FixtureRetirementReceipt }
-export type RetainedCanonicalAuthorityV5 = {
-  readonly v: 5
-  readonly kind: "retained-interim"
-  readonly archive: RetainedArchiveV5
-  readonly handoff: AuthorityHandoffV5
-  readonly resolutions: readonly RecoveryResolution[]
-  readonly pending: RecoveryPending
-}
 export type CanonicalAuthorityRecordRead = { readonly kind: "authority"; readonly checkpoint: Snapshot<RetainedCanonicalAuthorityV5> } | { readonly kind: "invalid" }
 export type RetainedAuthorityClass = { readonly kind: "none" } | { readonly kind: "held" } | { readonly kind: "canonical-archive"; readonly checkpoint: Snapshot<RetainedCanonicalAuthorityV5> }
 
@@ -129,35 +112,8 @@ export function isRetainedMarkerKey(key: string): boolean {
   return key === interimConversionKey || key.startsWith("account:") || markerKeys.includes(key)
 }
 
-export function archiveRetained(archive: Snapshot<RetainedArchiveV5>): Snapshot<RetainedInterim> {
-  return archive.kind === "installed-v3" ? archive.checkpoint.agreed.retained : recoveryRetained(archive.checkpoint)
-}
 export function archiveConsent(archive: Snapshot<RetainedArchiveV5>) {
   return (archive.kind === "installed-v3" ? archive.checkpoint : archive.checkpoint.basis.checkpoint).agreed.agreement.effect.consent
-}
-type ArchivedReceipt =
-  | { readonly kind: "discarded"; readonly item: import("./interim-recovery-execution").RecoveryLocator }
-  | {
-      readonly kind: "filter-replaced"
-      readonly effect: {
-        readonly item: import("./interim-recovery-execution").RecoveryLocator
-        readonly key: { readonly acct: string; readonly playlist: string }
-        readonly after: JsonObject
-        readonly history: { readonly after: RecoveryStoredObject }
-      }
-    }
-  | {
-      readonly kind: "playlist-restored"
-      readonly effect: {
-        readonly item: import("./interim-recovery-execution").RecoveryLocator
-        readonly key: { readonly acct: string }
-        readonly after: JsonObject
-        readonly history: { readonly after: RecoveryStoredObject }
-      }
-    }
-export function archiveResolutions(archive: Snapshot<RetainedArchiveV5>): readonly ArchivedReceipt[] {
-  // The archive reader validated these receipts; this view avoids recursively mapping JSON and branded strings.
-  return archive.kind === "completed-v4" ? (archive.checkpoint.resolutions as unknown as readonly ArchivedReceipt[]) : []
 }
 
 // The historical after-image is derived once from evidence, never from today's canonical records.

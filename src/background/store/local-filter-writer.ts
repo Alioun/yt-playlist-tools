@@ -62,10 +62,6 @@ import {
 import { executeExactRetainedFilter, readExactFilterSync } from "./withdrawn-document-recovery"
 import {
   createInterimRecoveryExecution,
-  recoveryRetained,
-  retainedRecoveryDifference,
-  recoveryHistory as readRecoveryHistory,
-  type RetainedRecoveryV4,
   type RecoveryHost,
   type RecoveryRead,
   type RecoveryCapture,
@@ -73,8 +69,7 @@ import {
   type RecoveryPreparation,
   type PlaylistDestinationChoice,
   type PlaylistRestorePreparation,
-  type RecoveryTransactionResult,
-  type RecoveryUnavailable
+  type RecoveryTransactionResult
 } from "./interim-recovery-execution"
 import type { RecoveryItemId } from "./interim-recovery-review"
 import {
@@ -250,7 +245,6 @@ import {
 import {
   classifyRetainedAuthority,
   coversArchivedSource,
-  archiveRetained,
   archiveConsent,
   archivedKeys,
   archiveFor,
@@ -259,9 +253,6 @@ import {
   type CanonicalAuthorityHost,
   type CanonicalOwnerCapability,
   type RetainedControllerCapability,
-  type RetainedCanonicalAuthorityV5,
-  type AuthorityAnchorV5,
-  type RetainedArchiveV5,
   type CanonicalAuthorityRead,
   type CanonicalAuthorityReview,
   type CanonicalAuthorityResult,
@@ -292,6 +283,17 @@ import {
   type InterimNoteRead
 } from "./interim-persistence"
 import { parsePendingAccountRemoval, pendingAccountRemovalKey } from "./account-removal-record"
+import {
+  recoveryRetained,
+  recoveryHistory as readRecoveryHistory,
+  archiveRetained,
+  retainedRecoveryDifference,
+  type RetainedRecoveryV4,
+  type RecoveryUnavailable,
+  type RetainedCanonicalAuthorityV5,
+  type AuthorityAnchorV5,
+  type RetainedArchiveV5
+} from "./interim-recovery-record"
 
 export type SettingsRead = SettingsView | { readonly kind: "unavailable"; readonly reason: "consent-held" | "startup" | "newer-layout" | "disposed" | "stale" }
 export type SettingsEvent = { readonly kind: "settings-changed"; readonly source: "local" | "sync" }

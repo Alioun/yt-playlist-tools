@@ -4,23 +4,18 @@ import type { UiOrigin } from "./account-removal-execution"
 import type { RetainedAgreementV2 } from "./interim-persistence"
 import type { RetainedInstallationV3 } from "./interim-installation"
 import type { RecoveryItemId } from "./interim-recovery-review"
-import type {
-  RecoveryCapture,
-  FilterReplacementConfirmation,
-  RecoveryHost,
-  RecoveryOwnership,
-  RecoveryRead,
-  RecoveryPreparation,
-  RecoveryTransactionResult,
-  RetainedRecoveryV4,
-  RecoveryLocator,
-  FilterReplacementEffect,
-  RecoveryStoredObject
-} from "./interim-recovery-execution"
+import type { RecoveryCapture, FilterReplacementConfirmation, RecoveryHost, RecoveryOwnership, RecoveryRead, RecoveryPreparation, RecoveryTransactionResult } from "./interim-recovery-execution"
 import { createStartingLocalFilterWriter, createLocalFilterWriter } from "./local-filter-writer"
-import { retainedRecoveryDifference } from "./interim-recovery-execution"
 import type { InterimPersistenceSnapshot } from "./interim-persistence"
-import type { PlaylistDestinationChoice, PlaylistRestoreEffect, PlaylistRestorePreparation } from "./interim-recovery-execution"
+import type { PlaylistDestinationChoice, PlaylistRestorePreparation } from "./interim-recovery-execution"
+import {
+  retainedRecoveryDifference,
+  type RetainedRecoveryV4,
+  type RecoveryLocator,
+  type FilterReplacementEffect,
+  type RecoveryStoredObject,
+  type PlaylistRestoreEffect
+} from "./interim-recovery-record"
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 type Check<T extends true> = T

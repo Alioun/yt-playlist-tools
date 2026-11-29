@@ -8,8 +8,8 @@ import {
   type InterimInstallationDifference
 } from "./interim-installation"
 import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
-import { readRetainedRecovery, retainedRecoveryDifference, recoveryHistory, type RetainedRecoveryV4 } from "./interim-recovery-execution"
-import { archiveRetained, coversArchivedSource, currentAuthorityAnchor, readCanonicalAuthorityRecord, type RetainedCanonicalAuthorityV5 } from "./interim-canonical-authority"
+import { readRetainedRecovery } from "./interim-recovery-execution"
+import { coversArchivedSource, currentAuthorityAnchor, readCanonicalAuthorityRecord } from "./interim-canonical-authority"
 import { isRecord } from "../../shared/model/codec"
 import { isKey } from "../../shared/model/keys"
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION } from "../../shared/model/documents"
@@ -21,6 +21,7 @@ import type { StartupHost } from "./legacy-execution"
 import type { LocalWriteStorage } from "./local-filter-writer"
 import { planInterimConversion, type HistoricalFact, type InterimConversionContext, type InterimConversionInput, type InterimConversionPlan } from "./interim-conversion"
 import { sameSyncJson } from "./sync-write-admission"
+import { recoveryHistory, archiveRetained, retainedRecoveryDifference, type RetainedRecoveryV4, type RetainedCanonicalAuthorityV5 } from "./interim-recovery-record"
 
 export const interimConversionKey = "interimConversion"
 const markers = ["savedAccountKeys", "sessionConsent", "sessionGeneration", "legacyClaimed"]

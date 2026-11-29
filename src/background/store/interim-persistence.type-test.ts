@@ -93,14 +93,13 @@ function installationNegative(current: InterimPersistenceSnapshot, checkpoint: u
   projectInterimNote({ checkpoint, current, installation: "installed" })
 }
 void installationNegative
-
-import type { RetainedRecoveryV4 } from "./interim-recovery-execution"
 export type RecoveryPersistenceProofs = [
   Check<Equal<Extract<RetainedCheckpointRead, { kind: "recovery" }>["checkpoint"], import("../../shared/model/settings-view").Snapshot<RetainedRecoveryV4>>>,
   Check<Equal<Extract<InterimRetentionResult, { kind: "confirmed-recovery" | "pending-recovery" }>["checkpoint"], import("../../shared/model/settings-view").Snapshot<RetainedRecoveryV4>>>
 ]
 
 import { recoveredRetainedAgreementDifference } from "./interim-persistence"
+import type { RetainedRecoveryV4 } from "./interim-recovery-record"
 function recoveredComparisonPositive(
   checkpoint: import("../../shared/model/settings-view").Snapshot<RetainedAgreementV2>,
   current: InterimPersistenceSnapshot,
