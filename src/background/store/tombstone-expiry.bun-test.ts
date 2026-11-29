@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { createLocalFilterWriter, type SyncAutomaticResult } from "./local-filter-writer"
-import { encodeSyncDocument } from "./sync-codec"
+import { encodeSyncDocument, projectSyncWrite } from "./sync-codec"
 import { planSupersededChunkCleanup } from "./tombstone-expiry"
 import type { AccountRemovalHost, RemovalLocalKey } from "./account-removal-execution"
 import type { RemovalSessionKey } from "./account-removal-session"
@@ -677,7 +677,36 @@ test("two browsers removing the same superseded chunks converge", async () => {
   }
 })
 
-// States the writer never reaches with a cleanup turn, because planSyncWrite stops the pass first, still keep every chunk.
+test("a pending edit refused because the filter's own old chunks fill the synced copy goes out once they are removed", async () => {
+  const dead = ["selected-dead-1", "selected-dead-2", "selected-dead-3"].map((gen, index) => chunks(selected, filter(gen, index + 1, 150))),
+    edit = filter("selected-pending", 20, 160)
+  const seed = liveSeed(state => {
+    place(state, selected, filter("selected-1", 10, 150))
+    Object.assign(state.sync, ...dead)
+    state.local[selected] = copy(edit)
+  })
+  const items = (sync: JsonObject) => Object.entries(sync).map(([key, value]) => ({ key, value }))
+  expect(projectSyncWrite({ current: items(seed.sync), set: items(encoded(selected, edit)), limits: "quota" }).kind).toBe("full")
+  const world = createWorld(removedAt, seed.sync),
+    here = world.join("here", seed),
+    owner = here.owner()
+  try {
+    await owner.startSync()
+    await world.settle()
+    const synced = here.mutations.filter(mutation => mutation.kind.startsWith("sync."))
+    expect(synced.map(mutation => mutation.kind.split(":")[0])).toEqual(["sync.remove", "sync.set", "sync.remove"])
+    expect(removedNames(synced[0]!).sort()).toEqual(dead.flatMap(Object.keys).sort())
+    for (const [index, mutation] of synced.entries()) if (index > 0) expect(mutation.mono - synced[index - 1]!.mono).toBeGreaterThanOrEqual(5000)
+    expect(generations(world.sync, selected)).toEqual(["old", "selected-pending"])
+    expect(here.state().local[selected]).toEqual(edit)
+    expect(pushed(here.state().local)[selected]).toBe("selected-pending")
+    expect(json(here.state().local.sync).status).toBe("ok")
+  } finally {
+    await owner.dispose()
+  }
+})
+
+// The plan on its own, including states where planSyncWrite stops the writer's pass before any cleanup turn.
 const plannerCases: Record<string, { readonly change: (state: State) => void; readonly removed: boolean }> = {
   "removes an older generation under a pointer to a newer one": { change: () => undefined, removed: true },
   "removes an older generation that ties the base's time and loses on its writer": {
@@ -704,9 +733,16 @@ const plannerCases: Record<string, { readonly change: (state: State) => void; re
     },
     removed: false
   },
-  "keeps an older generation while this browser has a pending push": {
+  "removes an older generation while this browser has a pending push": {
     change: state => {
       state.local[kept] = { ...current, gen: "kept-pending", at: 25 }
+    },
+    removed: true
+  },
+  "keeps the generation this browser holds before it has received the newer base": {
+    change: state => {
+      state.local[kept] = copy(older)
+      pushed(state.local)[kept] = "kept-old"
     },
     removed: false
   },
