@@ -113,7 +113,7 @@ function scriptedTab(options: { load?: (inject: () => void) => Promise<void> } =
     }
   }
   function create(host: JobsHost): Jobs {
-    const jobs = createJobsGateway({ site: wwwGateway, reads: host.reads, requests, clock })
+    const jobs = createJobsGateway({ site: wwwGateway(), reads: host.reads, requests, clock })
     const tracked: Jobs = {
       vocabulary: jobs.vocabulary,
       run: (job, ctx) => jobs.run(job, ctx),

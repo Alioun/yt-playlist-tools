@@ -1,11 +1,11 @@
 import { isJob, isJobFailureFor, isJsonValue, makeShapeOutline, supportsJob } from "../shared/contracts"
-import type { BreakageSignal, DiagnosticVocabulary, ItemInfo, Job, JobFailure, JobId, JobOf, ProbeReport, Site } from "../shared/contracts"
+import type { BreakageSignal, DiagnosticVocabulary, Job, JobFailure, JobId, JobOf, ProbeReport, Site, WatchId } from "../shared/contracts"
 import { isPageJobResultFor } from "../shared/contracts/page"
 import type { PageJobResult } from "../shared/contracts/page"
-import { readRoutes, readVocabulary, readWatches } from "./read-port"
+import { readRoutes, readVocabulary } from "./read-port"
 import type { PageReads } from "./read-gateway"
-import { field, parseChannel, parseItem, parseTargetVideo } from "./read-parsers"
-import { accountLabelRoute, handlerWatches, musicHandlers, requestWatches, vocabularyFor } from "./gateway/port"
+import { field } from "./read-parsers"
+import { accountLabelRoute, requestWatches, vocabularyFor } from "./gateway/port"
 import type { GatewayRequestPort, HandlerRoute, PageUiRoute, RequestRoute, RequestSpec, RouteTable } from "./gateway/port"
 import { createLanes, systemClock } from "./gateway/lanes"
 import type { GatewayClock, JobScope } from "./gateway/lanes"
@@ -15,50 +15,52 @@ import { attempt } from "./gateway/attempt"
 import { requestAnswer } from "./gateway/answers"
 import type { AnswerStep, ParsedJob } from "./gateway/answers"
 import { answerFailure, parseLabel } from "./parsers/playlists"
-import type { createWwwQueue, WwwQueuePort } from "./gateway/www-queue"
-import type { createMusicContext, createMusicQueue, MusicPagePort } from "./gateway/music-queue"
-import type { createMusicQueueEdits } from "./gateway/music-queue-edit"
-import type { createMusicLibrary } from "./gateway/music-library"
 import type { Jobs, JobContext } from "./jobs-port"
 
-type QueueJobId = "queueAdd" | "queueUndo" | "queuePlayNext" | "queueAddList" | "openCardMenu"
-const queueJobs: readonly QueueJobId[] = ["queueAdd", "queueUndo", "queuePlayNext", "queueAddList", "openCardMenu"]
-type MusicJobId = "queueInsert" | "queueRemove" | "queueRemoveIds" | "queueMove" | "queueReinsert" | "like" | "library" | "navigate"
-const musicJobs: readonly MusicJobId[] = ["queueInsert", "queueRemove", "queueRemoveIds", "queueMove", "queueReinsert", "like", "library", "navigate"]
-
-type TargetReadId = "videoInfo" | "channelOf" | "itemInfo"
+export type TargetReadId = "videoInfo" | "channelOf" | "itemInfo"
 const targetReads: readonly TargetReadId[] = ["videoInfo", "channelOf", "itemInfo"]
 
-type MusicJobs = ReturnType<typeof createMusicQueue> & ReturnType<typeof createMusicQueueEdits> & ReturnType<typeof createMusicLibrary>
-/** What one site brings to the gateway: its route table and its own job builders, so each jobs file bundles only its site's. */
+/** What the jobs half lends a site's own jobs. */
+export type SiteJobsHost = {
+  readonly reads: PageReads
+  readonly clock: GatewayClock
+  readonly lanes: ReturnType<typeof createLanes>
+  readonly guard: ReturnType<typeof createAccountGuard>
+  /** The gateway's rule for which refusals count as breakage, so page jobs and playlist requests share it. */
+  rejects(failure: JobFailure): boolean
+  signal(kind: BreakageSignal["kind"], route: RequestRoute | PageUiRoute | HandlerRoute, job: JobId, raw?: unknown): void
+}
+/** The jobs a site answers from the page: a pointed card's reads, and the page jobs on its page port. */
+export type SiteJobs = {
+  /** The read's data, or undefined to leave the job to its request routes. */
+  read(job: JobOf<TargetReadId>, target: Element | undefined): unknown
+  /** The answer to one of the site's page jobs, or undefined for any other job. */
+  run(job: Job, target: Element | undefined, budget: number | undefined): Promise<PageJobResult> | undefined
+  /** Whether the page has the handler a watch names, or undefined for a watch the site's page port doesn't own. */
+  present(id: WatchId): boolean | undefined
+  dispose(): void
+}
+/** What one site brings to the gateway: its route table and its own jobs, so each jobs file bundles only its site's. */
 export type SiteGateway = {
   readonly id: Site
   readonly table: RouteTable
-  readonly queue?: typeof createWwwQueue
-  readonly music?: (context: Parameters<typeof createMusicContext>[0], reads: Parameters<typeof createMusicLibrary>[1]) => MusicJobs
+  /** Whether the site holds its page port. */
+  readonly paged: boolean
+  jobs(host: SiteJobsHost): SiteJobs
 }
 
 /**
- * The jobs half of the gateway (G42): requests, queue and YouTube Music jobs and the probe. It runs on the read half's
- * port and pinned identity, so a jobs file that loads after an account switch still answers `accountChanged`.
+ * The jobs half of the gateway (G42): requests, the site's own jobs and the probe. It runs on the read half's port
+ * and pinned identity, so a jobs file that loads after an account switch still answers `accountChanged`.
  */
-export function createJobsGateway(options: {
-  site: SiteGateway
-  reads: PageReads
-  requests?: GatewayRequestPort
-  accountMenu?: () => unknown
-  queue?: WwwQueuePort
-  music?: MusicPagePort
-  clock?: GatewayClock
-  now?: () => number
-}): Jobs {
+export function createJobsGateway(options: { site: SiteGateway; reads: PageReads; requests?: GatewayRequestPort; accountMenu?: () => unknown; clock?: GatewayClock; now?: () => number }): Jobs {
   const { reads } = options
   const { page } = reads
   const { id: site, table } = options.site
   const now = options.now ?? Date.now
   const clock = options.clock ?? { ...systemClock, now }
   const lanes = createLanes(clock)
-  const vocabulary: DiagnosticVocabulary = options.requests || options.queue || options.music ? vocabularyFor(table) : readVocabulary
+  const vocabulary: DiagnosticVocabulary = options.requests || options.site.paged ? vocabularyFor(table) : readVocabulary
   const lastPrivacy = new Map<string, "PRIVATE" | "UNLISTED" | "PUBLIC" | undefined>()
   const guard = createAccountGuard(page, reads.account ?? undefined)
   let disposed = false
@@ -94,133 +96,7 @@ export function createJobsGateway(options: {
     const { http } = failure
     return failure.reason === "failed" && (http === 400 || http === 404 || ((http === 401 || http === 403) && reads.account?.signedIn === true))
   }
-  function item(target: Element | undefined): ItemInfo | undefined {
-    if (!target) return undefined
-    const raw = reads.read("targetData", "itemInfo", target)
-    const contextRaw = reads.read("targetContext", "itemInfo", target)
-    const inAutomix = reads.parsed(readWatches.targetContext, contextRaw, "itemInfo", () => {
-      const value = field(contextRaw, "inAutomix")
-      return typeof value === "boolean" ? value : undefined
-    })
-    if (inAutomix === undefined) return undefined
-    return reads.parsed(readWatches.targetData, raw, "itemInfo", () => parseItem(raw, inAutomix))
-  }
-  /** The reads the streams don't need: a pointed card's video or item, and the playing video's channel. */
-  function targetRead(job: JobOf<TargetReadId>, target: Element | undefined) {
-    switch (job.kind) {
-      case "videoInfo": {
-        if (!target) return undefined
-        const raw = reads.read("targetData", "videoInfo", target)
-        return reads.parsed(readWatches.targetData, raw, "videoInfo", () => parseTargetVideo(raw))
-      }
-      case "itemInfo":
-        return item(target)
-      case "channelOf": {
-        const { nav, raw, source } = reads.current("channelOf")
-        const playerId = field(raw, "videoData", "video_id")
-        const currentId = playerId ?? (nav && nav.navigation.kind !== "other" ? nav.navigation.videoId : undefined)
-        if (currentId !== job.videoId || !reads.agrees(nav, currentId)) return undefined
-        return parseChannel(nav?.response, job.videoId) ?? reads.parsed(readWatches[source], raw, "channelOf", () => parseChannel(field(raw, "response"), job.videoId))
-      }
-    }
-  }
-  function commandRoute(job: QueueJobId): RequestRoute | undefined {
-    return table[job].find((route): route is RequestRoute => route.kind === "request" && route.via === "command")
-  }
-  function queueRoutes() {
-    const add = commandRoute("queueAdd"),
-      undo = commandRoute("queueUndo"),
-      next = commandRoute("queuePlayNext"),
-      list = commandRoute("queueAddList")
-    const menu = table.openCardMenu.find((route): route is PageUiRoute => route.kind === "page-ui")
-    return add && undo && next && list && menu ? { add, undo, next, list, menu } : undefined
-  }
-  const routesForQueue = site === "www" ? queueRoutes() : undefined
-  const queue =
-    options.queue && routesForQueue && options.site.queue
-      ? options.site.queue({
-          port: options.queue,
-          clock,
-          routes: routesForQueue,
-          card: target => page.read("targetData", target),
-          check: () => guard.check(false),
-          rejects,
-          notice(kind, route, raw) {
-            requestSignal(kind, route, queueJobs.find(id => table[id].some(entry => entry.id === route.id)) ?? "queueAdd", raw)
-          }
-        })
-      : undefined
-  async function queueJob(job: JobOf<QueueJobId>, target: Element | undefined, budget: number | undefined): Promise<PageJobResult> {
-    if (!queue) return { ok: false, reason: "unavailable" }
-    const blocked = guard.check(needsAccount(job))
-    if (blocked) return blocked
-    switch (job.kind) {
-      case "openCardMenu":
-        return queue.menu(job, target)
-      case "queueAdd": {
-        const add = queue.add(job, target)
-        return typeof add === "function" ? lanes.run("app-state", add, budget) : add
-      }
-      case "queueUndo":
-        return lanes.run("app-state", scope => queue.undo(job, scope), budget)
-      case "queuePlayNext":
-        return lanes.run("app-state", scope => queue.playNext(job, scope), budget)
-      case "queueAddList":
-        return lanes.run("app-state", scope => queue.addList(job, scope), budget)
-    }
-  }
-  const music =
-    site === "music" && options.music && options.site.music
-      ? options.site.music(
-          {
-            port: options.music,
-            page,
-            clock,
-            table,
-            casting: () => reads.casting(),
-            notice(kind, route, raw) {
-              requestSignal(kind, route, musicJobs.find(id => table[id].some(entry => entry.id === route.id)) ?? "queueInsert", raw)
-            }
-          },
-          {
-            item,
-            location: () => reads.read("location")
-          }
-        )
-      : undefined
-  async function musicJob(job: JobOf<MusicJobId>, target: Element | undefined, budget: number | undefined): Promise<PageJobResult> {
-    if (!music) return { ok: false, reason: "unavailable" }
-    const blocked = guard.check(needsAccount(job))
-    if (blocked) return blocked
-    return lanes.run(
-      "app-state",
-      async (scope): Promise<PageJobResult> => {
-        const result = await musicStep(music, job, target, scope)
-        return guard.check(needsAccount(job)) ?? result
-      },
-      budget
-    )
-  }
-  function musicStep(jobs: NonNullable<typeof music>, job: JobOf<MusicJobId>, target: Element | undefined, scope: JobScope): Promise<PageJobResult> {
-    switch (job.kind) {
-      case "queueInsert":
-        return jobs.insert(job, scope)
-      case "queueRemove":
-        return jobs.remove(job, scope)
-      case "queueRemoveIds":
-        return jobs.removeIds(job, scope)
-      case "queueMove":
-        return jobs.move(job, scope)
-      case "queueReinsert":
-        return jobs.reinsert(job, scope)
-      case "like":
-        return jobs.like(job, scope)
-      case "library":
-        return jobs.library(job, target)
-      case "navigate":
-        return jobs.navigate(job, scope)
-    }
-  }
+  const siteJobs = options.site.jobs({ reads, clock, lanes, guard, rejects, signal: requestSignal })
   async function send(job: Job, spec: RequestSpec, scope: JobScope): Promise<AnswerStep> {
     const candidates = table[job.kind].filter((route): route is RequestRoute => route.kind === "request")
     const fail = (failure: JobFailure): AnswerStep => ({ kind: "failure", failure })
@@ -321,16 +197,13 @@ export function createJobsGateway(options: {
       try {
         if (disposed || !isJob(job) || !supportsJob(site, job.kind)) return { ok: false, reason: "unavailable" }
         if (isTargetRead(job)) {
-          const data = targetRead(job, ctx?.target)
+          const data = siteJobs.read(job, ctx?.target)
           const result: unknown = isJobFailureFor(job, data) ? data : { ok: true, data, route: readRoutes[job.kind] }
           if (isPageJobResultFor<J>(job, result)) return result
         }
-        if (isQueueJob(job)) {
-          const result = await queueJob(job, ctx?.target, ctx?.budget)
-          return isPageJobResultFor<J>(job, result) ? result : { ok: false, reason: "unavailable" }
-        }
-        if (isMusicJob(job)) {
-          const result = await musicJob(job, ctx?.target, ctx?.budget)
+        const pageJob = siteJobs.run(job, ctx?.target, ctx?.budget)
+        if (pageJob) {
+          const result = await pageJob
           return isPageJobResultFor<J>(job, result) ? result : { ok: false, reason: "unavailable" }
         }
         if (!table[job.kind].some(route => route.kind === "request")) return { ok: false, reason: "unavailable" }
@@ -349,13 +222,10 @@ export function createJobsGateway(options: {
         site,
         entries: vocabulary.watchIds.map(id => {
           const transport = Object.entries(requestWatches).find(([, watch]) => watch === id)
-          const handler = musicHandlers.find(name => handlerWatches[name] === id)
+          const handled = disposed ? undefined : siteJobs.present(id)
           let found = false
-          if (handler) {
-            try {
-              found = !disposed && options.music?.has(handler) === true
-            } catch {}
-          } else if (transport) {
+          if (handled !== undefined) found = handled
+          else if (transport) {
             const via = transport[0]
             if (via === "command" || via === "service" || via === "signed" || via === "plain" || via === "music") {
               try {
@@ -370,7 +240,7 @@ export function createJobsGateway(options: {
     dispose() {
       if (disposed) return
       disposed = true
-      queue?.dispose()
+      siteJobs.dispose()
       lanes.dispose()
       lastPrivacy.clear()
     }
@@ -379,10 +249,4 @@ export function createJobsGateway(options: {
 
 function isTargetRead(job: Job): job is JobOf<TargetReadId> {
   return (targetReads as readonly string[]).includes(job.kind)
-}
-function isQueueJob(job: Job): job is JobOf<QueueJobId> {
-  return (queueJobs as readonly string[]).includes(job.kind)
-}
-function isMusicJob(job: Job): job is JobOf<MusicJobId> {
-  return (musicJobs as readonly string[]).includes(job.kind)
 }

@@ -97,7 +97,7 @@ export async function musicFixture(dom = false, overrides: Partial<Record<PageRe
   }
   const signals: BreakageSignal[] = []
   const gateway = createGateway({
-    site: musicGateway,
+    site: musicGateway(),
     page,
     now: () => 0,
     signals: signal => {

@@ -11,7 +11,7 @@ import { parseTargetVideo } from "../../../src/page/read-parsers"
 import { readRoutes, readWatches } from "../../../src/page/read-port"
 import { firstVideo, secondVideo, shortVideo, legacyData, lockupData, shortsData } from "./specimens"
 
-const siteGateways = { www: wwwGateway, music: musicGateway }
+const siteGateways = { www: wwwGateway(), music: musicGateway() }
 const siteReads = { www: wwwLiveReads, music: musicLiveReads }
 
 const cleanups: (() => void)[] = []

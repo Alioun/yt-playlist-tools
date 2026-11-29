@@ -215,7 +215,7 @@ test("wrong-account write after signing is prevented by a fresh configuration ch
     waiting = deferred<ArrayBuffer>()
   p.port.sha1 = async () => waiting.promise
   const gateway = createGateway({
-    site: wwwGateway,
+    site: wwwGateway(),
     page: p.page.port,
     clock: p.clock,
     requests: {
@@ -240,7 +240,7 @@ test("expiry during hashing prevents a late request", async () => {
     waiting = deferred<ArrayBuffer>()
   p.port.sha1 = async () => waiting.promise
   const gateway = createGateway({
-    site: wwwGateway,
+    site: wwwGateway(),
     page: p.page.port,
     clock: p.clock,
     requests: {
@@ -287,7 +287,7 @@ test("all dummy signer failure paths keep secret values out of results and diagn
         body: { ...identity(), ...(mode === "shape" ? {} : { status: "STATUS_FAILED" }), debug: p.privateValue, headers: { Authorization: p.privateValue } }
       })
     const gateway = createGateway({
-      site: wwwGateway,
+      site: wwwGateway(),
       page: p.page.port,
       clock: p.clock,
       signals: signal => signals.push(signal),
@@ -325,7 +325,7 @@ test("every awaited cookie hash is followed by account admission before another 
       return result
     }
     const gateway = createGateway({
-      site: wwwGateway,
+      site: wwwGateway(),
       page: p.page.port,
       clock: p.clock,
       requests: {

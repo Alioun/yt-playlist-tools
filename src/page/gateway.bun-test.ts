@@ -21,7 +21,7 @@ import {
   syntheticVideo
 } from "./gateway.specimens"
 
-const siteGateways = { www: wwwGateway, music: musicGateway }
+const siteGateways = { www: wwwGateway(), music: musicGateway() }
 
 function videoId(value = syntheticVideo) {
   if (!isVideoId(value)) throw new Error("Invalid synthetic video")
@@ -50,7 +50,7 @@ const success = (data: unknown, route: unknown) => ({ ok: true, data, route })
 test("raw identity is pinned whole only in PageJobResult, and is never a shared account result", async () => {
   const p = scriptedPage(),
     signals: BreakageSignal[] = []
-  const g = createGateway({ site: wwwGateway, page: p.port, now: () => 10, signals: value => signals.push(value) })
+  const g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10, signals: value => signals.push(value) })
   const answer = await g.run({ kind: "account" })
   expect(answer).toEqual<unknown>(success({ signedIn: true, datasyncId: syntheticIdentity }, readRoutes.account))
   expect(isJobResultFor({ kind: "account" }, answer)).toBe(false)
@@ -74,7 +74,7 @@ test("signed-out visitor IDs stay signed out and missing or throwing config is u
     }
     if (mode === "missing") delete p.config.DATASYNC_ID
     if (mode === "throws") p.faults.add("config")
-    const g = createGateway({ site: musicGateway, page: p.port, signals: value => signals.push(value), now: () => 10 })
+    const g = createGateway({ site: musicGateway(), page: p.port, signals: value => signals.push(value), now: () => 10 })
     expect(await g.run({ kind: "account" })).toEqual<unknown>(mode === "signed-out" ? success({ signedIn: false, datasyncId: null }, readRoutes.account) : unavailable)
     expect(g.account).toEqual(mode === "signed-out" ? { signedIn: false, datasyncId: null } : null)
     expect(signals.every(value => isBreakageSignal(value, readVocabulary))).toBe(true)
@@ -85,7 +85,7 @@ test("signed-out visitor IDs stay signed out and missing or throwing config is u
 
 test("navigation response precedes the player response and channel reads never fabricate absence", async () => {
   const p = scriptedPage(),
-    g = createGateway({ site: wwwGateway, page: p.port })
+    g = createGateway({ site: wwwGateway(), page: p.port })
   p.values.watchPlayer = rawPlayer(syntheticVideo, { response: rawResponse(syntheticVideo, { title: "Player title" }) })
   expect(await g.run({ kind: "videoInfo" })).toEqual<unknown>(success({ videoId: syntheticVideo, title: "Synthetic video", length: 120, kind: "video" }, readRoutes.videoInfo))
   expect(await g.run({ kind: "channelOf", videoId: videoId() })).toEqual<unknown>(success({ channelId: syntheticChannel, title: "Synthetic channel" }, readRoutes.channelOf))
@@ -104,7 +104,7 @@ test("a search page has no player, so videoInfo is unavailable without a breakag
       watchPlayer: undefined
     }),
     signals: BreakageSignal[] = []
-  const g = createGateway({ site: wwwGateway, page: p.port, now: () => 10, signals: value => signals.push(value) })
+  const g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10, signals: value => signals.push(value) })
   expect(await g.run({ kind: "videoInfo" })).toEqual<unknown>(unavailable)
   p.values.navigation = undefined
   expect(await g.run({ kind: "videoInfo" })).toEqual<unknown>(unavailable)
@@ -115,7 +115,7 @@ test("a search page has no player, so videoInfo is unavailable without a breakag
 test("a watch page whose player is missing still signals it", async () => {
   const p = scriptedPage({ watchPlayer: undefined }),
     signals: BreakageSignal[] = []
-  const g = createGateway({ site: wwwGateway, page: p.port, now: () => 10, signals: value => signals.push(value) })
+  const g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10, signals: value => signals.push(value) })
   await g.run({ kind: "videoInfo" })
   expect(signals.some(signal => signal.kind === "missing" && signal.watchId === readWatches.watchPlayer && signal.job === "videoInfo")).toBe(true)
   g.dispose()
@@ -124,10 +124,10 @@ test("a watch page whose player is missing still signals it", async () => {
 test("targeted video and Music item reads forward the actual element without marker writes", async () => {
   const target = document.createElement("article"),
     p = scriptedPage({ targetData: { videoId: syntheticNextVideo, title: { simpleText: "Target" } } })
-  const www = createGateway({ site: wwwGateway, page: p.port })
+  const www = createGateway({ site: wwwGateway(), page: p.port })
   expect(await www.run({ kind: "videoInfo" }, { target })).toEqual<unknown>(success({ videoId: syntheticNextVideo, title: "Target", length: null, kind: "video" }, readRoutes.videoInfo))
   expect(p.reads).toEqual([{ what: "targetData", target }])
-  const music = createGateway({ site: musicGateway, page: p.port })
+  const music = createGateway({ site: musicGateway(), page: p.port })
   p.values.targetData = rawSong()
   const answer = await music.run({ kind: "itemInfo" }, { target })
   expect(answer).toEqual<unknown>(
@@ -161,7 +161,7 @@ test("targeted video and Music item reads forward the actual element without mar
 test("unknown kinds and invalid native endpoint targets are unavailable", async () => {
   const target = document.createElement("article"),
     p = scriptedPage(),
-    g = createGateway({ site: musicGateway, page: p.port })
+    g = createGateway({ site: musicGateway(), page: p.port })
   p.values.targetData = { ...rawSong(), musicVideoType: "UNKNOWN_NEW_KIND" }
   expect(await g.run({ kind: "itemInfo" }, { target })).toEqual<unknown>(unavailable)
   p.values.targetData = {
@@ -188,7 +188,7 @@ test("unknown kinds and invalid native endpoint targets are unavailable", async 
 
 test("navigation disagreement suppresses both stale reads and counting; Shorts use their own player", async () => {
   const p = scriptedPage(),
-    g = createGateway({ site: wwwGateway, page: p.port, now: () => 10 }),
+    g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10 }),
     readings: unknown[] = []
   const stop = g.watch("player", value => readings.push(value))
   p.emit("player")
@@ -209,7 +209,7 @@ test("navigation disagreement suppresses both stale reads and counting; Shorts u
 
 test("miniplayer IDs count only after their own watch-context identity event", () => {
   const p = scriptedPage({ navigation: rawNavigation("other"), location: { pathname: "/", search: "" } })
-  const g = createGateway({ site: wwwGateway, page: p.port, now: () => 10 }),
+  const g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10 }),
     values: unknown[] = []
   const stop = g.watch("player", value => values.push(value))
   p.emit("player")
@@ -231,7 +231,7 @@ test("a player identity event before the player can be read records no breakage 
   const p = scriptedPage({ navigation: rawNavigation("other"), location: { pathname: "/", search: "" }, watchPlayer: undefined }),
     signals: BreakageSignal[] = [],
     values: unknown[] = []
-  const g = createGateway({ site: wwwGateway, page: p.port, now: () => 10, signals: value => signals.push(value) })
+  const g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10, signals: value => signals.push(value) })
   const stop = g.watch("player", value => values.push(value))
   p.emit("playerIdentity", { id: "movie_player" })
   expect(signals).toEqual([])
@@ -248,7 +248,7 @@ test("a page whose first navigation event came before the page half listened rec
   const p = scriptedPage({ navigation: undefined, location: { pathname: "/results", search: "?search_query=zoo" } }),
     signals: BreakageSignal[] = [],
     values: unknown[] = []
-  const g = createGateway({ site: wwwGateway, page: p.port, now: () => 10, signals: value => signals.push(value) })
+  const g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10, signals: value => signals.push(value) })
   const stop = g.watch("nav", value => values.push(value))
   p.emit("playerIdentity", { id: "movie_player" })
   expect(await g.run({ kind: "videoInfo" })).toEqual<unknown>(unavailable)
@@ -281,7 +281,7 @@ test("ordinary and Shorts ads emit only the ad variant without content reads", (
       }
     }
     p.values[shorts ? "shortsPlayer" : "watchPlayer"] = raw
-    const g = createGateway({ site: wwwGateway, page: p.port, now: () => 10 }),
+    const g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10 }),
       values: unknown[] = []
     g.watch("player", value => values.push(value))
     p.emit("player")
@@ -302,7 +302,7 @@ test("clip, provisional kids marker and all documented live flags are preserved"
   ]
   for (const variant of variants) {
     const p = scriptedPage({ watchPlayer: rawPlayer(syntheticVideo, { response: { ...rawResponse(syntheticVideo, variant.flags), ...variant.extra } }) })
-    const g = createGateway({ site: wwwGateway, page: p.port, now: () => 10 }),
+    const g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10 }),
       values: PlayerData[] = []
     g.watch("player", value => values.push(value))
     p.emit("player")
@@ -326,7 +326,7 @@ test("nonfinite or invalid raw times, lengths, rates and flags never become read
   ]
   for (const override of invalid) {
     const p = scriptedPage({ watchPlayer: rawPlayer(syntheticVideo, override) })
-    const g = createGateway({ site: wwwGateway, page: p.port }),
+    const g = createGateway({ site: wwwGateway(), page: p.port }),
       values: unknown[] = []
     g.watch("player", value => values.push(value))
     p.emit("player")
@@ -349,7 +349,7 @@ test("Music reads metadata and largest artwork without a player bar, with select
       ]
     }
   })
-  const g = createGateway({ site: musicGateway, page: p.port })
+  const g = createGateway({ site: musicGateway(), page: p.port })
   expect(await g.run({ kind: "nowPlaying" })).toEqual<unknown>(
     success(
       { videoId: syntheticVideo, title: "Synthetic song", artist: "Synthetic artist", album: "Synthetic album", artwork: "https://synthetic.invalid/large", pos: 12, len: 180 },
@@ -372,7 +372,7 @@ test("Music reads metadata and largest artwork without a player bar, with select
 test("cast primary, malformed and throwing hooks fall back safely under supported test encodings", async () => {
   const p = scriptedPage({ musicState: { castStatus: true }, castPlayer: false })
   const signals: BreakageSignal[] = [],
-    g = createGateway({ site: musicGateway, page: p.port, signals: value => signals.push(value), now: () => 10 })
+    g = createGateway({ site: musicGateway(), page: p.port, signals: value => signals.push(value), now: () => 10 })
   expect(await g.run({ kind: "castState" })).toEqual<unknown>(success({ casting: true }, readRoutes.castState))
   p.values.musicState = { castStatus: "unqualified-enum" }
   expect(await g.run({ kind: "castState" })).toEqual<unknown>(success({ casting: false }, readRoutes.castState))
@@ -389,7 +389,7 @@ test("cast primary, malformed and throwing hooks fall back safely under supporte
 test("probe and diagnostics share IDs, scrub unknown keys and contain no identity, values or exception strings", async () => {
   const p = scriptedPage({ targetData: { [syntheticIdentity]: "https://synthetic.invalid/private", musicVideoType: syntheticIdentity } })
   const signals: BreakageSignal[] = [],
-    g = createGateway({ site: musicGateway, page: p.port, now: () => 10, signals: value => signals.push(value) })
+    g = createGateway({ site: musicGateway(), page: p.port, now: () => 10, signals: value => signals.push(value) })
   const report = await g.probe()
   expect(isProbeReportFor({ site: "music", watchIds: readVocabulary.watchIds }, report)).toBe(true)
   await g.run({ kind: "itemInfo" }, { target: document.createElement("article") })
@@ -407,7 +407,7 @@ test("probe and diagnostics share IDs, scrub unknown keys and contain no identit
 
 test("watchers share exact ownership, tolerate throwing subscribers and reject stale callbacks after release", () => {
   const p = scriptedPage(),
-    g = createGateway({ site: wwwGateway, page: p.port, now: () => 10 }),
+    g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10 }),
     values: unknown[] = []
   const first = g.watch("player", () => {
     throw new Error("Synthetic subscriber failure")
@@ -453,8 +453,8 @@ test("unsupported streams attach nothing and gateway instances own independent w
     g.dispose()
   }
   const p = scriptedPage(),
-    a = createGateway({ site: wwwGateway, page: p.port }),
-    b = createGateway({ site: wwwGateway, page: p.port })
+    a = createGateway({ site: wwwGateway(), page: p.port }),
+    b = createGateway({ site: wwwGateway(), page: p.port })
   a.watch("nav", () => {})
   b.watch("nav", () => {})
   expect(p.active()).toBe(4)
@@ -466,7 +466,7 @@ test("unsupported streams attach nothing and gateway instances own independent w
 
 test("Music queue and nowPlaying push only on owned events and refuse absent notification binding", () => {
   const p = scriptedPage({ musicQueue: [rawQueueItem()], watchPlayer: rawMusicPlayer(), mediaMetadata: { title: "Song", artist: "Artist", artwork: [] } })
-  const g = createGateway({ site: musicGateway, page: p.port }),
+  const g = createGateway({ site: musicGateway(), page: p.port }),
     queues: unknown[] = [],
     playing: unknown[] = []
   const stopQueue = g.watch("queue", value => queues.push(value)),
@@ -496,7 +496,7 @@ test("synchronous subscription delivery followed by disposal releases every acqu
       return stop
     }
   }
-  const g = createGateway({ site: wwwGateway, page: port })
+  const g = createGateway({ site: wwwGateway(), page: port })
   g.watch("player", () => {
     g.dispose()
   })
@@ -514,7 +514,7 @@ test("Shorts API absence uses only an agreeing navigation response and the scope
       video: { currentTime: 9, duration: 120, playbackRate: 1, paused: false, seeking: false }
     }
   })
-  const g = createGateway({ site: wwwGateway, page: p.port, now: () => 10 }),
+  const g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10 }),
     values: unknown[] = []
   g.watch("player", value => values.push(value))
   p.emit("player")
@@ -528,7 +528,7 @@ test("Shorts API absence uses only an agreeing navigation response and the scope
 test("item autoplay comes from the targeted automix context and missing context stays unavailable", async () => {
   const target = document.createElement("button")
   const p = scriptedPage({ targetData: { ...rawSong(), autoplay: true }, targetContext: { inAutomix: false } })
-  const g = createGateway({ site: musicGateway, page: p.port })
+  const g = createGateway({ site: musicGateway(), page: p.port })
   const outside = await g.run({ kind: "itemInfo" }, { target })
   expect(outside).toHaveProperty("data.autoplay", false)
   p.values.targetData = { ...rawSong(), autoplay: false }
@@ -548,7 +548,7 @@ test("item autoplay comes from the targeted automix context and missing context 
 test("item classification rejects a malformed native navigation endpoint", async () => {
   const target = document.createElement("article"),
     p = scriptedPage(),
-    g = createGateway({ site: musicGateway, page: p.port })
+    g = createGateway({ site: musicGateway(), page: p.port })
   p.values.targetData = {
     title: { simpleText: "Synthetic album" },
     navigationEndpoint: {
@@ -573,7 +573,7 @@ test("a throwing cast-status property uses the fallback without leaking its exce
     },
     castPlayer: false
   })
-  const g = createGateway({ site: musicGateway, page: p.port, signals: signal => signals.push(signal), now: () => 10 })
+  const g = createGateway({ site: musicGateway(), page: p.port, signals: signal => signals.push(signal), now: () => 10 })
   expect(await g.run({ kind: "castState" })).toEqual<unknown>(success({ casting: false }, readRoutes.castState))
   expect(signals).toEqual([
     {
@@ -604,7 +604,7 @@ test("a failed stream subscription releases earlier hooks and identifies the fai
       return p.port.on(event, changed)
     }
   }
-  const g = createGateway({ site: wwwGateway, page: port, signals: signal => signals.push(signal), now: () => 10 })
+  const g = createGateway({ site: wwwGateway(), page: port, signals: signal => signals.push(signal), now: () => 10 })
   const stop = g.watch("player", () => {
     throw new Error("No reading expected")
   })

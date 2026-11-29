@@ -61,7 +61,7 @@ export async function itemsFixture(dom = false) {
   const restoreConfig = defineRaw(window, "ytcfg", { get: (key: string) => (key === "LOGGED_IN" ? false : undefined) })
   let navigation: unknown = rawNavigation("other")
   const page = createLiveReadPort({ site: wwwLiveReads, document, window, bindings: { navigation: { read: () => navigation } } })
-  const gateway = createGateway({ site: wwwGateway, page, now: () => 0 })
+  const gateway = createGateway({ site: wwwGateway(), page, now: () => 0 })
   const build = "items-www-synthetic"
   const pageType = "HOME"
   if (!isBuildId(build) || !isPageType(pageType)) throw Error("Invalid synthetic header")

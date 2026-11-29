@@ -220,7 +220,7 @@ export function queueWorld(options: { signedIn?: boolean | "missing"; card?: unk
       throw new Error("Queue jobs must not use the request port")
     }
   }
-  const gateway = createGateway({ site: wwwGateway, page: page.port, requests: unused, queue: port, clock, signals: signal => signals.push(signal) })
+  const gateway = createGateway({ site: wwwGateway(port), page: page.port, requests: unused, clock, signals: signal => signals.push(signal) })
   return Object.assign(world, { port, gateway })
 }
 export function pending(apply: (world: ScriptWorld, call: Call) => HttpAnswer | undefined | void, late?: ReturnType<typeof deferred<HttpAnswer>>): Script {

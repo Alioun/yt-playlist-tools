@@ -2,8 +2,6 @@ import type { BreakageSignal } from "../shared/contracts"
 import { composeGateway, type Gateway } from "./compose"
 import type { GatewayRequestPort } from "./gateway/port"
 import type { GatewayClock } from "./gateway/lanes"
-import type { WwwQueuePort } from "./gateway/www-queue"
-import type { MusicPagePort } from "./gateway/music-queue"
 import { createJobsGateway, type SiteGateway } from "./jobs-gateway"
 import type { PageReadPort } from "./read-port"
 import { createReadGateway } from "./read-gateway"
@@ -20,8 +18,6 @@ export function createGateway(options: {
   page: PageReadPort
   requests?: GatewayRequestPort
   accountMenu?: () => unknown
-  queue?: WwwQueuePort
-  music?: MusicPagePort
   clock?: GatewayClock
   signals?: (signal: BreakageSignal) => void
   now?: () => number

@@ -11,7 +11,7 @@ import { readRoutes, readWatches } from "./read-port"
 import { accountLabelRoute } from "./gateway/port"
 import { readLiveAccountMenu } from "./adapters/live-account-menu"
 
-const siteGateways = { www: wwwGateway, music: musicGateway }
+const siteGateways = { www: wwwGateway(), music: musicGateway() }
 const siteReads = { www: wwwLiveReads, music: musicLiveReads }
 
 const cleanups: (() => void)[] = []
@@ -148,7 +148,7 @@ test("the raw event cache exists only while navigation is watched and nav stream
   const doc = document.implementation.createHTMLDocument("Synthetic navigation"),
     player = installRawPlayer(doc)
   const page = createLiveReadPort({ site: wwwLiveReads, window, document: doc }),
-    gateway = createGateway({ site: wwwGateway, page })
+    gateway = createGateway({ site: wwwGateway(), page })
   const tracked = trackNativeEvents(player.video)
   cleanups.push(
     tracked.restore,
@@ -261,7 +261,7 @@ test("Music live metadata and explicit raw state bindings work without a player 
       castPlayer: { read: () => false }
     }
   })
-  const gateway = createGateway({ site: musicGateway, page })
+  const gateway = createGateway({ site: musicGateway(), page })
   cleanups.push(
     () => page.dispose(),
     () => gateway.dispose()
@@ -295,7 +295,7 @@ test("Music notifications have one owned binding, with exact release and no stal
       }
     }
   })
-  const gateway = createGateway({ site: musicGateway, page }),
+  const gateway = createGateway({ site: musicGateway(), page }),
     values: unknown[] = []
   cleanups.push(
     () => page.dispose(),

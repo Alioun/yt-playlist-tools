@@ -12,7 +12,7 @@ declare const raw: unknown
 declare const native: WwwRequestBoundary
 
 export async function correlation() {
-  const gateway = createGateway({ site: wwwGateway, page, requests })
+  const gateway = createGateway({ site: wwwGateway(), page, requests })
   const result = await gateway.run({ kind: "create", title: "List", privacy: "PRIVATE", videoId: video })
   if (result.ok) {
     result.data.playlistId.toUpperCase()

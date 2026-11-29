@@ -53,7 +53,7 @@ export async function correlatedResults() {
 }
 
 export function readOnlyPort() {
-  createGateway({ site: musicGateway, page: port })
+  createGateway({ site: musicGateway(), page: port })
   // @ts-expect-error negative:read-port-has-no-cookie-operation
   port.cookie("session")
   // @ts-expect-error negative:read-port-has-no-request-operation

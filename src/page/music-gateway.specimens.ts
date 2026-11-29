@@ -187,6 +187,6 @@ export function musicWorld(videos: string[] = [syntheticVideo, "queued00002", "q
       else world.setItems([queueEntry("mixstart001", state.queue.nextQueueItemId++)])
     }
   }
-  const gateway = createGateway({ site: musicGateway, page: page.port, music: port, clock, now: () => clock.now(), signals: signal => world.signals.push(signal) })
+  const gateway = createGateway({ site: musicGateway(port), page: page.port, clock, now: () => clock.now(), signals: signal => world.signals.push(signal) })
   return Object.assign(world, { port, gateway })
 }

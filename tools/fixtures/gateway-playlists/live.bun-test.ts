@@ -179,7 +179,7 @@ test("YouTube hands the command back before its answer, and the answer is the on
     }
   })
   const requests = createLiveWwwRequests({ window: wwwWindow, document, page: page.port })
-  const gateway = createGateway({ site: wwwGateway, page: page.port, requests, clock })
+  const gateway = createGateway({ site: wwwGateway(), page: page.port, requests, clock })
   const saved = await gateway.run({ kind: "add", playlistId: playlist, videoId: video })
   check(saved.ok && saved.data.setVideoId === entry, "The command was read as its own answer")
   kind = "onServerError"
@@ -208,7 +208,7 @@ test("command callbacks settle once and rejected promises never trigger a second
     }
   })
   const requests = createLiveWwwRequests({ window: wwwWindow, document, page: page.port })
-  const gateway = createGateway({ site: wwwGateway, page: page.port, requests, clock })
+  const gateway = createGateway({ site: wwwGateway(), page: page.port, requests, clock })
   const result = await gateway.run({ kind: "add", playlistId: playlist, videoId: video })
   check(!result.ok && result.reason === "unconfirmed" && invocations === 1, "Rejected command retried a write")
   callback(lateOptions, "onSuccess", { ...identity("late-synthetic-account"), status: "STATUS_SUCCEEDED" })
@@ -239,7 +239,7 @@ test("service request owns a hidden element and releases completion listeners", 
   }
   app.addEventListener("yt-action", listener)
   const requests = createLiveWwwRequests({ window: wwwWindow, document, page: page.port })
-  const gateway = createGateway({ site: wwwGateway, page: page.port, requests, clock })
+  const gateway = createGateway({ site: wwwGateway(), page: page.port, requests, clock })
   try {
     const result = await gateway.run({ kind: "create", title: "Created", privacy: "PRIVATE", videoId: video })
     check(result.ok && result.data.playlistId === playlist && calls === 1 && app.children.length === 0, "Service completion did not settle once or clean its node")
@@ -262,7 +262,7 @@ test("service timeout removes its node and an uncertain create is not retried", 
   }
   app.addEventListener("yt-action", listener)
   const native = createLiveWwwRequests({ window: wwwWindow, document, page: page.port })
-  const gateway = createGateway({ site: wwwGateway, page: page.port, clock, requests: { has: via => via === "service", send: (...args) => native.send(...args) } })
+  const gateway = createGateway({ site: wwwGateway(), page: page.port, clock, requests: { has: via => via === "service", send: (...args) => native.send(...args) } })
   try {
     const pending = gateway.run({ kind: "create", title: "Created", privacy: "PRIVATE" })
     await drain()
@@ -305,7 +305,7 @@ test("Music saves use networkManager fetch without response action replay or www
     throw new Error("Noisy Music endpoint used")
   })
   const requests = createLiveMusicRequests({ window: musicWindow, document })
-  const gateway = createGateway({ site: musicGateway, page: page.port, requests, clock })
+  const gateway = createGateway({ site: musicGateway(), page: page.port, requests, clock })
   try {
     check(!requests.has("signed") && !requests.has("command"), "Music exposed www transport")
     const result = await gateway.run({ kind: "save", playlistId: playlist, videoId: video })

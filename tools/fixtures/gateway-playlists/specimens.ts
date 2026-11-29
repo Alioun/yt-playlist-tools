@@ -8,7 +8,7 @@ import { scriptedPage, syntheticIdentity } from "../../../src/page/gateway.speci
 import type { GatewayClock } from "../../../src/page/gateway/lanes"
 import type { AttemptContext, Dispatch, GatewayRequestPort, HttpAnswer, RequestSpec, Transport } from "../../../src/page/gateway/port"
 
-const siteGateways = { www: wwwGateway, music: musicGateway }
+const siteGateways = { www: wwwGateway(), music: musicGateway() }
 
 export function check(condition: unknown, code: string): asserts condition {
   if (!condition) throw new Error(code)

@@ -9,10 +9,9 @@ import { readLiveAccountMenu } from "./live-account-menu"
 export function createLiveWwwJobs({ window, document, reads }: JobsHost): Jobs {
   const resolver = createWwwResolver(window)
   return createJobsGateway({
-    site: wwwGateway,
+    site: wwwGateway(createLiveWwwQueue({ window, document, resolver })),
     reads,
     accountMenu: () => readLiveAccountMenu(document),
-    requests: createLiveWwwRequests({ window, document, page: reads.page, resolver }),
-    queue: createLiveWwwQueue({ window, document, resolver })
+    requests: createLiveWwwRequests({ window, document, page: reads.page, resolver })
   })
 }

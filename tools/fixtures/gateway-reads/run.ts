@@ -13,7 +13,7 @@ import type { PageChannel } from "../../../src/shared/rpc/page-channel"
 import { createPageLink } from "../../../src/site/core/page-link"
 import type { PageLinkClock } from "../../../src/site/core/page-link"
 
-const siteGateways = { www: wwwGateway, music: musicGateway }
+const siteGateways = { www: wwwGateway(), music: musicGateway() }
 
 function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message)
