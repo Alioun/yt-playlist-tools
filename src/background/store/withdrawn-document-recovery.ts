@@ -18,21 +18,9 @@ import {
   type CompletedPlaylistRecord,
   type AcceptedFilterRecord,
   type AcceptedPlaylistRecord,
-  type RegisteredFilterWitness,
-  type RegisteredPlaylistWitness
+  type RegisteredDocumentWitness
 } from "./withdrawn-document-record"
-import {
-  consentJobsKey,
-  retainedLedgerFor,
-  retainedFilterJob,
-  retainedPlaylistJob,
-  replaceJob,
-  type ConsentJob,
-  type ConsentJobs,
-  type ConsentRetainedFilterJob,
-  type ConsentRetainedPlaylistJob,
-  type Permission
-} from "./consent-jobs"
+import { consentJobsKey, retainedLedgerFor, retainedFilterJob, retainedPlaylistJob, replaceJob, type ConsentJob, type ConsentJobs, type Permission } from "./consent-jobs"
 import {
   withdrawnFilterDifference,
   localSnapshot,
@@ -159,61 +147,80 @@ type ObservedDependencies<D extends DocumentTypes> = Dependencies<D> & {
 }
 
 type AuthorityPolicy<D extends DocumentTypes> = {
+  tracker(): D["tracker"]
   authorize(deps: Pick<ObservationSource, "host" | "stopped">, identity: D["identity"], tracker: D["tracker"]): Promise<ClaimAuthority>
+  /** Reads authority while the user reviews. A policy with a review refuses recovery once the authority revision moves past what the review saw. */
+  readonly review: ((deps: Pick<ObservationSource, "host" | "stopped">, tracker: D["tracker"]) => Promise<unknown>) | undefined
   /** "executor" admits sync only at the executor's stages. "every-write" admits it around every write and in the completion check, so the permit reads sync for the whole attempt. */
   readonly syncAdmission: "executor" | "every-write"
 }
 /** A filter belongs to one account, so each check reads that account's singular authority. */
 const filterAuthority: AuthorityPolicy<FilterDocument> = {
+  tracker: () => ({ revision: 0 }),
   authorize(deps, identity, tracker) {
     const { key } = parsedFilterKey(identity.operation.record)
     return authorizeAccount(deps, key.acct, key.playlist, tracker)
   },
+  review: undefined,
   syncAdmission: "executor"
 }
-/** A playlist restore checks the browser's plural account set. */
+/** A playlist restore checks the browser's plural account set, from the review on. */
 const playlistAuthority: AuthorityPolicy<PlaylistDocument> = {
+  tracker: () => ({ revision: 0 }),
   authorize(deps, identity, tracker) {
     const { key, playlist } = parsedPlaylistKey(identity.operation.record)
     return authorizePlaylist(deps, key.acct, playlist, tracker)
   },
+  review: readPlaylistAccounts,
   syncAdmission: "every-write"
 }
 
-type DocumentKind<D extends DocumentTypes> = {
+type DocumentKind<D extends DocumentTypes, View extends DocumentView<D["identity"]> = DocumentView<D["identity"]>> = {
   readonly name: "filter" | "playlist"
   readonly authority: AuthorityPolicy<D>
   readonly permits: WeakMap<D["permit"], DocumentAttempt<D>>
   readonly executing: WeakMap<D["permit"], DocumentAttempt<D>>
   permit(): D["permit"]
+  selection(records: JsonObject, ledger: ConsentJobs): View | undefined
   difference(view: Pick<DocumentView<D["identity"]>, "identity" | "progress" | "current">, records: JsonObject, snapshot: InterimPersistenceSnapshot): boolean
   job(ledger: ConsentJobs, identity: D["identity"]): DocumentJob<D["identity"]> | undefined
   /** Widens a job of this kind to the ledger's job union. */
   entry(job: DocumentJob<D["identity"]>): ConsentJob
+  witness(identity: D["identity"]): RegisteredDocumentWitness
   effect(identity: D["identity"]): D["effect"]
   completed(identity: D["identity"]): D["completed"]
 }
-const filterDocument: DocumentKind<FilterDocument> = {
+const filterDocument: DocumentKind<FilterDocument, RetainedFilterView> = {
   name: "filter",
   authority: filterAuthority,
   permits: new WeakMap(),
   executing: new WeakMap(),
   permit: () => Object.freeze({ [exactFilter]: true }),
+  selection: withdrawnFilterSelection,
   difference: withdrawnFilterDifference,
   job: retainedFilterJob,
   entry: job => job,
+  witness: identity => ({
+    descriptor: { kind: "retained-filter-replacement", deviceId: identity.deviceId, accepted: identity.operation.record },
+    registration: { kind: "registered", occurrence: identity.occurrence }
+  }),
   effect: identity => parsedFilterKey(identity.operation.record).effect,
   completed: completedFilterRecord
 }
-const playlistDocument: DocumentKind<PlaylistDocument> = {
+const playlistDocument: DocumentKind<PlaylistDocument, RetainedPlaylistView> = {
   name: "playlist",
   authority: playlistAuthority,
   permits: new WeakMap(),
   executing: new WeakMap(),
   permit: () => Object.freeze({ [exactPlaylist]: true }),
+  selection: withdrawnPlaylistSelection,
   difference: withdrawnPlaylistDifference,
   job: retainedPlaylistJob,
   entry: job => job,
+  witness: identity => ({
+    descriptor: { kind: "retained-playlist-restore", deviceId: identity.deviceId, accepted: identity.operation.record },
+    registration: { kind: "registered", occurrence: identity.occurrence }
+  }),
   effect: identity => parsedPlaylistKey(identity.operation.record).effect,
   completed: completedPlaylistRecord
 }
@@ -429,21 +436,17 @@ async function executeExact<D extends DocumentTypes>(
   }
 }
 
-export function readExactFilterSync(permit: ExactRetainedFilterPermit, read: () => Promise<unknown>): Promise<unknown> {
-  return readExactSync(filterDocument, permit, read)
-}
-export function executeExactRetainedFilter(permit: ExactRetainedFilterPermit, ports: FilterRecoveryPorts): Promise<RetainedFilterExecution> {
-  return executeExact(filterDocument, permit, ports, effect => ports.setFilter(effect))
-}
-export function createWithdrawnFilterRecovery(deps: Dependencies<FilterDocument>) {
-  const tracker: AuthorityTracker = { revision: 0 }
-  const reviews = new WeakMap<RetainedFilterView, number>()
+function createWithdrawnDocumentRecovery<D extends DocumentTypes, View extends DocumentView<D["identity"]>>(kind: DocumentKind<D, View>, deps: Dependencies<D>) {
+  const policy = kind.authority
+  const tracker = policy.tracker()
+  const reviews = new WeakMap<View, { readonly epoch: number; readonly authority: number }>()
+  const authorityMoved = (captured: { readonly authority: number }) => policy.review !== undefined && captured.authority !== tracker.revision
   const snapshots = new Map<string, unknown>()
   let epoch = 0,
     expectedSnapshots: { readonly explicit: unknown; readonly startup: unknown } | undefined
-  function observedSnapshot(kind: "explicit" | "startup", value: unknown) {
-    if (snapshots.has(kind) && !same(snapshots.get(kind), value) && !(expectedSnapshots && same(expectedSnapshots[kind], value))) epoch++
-    snapshots.set(kind, isJsonValue(value) ? detachAgreement(value) : null)
+  function observedSnapshot(channel: "explicit" | "startup", value: unknown) {
+    if (snapshots.has(channel) && !same(snapshots.get(channel), value) && !(expectedSnapshots && same(expectedSnapshots[channel], value))) epoch++
+    snapshots.set(channel, isJsonValue(value) ? detachAgreement(value) : null)
     return value
   }
   let closed = false
@@ -452,7 +455,7 @@ export function createWithdrawnFilterRecovery(deps: Dependencies<FilterDocument>
     deps.uncertainty()
   }
   const host = deps.host
-  const ownedDeps: ObservedDependencies<FilterDocument> = {
+  const ownedDeps: ObservedDependencies<D> = {
     ...deps,
     uncertainty,
     host:
@@ -484,191 +487,12 @@ export function createWithdrawnFilterRecovery(deps: Dependencies<FilterDocument>
     }
   }
   return {
-    async review(view: RetainedFilterView, records: JsonObject): Promise<boolean> {
+    async review(view: View, records: JsonObject): Promise<boolean> {
       if (closed) return false
       try {
         const current = await observe(ownedDeps)
-        if (!same(records, current.records) || withdrawnFilterDifference(view, current.records, current.snapshot)) return false
-        reviews.set(view, epoch)
-        return true
-      } catch {
-        return false
-      }
-    },
-    async recover(
-      origin: UiOrigin,
-      capture: Capture,
-      selected: RetainedFilterView
-    ): Promise<{
-      readonly execution: RetainedFilterExecution
-      readonly completionCheck: ObservationFailure | { readonly kind: "complete" } | { readonly kind: "not-complete" }
-      readonly records?: JsonObject
-    }> {
-      let attempt: DocumentAttempt<FilterDocument> | undefined
-      const permit = filterDocument.permit()
-      const unavailable = (): RetainedFilterExecution => ({ kind: "unavailable", identity: selected.identity, reason: deps.stopped() ? "disposed" : "stale", mutations: [] })
-      const incomplete = (execution: RetainedFilterExecution) => ({ execution, completionCheck: { kind: "not-complete" as const } })
-      try {
-        const capturedEpoch = reviews.get(selected)
-        if (closed || capturedEpoch === undefined || capturedEpoch !== epoch || !agreementOrigin(origin) || origin.incognito || !same(origin, capture.origin) || capture.revision !== deps.revision())
-          return incomplete(unavailable())
-        const observation = await observe(ownedDeps)
-        if (capturedEpoch !== epoch || capture.revision !== deps.revision() || !same(observation.records, capture.records)) return incomplete(unavailable())
-        let ledger = ledgerFor(observation.records, selected.identity.deviceId)
-        const again = withdrawnFilterSelection(observation.records, ledger)
-        if (
-          !again ||
-          !same(again.identity, selected.identity) ||
-          again.progress !== selected.progress ||
-          again.registration !== selected.registration ||
-          withdrawnFilterDifference(selected, observation.records, observation.snapshot)
-        )
-          return incomplete(unavailable())
-        const { key } = parsedFilterKey(selected.identity.operation.record),
-          auth = await authorizeAccount(ownedDeps, key.acct, key.playlist, tracker)
-        attempt = new DocumentAttempt(filterDocument, ownedDeps, selected, observation, auth, tracker, permit)
-        await attempt.fresh()
-        if (selected.registration === "unregistered") {
-          const identity = selected.identity
-          if (ledger.next >= Number.MAX_SAFE_INTEGER || identity.occurrence !== ledger.next) return incomplete(unavailable())
-          const entry: ConsentRetainedFilterJob = { identity, progress: { kind: "accepted" }, permission: { kind: "held" } }
-          const witness: RegisteredFilterWitness = {
-            descriptor: { kind: "retained-filter-replacement", deviceId: identity.deviceId, accepted: identity.operation.record },
-            registration: { kind: "registered", occurrence: identity.occurrence }
-          }
-          const next: ConsentJobs = { ...ledger, next: ledger.next + 1, jobs: [...ledger.jobs, entry], retainedDocuments: [...(ledger.retainedDocuments ?? []), witness] }
-          const failed = await attempt.mutate("register", json({ [consentJobsKey]: next }), () => deps.set(json({ [consentJobsKey]: next })))
-          if (failed) return incomplete(failed)
-          ledger = next
-        }
-        for (const kind of ["prepared", "armed"] as const) {
-          const permission = { kind, generation: attempt.generation, current: attempt.current }
-          const entry: ConsentRetainedFilterJob =
-            selected.progress === "terminal" ? { identity: selected.identity, progress: { kind: "terminal" }, permission } : { identity: selected.identity, progress: { kind: "accepted" }, permission }
-          const next = replaceJob(ledger, entry)
-          const failed = await attempt.mutate(kind === "prepared" ? "prepare" : "authorize", json({ [consentJobsKey]: next }), () => deps.set(json({ [consentJobsKey]: next })))
-          if (failed) return incomplete(failed)
-          ledger = next
-        }
-        filterDocument.permits.set(permit, attempt)
-        let execution: RetainedFilterExecution
-        try {
-          execution = await deps.execute(permit)
-        } catch (error) {
-          execution = attempt.interrupt(error)
-        } finally {
-          filterDocument.permits.delete(permit)
-          filterDocument.executing.delete(permit)
-        }
-        if (execution.kind !== "confirmed") return incomplete(execution)
-        try {
-          await attempt.fresh()
-          const final = await observe(ownedDeps)
-          attempt.stopped()
-          const job = retainedFilterJob(ledgerFor(final.records, attempt.identity.deviceId), attempt.identity)
-          const exactMutations =
-            execution.mutations.length === attempt.mutations.length &&
-            execution.mutations.every((mutation, index) => {
-              const expected = attempt?.mutations[index]
-              return (
-                expected &&
-                mutation.stage === expected.stage &&
-                same(mutation.observed, expected.observed) &&
-                mutation.write.kind === expected.write.kind &&
-                (mutation.write.kind !== "rejected" || (expected.write.kind === "rejected" && mutation.write.error === expected.write.error))
-              )
-            })
-          if (
-            !same(execution.identity, attempt.identity) ||
-            !same(execution.original, attempt.identity.original) ||
-            !same(execution.current, attempt.current) ||
-            execution.activation !== "held" ||
-            !exactMutations ||
-            !same(final.records, attempt.observation.records) ||
-            final.revision !== attempt.observation.revision ||
-            !attempt.valid(final) ||
-            job?.permission.kind !== "done" ||
-            job.progress.kind !== "terminal" ||
-            !same(final.records[interimConversionKey], completedFilterRecord(attempt.identity))
-          ) {
-            uncertainty()
-            return { execution, completionCheck: { kind: "different" } }
-          }
-          return { execution, completionCheck: { kind: "complete" }, records: final.records }
-        } catch (error) {
-          uncertainty()
-          return { execution, completionCheck: failure(error) }
-        }
-      } catch (error) {
-        return incomplete(attempt ? attempt.interrupt(error) : error instanceof ObservationError ? unavailable() : { kind: "preflight-failed", identity: selected.identity, error, mutations: [] })
-      } finally {
-        if (attempt) attempt.live = false
-      }
-    }
-  }
-}
-
-export function readExactPlaylistSync(permit: ExactRetainedPlaylistPermit, read: () => Promise<unknown>): Promise<unknown> {
-  return readExactSync(playlistDocument, permit, read)
-}
-export function executeExactRetainedPlaylist(permit: ExactRetainedPlaylistPermit, ports: PlaylistRecoveryPorts): Promise<RetainedPlaylistExecution> {
-  return executeExact(playlistDocument, permit, ports, effect => ports.setPlaylist(effect))
-}
-export function createWithdrawnPlaylistRecovery(deps: Dependencies<PlaylistDocument>) {
-  const tracker: PlaylistAuthorityTracker = { revision: 0 }
-  const reviews = new WeakMap<RetainedPlaylistView, { readonly epoch: number; readonly authority: number }>()
-  const snapshots = new Map<string, unknown>()
-  let epoch = 0,
-    expectedSnapshots: { readonly explicit: unknown; readonly startup: unknown } | undefined
-  function observedSnapshot(kind: "explicit" | "startup", value: unknown) {
-    if (snapshots.has(kind) && !same(snapshots.get(kind), value) && !(expectedSnapshots && same(expectedSnapshots[kind], value))) epoch++
-    snapshots.set(kind, isJsonValue(value) ? detachAgreement(value) : null)
-    return value
-  }
-  let closed = false
-  const uncertainty = () => {
-    closed = true
-    deps.uncertainty()
-  }
-  const host = deps.host
-  const ownedDeps: ObservedDependencies<PlaylistDocument> = {
-    ...deps,
-    uncertainty,
-    host:
-      host.kind !== "fixture"
-        ? host
-        : {
-            ...host,
-            snapshot: {
-              async read() {
-                const value = await host.snapshot.read()
-                observedSnapshot("explicit", value)
-                return value
-              }
-            }
-          },
-    async observeRetainedAgreement() {
-      const value = await deps.observeRetainedAgreement?.()
-      observedSnapshot("startup", value)
-      return value
-    },
-    observationEpoch: () => epoch,
-    allowSnapshots(records, accepted) {
-      if (!records || !accepted) {
-        expectedSnapshots = undefined
-        return
-      }
-      const retained = localSnapshot(records, accepted)
-      expectedSnapshots = { explicit: { retained, history: recoveryHistory(records) }, startup: retained }
-    }
-  }
-  return {
-    async review(view: RetainedPlaylistView, records: JsonObject): Promise<boolean> {
-      if (closed) return false
-      try {
-        const current = await observe(ownedDeps)
-        if (!same(records, current.records) || withdrawnPlaylistDifference(view, current.records, current.snapshot)) return false
-        await readPlaylistAccounts(ownedDeps, tracker)
+        if (!same(records, current.records) || kind.difference(view, current.records, current.snapshot)) return false
+        if (policy.review) await policy.review(ownedDeps, tracker)
         reviews.set(view, { epoch, authority: tracker.revision })
         return true
       } catch {
@@ -678,25 +502,24 @@ export function createWithdrawnPlaylistRecovery(deps: Dependencies<PlaylistDocum
     async recover(
       origin: UiOrigin,
       capture: Capture,
-      selected: RetainedPlaylistView
+      selected: View
     ): Promise<{
-      readonly execution: RetainedPlaylistExecution
+      readonly execution: RetainedDocumentExecution<D["identity"]>
       readonly completionCheck: ObservationFailure | { readonly kind: "complete" } | { readonly kind: "not-complete" }
       readonly records?: JsonObject
     }> {
-      let attempt: DocumentAttempt<PlaylistDocument> | undefined
-      const permit = playlistDocument.permit()
-      const unavailable = (): RetainedPlaylistExecution => ({ kind: "unavailable", identity: selected.identity, reason: deps.stopped() ? "disposed" : "stale", mutations: [] })
-      const incomplete = (execution: RetainedPlaylistExecution) => ({ execution, completionCheck: { kind: "not-complete" as const } })
+      let attempt: DocumentAttempt<D> | undefined
+      const permit = kind.permit(),
+        everyWrite = policy.syncAdmission === "every-write"
+      const unavailable = (): RetainedDocumentExecution<D["identity"]> => ({ kind: "unavailable", identity: selected.identity, reason: deps.stopped() ? "disposed" : "stale", mutations: [] })
+      const incomplete = (execution: RetainedDocumentExecution<D["identity"]>) => ({ execution, completionCheck: { kind: "not-complete" as const } })
       try {
-        const captured = reviews.get(selected),
-          capturedEpoch = captured?.epoch
+        const captured = reviews.get(selected)
         if (
           closed ||
           !captured ||
-          captured.authority !== tracker.revision ||
-          capturedEpoch === undefined ||
-          capturedEpoch !== epoch ||
+          authorityMoved(captured) ||
+          captured.epoch !== epoch ||
           !agreementOrigin(origin) ||
           origin.incognito ||
           !same(origin, capture.origin) ||
@@ -704,61 +527,64 @@ export function createWithdrawnPlaylistRecovery(deps: Dependencies<PlaylistDocum
         )
           return incomplete(unavailable())
         const observation = await observe(ownedDeps)
-        if (capturedEpoch !== epoch || capture.revision !== deps.revision() || !same(observation.records, capture.records)) return incomplete(unavailable())
+        if (captured.epoch !== epoch || capture.revision !== deps.revision() || !same(observation.records, capture.records)) return incomplete(unavailable())
         let ledger = ledgerFor(observation.records, selected.identity.deviceId)
-        const again = withdrawnPlaylistSelection(observation.records, ledger)
+        const again = kind.selection(observation.records, ledger)
         if (
           !again ||
           !same(again.identity, selected.identity) ||
           again.progress !== selected.progress ||
           again.registration !== selected.registration ||
-          withdrawnPlaylistDifference(selected, observation.records, observation.snapshot)
+          kind.difference(selected, observation.records, observation.snapshot)
         )
           return incomplete(unavailable())
-        const { key, playlist } = parsedPlaylistKey(selected.identity.operation.record),
-          auth = await authorizePlaylist(ownedDeps, key.acct, playlist, tracker)
-        if (captured.authority !== tracker.revision) return incomplete(unavailable())
-        attempt = new DocumentAttempt(playlistDocument, ownedDeps, selected, observation, auth, tracker, permit)
-        playlistDocument.executing.set(permit, attempt)
+        const auth = await policy.authorize(ownedDeps, selected.identity, tracker)
+        if (authorityMoved(captured)) return incomplete(unavailable())
+        attempt = new DocumentAttempt(kind, ownedDeps, selected, observation, auth, tracker, permit)
+        if (everyWrite) kind.executing.set(permit, attempt)
         await attempt.fresh()
         if (selected.registration === "unregistered") {
           const identity = selected.identity
           if (ledger.next >= Number.MAX_SAFE_INTEGER || identity.occurrence !== ledger.next) return incomplete(unavailable())
-          const entry: ConsentRetainedPlaylistJob = { identity, progress: { kind: "accepted" }, permission: { kind: "held" } }
-          const witness: RegisteredPlaylistWitness = {
-            descriptor: { kind: "retained-playlist-restore", deviceId: identity.deviceId, accepted: identity.operation.record },
-            registration: { kind: "registered", occurrence: identity.occurrence }
-          }
-          const next: ConsentJobs = { ...ledger, next: ledger.next + 1, jobs: [...ledger.jobs, entry], retainedDocuments: [...(ledger.retainedDocuments ?? []), witness] }
+          const entry = kind.entry({ identity, progress: { kind: "accepted" }, permission: { kind: "held" } })
+          const next: ConsentJobs = { ...ledger, next: ledger.next + 1, jobs: [...ledger.jobs, entry], retainedDocuments: [...(ledger.retainedDocuments ?? []), kind.witness(identity)] }
           const failed = await attempt.mutate("register", json({ [consentJobsKey]: next }), () => deps.set(json({ [consentJobsKey]: next })))
           if (failed) return incomplete(failed)
           ledger = next
         }
-        for (const kind of ["prepared", "armed"] as const) {
-          const permission = { kind, generation: attempt.generation, current: attempt.current }
-          const entry: ConsentRetainedPlaylistJob =
-            selected.progress === "terminal" ? { identity: selected.identity, progress: { kind: "terminal" }, permission } : { identity: selected.identity, progress: { kind: "accepted" }, permission }
-          const next = replaceJob(ledger, entry)
-          const failed = await attempt.mutate(kind === "prepared" ? "prepare" : "authorize", json({ [consentJobsKey]: next }), () => deps.set(json({ [consentJobsKey]: next })))
+        for (const grant of ["prepared", "armed"] as const) {
+          const permission = { kind: grant, generation: attempt.generation, current: attempt.current }
+          const next = replaceJob(
+            ledger,
+            kind.entry(
+              selected.progress === "terminal"
+                ? { identity: selected.identity, progress: { kind: "terminal" }, permission }
+                : { identity: selected.identity, progress: { kind: "accepted" }, permission }
+            )
+          )
+          const failed = await attempt.mutate(grant === "prepared" ? "prepare" : "authorize", json({ [consentJobsKey]: next }), () => deps.set(json({ [consentJobsKey]: next })))
           if (failed) return incomplete(failed)
           ledger = next
         }
-        playlistDocument.permits.set(permit, attempt)
-        let execution: RetainedPlaylistExecution
+        kind.permits.set(permit, attempt)
+        let execution: RetainedDocumentExecution<D["identity"]>
         try {
           execution = await deps.execute(permit)
         } catch (error) {
           execution = attempt.interrupt(error)
         } finally {
-          playlistDocument.permits.delete(permit)
+          kind.permits.delete(permit)
+          kind.executing.delete(permit)
         }
         if (execution.kind !== "confirmed") return incomplete(execution)
         try {
-          playlistDocument.executing.set(permit, attempt)
-          await attempt.admission()
+          if (everyWrite) {
+            kind.executing.set(permit, attempt)
+            await attempt.admission()
+          } else await attempt.fresh()
           const final = await observe(ownedDeps)
           attempt.stopped()
-          const job = retainedPlaylistJob(ledgerFor(final.records, attempt.identity.deviceId), attempt.identity)
+          const job = kind.job(ledgerFor(final.records, attempt.identity.deviceId), attempt.identity)
           const exactMutations =
             execution.mutations.length === attempt.mutations.length &&
             execution.mutations.every((mutation, index) => {
@@ -782,7 +608,7 @@ export function createWithdrawnPlaylistRecovery(deps: Dependencies<PlaylistDocum
             !attempt.valid(final) ||
             job?.permission.kind !== "done" ||
             job.progress.kind !== "terminal" ||
-            !same(final.records[interimConversionKey], completedPlaylistRecord(attempt.identity))
+            !same(final.records[interimConversionKey], kind.completed(attempt.identity))
           ) {
             uncertainty()
             return { execution, completionCheck: { kind: "different" } }
@@ -795,10 +621,30 @@ export function createWithdrawnPlaylistRecovery(deps: Dependencies<PlaylistDocum
       } catch (error) {
         return incomplete(attempt ? attempt.interrupt(error) : error instanceof ObservationError ? unavailable() : { kind: "preflight-failed", identity: selected.identity, error, mutations: [] })
       } finally {
-        playlistDocument.permits.delete(permit)
-        playlistDocument.executing.delete(permit)
+        kind.permits.delete(permit)
+        kind.executing.delete(permit)
         if (attempt) attempt.live = false
       }
     }
   }
+}
+
+export function readExactFilterSync(permit: ExactRetainedFilterPermit, read: () => Promise<unknown>): Promise<unknown> {
+  return readExactSync(filterDocument, permit, read)
+}
+export function executeExactRetainedFilter(permit: ExactRetainedFilterPermit, ports: FilterRecoveryPorts): Promise<RetainedFilterExecution> {
+  return executeExact(filterDocument, permit, ports, effect => ports.setFilter(effect))
+}
+export function createWithdrawnFilterRecovery(deps: Dependencies<FilterDocument>) {
+  return createWithdrawnDocumentRecovery(filterDocument, deps)
+}
+
+export function readExactPlaylistSync(permit: ExactRetainedPlaylistPermit, read: () => Promise<unknown>): Promise<unknown> {
+  return readExactSync(playlistDocument, permit, read)
+}
+export function executeExactRetainedPlaylist(permit: ExactRetainedPlaylistPermit, ports: PlaylistRecoveryPorts): Promise<RetainedPlaylistExecution> {
+  return executeExact(playlistDocument, permit, ports, effect => ports.setPlaylist(effect))
+}
+export function createWithdrawnPlaylistRecovery(deps: Dependencies<PlaylistDocument>) {
+  return createWithdrawnDocumentRecovery(playlistDocument, deps)
 }
