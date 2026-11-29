@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { isBreakageSignal, isJobResultFor, isProbeReportFor } from "../shared/contracts"
+import { isBreakageSignal, isJob, isJobResultFor, isProbeReportFor } from "../shared/contracts"
 import type { BreakageSignal, PlayerData, Stream } from "../shared/contracts"
 import { isVideoId } from "../shared/model/validation"
 import { createGateway } from "./gateway"
@@ -640,6 +640,30 @@ test("navigation streams serialize the complete reading and suppress stale video
     ])
     stop()
     expect(p.active()).toBe(0)
+    g.dispose()
+  }
+})
+
+test("without its page port a site's page jobs answer unavailable, and the gateway keeps the read vocabulary", async () => {
+  const jobs: Record<"www" | "music", unknown[]> = {
+    www: [
+      { kind: "queueAdd", videoId: videoId() },
+      { kind: "queuePlayNext", videoId: videoId() },
+      { kind: "openCardMenu", videoId: videoId(), at: { x: 10, y: 20 } }
+    ],
+    music: [
+      { kind: "like", endpoint: { likeEndpoint: { status: "LIKE", target: { videoId: syntheticVideo } } } },
+      { kind: "queueRemove", id: 7 }
+    ]
+  }
+  for (const site of ["www", "music"] as const) {
+    const g = createGateway({ site: siteGateways[site], page: scriptedPage({}).port })
+    expect(g.vocabulary).toEqual(readVocabulary)
+    expect((await g.probe()).entries.every(entry => readVocabulary.watchIds.includes(entry.id))).toBe(true)
+    for (const job of jobs[site]) {
+      if (!isJob(job)) throw new Error("Invalid synthetic job")
+      expect(await g.run(job)).toEqual<unknown>(unavailable)
+    }
     g.dispose()
   }
 })

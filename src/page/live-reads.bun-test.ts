@@ -375,3 +375,88 @@ test("an old inner video cannot publish before or after its counting root report
   expect(values.length).toBe(afterIdentity + 1)
   stop()
 })
+
+const allWatches = Object.keys(readWatches) as (keyof typeof readWatches)[]
+function presence(page: ReturnType<typeof createLiveReadPort>) {
+  return Object.fromEntries(allWatches.map(id => [id, page.has(readWatches[id])]))
+}
+function bothSitesFurniture(doc: Document) {
+  installRawPlayer(doc)
+  const app = doc.createElement("ytmusic-app")
+  defineRaw(app, "queue", { getItems: () => [rawQueueItem()] })
+  doc.body.append(app)
+  cleanups.push(
+    defineRaw(window.navigator, "mediaSession", { metadata: { title: "Song", artist: "Artist", artwork: [] } }),
+    defineRaw(window, "ytcfg", { get: (key: string) => (key === "LOGGED_IN" ? false : undefined) })
+  )
+  return {
+    musicState: { read: () => ({ castStatus: false }) },
+    castPlayer: { read: () => false },
+    queueChanges: { onChange: () => () => {} }
+  }
+}
+
+test("a YouTube page answers its own players and cards, and none of YouTube Music's reads", () => {
+  const doc = document.implementation.createHTMLDocument("Synthetic YouTube"),
+    bindings = bothSitesFurniture(doc)
+  installRawPlayer(doc, "shorts-player")
+  const lockup = doc.createElement("yt-lockup-view-model")
+  defineRaw(lockup, "rawProps", { data: () => ({}) })
+  doc.body.append(lockup)
+  const page = createLiveReadPort({ site: "www", window, document: doc, bindings })
+  cleanups.push(() => page.dispose())
+  expect(presence(page)).toEqual({
+    identity: true,
+    navigation: false,
+    location: true,
+    watchPlayer: true,
+    shortsPlayer: true,
+    targetData: true,
+    targetContext: false,
+    mediaMetadata: false,
+    musicQueue: false,
+    musicState: false,
+    castPlayer: false,
+    queueChanges: false
+  })
+  expect(page.read("shortsPlayer")).toHaveProperty("videoData")
+  for (const what of ["targetContext", "mediaMetadata", "musicQueue", "musicState", "castPlayer"] as const) expect(page.read(what, lockup)).toBeUndefined()
+})
+
+test("a YouTube Music page answers its own reads, and no Shorts player or modern YouTube card", () => {
+  const doc = document.implementation.createHTMLDocument("Synthetic YouTube Music"),
+    bindings = bothSitesFurniture(doc),
+    row = doc.createElement("ytmusic-responsive-list-item-renderer")
+  defineRaw(row, "data", rawListRow())
+  doc.body.append(row)
+  const page = createLiveReadPort({ site: "music", window, document: doc, bindings })
+  cleanups.push(() => page.dispose())
+  expect(presence(page)).toEqual({
+    identity: true,
+    navigation: false,
+    location: true,
+    watchPlayer: true,
+    shortsPlayer: false,
+    targetData: true,
+    targetContext: true,
+    mediaMetadata: true,
+    musicQueue: true,
+    musicState: true,
+    castPlayer: true,
+    queueChanges: true
+  })
+  expect(page.read("shortsPlayer")).toBeUndefined()
+  expect(page.read("targetData", row)).toEqual(rawListRow())
+  expect(page.read("targetContext", row)).toEqual({ inAutomix: false })
+  expect(page.read("mediaMetadata")).toEqual({ title: "Song", artist: "Artist", artwork: [] })
+  expect(page.read("musicQueue")).toEqual([rawQueueItem()])
+  expect(page.read("musicState")).toEqual({ castStatus: false })
+  expect(page.read("castPlayer")).toBe(false)
+  row.remove()
+  const lockup = doc.createElement("yt-lockup-view-model")
+  defineRaw(lockup, "lockupViewModel", { metadata: { lockupMetadataViewModel: {} } })
+  doc.body.append(lockup)
+  expect(page.has(readWatches.targetData)).toBe(false)
+  expect(page.read("targetData", lockup)).toBeUndefined()
+  expect(page.read("targetContext", lockup)).toEqual({ inAutomix: false })
+})
