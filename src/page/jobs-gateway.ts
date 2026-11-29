@@ -334,12 +334,8 @@ export function createJobsGateway(options: {
         const blocked = guard.check(needsAccount(job))
         if (blocked) return blocked
         // A page read skips the lane, so a label the page shows never waits behind a playlist request.
-        if (job.kind === "accountLabel") {
-          const label = parseLabel(options.accountMenu?.())
-          const shown: unknown = label && label.name.trim() ? { ok: true, data: label, route: accountLabelRoute.id } : undefined
-          if (isPageJobResultFor<J>(job, shown)) return shown
-        }
-        const result: unknown = await lanes.run("playlist", scope => requestJob(job, scope), ctx?.budget)
+        const label = job.kind === "accountLabel" ? parseLabel(options.accountMenu?.()) : undefined
+        const result: unknown = label?.name.trim() ? { ok: true, data: label, route: accountLabelRoute.id } : await lanes.run("playlist", scope => requestJob(job, scope), ctx?.budget)
         return isPageJobResultFor<J>(job, result) ? result : { ok: false, reason: "unavailable" }
       } catch {
         return { ok: false, reason: "unavailable" }

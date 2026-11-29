@@ -128,6 +128,18 @@
       "kb": 230.14,
       "since": "2026-11-22",
       "why": "The status read drops a registered tab once the browser no longer shows its site in the tab, so an open Diagnostics page keeps up when a tab leaves YouTube or closes. A tab also hands a notice it can't show back to the Monitor. The Monitor reads again for a record that another report overtook, and asks a caller's newest-read check as it writes. With these the background measures 0.09 KB over its ceiling."
+    },
+    {
+      "row": "page-jobs-www",
+      "kb": 20.2,
+      "since": "2026-11-29",
+      "why": "The item reader takes a YouTube Music list row's title, watch endpoint and video from its first column, play button and playlistItemData, since those rows have no title field. A queue add on YouTube confirms from YouTube's answer when it names the added entry, about a second before the queue's data shows it."
+    },
+    {
+      "row": "page-jobs-music",
+      "kb": 18.1,
+      "since": "2026-11-29",
+      "why": "The item reader takes a YouTube Music list row's title, watch endpoint and video from its first column, play button and playlistItemData, since those rows have no title field. Without it every search and playlist row read as unrecognised, and music-actions and music-keys reported Not working."
     }
   ]
 }

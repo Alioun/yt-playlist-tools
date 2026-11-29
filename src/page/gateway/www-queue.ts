@@ -178,11 +178,11 @@ export function createWwwQueue(options: {
       stopScope = scope.onClose(() => finish(false))
       if (!active) return
       let index = 0
-      const probe = () => {
-        if (!active) return true
+      const step = () => {
+        if (!active) return
         if (!scope.active || disposed) {
           finish(false)
-          return true
+          return
         }
         let found = false
         try {
@@ -190,11 +190,10 @@ export function createWwwQueue(options: {
         } catch {
           found = false
         }
-        if (found) finish(true)
-        return found
-      }
-      const step = () => {
-        if (probe()) return
+        if (found) {
+          finish(true)
+          return
+        }
         index++
         const next = offsets[index]
         if (next === undefined) {
@@ -204,7 +203,13 @@ export function createWwwQueue(options: {
         stopTimer = clock.after(Math.max(0, next - (clock.now() - start)), step)
       }
       step()
-      void wake?.then(probe, probe)
+      // An extra look keeps the same next offset.
+      const early = () => {
+        stopTimer()
+        index--
+        step()
+      }
+      void wake?.then(early, early)
     })
   }
   function rejected(outcome: Outcome | undefined): JobFailure | undefined {
