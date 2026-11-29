@@ -1,5 +1,5 @@
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION, decodeDevice, type Device } from "../../shared/model"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 
 export type Agreement = NonNullable<Device["consent"]>
@@ -133,4 +133,37 @@ export function agreementItems(read: Extract<ConsentDeviceRead, { kind: "support
     device: { ...read.raw, consent: current },
     "consent:state": { ...previous, generation: previous.generation + 1, lastAgreementAt: at, state: { kind: "agreed", current, prior: read.device.consent } }
   }
+}
+
+export function freezeConsentValue<T>(value: T): T {
+  const pending: unknown[] = [value]
+  while (pending.length) {
+    const member = pending.pop()
+    if (member && typeof member === "object" && !Object.isFrozen(member)) {
+      pending.push(...Object.values(member))
+      Object.freeze(member)
+    }
+  }
+  return value
+}
+
+export function sameConsentValue(left: unknown, right: unknown): boolean {
+  if (!isJsonValue(left) || !isJsonValue(right)) return false
+  const pending: [JsonValue, JsonValue][] = [[left, right]]
+  while (pending.length) {
+    const pair = pending.pop()
+    if (!pair) break
+    const [a, b] = pair
+    if (a === b) continue
+    if (a === null || b === null || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false
+    const entries: [string, JsonValue][] = Object.entries(a),
+      other = new Map<string, JsonValue>(Object.entries(b))
+    if (entries.length !== other.size) return false
+    for (const [key, value] of entries) {
+      const counterpart = other.get(key)
+      if (counterpart === undefined) return false
+      pending.push([value, counterpart])
+    }
+  }
+  return true
 }

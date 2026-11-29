@@ -3,9 +3,9 @@ import { featureProgressKey, featureProgressWork, readFeatureProgress, type Feat
 import type { LocalSettingsWriteResult } from "./shared-setting-execution"
 import type { Origin } from "../../shared/contracts/results"
 import type { Snapshot } from "../../shared/model/settings-view"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import type { JsonObject, JsonValue } from "../../shared/contracts/json"
 import { freezeAgreement, agreementOrigin, type AgreementWrite } from "./consent-agreement"
-import { consentObject, isAgreement, readConsentDevice, type Agreement } from "./consent-withdrawal"
+import { consentObject, isAgreement, readConsentDevice, freezeConsentValue, sameConsentValue, type Agreement } from "./consent-withdrawal"
 import type { RemovalResult } from "./account-removal-execution"
 import { sameSyncJson } from "./sync-write-admission"
 import { readSyncJoinCheckpoint, pendingSyncJoinKey } from "./sync-join-persistence"
@@ -72,17 +72,6 @@ import { readRetainedCheckpoint } from "./interim-checkpoint"
 import { recoveredRetainedAgreementDifference, recoveredRetainedV1AgreementDifference } from "./interim-retention"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
-export function freezeConsentValue<T>(value: T): T {
-  const pending: unknown[] = [value]
-  while (pending.length) {
-    const member = pending.pop()
-    if (member && typeof member === "object" && !Object.isFrozen(member)) {
-      pending.push(...Object.values(member))
-      Object.freeze(member)
-    }
-  }
-  return value
-}
 export const consentJobsKey = "consent:jobs"
 export type RemovalJobIdentity = {
   readonly deviceId: string
@@ -1256,26 +1245,6 @@ type RetainedObservers = {
   observeRetainedAgreement?(): Promise<InterimPersistenceSnapshot | undefined>
   revision(): number
   stopped(): boolean
-}
-export function sameConsentValue(left: unknown, right: unknown): boolean {
-  if (!isJsonValue(left) || !isJsonValue(right)) return false
-  const pending: [JsonValue, JsonValue][] = [[left, right]]
-  while (pending.length) {
-    const pair = pending.pop()
-    if (!pair) break
-    const [a, b] = pair
-    if (a === b) continue
-    if (a === null || b === null || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false
-    const entries: [string, JsonValue][] = Object.entries(a),
-      other = new Map<string, JsonValue>(Object.entries(b))
-    if (entries.length !== other.size) return false
-    for (const [key, value] of entries) {
-      const counterpart = other.get(key)
-      if (counterpart === undefined) return false
-      pending.push([value, counterpart])
-    }
-  }
-  return true
 }
 const sameValue = sameConsentValue
 async function observeRetained(deps: RetainedObservers): Promise<RetainedObservation | undefined> {

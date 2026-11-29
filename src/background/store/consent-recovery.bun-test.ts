@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, StartupReadinessError } from "./local-filter-writer"
-import { consentObject, readConsentDevice } from "./consent-withdrawal"
+import { consentObject, readConsentDevice, sameConsentValue } from "./consent-withdrawal"
 import {
   parseConsentJobs,
   acceptedRemovalLedger,
@@ -9,7 +9,6 @@ import {
   executeExactRetainedAgreement,
   type ExactRetainedV1AcceptancePermit,
   consentJobsKey,
-  sameConsentValue,
   executeExactRetainedInstallation,
   type ExactRetainedInstallationPermit
 } from "./consent-recovery"

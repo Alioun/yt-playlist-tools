@@ -25,10 +25,8 @@ import {
   type CacheAbsorption
 } from "./playlist-cache"
 import { executeExactRetainedPlaylist, readExactPlaylistSync } from "./withdrawn-document-recovery"
-import { readConsentDevice, agreementItems } from "./consent-withdrawal"
+import { readConsentDevice, agreementItems, freezeConsentValue, sameConsentValue } from "./consent-withdrawal"
 import {
-  freezeConsentValue,
-  sameConsentValue,
   createConsentRecovery,
   executeExactRetainedAgreement,
   executeExactRetainedV1Acceptance,
