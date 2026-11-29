@@ -245,6 +245,21 @@ test("stale targets and unrecognised cards send nothing", async () => {
   released(plain)
 })
 
+test("an add from an end card, which has no card data, goes to the queue's list and needs a queue", async () => {
+  const w = queueWorld()
+  w.replace(listA, [{ videoId: videoB, setVideoId: "entry-old" }])
+  w.scripts.push(pending(world => answer(added(world.add(videoA)))))
+  const result = await w.gateway.run({ kind: "queueAdd", videoId: videoA })
+  expect(result).toEqual(success("queueAdd", { confirmed: true, quiet: true, undo: undoOf("entry-1") }))
+  expect(w.calls.map(call => call.endpoint)).toEqual([editEndpoint(listA, { action: "ACTION_ADD_VIDEO", addedVideoId: videoA })])
+  released(w)
+  const empty = queueWorld()
+  expect(await empty.gateway.run({ kind: "queueAdd", videoId: videoA })).toEqual({ ok: false, reason: "unavailable" })
+  expect(empty.calls.length).toBe(0)
+  expect(kinds(empty)).toEqual([])
+  released(empty)
+})
+
 test("an add still confirms when its entry takes three seconds to show in the queue's data", async () => {
   const w = queueWorld()
   w.replace(listA, [])

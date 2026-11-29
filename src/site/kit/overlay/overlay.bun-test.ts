@@ -198,3 +198,16 @@ test("a focused button keeps focus when its slot changes corner", () => {
   expect(button.closest("[data-corner]")?.getAttribute("data-corner")).toBe("bottom-right")
   expect(f.kit.readHost()?.shadowRoot?.activeElement).toBe(button)
 })
+
+test("the host stacks one layer above a link that carries its own z-index", () => {
+  const f = fixture()
+  const queue = f.kit.use(f.scope(), "queue")
+  queue?.place({ kind: "thumbnail", link: f.thumbnail, corner: "top-left" })
+  expect(f.kit.readHost()?.style.zIndex).toBe("10")
+  const covering = document.createElement("a")
+  covering.style.cssText = "position: absolute; z-index: 12"
+  f.card.append(covering)
+  queue?.place({ kind: "thumbnail", link: covering, corner: "top-left" })
+  expect(f.kit.readHost()?.previousElementSibling).toBe(covering)
+  expect(f.kit.readHost()?.style.zIndex).toBe("13")
+})

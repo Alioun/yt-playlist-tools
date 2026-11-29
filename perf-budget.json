@@ -89,9 +89,9 @@
     },
     {
       "row": "www/kit",
-      "kb": 32.1,
+      "kb": 32.2,
       "since": "2026-11-07",
-      "why": "Thumbnail overlays track page pointer, mouse and drag gestures so they cannot intercept the release that ends queue reordering. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0."
+      "why": "Thumbnail overlays track page pointer, mouse and drag gestures so they cannot intercept the release that ends queue reordering. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0. The overlay host stacks one layer above a link with its own z-index, as the player's end-screen cards have."
     },
     {
       "row": "music/kit",
@@ -131,15 +131,15 @@
     },
     {
       "row": "page-jobs-www",
-      "kb": 20.7,
+      "kb": 20.8,
       "since": "2026-11-29",
-      "why": "The item reader takes a YouTube Music list row's title, watch endpoint and video from its first column, play button and playlistItemData, since those rows have no title field. A queue add on YouTube confirms from YouTube's answer when it names the added entry, about a second before the queue's data shows it. queuePlayNext adds an end-screen video, moves it after the playing entry, refreshes the queue and plays the new row."
+      "why": "The item reader takes a YouTube Music list row's title, watch endpoint and video from its first column, play button and playlistItemData, since those rows have no title field. A queue add on YouTube confirms from YouTube's answer when it names the added entry, about a second before the queue's data shows it. queuePlayNext adds an end-screen video, moves it after the playing entry, refreshes the queue and plays the new row. A queue add without a card element adds the named video to the queue's list, for the end-screen button."
     },
     {
       "row": "www/queue-button",
-      "kb": 4.05,
+      "kb": 4.3,
       "since": "2026-11-29",
-      "why": "A click on an end-screen video while the queue plays runs queuePlayNext, so the video plays next instead of behind the next queued entry. The feature replays the click for YouTube when the page sent nothing, and otherwise shows the queue's own toast."
+      "why": "A click on an end-screen video while the queue plays runs queuePlayNext, so the video plays next instead of behind the next queued entry. The feature replays the click for YouTube when the page sent nothing, and otherwise shows the queue's own toast. The Add to queue button also shows on end-screen videos while the queue plays."
     },
     {
       "row": "page-jobs-music",

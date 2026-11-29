@@ -256,10 +256,14 @@ export function createWwwQueue(options: {
     })
   }
 
-  /** YouTube can give the renderer another video while the job waits for the lane, so the card is read once, when the job arrives. */
+  /**
+   * YouTube can give the renderer another video while the job waits for the lane, so the card is read once, when the job arrives.
+   * An end-screen card has no card data. Without a target the named video goes to the queue's list, so it needs the queue panel.
+   */
   function add(job: JobOf<"queueAdd">, target: Element | undefined): JobFailure | ((scope: JobScope) => Promise<PageJobResult<JobOf<"queueAdd">>>) {
     const route = routes.add
-    if (!target || !connected(target)) return unavailable
+    if (!target) return scope => addCard({ videoId: job.videoId }, scope)
+    if (!connected(target)) return unavailable
     let raw: unknown
     try {
       raw = options.card(target)
@@ -277,15 +281,17 @@ export function createWwwQueue(options: {
     if (card.videoId !== job.videoId) return unavailable
     return scope => addCard(card, scope)
   }
-  async function addCard(card: QueueCard, scope: JobScope): Promise<PageJobResult<JobOf<"queueAdd">>> {
+  async function addCard(card: { readonly videoId: VideoId; readonly command?: QueueCard["command"] }, scope: JobScope): Promise<PageJobResult<JobOf<"queueAdd">>> {
     const route = routes.add
     const before = panel(route)
+    const request = before ? queueAddEdit(before.listId, card.videoId) : card.command ? { endpoint: card.command } : undefined
+    if (!request) return unavailable
     const known = new Set(before?.entries.map(entry => entry.setVideoId))
     let noisy = false
     const stopActions = listen(scope, route, detail => {
       if (isQueueToast(detail)) noisy = true
     })
-    const sent = await send(before ? queueAddEdit(before.listId, card.videoId) : { endpoint: card.command }, scope, route)
+    const sent = await send(request, scope, route)
     try {
       const blocked = notSent(sent, route)
       if (blocked || sent.kind !== "sent") return blocked ?? unavailable

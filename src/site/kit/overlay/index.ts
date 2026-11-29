@@ -15,6 +15,7 @@ export type OverlayKitOptions = { readonly owner: Scope; readonly document: Docu
 
 const slots: readonly OverlaySlot[] = ["queue", "quick-save"]
 const inset = 4
+const baseLayer = 10
 const rowBelow = 100
 const tooltipDelay = 500
 const isolated = ["click", "dblclick", "auxclick", "pointerdown", "pointerup", "mousedown", "mouseup"] as const
@@ -70,7 +71,7 @@ export function createOverlayKit(options: OverlayKitOptions) {
     }
     box.append(tip)
     shadow.append(style, box)
-    host.style.cssText = "all: initial; position: absolute; z-index: 10; display: block; pointer-events: none;"
+    host.style.cssText = `all: initial; position: absolute; z-index: ${baseLayer}; display: block; pointer-events: none;`
     for (const type of isolated) scope.on<EventTarget, string>(host, type, event => event.stopPropagation())
     const mirror = () => host.toggleAttribute("dark", document.documentElement.hasAttribute("dark"))
     mirror()
@@ -127,6 +128,9 @@ export function createOverlayKit(options: OverlayKitOptions) {
     current.host.style.width = `${Math.max(0, anchor.link.offsetWidth - 2 * inset)}px`
     current.host.style.height = `${Math.max(0, anchor.link.offsetHeight - 2 * inset)}px`
     current.host.toggleAttribute("data-row", anchor.link.offsetHeight > 0 && anchor.link.offsetHeight < rowBelow)
+    // The host is the link's sibling, so it stacks above a link with its own z-index, as the player's end-screen cards have.
+    const below = preview ? NaN : parseInt(getComputedStyle(anchor.link).zIndex, 10)
+    current.host.style.zIndex = String(Number.isFinite(below) ? Math.max(baseLayer, below + 1) : baseLayer)
     group(current)
   }
   // Moving a node drops its focus, so a slot that changes corner gives focus back to its button.

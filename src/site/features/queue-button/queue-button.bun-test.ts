@@ -612,3 +612,44 @@ test("an end-card click the page could not start goes back to YouTube, and a ref
     expect(f.toast()?.content.text).toBe("Couldn't add “End card video”")
   } finally { screen.remove() }
 })
+
+test("an end card shows the button while the queue plays, and the button adds that video without playing it", async () => {
+  const f = await setup()
+  const screen = endScreen()
+  try {
+    f.hover(screen.link)
+    expect(f.overlayHost()?.previousElementSibling).toBe(screen.link)
+    expect(label(f)).toBe("Add to queue")
+    const button = f.button()
+    if (!button) throw new Error("Missing button")
+    f.hover(button)
+    expect(f.button()).toBe(button)
+    f.respond(confirmed())
+    await click(f)
+    expect(f.runs("queueAdd").map(run => JSON.stringify(run.job))).toEqual([JSON.stringify({ kind: "queueAdd", videoId: videoB })])
+    expect(f.runs("queuePlayNext")).toHaveLength(0)
+    expect(screen.youtube()).toBe(0)
+    expect(label(f)).toBe("Added to queue")
+    expect(f.toast()?.content.text).toBe("Added “End card video” to queue")
+  } finally { screen.remove() }
+  const plain = endScreen(false)
+  try {
+    f.hover(plain.link)
+    expect(f.button()).toBeNull()
+  } finally { plain.remove() }
+})
+
+test("a row in YouTube's queue panel gets no button, and a playlist panel's row keeps it", async () => {
+  const f = await setup()
+  for (const [type, shown] of [["TLPQ", false], ["PLsynthetic", true]] as const) {
+    const panel = document.createElement("ytd-playlist-panel-renderer")
+    panel.setAttribute("playlist-type", type)
+    document.body.append(panel)
+    try {
+      const row = card(videoB, "Panel row", "ytd-playlist-panel-video-renderer")
+      panel.append(row.element)
+      f.hover(row.thumbnail, [row.element])
+      expect(f.button() !== null).toBe(shown)
+    } finally { panel.remove() }
+  }
+})
