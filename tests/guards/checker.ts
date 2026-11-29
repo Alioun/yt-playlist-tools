@@ -72,7 +72,7 @@ export function scriptText(source: Source): string {
   return characters.join("")
 }
 
-function moduleTargets(file: string, specifier: string, aliases: Aliases): string[] {
+export function moduleTargets(file: string, specifier: string, aliases: Aliases): string[] {
   const clean = specifier.replace(/[?#].*$/, "")
   if (clean.startsWith(".")) return [posix.normalize(posix.join(posix.dirname(file), clean))]
   if (clean.startsWith("/")) return [posix.normalize(clean.slice(1))]

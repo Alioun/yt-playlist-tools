@@ -45,3 +45,13 @@ Registry, fixture-privacy, and watchlist guards are not implemented by this unit
 | `state-identity` | kit or feature code compares a proxied `$state` value by identity (Q-TEST-33, UI-RULE-33) |
 
 `state-identity` treats a `$state` binding as proxied when it starts as an object, array or `new` value, or when its type argument isn't a primitive or a DOM type. `$state.raw` doesn't proxy. Elements read through `for...of` or an array callback such as `find` count as proxied too. It fails on `===`, `!==`, `==` or `!=` against the binding or an element access on it, and on `includes`, `indexOf` or `lastIndexOf` with a non-literal argument. A property read such as `row.id` passes, so comparing by ID passes. Svelte templates aren't scanned.
+
+## The import-cycle report
+
+[`import-cycles.ts`](import-cycles.ts) builds the runtime import graph of the production scripts in `src/` and prints each strongly connected component with more than one file. Run it from the repository root:
+
+```sh
+bun tests/guards/import-cycles.ts
+```
+
+An edge is a static import, a re-export, a side-effect import, an import-equals or a literal dynamic `import()` that names a file in `src/`, through a relative path or a `tsconfig.json` alias. `import type`, `export type` and an import or export whose specifiers are all marked `type` add no edge, and neither does an `import("…")` type. Svelte template expressions are not scanned.
