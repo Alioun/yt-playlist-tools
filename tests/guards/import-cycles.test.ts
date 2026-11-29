@@ -1,9 +1,16 @@
 import { describe, expect, test } from "bun:test"
-import type { Source } from "./checker"
-import { importCycles, runtimeImportGraph } from "./import-cycles"
+import { fileURLToPath } from "node:url"
+import { readAliases, readSources, type Source } from "./checker"
+import { formatCycle, importCycles, runtimeImportGraph } from "./import-cycles"
 
+const root = fileURLToPath(new URL("../../", import.meta.url))
 const aliases = { "@/*": ["./src/*"] }
 const cycles = (sources: Source[]) => importCycles(runtimeImportGraph(sources, aliases))
+
+test("no runtime import cycle reaches src/background/store", () => {
+  const store = importCycles(runtimeImportGraph(readSources(root), readAliases(root))).filter(cycle => cycle.some(file => file.startsWith("src/background/store/")))
+  expect(store.map(formatCycle)).toEqual([])
+})
 
 describe("runtime import cycles", () => {
   test("type-only imports and exports add no edge", () => {

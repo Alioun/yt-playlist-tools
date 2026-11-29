@@ -55,3 +55,5 @@ bun tests/guards/import-cycles.ts
 ```
 
 An edge is a static import, a re-export, a side-effect import, an import-equals or a literal dynamic `import()` that names a file in `src/`, through a relative path or a `tsconfig.json` alias. `import type`, `export type` and an import or export whose specifiers are all marked `type` add no edge, and neither does an `import("…")` type. Svelte template expressions are not scanned.
+
+[`import-cycles.test.ts`](import-cycles.test.ts) fails when a cycle includes a file in `src/background/store/`, and its message lists the files of each such cycle. Break one by moving the shared types, decoders or validators into a module that both sides can import. The report still lists two cycles in `src/shared/contracts/`, and they don't fail the test.
