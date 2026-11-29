@@ -385,6 +385,13 @@ export function createAddFlow(ports: Ports): AddFlow {
     void write.then(forget, forget)
   }
 
+  // Auto-add skips a video the user took back. A private skip must be in memory before queued auto-adds read it.
+  async function skipAutoAdd(scope: Scope, acct: AccountKey, playlist: PlaylistId, video: VideoId, revision: SessionRevision | undefined): Promise<void> {
+    const edits = [{ kind: "skip", acct, video, playlists: [playlist] }] as const
+    if (scope === "private") await remember(scope, edits, revision)
+    else note(scope, edits, revision)
+  }
+
   function isRecent(scope: Scope, acct: AccountKey, playlist: PlaylistId, video: VideoId): boolean {
     const now = ports.now()
     return memory(scope).recent.some(row => row.acct === acct && row.playlist === playlist && row.video === video && live(row.at, RECENT_MS, now))
@@ -418,13 +425,17 @@ export function createAddFlow(ports: Ports): AddFlow {
   }
 
   // Worker teardown revokes this engine's authority only. Normal gather history stays in the session for the next engine.
-  function stop(): never {
+  function revoke(): void {
     halted = true
     halt()
     undos.clear()
     revokePrivateSkips()
     privateMemory = emptySessionMemory
     pending.clear()
+  }
+
+  function stop(): never {
+    revoke()
     throw new Stopped()
   }
 
@@ -870,11 +881,7 @@ export function createAddFlow(ports: Ports): AddFlow {
           removed = true
           note(scope, [{ kind: "forget", acct, playlist: request.playlist, video: request.video }], authorities.get(exec))
           if (undo && entry) undo.entries = undo.entries.filter(item => item !== entry)
-          if (autoAdd.some(({ playlist }) => playlist === request.playlist)) {
-            const edits = [{ kind: "skip", acct, video: request.video, playlists: [request.playlist] }] as const
-            if (scope === "private") await remember(scope, edits, authorities.get(exec))
-            else note(scope, edits, authorities.get(exec))
-          }
+          if (autoAdd.some(({ playlist }) => playlist === request.playlist)) await skipAutoAdd(scope, acct, request.playlist, request.video, authorities.get(exec))
           active()
           // Already absent is settled, but creates no inverse write authority.
           const handle = lacks(membership, request.playlist)
@@ -931,18 +938,12 @@ export function createAddFlow(ports: Ports): AddFlow {
           record.entries.map(({ playlist, video }) => tuple(record.acct, playlist, video)),
           async (): Promise<UndoReport> => {
             active()
-            const current = handle.kind === "gather" ? gatherUndo(scope, handle.id) : undos.get(handle.id)
-            if (!current || (handle.kind !== "gather" && current !== record)) return { kind: "expired" }
-            const work = handle.kind === "gather" ? current : record
-            const saved = "record" in current ? current.record : undefined
+            const work = handle.kind === "gather" ? gatherUndo(scope, handle.id) : undos.get(handle.id)
+            if (!work || (handle.kind !== "gather" && work !== record)) return { kind: "expired" }
+            const saved = "record" in work ? work.record : undefined
             progress.of = work.entries.length
             const authorized = handle.kind === "gather" ? () => memory(scope).gathers.some(gather => gather.id === handle.id) : () => undos.get(handle.id) === record
-            if (work.auto)
-              for (const { playlist, video } of work.entries) {
-                const edits = [{ kind: "skip", acct: work.acct, video, playlists: [playlist] }] as const
-                if (scope === "private") await remember(scope, edits, authorities.get(exec))
-                else note(scope, edits, authorities.get(exec))
-              }
+            if (work.auto) for (const { playlist, video } of work.entries) await skipAutoAdd(scope, work.acct, playlist, video, authorities.get(exec))
             const failure =
               work.kind === "remove"
                 ? await undoRemoval(exec, work, scope, origin, progress, authorized)
@@ -1223,12 +1224,7 @@ export function createAddFlow(ports: Ports): AddFlow {
 
   function quiesce(): Promise<void> {
     if (!draining) {
-      halted = true
-      halt()
-      undos.clear()
-      revokePrivateSkips()
-      privateMemory = emptySessionMemory
-      pending.clear()
+      revoke()
       draining = Promise.allSettled([...running]).then(() => undefined)
     }
     return draining
