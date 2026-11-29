@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test"
 import { executeSharedSetting } from "./shared-setting-execution"
-import { decodeDevice, decodeSyncState } from "../../shared/model"
+import { executeSettingsMutation } from "./feature-settings-mutation"
+import { executeKeySettingsMutation } from "./key-settings-mutation"
+import { changeSharedSetting, type SharedSettingChange, type SharedSettingResult } from "./settings-edit"
+import { decodeDevice, decodeSyncState, type Settings } from "../../shared/model"
 import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import { cases as optionCases, initial as optionInitial } from "../../../tools/fixtures/shared-options/specimens"
 
@@ -276,4 +279,51 @@ export async function executionAcceptance(execute: typeof executeSharedSetting, 
 
 test("non-owning Settings execution preserves raw records and confirms exact local edits", async () => {
   expect((await executionAcceptance(executeSharedSetting, { device: decodeDevice, sync: decodeSyncState })).checks).toBeGreaterThan(40)
+})
+
+test("a shared Settings edit keeps stored shortcut rows exactly, untrimmed labels and row extensions included", async () => {
+  const row = { id: "save01", key: null, label: "  Padded shortcut  ", watchLaterOnEveryAccount: false, futureRow: ["keep"] }
+  const settings = structuredClone(optionInitial["doc:settings"]) as JsonObject & { data: { shortcuts: { list: unknown[] } } }
+  settings.data.shortcuts.list = [row]
+  let records: Record<string, unknown> = { ...structuredClone(optionInitial), "doc:settings": settings }
+  const answer = await executeSharedSetting(
+    {
+      local: {
+        async get(keys) {
+          return structuredClone(Object.fromEntries(Object.entries(records).filter(([key]) => keys === null || keys.includes(key))))
+        },
+        async set(items) {
+          records = { ...records, ...structuredClone(items) }
+        }
+      },
+      sync: {
+        async get() {
+          throw Error("Sync-off must not call remote storage")
+        }
+      },
+      authority: values => ({ kind: "ready", device: decodeDevice(values.device), rawDevice: values.device as JsonObject, history: undefined }),
+      repairHistory: () => undefined,
+      disposed: () => false,
+      now: () => 200,
+      generation: () => "executor-1"
+    },
+    { kind: "theme", value: "dark" }
+  )
+  expect(answer).toEqual({ kind: "committed" })
+  expect(records["doc:settings"]).toMatchObject({ gen: "executor-1", data: { theme: "dark", shortcuts: { list: [row] } } })
+})
+
+function sharedPlan(change: SharedSettingChange) {
+  return (current: Settings): SharedSettingResult => {
+    const edit = changeSharedSetting({ current, change })
+    return edit.kind === "changed" ? { kind: "changed", settings: { ...edit.settings, shortcuts: { ...edit.settings.shortcuts, list: current.shortcuts.list } } } : edit
+  }
+}
+
+test.each([
+  ["Feature", (deps, change) => executeSettingsMutation(deps, sharedPlan(change))],
+  ["Key", (deps, change) => executeKeySettingsMutation(deps, sharedPlan(change))]
+] satisfies [string, typeof executeSharedSetting][])("%s Settings transaction reads, admits, writes and confirms exactly as shared Settings execution", async (_, execute) => {
+  const decode = { device: decodeDevice, sync: decodeSyncState }
+  expect(await executionAcceptance(execute, decode)).toEqual(await executionAcceptance(executeSharedSetting, decode))
 })
