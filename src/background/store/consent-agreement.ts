@@ -43,7 +43,7 @@ export type AgreementPresentation =
   | {
       readonly kind: "held"
       readonly consent: Snapshot<Device["consent"]>
-      readonly work: readonly import("./consent-recovery").HeldWorkView[]
+      readonly work: readonly import("./consent-work").HeldWorkView[]
       readonly allowedChoice: "disclosure"
       readonly activation: "held"
     }

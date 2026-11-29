@@ -6,11 +6,11 @@ import { keyForWire } from "../../../src/shared/contracts/key-settings-fields"
 import { keySettingsProgressKey } from "../../../src/background/store/key-settings-progress"
 import { featureProgressKey } from "../../../src/background/store/feature-settings-progress"
 import { receivedResetKey } from "../../../src/background/store/sync-reset-receive"
-import { classifyConsentWork } from "../../../src/background/store/consent-recovery"
 import { uiContract } from "../../../src/shared/contracts/ui"
 import { decodeSettings } from "../../../src/shared/model"
 import { messagePlaceholders } from "../../../src/shared/i18n/parameters"
 import type { JsonObject } from "../../../src/shared/contracts/json"
+import { classifyConsentWork } from "../../../src/background/store/consent-work"
 
 if (settingsOrigin.kind !== "ui") throw Error("Expected the settings page UI origin")
 const origin = settingsOrigin.origin

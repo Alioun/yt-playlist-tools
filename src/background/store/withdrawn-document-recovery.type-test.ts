@@ -10,8 +10,7 @@ import {
   type ExactRetainedPlaylistPermit,
   type PlaylistTerminalPorts,
   type PlaylistRecoveryPorts,
-  type RetainedPlaylistExecution,
-  type RetainedPlaylistView
+  type RetainedPlaylistExecution
 } from "./withdrawn-document-recovery"
 import {
   executeExactRetainedAgreement,
@@ -42,6 +41,7 @@ import type {
   RegisteredPlaylistWitness
 } from "./withdrawn-document-record"
 import type { ConsentJobs, ConsentRetainedFilterJob, ConsentRetainedPlaylistJob } from "./consent-jobs"
+import type { RetainedPlaylistView } from "./consent-work"
 type LocalFilterWriter = ReturnType<typeof createLocalFilterWriter>
 
 function positive(

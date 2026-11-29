@@ -22,7 +22,7 @@ function retainedPositive(
   owner: LocalFilterWriter,
   identity: RetainedAgreementJobIdentity,
   confirmed: Extract<RetainedAgreementRecoveryExecution, { kind: "confirmed" }>,
-  remaining: readonly import("./consent-recovery").HeldWorkView[]
+  remaining: readonly import("./consent-work").HeldWorkView[]
 ) {
   void executeExactRetainedAgreement(permit, ports)
   const result: ExactRecoveryResult = {

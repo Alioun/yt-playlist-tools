@@ -4,9 +4,9 @@
   "template": "tools/fixtures/owner-key-clear-reconciliation/negatives/01-lost-reset-view.ts.txt",
   "templateIdentity": {
    "mode": "100644",
-   "bytes": 267,
-   "sha256": "1042fb5792fd40c19ff9f362da8bdfc6d4229943b8eae06871b81ea2cb1845a0",
-   "gitBlob": "bb4244e76c2df256cc80a48a5c0071862c4109c3"
+   "bytes": 263,
+   "sha256": "65085a1782bcce0cadd6b157633d10c56bbdb905e708be6cf4d932a8f330b6d8",
+   "gitBlob": "9e2751cf643a3cb92b73c91ae18b9f5995d7c55e"
   },
   "materialize": "tools/fixtures/owner-key-clear-reconciliation/negatives/01-lost-reset-view.ts",
   "intendedLine": 3,

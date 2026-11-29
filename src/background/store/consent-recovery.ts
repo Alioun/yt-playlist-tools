@@ -1,27 +1,16 @@
-import { keySettingsProgressKey, keySettingsWork, readKeySettingsProgress, type KeySettingsWorkView } from "./key-settings-progress"
-import { featureProgressKey, featureProgressWork, readFeatureProgress, type FeatureProgressView } from "./feature-settings-progress"
+import { keySettingsProgressKey, readKeySettingsProgress } from "./key-settings-progress"
+import { featureProgressKey, readFeatureProgress } from "./feature-settings-progress"
 import type { LocalSettingsWriteResult } from "./shared-setting-execution"
 import type { Origin } from "../../shared/contracts/results"
-import type { Snapshot } from "../../shared/model/settings-view"
-import type { JsonObject, JsonValue } from "../../shared/contracts/json"
+import type { JsonObject } from "../../shared/contracts/json"
 import { freezeAgreement, agreementOrigin, type AgreementWrite } from "./consent-agreement"
 import { consentObject, readConsentDevice, freezeConsentValue, sameConsentValue, type Agreement } from "./consent-withdrawal"
 import type { RemovalResult } from "./account-removal-execution"
 import { sameSyncJson } from "./sync-write-admission"
-import { readSyncJoinCheckpoint, pendingSyncJoinKey } from "./sync-join-persistence"
-import { receivedResetKey, receivedResetResumable, readReceivedReset, type ReceivedResetResult } from "./sync-reset-receive"
-import {
-  interimConversionKey,
-  readRetainedInterim,
-  retainedAgreementDevice,
-  isInterimSourceKey,
-  isInterimCanonicalKey,
-  type InterimPersistenceSnapshot,
-  type AcceptedRetainedAgreementV2
-} from "./interim-persistence"
+import { receivedResetKey, type ReceivedResetResult } from "./sync-reset-receive"
+import { interimConversionKey, readRetainedInterim, isInterimSourceKey, isInterimCanonicalKey, type InterimPersistenceSnapshot, type AcceptedRetainedAgreementV2 } from "./interim-persistence"
 
 import {
-  deriveInterimInstallationEffect,
   readInterimInstallationHistory,
   recoveredRetainedInstallationDifference,
   type ConfirmedRetainedAgreementV2,
@@ -31,20 +20,16 @@ import {
 } from "./interim-installation"
 import {
   createWithdrawnFilterRecovery,
-  withdrawnFilterSelection,
   createWithdrawnPlaylistRecovery,
-  withdrawnPlaylistSelection,
-  type RetainedFilterView,
   type ExactRetainedFilterPermit,
   type RetainedFilterExecution,
   type FilterObservationFailure,
-  type RetainedPlaylistView,
   type ExactRetainedPlaylistPermit,
   type RetainedPlaylistExecution,
   type PlaylistObservationFailure
 } from "./withdrawn-document-recovery"
 import type { RecoveryHost } from "./interim-recovery-execution"
-import { settingsImportWork, recoverSettingsImport, type SettingsImportView, type ExactSettingsImportPermit, type ImportRecoveryOutcome } from "./settings-import-recovery"
+import { recoverSettingsImport, type ExactSettingsImportPermit, type ImportRecoveryOutcome } from "./settings-import-recovery"
 import type { SettingsImportResult } from "./settings-import-execution"
 import { settingsImportKey } from "./settings-import-persistence"
 import { parsePendingAccountRemoval, pendingAccountRemovalKey } from "./account-removal-record"
@@ -55,11 +40,8 @@ import {
   jobsFor,
   consentJobsKey,
   parseConsentJobs,
-  isV1,
   v1ReceiptIdentity,
-  isAcceptedV2,
   retainedLedgerFor,
-  isAcceptedInstallation,
   installationIdentity,
   type RetainedInstallationJobIdentity,
   type RetainedInstallationDescriptor,
@@ -74,49 +56,33 @@ import {
   type ConsentRetainedAgreementJob,
   type ConsentRetainedInstallationJob
 } from "./consent-jobs"
+import {
+  classifyConsentWork,
+  installationAcceptanceSnapshotMatches,
+  installationSnapshotMatches,
+  confirmedRecord,
+  retainedSelection,
+  retainedV1Selection,
+  v1Proposal,
+  installedInstallation,
+  installationSelection,
+  installationAcceptanceSelection,
+  type HeldWorkView,
+  type RetainedAgreementRecoveryStage,
+  type RetainedInstallationRecoveryStage,
+  type RetainedV1AcceptanceView,
+  type RetainedObservation,
+  type HeldJobSelection,
+  type RetainedInstallationView,
+  type RetainedInstallationAcceptanceView
+} from "./consent-work"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
-export type HeldJobSelection = { readonly kind: "held-job-selection" }
 export type WithdrawnWorkReview = { readonly kind: "withdrawn-work-review" }
-export type HeldWorkView =
-  | { readonly kind: "sync-reset"; readonly selection: HeldJobSelection; readonly record: JsonObject; readonly resume: "current-agreement" | "explicit-recovery" }
-  | KeySettingsWorkView
-  | FeatureProgressView
-  | SettingsImportView
-  | RetainedPlaylistView
-  | RetainedFilterView
-  | RetainedV1AcceptanceView
-  | RetainedInstallationView
-  | RetainedInstallationAcceptanceView
-  | {
-      readonly kind: "account-removal"
-      readonly selection: HeldJobSelection
-      readonly occurrence: number
-      readonly record: JsonObject
-      readonly original: Agreement
-      readonly recoverability: "exact-removal"
-    }
-  | {
-      readonly kind: "retained-agreement"
-      readonly selection: HeldJobSelection
-      readonly occurrence: number
-      readonly record: JsonObject
-      readonly original: Agreement
-      readonly current: Agreement
-      readonly stages: readonly RetainedAgreementRecoveryStage[]
-      readonly recoverability: "exact-retained-agreement"
-    }
-  | {
-      readonly kind: "unsupported"
-      readonly operation: "legacy" | "retained" | "join" | "control" | "removal"
-      readonly reason: "unsupported-recovery" | "invalid" | "newer-version"
-      readonly inspection?: JsonValue
-    }
 export type HeldWorkRead =
   | { readonly kind: "none" }
   | { readonly kind: "held"; readonly review: WithdrawnWorkReview; readonly work: readonly HeldWorkView[]; readonly consent: Agreement | null }
   | { readonly kind: "unavailable"; readonly reason: "disposed" | "startup" | "stale" | "newer-layout" | "invalid-origin" }
-export type RetainedAgreementRecoveryStage = "retire" | "record" | "done"
 export type RetainedAgreementRecoveryExecution =
   | {
       readonly kind: "confirmed"
@@ -131,18 +97,6 @@ export type RetainedAgreementRecoveryExecution =
 type ConfirmedPermissionWrite<S extends "prepare" | "authorize"> = { readonly stage: S; readonly write: AgreementWrite }
 export type RetainedPermissionWrites = readonly [ConfirmedPermissionWrite<"prepare">, ConfirmedPermissionWrite<"authorize">]
 type PermissionPrefix = readonly [] | readonly [ConfirmedPermissionWrite<"prepare">] | RetainedPermissionWrites
-export type RetainedInstallationRecoveryStage = "documents" | "retire" | "record" | "done"
-export type RetainedInstallationView = {
-  readonly kind: "retained-installation"
-  readonly selection: HeldJobSelection
-  readonly identity: RetainedInstallationJobIdentity
-  readonly registration: "unregistered" | "registered"
-  readonly checkpoint: "accepted" | "installed"
-  readonly progress: "accepted" | "terminal"
-  readonly current: Agreement
-  readonly stages: readonly RetainedInstallationRecoveryStage[]
-  readonly recoverability: "exact-retained-installation"
-}
 type InstallationMutation = { readonly stage: RetainedInstallationRecoveryStage; readonly write: AgreementWrite }
 type InstallationObservationFailure = { readonly kind: "different" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown }
 export type RetainedInstallationExecution =
@@ -192,16 +146,6 @@ type InstallationPermissionFault = {
       readonly observation: InstallationObservationFailure
     }
 )
-export type RetainedInstallationAcceptanceView = {
-  readonly kind: "retained-installation-acceptance"
-  readonly selection: HeldJobSelection
-  readonly descriptor: RetainedInstallationDescriptor
-  readonly registration: ConsentRetainedInstallationProposal["registration"]
-  readonly checkpoint: "agreed" | "accepted" | "installed"
-  readonly current: Agreement
-  readonly stages: readonly ("prepare" | "authorize" | "accept" | RetainedInstallationRecoveryStage)[]
-  readonly recoverability: "exact-retained-installation-acceptance"
-}
 export type RetainedInstallationAcceptanceJob = {
   readonly deviceId: string
   readonly occurrence: number
@@ -255,16 +199,6 @@ type InstallationAcceptanceFault = InstallationDraftProgress &
         readonly observation: InstallationObservationFailure
       }
   )
-export type RetainedV1AcceptanceView = {
-  readonly kind: "retained-v1-acceptance"
-  readonly selection: HeldJobSelection
-  readonly proposal: RetainedV1Descriptor
-  readonly registration: ConsentRetainedV1Proposal["registration"]
-  readonly current: Agreement
-  readonly checkpoint: "v1" | "accepted" | "confirmed"
-  readonly stages: readonly ("prepare" | "authorize" | "accept" | RetainedAgreementRecoveryStage)[]
-  readonly recoverability: "exact-retained-v1-acceptance"
-}
 export type RetainedV1RecoveryJob = {
   readonly deviceId: string
   readonly occurrence: number
@@ -474,113 +408,6 @@ export function removalRetirementLedger(records: JsonObject, raw: JsonObject, st
   if (stage === "done" && entry.permission.kind !== "retiring") return
   const permission: Permission = stage === "done" ? { kind: "done" } : { kind: "retiring", generation: read.control.generation, current: read.control.state.current }
   return { [consentJobsKey]: replace(ledger, { ...entry, identity: { ...entry.identity, operation: entry.identity.operation }, progress: { kind: "terminal" }, permission }) }
-}
-
-export function classifyConsentWork(records: JsonObject): readonly HeldWorkView[] {
-  const work: HeldWorkView[] = [...keySettingsWork(records), ...featureProgressWork(records)],
-    read = readConsentDevice(records)
-  if (Object.hasOwn(records, receivedResetKey)) {
-    const marker = readReceivedReset(records[receivedResetKey]),
-      raw = records[receivedResetKey]
-    if (marker && consentObject(raw))
-      work.push({
-        kind: "sync-reset",
-        selection: Object.freeze({ kind: "held-job-selection" }),
-        record: freezeConsentValue(raw),
-        resume: receivedResetResumable(records) ? "current-agreement" : "explicit-recovery"
-      })
-    else work.push({ kind: "unsupported", operation: "control", reason: "invalid", inspection: { key: receivedResetKey } })
-  }
-  const keys = readKeySettingsProgress(records[keySettingsProgressKey])
-  if (keys.kind === "invalid" || keys.kind === "newer-version") work.push({ kind: "unsupported", operation: "control", reason: keys.kind, inspection: { key: keySettingsProgressKey } })
-  const feature = readFeatureProgress(records[featureProgressKey])
-  if (feature.kind === "invalid" || feature.kind === "newer-version")
-    work.push({ kind: "unsupported", operation: "control", reason: feature.kind === "invalid" ? "invalid" : "newer-version", inspection: { key: featureProgressKey } })
-  if (read.kind === "supported" && !read.control && (feature.kind === "valid" || keys.kind === "valid")) return [...work, ...settingsImportWork(records, undefined)]
-  if (read.kind !== "supported" || !read.control) return [...work, { kind: "unsupported", operation: "control", reason: "invalid" }, ...settingsImportWork(records, undefined)]
-  if (read.control.state.kind === "withdrawing")
-    work.push({ kind: "unsupported", operation: "control", reason: "unsupported-recovery", inspection: { state: "withdrawing", prior: read.control.state.prior } })
-  const ledger = jobsFor(records, read.device.id)
-  if (!ledger) work.push({ kind: "unsupported", operation: "control", reason: "invalid" })
-  if (Object.hasOwn(records, pendingAccountRemovalKey)) {
-    const parsed = parsePendingAccountRemoval(records[pendingAccountRemovalKey])
-    if (parsed && parsed.record.deviceId === read.device.id && ledger && ledger.next < Number.MAX_SAFE_INTEGER) {
-      const active = [...ledger.jobs]
-        .reverse()
-        .find(job => job.identity.operation.kind === "account-removal" && job.permission.kind !== "done" && sameSyncJson(job.identity.operation.record, parsed.raw))
-      work.push({
-        kind: "account-removal",
-        selection: Object.freeze({ kind: "held-job-selection" }),
-        occurrence: active?.identity.occurrence ?? ledger.next,
-        record: parsed.raw,
-        original: parsed.record.consent,
-        recoverability: "exact-removal"
-      })
-    } else work.push({ kind: "unsupported", operation: "removal", reason: "invalid" })
-  }
-  if (!Object.hasOwn(records, pendingAccountRemovalKey) && ledger)
-    for (const job of ledger.jobs) {
-      if (job.identity.operation.kind !== "account-removal") continue
-      if (job.progress.kind === "terminal" && job.permission.kind !== "done")
-        work.push({
-          kind: "account-removal",
-          selection: Object.freeze({ kind: "held-job-selection" }),
-          occurrence: job.identity.occurrence,
-          record: job.identity.operation.record,
-          original: job.identity.original,
-          recoverability: "exact-removal"
-        })
-      else if (job.permission.kind !== "done")
-        work.push({ kind: "unsupported", operation: "removal", reason: "invalid", inspection: { occurrence: job.identity.occurrence, reason: "marker-missing" } })
-    }
-  if (Object.hasOwn(records, pendingAccountRemovalKey) && ledger)
-    for (const job of ledger.jobs) {
-      if (job.identity.operation.kind === "account-removal" && job.permission.kind !== "done" && !sameSyncJson(job.identity.operation.record, records[pendingAccountRemovalKey] ?? null))
-        work.push({ kind: "unsupported", operation: "removal", reason: "invalid", inspection: { occurrence: job.identity.occurrence, reason: "marker-different" } })
-    }
-  work.push(...settingsImportWork(records, ledger))
-  const checkpoint = readRetainedCheckpoint(records[interimConversionKey])
-  const released = checkpoint.kind === "authority" && checkpoint.checkpoint.handoff.kind === "canonical" && checkpoint.checkpoint.pending.kind === "none"
-  const v1 = retainedV1Selection(records, ledger)
-  if (v1) work.push(v1)
-  const retained = !v1Proposal(ledger) && checkpoint.kind === "agreement" ? retainedSelection(records, ledger) : undefined
-  if (retained) work.push(retained)
-  const installationAcceptance = installationAcceptanceSelection(records, ledger)
-  if (installationAcceptance) work.push(installationAcceptance)
-  const installation = !ledger?.retainedInstallation && installationSelection(records, ledger)
-  if (installation) work.push(installation)
-  const filter = withdrawnFilterSelection(records, ledger)
-  if (filter) work.push(filter)
-  const playlist = withdrawnPlaylistSelection(records, ledger)
-  if (playlist) work.push(playlist)
-  if (ledger)
-    for (const job of ledger.jobs) {
-      if (
-        job.identity.operation.kind === "retained-agreement" &&
-        job.permission.kind !== "done" &&
-        (!retained || retained.occurrence !== job.identity.occurrence) &&
-        !(v1?.registration.kind === "registered" && v1.registration.occurrence === job.identity.occurrence)
-      )
-        work.push({ kind: "unsupported", operation: "retained", reason: "invalid", inspection: { occurrence: job.identity.occurrence, reason: "checkpoint-different" } })
-    }
-  if (Object.hasOwn(records, interimConversionKey) && !released && !retained && !v1 && !installation && !installationAcceptance && !filter && !playlist)
-    work.push({
-      kind: "unsupported",
-      operation: "retained",
-      reason: checkpoint.kind === "newer-version" ? "newer-version" : "unsupported-recovery",
-      inspection: { key: interimConversionKey, raw: records[interimConversionKey] ?? null }
-    })
-  if ((!released && Object.keys(records).some(isInterimSourceKey)) || read.device.upgradeNote?.state === "pending")
-    work.push({ kind: "unsupported", operation: "legacy", reason: "unsupported-recovery", inspection: { names: Object.keys(records).filter(isInterimSourceKey), note: read.raw.upgradeNote ?? null } })
-  const join = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
-  if (join.kind !== "absent" && !(join.kind === "valid" && join.checkpoint.phase === "off"))
-    work.push({
-      kind: "unsupported",
-      operation: "join",
-      reason: join.kind === "newer-version" ? "newer-version" : "unsupported-recovery",
-      inspection: { key: pendingSyncJoinKey, raw: records[pendingSyncJoinKey] ?? null }
-    })
-  return work
 }
 
 type Capture = {
@@ -904,7 +731,6 @@ export function createConsentRecovery(deps: ConsentRecoveryDependencies) {
   return { read, recover }
 }
 
-type RetainedObservation = { readonly records: JsonObject; readonly snapshot: InterimPersistenceSnapshot; readonly revision: number }
 type RetainedObservers = {
   observe(): Promise<Readonly<Record<string, unknown>>>
   observeRetainedAgreement?(): Promise<InterimPersistenceSnapshot | undefined>
@@ -931,9 +757,6 @@ function replaceRetained(ledger: ConsentJobs, entry: ConsentRetainedAgreementJob
   const index = ledger.jobs.findIndex(job => job.identity.occurrence === entry.identity.occurrence)
   return index < 0 ? { ...ledger, next: ledger.next + 1, jobs: [...ledger.jobs, entry] } : { ...ledger, jobs: ledger.jobs.map((job, position) => (position === index ? entry : job)) }
 }
-function v1Proposal(ledger: ConsentJobs | undefined): ConsentRetainedV1Proposal | undefined {
-  return ledger && "retainedV1" in ledger ? ledger.retainedV1 : undefined
-}
 function v1SnapshotMatches(view: RetainedV1AcceptanceView, snapshot: InterimPersistenceSnapshot): boolean {
   const retained = readRetainedInterim(view.proposal.retained),
     accepted = readRetainedCheckpoint(view.proposal.accepted)
@@ -943,143 +766,6 @@ function v1SnapshotMatches(view: RetainedV1AcceptanceView, snapshot: InterimPers
     accepted.checkpoint.agreement.kind === "accepted" &&
     recoveredRetainedV1AgreementDifference(retained.checkpoint, { ...accepted.checkpoint, agreement: accepted.checkpoint.agreement }, snapshot, view.current, view.checkpoint) === undefined
   )
-}
-function retainedV1Selection(records: JsonObject, ledger: ConsentJobs | undefined): RetainedV1AcceptanceView | undefined {
-  const read = readConsentDevice(records),
-    raw = records[interimConversionKey],
-    checkpoint = readRetainedCheckpoint(raw)
-  if (
-    read.kind !== "supported" ||
-    !read.control ||
-    read.control.state.kind !== "agreed" ||
-    read.control.generation >= Number.MAX_SAFE_INTEGER ||
-    read.control.lastAgreementAt >= Number.MAX_SAFE_INTEGER ||
-    !ledger ||
-    ledger.next >= Number.MAX_SAFE_INTEGER
-  )
-    return
-  const saved = v1Proposal(ledger)
-  let proposal: RetainedV1Descriptor, registration: ConsentRetainedV1Proposal["registration"], stage: RetainedV1AcceptanceView["checkpoint"]
-  if (checkpoint.kind === "valid" && isV1(raw)) {
-    if (saved && !sameValue(saved.descriptor.retained, raw)) return
-    if (saved?.registration.kind === "registered") {
-      const job = ledger.jobs.find(job => sameValue(job.identity, v1ReceiptIdentity(saved.descriptor, saved.registration.kind === "registered" ? saved.registration.occurrence : -1)))
-      if (!job || job.progress.kind !== "accepted" || job.permission.kind === "done") return
-      proposal = saved.descriptor
-      registration = saved.registration
-    } else {
-      if (ledger.jobs.some(job => job.identity.operation.kind === "retained-agreement" && sameValue(job.identity.operation.record.retained, raw))) return
-      const device = retainedAgreementDevice(checkpoint.checkpoint, read.control.state.current)
-      if (!device) return
-      const accepted = { v: 2, kind: "retained-interim", retained: raw, agreement: { kind: "accepted", effect: { consent: read.control.state.current, device } } }
-      if (!isAcceptedV2(accepted)) return
-      proposal = { kind: "retained-v1-acceptance", deviceId: read.device.id, retained: raw, accepted, proposedUnder: { generation: read.control.generation, current: read.control.state.current } }
-      registration = { kind: "unregistered", expectedNext: ledger.next }
-    }
-    stage = "v1"
-  } else if (checkpoint.kind === "agreement" && saved) {
-    proposal = saved.descriptor
-    registration = saved.registration
-    stage = checkpoint.checkpoint.agreement.kind
-    if (!sameValue(raw, stage === "accepted" ? proposal.accepted : confirmedRecord(proposal.accepted))) return
-    if (registration.kind === "unregistered") {
-      if (stage !== "accepted" || registration.expectedNext !== ledger.next || ledger.jobs.some(job => sameValue(job.identity.operation.record, proposal.accepted))) return
-    } else {
-      const job = ledger.jobs.find(job => sameValue(job.identity, v1ReceiptIdentity(proposal, saved.registration.kind === "registered" ? saved.registration.occurrence : -1)))
-      if (!job || job.permission.kind === "done" || (stage === "confirmed" && job.progress.kind !== "terminal")) return
-    }
-  } else return
-  const original = readRetainedInterim(proposal.retained)
-  if (original.kind !== "valid") return
-  const projected = retainedAgreementDevice(original.checkpoint, read.control.state.current)
-  if (
-    !projected ||
-    !Object.hasOwn(proposal.retained.canonical, "device") ||
-    !sameValue(projected, read.raw) ||
-    !sameValue(proposal.retained.source, Object.fromEntries(Object.entries(records).filter(([key]) => isInterimSourceKey(key)))) ||
-    !sameValue({ ...proposal.retained.canonical, device: projected }, Object.fromEntries(Object.entries(records).filter(([key]) => isInterimCanonicalKey(key))))
-  )
-    return
-  return {
-    kind: "retained-v1-acceptance",
-    selection: Object.freeze({ kind: "held-job-selection" }),
-    proposal,
-    registration,
-    current: read.control.state.current,
-    checkpoint: stage,
-    stages: ["prepare", "authorize", ...(stage === "v1" || registration.kind === "unregistered" ? ["accept" as const] : []), "retire", ...(stage === "confirmed" ? [] : ["record" as const]), "done"],
-    recoverability: "exact-retained-v1-acceptance"
-  }
-}
-function retainedSelection(records: JsonObject, ledger: ConsentJobs | undefined): Extract<HeldWorkView, { kind: "retained-agreement" }> | undefined {
-  const read = readConsentDevice(records),
-    checkpoint = readRetainedCheckpoint(records[interimConversionKey])
-  if (
-    read.kind !== "supported" ||
-    !read.control ||
-    read.control.state.kind !== "agreed" ||
-    read.control.generation >= Number.MAX_SAFE_INTEGER ||
-    read.control.lastAgreementAt >= Number.MAX_SAFE_INTEGER ||
-    !ledger ||
-    ledger.next >= Number.MAX_SAFE_INTEGER ||
-    checkpoint.kind !== "agreement"
-  )
-    return
-  const active = [...ledger.jobs]
-    .reverse()
-    .find(
-      job =>
-        job.identity.operation.kind === "retained-agreement" &&
-        job.permission.kind !== "done" &&
-        (sameSyncJson(job.identity.operation.record, records[interimConversionKey] ?? null) ||
-          (job.progress.kind === "terminal" && sameValue(confirmedRecord(job.identity.operation.record), records[interimConversionKey])))
-    )
-  if (checkpoint.checkpoint.agreement.kind === "confirmed" && !active) return
-  if (
-    !active &&
-    (ledger.next >= Number.MAX_SAFE_INTEGER || ledger.jobs.some(job => job.identity.operation.kind === "retained-agreement" && sameValue(job.identity.operation.record, records[interimConversionKey])))
-  )
-    return
-  const record = active?.identity.operation.record ?? records[interimConversionKey]
-  if (!consentObject(record)) return
-  const accepted = readRetainedCheckpoint(record)
-  if (
-    accepted.kind !== "agreement" ||
-    accepted.checkpoint.agreement.kind !== "accepted" ||
-    !sameValue(Object.getOwnPropertyDescriptor(accepted.checkpoint.agreement.effect.device, "id")?.value, read.device.id)
-  )
-    return
-  const original = accepted.checkpoint.retained
-  const effectDevice: unknown = accepted.checkpoint.agreement.effect.device,
-    canonical: unknown = original.canonical
-  if (!consentObject(effectDevice) || !consentObject(canonical)) return
-  if (
-    !sameValue(read.raw, { ...effectDevice, consent: read.control.state.current }) ||
-    !sameValue(original.source, Object.fromEntries(Object.entries(records).filter(([key]) => isInterimSourceKey(key)))) ||
-    !sameValue({ ...canonical, device: read.raw }, Object.fromEntries(Object.entries(records).filter(([key]) => isInterimCanonicalKey(key))))
-  )
-    return
-  return {
-    kind: "retained-agreement",
-    selection: Object.freeze({ kind: "held-job-selection" }),
-    occurrence: active?.identity.occurrence ?? ledger.next,
-    record,
-    original: accepted.checkpoint.agreement.effect.consent,
-    current: { ...read.control.state.current },
-    stages: checkpoint.checkpoint.agreement.kind === "confirmed" ? ["retire", "done"] : ["retire", "record", "done"],
-    recoverability: "exact-retained-agreement"
-  }
-}
-function isConfirmedRecord(raw: JsonObject): raw is JsonObject & ConfirmedRetainedAgreementV2 {
-  const parsed = readRetainedCheckpoint(raw)
-  return parsed.kind === "agreement" && parsed.checkpoint.agreement.kind === "confirmed"
-}
-function confirmedRecord(record: JsonObject): (ConfirmedRetainedAgreementV2 & JsonObject) | undefined {
-  const parsed = readRetainedCheckpoint(record),
-    agreement = record.agreement
-  if (parsed.kind !== "agreement" || parsed.checkpoint.agreement.kind !== "accepted" || !consentObject(agreement)) return
-  const confirmed = { ...record, agreement: { ...agreement, kind: "confirmed" } }
-  return isConfirmedRecord(confirmed) ? confirmed : undefined
 }
 function retainedHistoryMatches(record: JsonObject, current: InterimPersistenceSnapshot): boolean {
   const parsed = readRetainedCheckpoint(record)
@@ -1556,194 +1242,9 @@ async function recoverRetainedV1(deps: ConsentRecoveryDependencies, origin: UiOr
   }
 }
 
-function installedInstallation(record: AcceptedRetainedInstallationV3 & JsonObject): InstalledRetainedInstallationV3 & JsonObject {
-  const raw: JsonObject = record
-  const installed = { ...raw, installation: { ...record.installation, kind: "installed" } }
-  function valid(value: unknown): value is InstalledRetainedInstallationV3 & JsonObject {
-    if (!consentObject(value)) return false
-    const read = readRetainedCheckpoint(value)
-    return read.kind === "installation" && read.checkpoint.installation.kind === "installed"
-  }
-  if (!valid(installed)) throw new Error("Invalid installed receipt")
-  return installed
-}
-function installationSnapshotMatches(view: RetainedInstallationView, observed: Pick<RetainedObservation, "records" | "snapshot">): boolean {
-  const history = readInterimInstallationHistory(observed.records)
-  if (history.kind !== "history" || (view.checkpoint === "installed" && view.progress !== "terminal")) return false
-  const expected = view.checkpoint === "installed" ? ({ checkpoint: "installed", progress: "terminal" } as const) : ({ checkpoint: "accepted", progress: view.progress } as const)
-  const accepted = view.identity.operation.record as unknown as Snapshot<AcceptedRetainedInstallationV3>
-  return (
-    recoveredRetainedInstallationDifference({ accepted, effect: view.identity.operation.effect, current: observed.snapshot, history: history.history, agreement: view.current, expected }) === undefined
-  )
-}
-function installationSelection(records: JsonObject, ledger: ConsentJobs | undefined): RetainedInstallationView | undefined {
-  const read = readConsentDevice(records),
-    raw = records[interimConversionKey],
-    parsed = readRetainedCheckpoint(raw)
-  if (
-    read.kind !== "supported" ||
-    !read.control ||
-    read.control.state.kind !== "agreed" ||
-    read.control.generation >= Number.MAX_SAFE_INTEGER ||
-    read.control.lastAgreementAt >= Number.MAX_SAFE_INTEGER ||
-    !ledger ||
-    ledger.retainedInstallation ||
-    ledger.next >= Number.MAX_SAFE_INTEGER ||
-    parsed.kind !== "installation"
-  )
-    return
-  if (Object.hasOwn(records, pendingAccountRemovalKey) || ledger.jobs.some(job => job.identity.operation.kind !== "retained-installation" && job.permission.kind !== "done")) return
-  const join = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
-  if (join.kind !== "absent" && !(join.kind === "valid" && join.checkpoint.phase === "off")) return
-  const matches = ledger.jobs.filter(
-    job => job.identity.operation.kind === "retained-installation" && (sameValue(job.identity.operation.record, raw) || sameValue(installedInstallation(job.identity.operation.record), raw))
-  )
-  if (
-    matches.length > 1 ||
-    matches.some(job => job.permission.kind === "done") ||
-    ledger.jobs.some(job => job.identity.operation.kind === "retained-installation" && job.permission.kind !== "done" && !matches.includes(job))
-  )
-    return
-  const existing = matches[0]
-  let identity: RetainedInstallationJobIdentity, progress: "accepted" | "terminal"
-  if (existing?.identity.operation.kind === "retained-installation") {
-    identity = { ...existing.identity, operation: existing.identity.operation }
-    progress = existing.progress.kind
-  } else {
-    if (!isAcceptedInstallation(raw)) return
-    const derived = deriveInterimInstallationEffect(parsed.checkpoint.agreed)
-    if (derived.kind !== "effect" || !consentObject(derived.effect)) return
-    identity = { deviceId: read.device.id, occurrence: ledger.next, operation: { kind: "retained-installation", record: raw, effect: derived.effect }, original: raw.agreed.agreement.effect.consent }
-    progress = "accepted"
-  }
-  if (
-    identity.deviceId !== read.device.id ||
-    !sameValue(identity.operation.record.agreed.agreement.effect.device.id, read.device.id) ||
-    (parsed.checkpoint.installation.kind === "installed" && progress !== "terminal")
-  )
-    return
-  const view: RetainedInstallationView = {
-    kind: "retained-installation",
-    selection: Object.freeze({ kind: "held-job-selection" }),
-    identity,
-    registration: existing ? "registered" : "unregistered",
-    checkpoint: parsed.checkpoint.installation.kind,
-    progress,
-    current: read.control.state.current,
-    stages: [...(progress === "accepted" ? ["documents" as const] : []), "retire", ...(parsed.checkpoint.installation.kind === "accepted" ? ["record" as const] : []), "done"],
-    recoverability: "exact-retained-installation"
-  }
-  const snapshot: InterimPersistenceSnapshot = {
-    source: Object.fromEntries(Object.entries(records).filter(([key]) => isInterimSourceKey(key))),
-    canonical: Object.fromEntries(Object.entries(records).filter(([key]) => isInterimCanonicalKey(key))),
-    checkpoint: { kind: "present", value: raw! },
-    historicalAuthorization: identity.operation.record.agreed.retained.historicalAuthorization,
-    priorCredentialPresence: identity.operation.record.agreed.retained.priorCredentialPresence
-  }
-  return installationSnapshotMatches(view, { records, snapshot }) ? view : undefined
-}
 function replaceInstallation(ledger: ConsentJobs, entry: ConsentRetainedInstallationJob): ConsentJobs {
   const index = ledger.jobs.findIndex(job => job.identity.occurrence === entry.identity.occurrence)
   return index < 0 ? { ...ledger, next: ledger.next + 1, jobs: [...ledger.jobs, entry] } : { ...ledger, jobs: ledger.jobs.map((job, position) => (position === index ? entry : job)) }
-}
-function installationAcceptanceSnapshotMatches(view: RetainedInstallationAcceptanceView, observed: Pick<RetainedObservation, "records" | "snapshot">): boolean {
-  const history = readInterimInstallationHistory(observed.records)
-  if (history.kind !== "history") return false
-  const accepted = view.descriptor.accepted as unknown as Snapshot<AcceptedRetainedInstallationV3>
-  const ledger = retainedLedgerFor(observed.records, view.descriptor.deviceId)
-  const job =
-    view.registration.kind === "registered"
-      ? ledger?.jobs.find(job => sameValue(job.identity, installationIdentity(view.descriptor, view.registration.kind === "registered" ? view.registration.occurrence : -1)))
-      : undefined
-  const expected =
-    view.checkpoint === "agreed"
-      ? ({ checkpoint: "agreed", progress: "draft" } as const)
-      : view.checkpoint === "installed"
-        ? ({ checkpoint: "installed", progress: "terminal" } as const)
-        : ({ checkpoint: "accepted", progress: view.registration.kind === "unregistered" ? "draft" : (job?.progress.kind ?? "accepted") } as const)
-  if ((view.checkpoint === "agreed" && job && job.progress.kind !== "accepted") || (view.checkpoint === "installed" && job?.progress.kind !== "terminal")) return false
-  return recoveredRetainedInstallationDifference({ accepted, effect: view.descriptor.effect, current: observed.snapshot, history: history.history, agreement: view.current, expected }) === undefined
-}
-function installationAcceptanceSelection(records: JsonObject, ledger: ConsentJobs | undefined): RetainedInstallationAcceptanceView | undefined {
-  const read = readConsentDevice(records),
-    raw = records[interimConversionKey],
-    parsed = readRetainedCheckpoint(raw)
-  if (
-    read.kind !== "supported" ||
-    !read.control ||
-    read.control.state.kind !== "agreed" ||
-    read.control.generation >= Number.MAX_SAFE_INTEGER ||
-    read.control.lastAgreementAt >= Number.MAX_SAFE_INTEGER ||
-    !ledger ||
-    ledger.next >= Number.MAX_SAFE_INTEGER
-  )
-    return
-  if (Object.hasOwn(records, pendingAccountRemovalKey) || ledger.jobs.some(job => job.identity.operation.kind !== "retained-installation" && job.permission.kind !== "done")) return
-  const join = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
-  if (join.kind !== "absent" && !(join.kind === "valid" && join.checkpoint.phase === "off")) return
-  const saved = ledger.retainedInstallation
-  let descriptor: RetainedInstallationDescriptor, registration: ConsentRetainedInstallationProposal["registration"], checkpoint: RetainedInstallationAcceptanceView["checkpoint"]
-  if (isConfirmedRecordValue(raw)) {
-    if (ledger.jobs.some(job => job.identity.operation.kind === "retained-installation" && sameValue(job.identity.operation.record.agreed, raw) && job.permission.kind === "done")) return
-    if (saved?.registration.kind === "registered") {
-      if (!sameValue(saved.descriptor.accepted.agreed, raw)) return
-      descriptor = saved.descriptor
-      registration = saved.registration
-    } else {
-      const history = readInterimInstallationHistory(records)
-      const accepted: unknown = history.kind === "history" ? { v: 3, kind: "retained-interim", agreed: raw, installation: { kind: "accepted", history: history.history } } : undefined
-      if (!isAcceptedInstallation(accepted)) return
-      const candidate = readRetainedCheckpoint(accepted)
-      if (candidate.kind !== "installation") return
-      const derived = deriveInterimInstallationEffect(candidate.checkpoint.agreed)
-      if (derived.kind !== "effect" || !consentObject(derived.effect)) return
-      descriptor = { kind: "retained-installation", deviceId: read.device.id, accepted, effect: derived.effect }
-      registration = { kind: "unregistered", expectedNext: ledger.next }
-      if (saved && sameValue(saved.descriptor.accepted.agreed, raw) && !sameValue(saved.descriptor, descriptor)) return
-    }
-    checkpoint = "agreed"
-  } else if (parsed.kind === "installation" && saved) {
-    descriptor = saved.descriptor
-    registration = saved.registration
-    checkpoint = parsed.checkpoint.installation.kind
-    if (!sameValue(raw, checkpoint === "accepted" ? descriptor.accepted : installedInstallation(descriptor.accepted))) return
-    if (registration.kind === "unregistered" && (checkpoint !== "accepted" || registration.expectedNext !== ledger.next)) return
-  } else return
-  if (descriptor.deviceId !== read.device.id || !sameValue(descriptor.accepted.agreed.agreement.effect.device.id, read.device.id)) return
-  const matches = ledger.jobs.filter(job => job.identity.operation.kind === "retained-installation" && sameValue(job.identity.operation.record, descriptor.accepted))
-  if (registration.kind === "unregistered" ? matches.length !== 0 : matches.length !== 1 || !sameValue(matches[0]?.identity, installationIdentity(descriptor, registration.occurrence))) return
-  const job = matches[0]
-  if (job?.permission.kind === "done" || ledger.jobs.some(job => job.identity.operation.kind === "retained-installation" && job.permission.kind !== "done" && !matches.includes(job))) return
-  if ((checkpoint === "agreed" && job?.progress.kind === "terminal") || (checkpoint === "installed" && job?.progress.kind !== "terminal")) return
-  const view: RetainedInstallationAcceptanceView = {
-    kind: "retained-installation-acceptance",
-    selection: Object.freeze({ kind: "held-job-selection" }),
-    descriptor,
-    registration,
-    checkpoint,
-    current: read.control.state.current,
-    stages: [
-      "prepare",
-      "authorize",
-      ...(checkpoint === "agreed" || registration.kind === "unregistered" ? ["accept" as const] : []),
-      ...(job?.progress.kind !== "terminal" ? ["documents" as const] : []),
-      "retire",
-      ...(checkpoint !== "installed" ? ["record" as const] : []),
-      "done"
-    ],
-    recoverability: "exact-retained-installation-acceptance"
-  }
-  const snapshot: InterimPersistenceSnapshot = {
-    source: Object.fromEntries(Object.entries(records).filter(([key]) => isInterimSourceKey(key))),
-    canonical: Object.fromEntries(Object.entries(records).filter(([key]) => isInterimCanonicalKey(key))),
-    checkpoint: { kind: "present", value: raw! },
-    historicalAuthorization: descriptor.accepted.agreed.retained.historicalAuthorization,
-    priorCredentialPresence: descriptor.accepted.agreed.retained.priorCredentialPresence
-  }
-  return installationAcceptanceSnapshotMatches(view, { records, snapshot }) ? view : undefined
-}
-function isConfirmedRecordValue(raw: unknown): raw is ConfirmedRetainedAgreementV2 & JsonObject {
-  return consentObject(raw) && isConfirmedRecord(raw)
 }
 function installationBatch(effect: InterimInstallationEffect): JsonObject {
   const batch: JsonObject = Object.fromEntries([...effect.documents.map(x => [x.path, x.document]), ...effect.caches.map(x => [x.path, x.data])])

@@ -3,23 +3,16 @@ import { documentKey, parseDocumentKey, decodeSyncState, type AccountKey, type P
 import type { Origin } from "../../shared/contracts/results"
 import { agreementOrigin, detachAgreement, type AgreementWrite } from "./consent-agreement"
 import { consentObject, readConsentDevice, sameConsentValue as same, freezeConsentValue, type Agreement } from "./consent-withdrawal"
-import type { HeldJobSelection } from "./consent-recovery"
 import type { RecoveryHost } from "./interim-recovery-execution"
 import { interimConversionKey, isInterimSourceKey, isInterimCanonicalKey, type InterimPersistenceSnapshot } from "./interim-persistence"
-import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
 import { planSyncWrite } from "./sync-write-admission"
 import { readSyncDocument } from "./sync-codec"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import type { ClaimAuthority } from "./local-claim-writer"
-import { pendingAccountRemovalKey } from "./account-removal-record"
-import { startingCanonical, recoveryRetained, recoveryHistory, type PlaylistRestoreEffect, type FilterReplacementEffect } from "./interim-recovery-record"
-import { readRetainedRecovery } from "./interim-checkpoint"
+import { recoveryHistory, type PlaylistRestoreEffect, type FilterReplacementEffect } from "./interim-recovery-record"
 import {
-  isAcceptedFilterRecord,
-  isAcceptedPlaylistRecord,
   completedFilterRecord,
   completedPlaylistRecord,
-  acceptingPlaylistAgreement,
   parsedFilterKey,
   parsedPlaylistKey,
   type RetainedFilterJobIdentity,
@@ -32,18 +25,17 @@ import {
   type RegisteredPlaylistWitness
 } from "./withdrawn-document-record"
 import { consentJobsKey, parseConsentJobs, type ConsentJobs, type ConsentRetainedFilterJob, type ConsentRetainedPlaylistJob } from "./consent-jobs"
+import {
+  withdrawnFilterDifference,
+  localSnapshot,
+  withdrawnFilterSelection,
+  withdrawnPlaylistDifference,
+  withdrawnPlaylistSelection,
+  type RetainedFilterView,
+  type RetainedPlaylistView
+} from "./consent-work"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
-export type RetainedFilterView = {
-  readonly kind: "retained-filter-replacement"
-  readonly selection: HeldJobSelection
-  readonly identity: RetainedFilterJobIdentity
-  readonly registration: "unregistered" | "registered"
-  readonly checkpoint: "pending" | "completed"
-  readonly progress: "accepted" | "terminal"
-  readonly current: Agreement
-  readonly recoverability: "exact-retained-document"
-}
 export type FilterRecoveryStage = "register" | "prepare" | "authorize" | "documents" | "retire" | "record" | "done"
 type Revision = { readonly owner: number; readonly authority: number; readonly snapshot: number }
 export type FilterRecoveryMutation = { readonly stage: FilterRecoveryStage; readonly write: AgreementWrite; readonly observed: { readonly before: Revision; readonly after: Revision } }
@@ -79,17 +71,6 @@ export type FilterRecoveryPorts = FilterTerminalPorts & { setFilter(effect: Filt
 const exactFilter = Symbol("exact-retained-filter")
 export type ExactRetainedFilterPermit = { readonly [exactFilter]: true }
 
-export type RetainedPlaylistView = {
-  readonly kind: "retained-playlist-restore"
-  readonly selection: HeldJobSelection
-  readonly identity: RetainedPlaylistJobIdentity
-  readonly current: Agreement
-  readonly recoverability: "exact-retained-document"
-} & (
-  | { readonly registration: "unregistered"; readonly checkpoint: "pending"; readonly progress: "accepted" }
-  | { readonly registration: "registered"; readonly checkpoint: "pending"; readonly progress: "accepted" | "terminal" }
-  | { readonly registration: "registered"; readonly checkpoint: "completed"; readonly progress: "terminal" }
-)
 export type PlaylistRecoveryStage = "register" | "prepare" | "authorize" | "documents" | "retire" | "record" | "done"
 export type PlaylistRecoveryMutation = { readonly stage: PlaylistRecoveryStage; readonly write: AgreementWrite; readonly observed: { readonly before: Revision; readonly after: Revision } }
 export type PlaylistObservationFailure = { readonly kind: "different" | "authority" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown }
@@ -160,190 +141,6 @@ function playlistJob(ledger: ConsentJobs, identity: RetainedPlaylistJobIdentity)
 }
 function replacePlaylistJob(ledger: ConsentJobs, entry: ConsentRetainedPlaylistJob): ConsentJobs {
   return { ...ledger, jobs: ledger.jobs.map(job => (job.identity.occurrence === entry.identity.occurrence ? entry : job)) }
-}
-function conflict(records: JsonObject): boolean {
-  if (Object.hasOwn(records, pendingAccountRemovalKey)) return true
-  const join = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
-  return join.kind !== "absent" && !(join.kind === "valid" && join.checkpoint.phase === "off")
-}
-export function withdrawnFilterSelection(records: JsonObject, ledger: ConsentJobs | undefined): RetainedFilterView | undefined {
-  const read = readConsentDevice(records)
-  if (!ledger || read.kind !== "supported" || read.control?.state.kind !== "agreed" || !read.device.consent || conflict(records)) return
-  const raw = records[interimConversionKey]
-  const matches = ledger.jobs.filter(
-    job =>
-      job.identity.operation.kind === "retained-filter-replacement" &&
-      (same(job.identity.operation.record, raw) || same(completedFilterRecord({ ...job.identity, operation: job.identity.operation }), raw))
-  )
-  if (matches.length > 1 || matches.some(job => job.permission.kind === "done")) return
-  const existing = matches[0]
-  let identity: RetainedFilterJobIdentity
-  if (existing?.identity.operation.kind === "retained-filter-replacement") identity = { ...existing.identity, operation: existing.identity.operation }
-  else {
-    if (!isAcceptedFilterRecord(raw) || ledger.next >= Number.MAX_SAFE_INTEGER) return
-    identity = { deviceId: read.device.id, occurrence: ledger.next, operation: { kind: "retained-filter-replacement", record: raw }, original: raw.basis.checkpoint.agreement.effect.consent }
-  }
-  if (identity.deviceId !== read.device.id || identity.operation.record.basis.checkpoint.agreement.effect.device.id !== read.device.id) return
-  const effect = identity.operation.record.pending.effect
-  if (
-    ledger.jobs.some(job => {
-      if (job.permission.kind === "done" || same(job.identity, identity)) return false
-      const operation = job.identity.operation
-      if (operation.kind === "retained-filter-replacement") return same(operation.record.pending.effect.key, effect.key) || same(operation.record.pending.effect.item, effect.item)
-      if (operation.kind === "retained-playlist-restore") return operation.record.pending.effect.key.acct === effect.key.acct || same(operation.record.pending.effect.item, effect.item)
-      if (operation.kind === "account-removal") return operation.record.acct === effect.key.acct
-      if (operation.kind === "retained-installation")
-        return operation.effect.documents.some(document => document.path === documentKey(effect.key) || document.path === documentKey({ kind: "setup", acct: effect.key.acct }))
-      return false
-    })
-  )
-    return
-  const progress = existing?.progress.kind ?? "accepted",
-    checkpoint = same(raw, identity.operation.record) ? "pending" : "completed"
-  if (checkpoint === "completed" && progress !== "terminal") return
-  const view: RetainedFilterView = {
-    kind: "retained-filter-replacement",
-    selection: Object.freeze({ kind: "held-job-selection" }),
-    identity,
-    registration: existing ? "registered" : "unregistered",
-    checkpoint,
-    progress,
-    current: read.device.consent,
-    recoverability: "exact-retained-document"
-  }
-  return withdrawnFilterDifference(view, records, localSnapshot(records, identity.operation.record)) ? undefined : view
-}
-export function withdrawnPlaylistSelection(records: JsonObject, ledger: ConsentJobs | undefined): RetainedPlaylistView | undefined {
-  const read = readConsentDevice(records)
-  if (!ledger || read.kind !== "supported" || read.control?.state.kind !== "agreed" || !read.device.consent || conflict(records)) return
-  const raw = records[interimConversionKey]
-  const matches = ledger.jobs.filter(
-    job =>
-      job.identity.operation.kind === "retained-playlist-restore" &&
-      (same(job.identity.operation.record, raw) || same(completedPlaylistRecord({ ...job.identity, operation: job.identity.operation }), raw))
-  )
-  if (matches.length > 1 || matches.some(job => job.permission.kind === "done")) return
-  const existing = matches[0]
-  let identity: RetainedPlaylistJobIdentity
-  if (existing?.identity.operation.kind === "retained-playlist-restore") identity = { ...existing.identity, operation: existing.identity.operation }
-  else {
-    if (!isAcceptedPlaylistRecord(raw) || ledger.next >= Number.MAX_SAFE_INTEGER) return
-    identity = { deviceId: read.device.id, occurrence: ledger.next, operation: { kind: "retained-playlist-restore", record: raw }, original: acceptingPlaylistAgreement(raw).consent }
-  }
-  if (identity.deviceId !== read.device.id || acceptingPlaylistAgreement(identity.operation.record).device.id !== read.device.id) return
-  const effect = identity.operation.record.pending.effect
-  if (
-    ledger.jobs.some(job => {
-      if (job.permission.kind === "done" || same(job.identity, identity)) return false
-      const operation = job.identity.operation
-      if (operation.kind === "retained-playlist-restore") return same(operation.record.pending.effect.key, effect.key) || same(operation.record.pending.effect.item, effect.item)
-      if (operation.kind === "retained-filter-replacement") return operation.record.pending.effect.key.acct === effect.key.acct || same(operation.record.pending.effect.item, effect.item)
-      if (operation.kind === "account-removal") return operation.record.acct === effect.key.acct
-      if (operation.kind === "retained-installation")
-        return operation.effect.documents.some(document => document.path === documentKey(effect.key) || document.path === documentKey({ kind: "setup", acct: effect.key.acct }))
-      return false
-    })
-  )
-    return
-  const progress = existing?.progress.kind ?? "accepted",
-    checkpoint = same(raw, identity.operation.record) ? "pending" : "completed"
-  if (checkpoint === "completed" && progress !== "terminal") return
-  const base = {
-    kind: "retained-playlist-restore",
-    selection: Object.freeze({ kind: "held-job-selection" }),
-    identity,
-    current: read.device.consent,
-    recoverability: "exact-retained-document"
-  } as const
-  let view: RetainedPlaylistView
-  if (!existing) view = { ...base, registration: "unregistered", checkpoint: "pending", progress: "accepted" }
-  else if (checkpoint === "completed") view = { ...base, registration: "registered", checkpoint, progress: "terminal" }
-  else view = { ...base, registration: "registered", checkpoint, progress }
-  return withdrawnPlaylistDifference(view, records, localSnapshot(records, identity.operation.record)) ? undefined : view
-}
-function localSnapshot(records: JsonObject, accepted: AcceptedFilterRecord | AcceptedPlaylistRecord): InterimPersistenceSnapshot {
-  const parsed = readRetainedRecovery(accepted)
-  if (parsed.kind !== "recovery") throw new TypeError("Invalid accepted filter checkpoint")
-  const original = recoveryRetained(parsed.checkpoint)
-  return {
-    source: Object.fromEntries(Object.entries(records).filter(([key]) => isInterimSourceKey(key))),
-    canonical: Object.fromEntries(Object.entries(records).filter(([key]) => isInterimCanonicalKey(key))),
-    checkpoint: { kind: "present", value: records[interimConversionKey] },
-    historicalAuthorization: original.historicalAuthorization,
-    priorCredentialPresence: original.priorCredentialPresence
-  }
-}
-export function withdrawnFilterDifference(view: Pick<RetainedFilterView, "identity" | "progress" | "current">, records: JsonObject, current: InterimPersistenceSnapshot): boolean {
-  const accepted = view.identity.operation.record
-  return (
-    !isAcceptedFilterRecord(accepted) ||
-    conflict(records) ||
-    documentDifference({ deviceId: view.identity.deviceId, progress: view.progress, current: view.current }, accepted, completedFilterRecord(view.identity), records, current)
-  )
-}
-export function withdrawnPlaylistDifference(view: Pick<RetainedPlaylistView, "identity" | "progress" | "current">, records: JsonObject, current: InterimPersistenceSnapshot): boolean {
-  const accepted = view.identity.operation.record
-  return (
-    !isAcceptedPlaylistRecord(accepted) ||
-    conflict(records) ||
-    documentDifference({ deviceId: view.identity.deviceId, progress: view.progress, current: view.current }, accepted, completedPlaylistRecord(view.identity), records, current)
-  )
-}
-function documentDifference(
-  view: { readonly deviceId: string; readonly progress: "accepted" | "terminal"; readonly current: Agreement },
-  accepted: AcceptedFilterRecord | AcceptedPlaylistRecord,
-  completedRecord: CompletedFilterRecord | CompletedPlaylistRecord,
-  records: JsonObject,
-  current: InterimPersistenceSnapshot
-): boolean {
-  const parsed = readRetainedRecovery(accepted)
-  if (parsed.kind !== "recovery") return true
-  const read = readConsentDevice(records),
-    original = recoveryRetained(parsed.checkpoint),
-    canonical = startingCanonical(parsed.checkpoint.basis.checkpoint)
-  if (
-    read.kind !== "supported" ||
-    read.control?.state.kind !== "agreed" ||
-    read.device.id !== view.deviceId ||
-    !same(read.device.consent, view.current) ||
-    !same(read.control.state.current, view.current) ||
-    !canonical ||
-    !consentObject(canonical.device)
-  )
-    return true
-  if (
-    !same(current.source, original.source) ||
-    !same(current.historicalAuthorization, original.historicalAuthorization) ||
-    !same(current.priorCredentialPresence, original.priorCredentialPresence) ||
-    current.checkpoint.kind !== "present" ||
-    !same(current.checkpoint.value, records[interimConversionKey])
-  )
-    return true
-  for (const resolution of accepted.resolutions)
-    if (resolution.kind !== "discarded") {
-      const key = resolution.effect.key,
-        parsed = parseDocumentKey(key.kind === "setup" ? `doc:setup:${key.acct}` : `doc:filter:${key.acct}:${key.playlist}`)
-      if (!parsed || !same(key, parsed)) return true
-      canonical[documentKey(parsed)] = json(resolution.effect.after)
-    }
-  const effect = accepted.pending.effect,
-    key = effect.key,
-    name = documentKey(key),
-    history = recoveryHistory(records)
-  const pending = same(records[interimConversionKey], accepted),
-    completed = same(records[interimConversionKey], completedRecord)
-  if ((!pending && !completed) || (completed && view.progress !== "terminal")) return true
-  if (view.progress === "terminal") {
-    if (!same(records[name], effect.after) || !same(history, effect.history.after)) return true
-  } else if ((!same(records[name], effect.before) && !same(records[name], effect.after)) || (!same(history, effect.history.before) && !same(history, effect.history.after))) return true
-  canonical[name] = json(records[name])
-  canonical.device = { ...canonical.device, consent: view.current }
-  return (
-    (effect.kind === "filter-replacement" && !same(records[documentKey({ kind: "setup", acct: key.acct })], effect.parent)) ||
-    !same(current.canonical, canonical) ||
-    !same(current.source, Object.fromEntries(Object.entries(records).filter(([key]) => isInterimSourceKey(key)))) ||
-    !same(current.canonical, Object.fromEntries(Object.entries(records).filter(([key]) => isInterimCanonicalKey(key))))
-  )
 }
 
 type Observation = { readonly records: JsonObject; readonly snapshot: InterimPersistenceSnapshot; readonly revision: number; readonly epoch: number }

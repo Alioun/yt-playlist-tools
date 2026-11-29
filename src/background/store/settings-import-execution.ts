@@ -11,9 +11,10 @@ import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
 import { planSettingsImport, type ImportSyncFacts, type SettingsImportPlan } from "./settings-import-plan"
 import { sameSyncJson } from "./sync-write-admission"
 import { importJson, importObject, readSettingsImport, settingsImportKey, type AcceptedSettingsImport, type SettingsImportContinuation } from "./settings-import-persistence"
-import { consumeSettingsImportPermit, importJob, importPermissionCurrent, type ExactSettingsImportPermit } from "./settings-import-recovery"
+import { consumeSettingsImportPermit, importJob, type ExactSettingsImportPermit } from "./settings-import-recovery"
 import { pendingAccountRemovalKey, removalProgressShards } from "./account-removal-record"
 import { consentJobsKey, parseConsentJobs, type ConsentJobs, type ConsentSettingsImportJob } from "./consent-jobs"
+import { importPermissionCurrent } from "./consent-work"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
 const confirmationBrand = Symbol("settings-import-confirmation")

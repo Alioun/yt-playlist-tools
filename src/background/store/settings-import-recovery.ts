@@ -1,85 +1,16 @@
 import type { Origin } from "../../shared/contracts/results"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import type { JsonObject } from "../../shared/contracts/json"
 import { agreementOrigin } from "./consent-agreement"
 import { readConsentDevice, type Agreement } from "./consent-withdrawal"
-import { classifyConsentWork, type HeldJobSelection } from "./consent-recovery"
 import { sameSyncJson } from "./sync-write-admission"
 import { importJson, importObject, parseAcceptedSettingsImport, readSettingsImport, settingsImportKey, type AcceptedSettingsImport } from "./settings-import-persistence"
 import type { SettingsImportResult } from "./settings-import-execution"
 import { parseConsentJobs, type ConsentJobs, type ConsentSettingsImportJob, type SettingsImportIdentity } from "./consent-jobs"
+import { classifyConsentWork, type SettingsImportView } from "./consent-work"
 
-export type SettingsImportView = {
-  readonly kind: "settings-import"
-  readonly selection: HeldJobSelection
-  readonly occurrence: number | null
-  readonly record: JsonObject | null
-  readonly original: Agreement | null
-  readonly recoverability: "exact-settings-import" | "blocked"
-  readonly resume: "current-agreement" | "held" | "blocked"
-  readonly observation: "valid" | "invalid" | "newer-version"
-  readonly inspection: JsonObject
-}
 export function importJob(ledger: ConsentJobs, occurrence: number): ConsentSettingsImportJob | undefined {
   const job = ledger.jobs.find(entry => entry.identity.occurrence === occurrence)
   return job?.identity.operation.kind === "settings-import" ? { ...job, identity: { ...job.identity, operation: job.identity.operation } } : undefined
-}
-export function importPermissionCurrent(job: ConsentSettingsImportJob, records: JsonObject): boolean {
-  const read = readConsentDevice(records),
-    permission = job.permission
-  return (
-    read.kind === "supported" &&
-    read.control !== null &&
-    read.control.state.kind === "agreed" &&
-    read.device.id === job.identity.deviceId &&
-    (permission.kind === "armed" || permission.kind === "retiring") &&
-    read.control.generation === permission.generation &&
-    sameSyncJson(read.control.state.current, permission.current)
-  )
-}
-export function settingsImportWork(records: JsonObject, ledger: ConsentJobs | undefined): SettingsImportView[] {
-  const marker = readSettingsImport(records[settingsImportKey]),
-    work: SettingsImportView[] = []
-  const pending =
-    ledger?.jobs.flatMap(job =>
-      job.identity.operation.kind === "settings-import" && job.permission.kind !== "done" ? [{ ...job, identity: { ...job.identity, operation: job.identity.operation } }] : []
-    ) ?? []
-  for (const job of pending) {
-    const exact =
-      (marker.kind === "valid" && sameSyncJson(importJson(marker.continuation.accepted), job.identity.operation.record)) ||
-      (marker.kind === "retired" && marker.receipt.occurrence === job.identity.occurrence && job.progress.kind === "terminal")
-    work.push({
-      kind: "settings-import",
-      selection: Object.freeze({ kind: "held-job-selection" }),
-      occurrence: job.identity.occurrence,
-      record: job.identity.operation.record,
-      original: job.identity.original,
-      recoverability: exact ? "exact-settings-import" : "blocked",
-      resume: exact ? (importPermissionCurrent(job, records) ? "current-agreement" : "held") : "blocked",
-      observation: exact ? "valid" : "invalid",
-      inspection: { marker: isJsonValue(records[settingsImportKey]) ? records[settingsImportKey] : null }
-    })
-  }
-  if (
-    marker.kind === "invalid" ||
-    marker.kind === "newer-version" ||
-    (marker.kind === "valid" && !pending.length) ||
-    (marker.kind === "retired" &&
-      !pending.length &&
-      !ledger?.jobs.some(job => job.identity.operation.kind === "settings-import" && job.identity.occurrence === marker.receipt.occurrence && job.permission.kind === "done"))
-  ) {
-    work.push({
-      kind: "settings-import",
-      selection: Object.freeze({ kind: "held-job-selection" }),
-      occurrence: null,
-      record: null,
-      original: null,
-      recoverability: "blocked",
-      resume: "blocked",
-      observation: marker.kind === "newer-version" ? "newer-version" : "invalid",
-      inspection: { marker: isJsonValue(records[settingsImportKey]) ? records[settingsImportKey] : null }
-    })
-  }
-  return work
 }
 
 const recoveryAuthority = Symbol("settings-import-recovery-authority")
@@ -96,7 +27,7 @@ export type ImportRecoveryOutcome =
       readonly kind: "recovered"
       readonly job: SettingsImportIdentity
       readonly completion: { readonly operation: "settings-import"; readonly result: Extract<SettingsImportResult, { kind: "committed" }> }
-      readonly remaining: readonly import("./consent-recovery").HeldWorkView[]
+      readonly remaining: readonly import("./consent-work").HeldWorkView[]
     }
   | { readonly kind: "authorized-pending"; readonly job: SettingsImportIdentity; readonly reason: "executor"; readonly observation: SettingsImportResult }
 

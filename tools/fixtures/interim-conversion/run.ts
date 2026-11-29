@@ -1,5 +1,5 @@
 import { deriveInterimInstallationEffect } from "../../../src/background/store/interim-installation"
-import type { HeldWorkRead, HeldWorkView } from "../../../src/background/store/consent-recovery"
+import type { HeldWorkRead } from "../../../src/background/store/consent-recovery"
 import { readConsentDevice } from "../../../src/background/store/consent-withdrawal"
 import { createStoreLifecycle } from "../../../src/background/store/store-lifecycle"
 import { createLifecycleHarness, settingsOrigin } from "../device-lifecycle/run"
@@ -13,6 +13,7 @@ import { decodeDocument, decodeFilter, decodeSettings, decodeSetup } from "../..
 import { readRetainedCheckpoint } from "../../../src/background/store/interim-checkpoint"
 import { executeInterimRetention, projectInterimNote } from "../../../src/background/store/interim-retention"
 import { parseConsentJobs, consentJobsKey } from "../../../src/background/store/consent-jobs"
+import type { HeldWorkView } from "../../../src/background/store/consent-work"
 
 const A = "AAAAAAAAAAAAAAAA",
   B = "BBBBBBBBBBBBBBBB",

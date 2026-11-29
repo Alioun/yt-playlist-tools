@@ -569,7 +569,6 @@ test("retained canonical agreement never changes the stable rejected readiness p
 })
 
 import { createInterimHarness, withdrawalRetainedAgreementFixture } from "../../../tools/fixtures/interim-conversion/run"
-import { classifyConsentWork } from "./consent-recovery"
 import { createAuthorityHarness, installAuthorityFixture, releaseAuthorityFixture } from "../../../tools/fixtures/interim-recovery-review/run"
 
 test("operation-produced confirmed V2 is historical and its held owner cannot install or activate", async () => {
@@ -611,6 +610,7 @@ test("actual released V5 completed history still requires a fresh canonical capa
 
 import { withdrawalRetainedInstallationFixture } from "../../../tools/fixtures/interim-conversion/run"
 import { withdrawalConfirmedInstallationFixture } from "../../../tools/fixtures/interim-conversion/run"
+import { classifyConsentWork } from "./consent-work"
 test("new installation acceptance finishes held and a serialized done witness never activates startup", async () => {
   const fixture = await withdrawalConfirmedInstallationFixture(),
     ui = { kind: "ui", windowId: 1, incognito: false } as const

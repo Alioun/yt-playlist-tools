@@ -33,12 +33,9 @@ import {
   executeExactRetainedInstallationAcceptance,
   type ExactRetainedAgreementPermit,
   type RetainedAgreementRecoveryExecution,
-  classifyConsentWork,
   type HeldWorkRead,
-  type HeldJobSelection,
   type WithdrawnWorkReview,
-  type ExactRecoveryResult,
-  type HeldWorkView
+  type ExactRecoveryResult
 } from "./consent-recovery"
 import {
   deriveInterimInstallationEffect,
@@ -286,6 +283,7 @@ import {
 import { readRetainedCheckpoint } from "./interim-checkpoint"
 import { executeInterimRetention, projectInterimNote, projectInterimInstallationNote, retainedCheckpointDifference, type InterimRetentionResult, type InterimNoteRead } from "./interim-retention"
 import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
+import { classifyConsentWork, type HeldJobSelection, type HeldWorkView } from "./consent-work"
 
 export type SettingsRead = SettingsView | { readonly kind: "unavailable"; readonly reason: "consent-held" | "startup" | "newer-layout" | "disposed" | "stale" }
 export type SettingsEvent = { readonly kind: "settings-changed"; readonly source: "local" | "sync" }

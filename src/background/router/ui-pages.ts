@@ -29,9 +29,10 @@ import type { ClaimNoticeAcknowledgement, ClaimNoticeRead, NormalUiOrigin } from
 import type { UnclaimedDiscard } from "../store/local-filter-writer"
 import type { ClaimNotice } from "../../shared/model/types"
 import type { Snapshot } from "../../shared/model/settings-view"
-import type { ExactRecoveryResult, HeldJobSelection, HeldWorkRead, HeldWorkView, WithdrawnWorkReview } from "../store/consent-recovery"
+import type { ExactRecoveryResult, HeldWorkRead, WithdrawnWorkReview } from "../store/consent-recovery"
 import type { UiPausedJob } from "../../shared/contracts/ui-pages"
 import { isAccountKey } from "../../shared/model/validation"
+import type { HeldJobSelection, HeldWorkView } from "../store/consent-work"
 
 /** The paused jobs Privacy & data can continue, named for the user; work the store can't recover shows nothing to continue (R167). */
 function pausedJobs(work: readonly HeldWorkView[]): { readonly job: UiPausedJob; readonly selection: HeldJobSelection }[] {
