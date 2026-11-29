@@ -100,27 +100,26 @@ export async function dispatchWwwRequest(options: { port: WwwRequestBoundary; sp
       built.headers.Authorization = parts.join(" ")
     }
     const body = JSON.stringify({ ...spec.body, context: built.context })
+    if (port.origin() !== "https://www.youtube.com") return { kind: "not-sent", cause: "preflight" }
+    // Admission is checked last and the fetch starts in the same turn, so a closed admission always reports nothing sent.
     const beforeSend = context.check()
     if (beforeSend) return { kind: "blocked", failure: beforeSend }
-    if (port.origin() !== "https://www.youtube.com") return { kind: "not-sent", cause: "preflight" }
     controller = new AbortController()
     const signal = controller.signal
     // A native fetch invocation may send before it throws. Its failure cannot authorize a write fallback.
-    const answer = Promise.resolve()
-      .then(() => {
-        const failure = context.check()
-        if (failure) throw new Error("Request admission closed")
-        return port.fetch(`https://www.youtube.com/youtubei/v1/${spec.path}?prettyPrint=false`, {
+    const answer = new Promise<HttpAnswer>(resolve =>
+      resolve(
+        port.fetch(`https://www.youtube.com/youtubei/v1/${spec.path}?prettyPrint=false`, {
           method: "POST",
           credentials: "same-origin",
           headers: built.headers,
           body,
           signal
         })
-      })
-      .catch(() => {
-        throw new Error("Request answer lost")
-      })
+      )
+    ).catch(() => {
+      throw new Error("Request answer lost")
+    })
     return { kind: "pending", answer, cancel: () => controller?.abort() }
   } catch {
     controller?.abort()
