@@ -143,9 +143,9 @@
     },
     {
       "row": "page-jobs-music",
-      "kb": 18.1,
+      "kb": 18.2,
       "since": "2026-11-29",
-      "why": "The item reader takes a YouTube Music list row's title, watch endpoint and video from its first column, play button and playlistItemData, since those rows have no title field. Without it every search and playlist row read as unrecognised, and music-actions and music-keys reported Not working."
+      "why": "The item reader takes a YouTube Music list row's title, watch endpoint and video from its first column, play button and playlistItemData, since those rows have no title field. Without it every search and playlist row read as unrecognised, and music-actions and music-keys reported Not working. A lane job that expires before it starts answers unavailable, since it sent nothing."
     }
   ]
 }
