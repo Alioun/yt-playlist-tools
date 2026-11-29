@@ -10,7 +10,6 @@ import {
   type GatherClosing,
   type GatherRecentAdd,
   type GatherReopen,
-  type GatherUndo,
   type SessionPort,
   type SessionRevision,
   type Skip
@@ -180,6 +179,17 @@ export const CHUNK = 50
 type Entry = { playlist: PlaylistId; video: VideoId; identity: RemovalIdentity }
 type Undo = { kind: UndoHandle["kind"]; acct: AccountKey; site: Site; auto: boolean; entries: Entry[] }
 type Ordinary = Undo & { kind: "add" | "remove"; scope: Scope; lane: string }
+type Reopen = NonNullable<Extract<UndoReport, { kind: "undone" }>["reopen"]>
+// Where an Undo's record lives. An add's or an untick's lives in this engine. A gather's lives in session memory, so a later engine can undo it.
+type UndoSource = {
+  readonly record: Undo
+  // The record again under the tuple hold, or undefined once it ended meanwhile. A gather's names the tabs it reopens once every entry is removed.
+  reread(): (Undo & { reopen?: Reopen }) | undefined
+  // Whether the record still grants its writes.
+  authorized(): boolean
+  // After the removals, failed or not. A gather's record keeps the entries Undo could not remove.
+  leave?(work: Undo, revision: SessionRevision | undefined): Promise<void>
+}
 type Read = { kind: "rows"; rows: readonly MembershipRow[] } | { kind: "unreadable" } | { kind: "failed"; failure: ExplicitFailure }
 type Written = { outcomes: Record<PlaylistId, ExplicitOutcome>; held: PlaylistId[]; entries: Entry[] }
 
@@ -516,17 +526,43 @@ export function createAddFlow(ports: Ports): AddFlow {
     )
   }
 
-  function gatherUndo(scope: Scope, id: string): (Undo & { record: GatherUndo }) | undefined {
+  function gatherUndo(scope: Scope, id: string): (Undo & { reopen?: Reopen }) | undefined {
     const record = memory(scope).gathers.find(gather => gather.id === id)
     if (!record) return
+    const closing = record.closing ?? []
+    const reopen =
+      (record.closed?.length || closing.length) && record.windowId !== undefined ? { reopen: { windowId: record.windowId, closed: record.closed ?? [], ...(closing.length ? { closing } : {}) } } : {}
     return {
       kind: "gather",
       acct: record.acct,
       site: "www",
       auto: record.auto,
-      record,
-      entries: record.added.map(({ video, setVideoId }) => ({ playlist: record.playlist, video, identity: setVideoId !== null ? { setVideoId } : { videoId: video } }))
+      entries: record.added.map(({ video, setVideoId }) => ({ playlist: record.playlist, video, identity: setVideoId !== null ? { setVideoId } : { videoId: video } })),
+      ...reopen
     }
+  }
+
+  function undoSource(handle: UndoHandle, scope: Scope): UndoSource | undefined {
+    if (handle.kind === "gather") {
+      const record = gatherUndo(scope, handle.id)
+      const authorized = () => memory(scope).gathers.some(gather => gather.id === handle.id)
+      return (
+        record && {
+          record,
+          reread: () => gatherUndo(scope, handle.id),
+          authorized,
+          async leave(work, revision) {
+            if (!authorized()) return
+            const added = work.entries.map(({ video, identity }) => ({ video, setVideoId: identity.setVideoId ?? null }))
+            await remember(scope, [{ kind: "gather-left", id: handle.id, acct: work.acct, added }], revision)
+          }
+        }
+      )
+    }
+    const record = undos.get(handle.id)
+    if (record?.kind !== handle.kind || record.scope !== scope) return
+    const authorized = () => undos.get(handle.id) === record
+    return { record, reread: () => (authorized() ? record : undefined), authorized }
   }
 
   // DATA-52: each add with an *added* outcome is one entry, never from a private window, and its Undo removes it.
@@ -756,11 +792,11 @@ export function createAddFlow(ports: Ports): AddFlow {
     return track<UndoReport>(
       async () => {
         if (await load()) return failed("not-sent")
-        const ordinary = handle.kind === "gather" ? undefined : undos.get(handle.id)
         const reopenOnly = handle.kind === "gather" ? reopenRecord(scope, handle.id) : undefined
         if (reopenOnly) return undoReopen(scope, reopenOnly)
-        const record = handle.kind === "gather" ? gatherUndo(scope, handle.id) : ordinary?.kind === handle.kind && ordinary.scope === scope ? ordinary : undefined
-        if (!record) return { kind: "expired" }
+        const source = undoSource(handle, scope)
+        if (!source) return { kind: "expired" }
+        const { record, authorized } = source
         reportingAccount = record.acct
         progress.of = record.entries.length
         const exec = await ports.execution(origin, record.site)
@@ -774,11 +810,9 @@ export function createAddFlow(ports: Ports): AddFlow {
           record.entries.map(({ playlist, video }) => tuple(record.acct, playlist, video)),
           async (): Promise<UndoReport> => {
             active()
-            const work = handle.kind === "gather" ? gatherUndo(scope, handle.id) : undos.get(handle.id)
-            if (!work || (handle.kind !== "gather" && work !== record)) return { kind: "expired" }
-            const saved = "record" in work ? work.record : undefined
+            const work = source.reread()
+            if (!work) return { kind: "expired" }
             progress.of = work.entries.length
-            const authorized = handle.kind === "gather" ? () => memory(scope).gathers.some(gather => gather.id === handle.id) : () => undos.get(handle.id) === record
             if (work.auto) for (const { playlist, video } of work.entries) await skipAutoAdd(scope, work.acct, playlist, video, authorities.get(exec))
             const failure =
               work.kind === "remove"
@@ -786,21 +820,12 @@ export function createAddFlow(ports: Ports): AddFlow {
                 : work.kind === "gather"
                   ? await undoGather(exec, work, scope, progress, authorized)
                   : await undoAdd(exec, work, scope, progress, authorized)
-            if (handle.kind === "gather" && authorized()) {
-              await remember(
-                scope,
-                [{ kind: "gather-left", id: handle.id, acct: work.acct, added: work.entries.map(({ video, identity }) => ({ video, setVideoId: identity.setVideoId ?? null })) }],
-                authorities.get(exec)
-              )
-            }
+            if (source.leave) await source.leave(work, authorities.get(exec))
             active()
             if (failure) return failed(failure)
             undos.delete(handle.id)
             if (scope === "normal" && handle.kind !== "remove") note(scope, [{ kind: "recent-add-undone", acct: work.acct, undo: handle.id }], authorities.get(exec))
-            const closing = saved?.closing ?? []
-            return (saved?.closed?.length || closing.length) && saved?.windowId !== undefined
-              ? { kind: "undone", reopen: { windowId: saved.windowId, closed: saved.closed ?? [], ...(closing.length ? { closing } : {}) } }
-              : { kind: "undone" }
+            return work.reopen ? { kind: "undone", reopen: work.reopen } : { kind: "undone" }
           }
         )
       },

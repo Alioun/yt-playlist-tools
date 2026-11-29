@@ -73,6 +73,8 @@ Removal Undo starts with fresh membership and account checks, then appends throu
 
 Add Undo removes exact entry IDs where available and never broadens them into video removal. Confirmed new entries with missing IDs use the guarded video fallback. Gather Undo keeps exact-entry chunks of at most 50. Missing-ID entries use individual guarded removal. A short removeBatch count is a failure. Its uncorrelated chunk stays available for an explicit retry.
 
+Undo resolves its handle once to an `UndoSource`, which says where the record lives. An add's or an untick's lives in this engine and is current while the engine still holds that exact record. A gather's lives in session memory, is current while its record exists, and keeps the entries Undo could not remove through a `gather-left` edit. A gather that added nothing has a reopen-only record, which Undo ends without a serving tab.
+
 Ordinary add handles expire through `release`. Gather handles survive release for the last five gathers. Removal handles survive gathers and expire through release. Unticking an auto-add target and undoing an auto-add set the session skip for that video and playlist.
 
 ## Reports and stopping
