@@ -1,11 +1,12 @@
 import { isJsonValue } from "../../shared/contracts/json"
+import { decodeSettings } from "../../shared/model"
 import { isFeatureSettingChange, type FeatureSettingChange } from "../../shared/contracts/shared-settings"
 import type { PresetConflict } from "../../shared/keys/bindings"
-import type { LocalSettingsWriteResult } from "./settings-transaction"
-import { executeSettingsMutation, type SettingsMutationDependencies } from "./feature-settings-mutation"
+import { executeSettingsTransaction, type LocalSettingsWriteResult, type SettingsTransactionDependencies } from "./settings-transaction"
 import { planFeatureSetting, type FeatureAccess, type FeaturePlan } from "./feature-settings"
 import { commitFeatureProgress } from "./feature-settings-progress"
 import { sameSyncJson } from "./sync-write-admission"
+import { prepareDocumentBody } from "./write-preparation"
 
 export type FeatureSettingWriteResult =
   | Exclude<LocalSettingsWriteResult, { readonly kind: "committed" | "unchanged" }>
@@ -14,7 +15,7 @@ export type FeatureSettingWriteResult =
   | { readonly kind: "permission-release-unconfirmed"; readonly settingsChanged: boolean }
 
 export async function executeFeatureSetting(
-  deps: SettingsMutationDependencies & {
+  deps: SettingsTransactionDependencies & {
     readonly access: FeatureAccess | undefined
     readonly allocateShortcut: () => string
   },
@@ -30,13 +31,16 @@ export async function executeFeatureSetting(
     }
   }
   const planning: { value?: FeaturePlan } = {}
-  const result = await executeSettingsMutation(
+  const result = await executeSettingsTransaction(
     deps,
-    (current, records) => {
+    (stored, records) => {
+      const current = decodeSettings(stored)
       const plan = planFeatureSetting({ current, records, change, access: observation, allocateShortcut: deps.allocateShortcut })
       planning.value = plan
-      if (plan.kind === "refused") return { kind: "invalid", reason: "invalid-option" }
-      return isJsonValue(current) && isJsonValue(plan.settings) && sameSyncJson(current, plan.settings) ? { kind: "unchanged" } : { kind: "changed", settings: plan.settings }
+      if (plan.kind === "refused") return { kind: "invalid" }
+      if (isJsonValue(current) && isJsonValue(plan.settings) && sameSyncJson(current, plan.settings)) return { kind: "unchanged" }
+      const prepared = prepareDocumentBody({ kind: "settings", data: plan.settings })
+      return prepared.kind === "prepared" ? { kind: "changed", body: prepared.data } : { kind: "invalid" }
     },
     change.kind === "feature" && change.feature === "auto-add" && !change.value
       ? (baseline, items) => commitFeatureProgress({ local: deps.local, stopped: deps.disposed, id: deps.generation }, baseline, items)

@@ -3,13 +3,11 @@ import { readSettingsView } from "../../shared/model/settings-view"
 import { type JsonObject } from "../../shared/contracts/json"
 import { isKeySettingChange, type KeySettingChange, type KeySettingAnswer, type KeySettingRefusal } from "../../shared/contracts/key-settings"
 import { conflictObservations, planKeySetting, sameKey } from "./key-settings"
-import type { SettingsMutationDependencies } from "./feature-settings-mutation"
-import { executeKeySettingsMutation } from "./key-settings-mutation"
 import { planSyncWrite, sameSyncJson, type SyncWritePlanInput } from "./sync-write-admission"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import { consentObject, readConsentDevice } from "./consent-withdrawal"
 import { commitKeySettings, readKeySettingsProgress, keySettingsProgressKey, type AcceptedKeySettings } from "./key-settings-progress"
-import type { LocalSettingsWriteResult } from "./settings-transaction"
+import { executeSettingsTransaction, type LocalSettingsWriteResult, type SettingsTransactionDependencies } from "./settings-transaction"
 
 type UndoTarget = { readonly acct: AccountKey; readonly playlist: string; readonly revision: number }
 type UndoCapture = {
@@ -25,7 +23,7 @@ type UndoCapture = {
   consumed: boolean
 }
 export type KeySettingsExecutionResult = { readonly answer: KeySettingAnswer; readonly settingsChanged: boolean; readonly accounts: readonly AccountKey[]; readonly uncertain: boolean }
-type Dependencies = SettingsMutationDependencies & {
+type Dependencies = SettingsTransactionDependencies & {
   readonly monotonic: () => number
   readonly allocate: () => string
   readonly resetRevision: () => number
@@ -76,12 +74,14 @@ export function createKeySettingsExecution(deps: Dependencies) {
   }
   async function ordinary(change: Exclude<KeySettingChange, { kind: "shortcut-remove" | "shortcut-undo" }>): Promise<KeySettingsExecutionResult> {
     const planning: { value?: ReturnType<typeof planKeySetting> } = {}
-    const write = await executeKeySettingsMutation(deps, (current, records) => {
+    const write = await executeSettingsTransaction(deps, (stored, records) => {
+      const current = decodeSettings(stored)
       const read = readKeySettingsProgress(records[keySettingsProgressKey])
-      if (read.kind !== "absent" && (read.kind !== "valid" || read.record.state !== "terminal")) return { kind: "invalid", reason: "invalid-option" }
+      if (read.kind !== "absent" && (read.kind !== "valid" || read.record.state !== "terminal")) return { kind: "invalid" }
       const plan = planKeySetting({ current, records, change, retired: read.kind === "valid" ? read.record.retired : [], allocate: deps.allocate })
       planning.value = plan
-      return plan.kind === "answer" ? (plan.answer.kind === "confirmed" ? { kind: "unchanged" } : { kind: "invalid", reason: "invalid-option" }) : { kind: "changed", settings: plan.settings }
+      if (plan.kind === "answer") return plan.answer.kind === "confirmed" ? { kind: "unchanged" } : { kind: "invalid" }
+      return consentObject(plan.settings) ? { kind: "changed", body: plan.settings } : { kind: "invalid" }
     })
     const plan = planning.value
     if (plan?.kind === "answer" && ((write.kind === "result" && write.result.refused === "invalid") || write.kind === "unchanged")) return result(plan.answer)

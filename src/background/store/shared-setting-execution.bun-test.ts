@@ -1,9 +1,6 @@
 import { expect, test } from "bun:test"
 import { executeSharedSetting } from "./shared-setting-execution"
-import { executeSettingsMutation } from "./feature-settings-mutation"
-import { executeKeySettingsMutation } from "./key-settings-mutation"
-import { changeSharedSetting, type SharedSettingChange, type SharedSettingResult } from "./settings-edit"
-import { decodeDevice, decodeSyncState, type Settings } from "../../shared/model"
+import { decodeDevice, decodeSyncState } from "../../shared/model"
 import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import { cases as optionCases, initial as optionInitial } from "../../../tools/fixtures/shared-options/specimens"
 
@@ -311,19 +308,4 @@ test("a shared Settings edit keeps stored shortcut rows exactly, untrimmed label
   )
   expect(answer).toEqual({ kind: "committed" })
   expect(records["doc:settings"]).toMatchObject({ gen: "executor-1", data: { theme: "dark", shortcuts: { list: [row] } } })
-})
-
-function sharedPlan(change: SharedSettingChange) {
-  return (current: Settings): SharedSettingResult => {
-    const edit = changeSharedSetting({ current, change })
-    return edit.kind === "changed" ? { kind: "changed", settings: { ...edit.settings, shortcuts: { ...edit.settings.shortcuts, list: current.shortcuts.list } } } : edit
-  }
-}
-
-test.each([
-  ["Feature", (deps, change) => executeSettingsMutation(deps, sharedPlan(change))],
-  ["Key", (deps, change) => executeKeySettingsMutation(deps, sharedPlan(change))]
-] satisfies [string, typeof executeSharedSetting][])("%s Settings transaction reads, admits, writes and confirms exactly as shared Settings execution", async (_, execute) => {
-  const decode = { device: decodeDevice, sync: decodeSyncState }
-  expect(await executionAcceptance(execute, decode)).toEqual(await executionAcceptance(executeSharedSetting, decode))
 })
