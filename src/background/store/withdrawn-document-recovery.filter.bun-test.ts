@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
 import { createConsentRecovery } from "./consent-recovery"
 import { consentObject, readConsentDevice } from "./consent-withdrawal"
-import { executeExactRetainedFilter, readExactFilterSync, type ExactRetainedFilterPermit } from "./withdrawn-document-recovery"
+import { executeExactRetainedFilter, readExactFilterSync, type ExactRetainedFilterPermit, type RetainedFilterExecution } from "./withdrawn-document-recovery"
 import { createStoreLifecycle } from "./store-lifecycle"
 import { createLifecycleHarness, settingsOrigin } from "../../../tools/fixtures/device-lifecycle/run"
 import { createRecoveryHarness, recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
@@ -560,6 +560,67 @@ for (const forged of [false, true])
     await expect(executeExactRetainedFilter(savedPermit, ports)).rejects.toThrow("Invalid or consumed")
     await expect(readExactFilterSync(savedPermit, async () => ({}))).rejects.toThrow("No live exact")
   })
+
+test("filter final controller check reads no sync, so drift after executor confirmation still completes", async () => {
+  const source = await createWithdrawnFilterInput(true),
+    f = createWithdrawnFilterHarness(source.stores),
+    host = f.h.deps.recovery
+  if (host.kind !== "fixture") throw new Error("Missing synced host")
+  expect(source.accepted.pending.effect.admission.kind).toBe("synced")
+  let completed: RetainedFilterExecution | undefined,
+    reads = 0,
+    readsAfterExecutor: number | undefined
+  const controller = createConsentRecovery({
+    observe: async () => f.h.records(),
+    set: items => f.h.deps.local.set(items),
+    revision: () => 0,
+    stopped: () => false,
+    observeRetainedAgreement: async () => interimSnapshot(f.h.records()),
+    onRetainedV1Uncertainty() {},
+    onFilterUncertainty() {},
+    async execute() {
+      throw new Error("No removal authority")
+    },
+    filterRecovery: {
+      host,
+      readSync: permit =>
+        readExactFilterSync(permit, async () => {
+          reads++
+          return f.stores().sync
+        }),
+      async execute(permit) {
+        completed = await executeExactRetainedFilter(permit, {
+          async setLedger(ledger) {
+            await f.h.deps.local.set({ [consentJobsKey]: ledger })
+          },
+          async setCompleted(record) {
+            await f.h.deps.local.set({ interimConversion: record })
+          },
+          async setFilter(effect) {
+            const batch: JsonObject = { "doc:filter:AAAAAAAAAAAAAAAA:PL_KEPT": effect.after }
+            if (effect.history.after.kind === "present") batch.sync = effect.history.after.raw
+            await f.h.deps.local.set(batch)
+          }
+        })
+        readsAfterExecutor = reads
+        f.h.remote(records => {
+          records["s:settings"] = { v: 99 }
+        })
+        return completed
+      }
+    }
+  })
+  const review = await controller.read(recoveryUi)
+  if (review.kind !== "held") throw new Error("Missing held synced review")
+  const view = review.work.find(view => view.kind === "retained-filter-replacement")
+  if (!view) throw new Error("Missing selected synced filter")
+  const result = await controller.recover(recoveryUi, { review: review.review, job: view.selection })
+  expect(completed?.kind).toBe("confirmed")
+  expect(result.kind).toBe("recovered")
+  expect(readsAfterExecutor).toBeGreaterThan(0)
+  expect(readsAfterExecutor).toBe(reads)
+  expect(parseConsentJobs(f.h.records()[consentJobsKey])?.jobs.at(-1)?.permission.kind).toBe("done")
+})
 
 test("preflight authority failure after registration retains the last write and confirmed prefix", async () => {
   const source = await fixture(),

@@ -183,6 +183,68 @@ test("playlist plural observations invalidate captured ABA while equal normalize
   await owner.dispose()
 })
 
+test("playlist sibling account drift first seen by the recovery authorization refuses before any write", async () => {
+  const source = await createWithdrawnPlaylistInput(false, false, { siblings: true }),
+    f = createWithdrawnPlaylistHarness(source.stores),
+    host = f.h.deps.recovery
+  if (host.kind !== "fixture") throw new Error("Missing plural host")
+  let changed = false,
+    drifted = 0
+  const owner = createStartingLocalFilterWriter({
+    ...f.h.deps,
+    recovery: {
+      ...host,
+      accounts: {
+        async read() {
+          const rows = await host.accounts.read()
+          if (!changed) return rows
+          drifted++
+          return rows.map(row => (row.acct === "AAAAAAAAAAAAAAAA" ? { ...row, lease: "rotated-sibling-A" } : row))
+        }
+      }
+    }
+  })
+  await heldReady(owner)
+  const selected = await selectPlaylist(owner)
+  expect(String(source.accepted.pending.effect.key.acct)).toBe("BBBBBBBBBBBBBBBB")
+  changed = true
+  expect(playlistExecution(await owner.recoverWithdrawnWork(recoveryUi, { review: selected.review.review, job: selected.view.selection })).kind).toBe("unavailable")
+  expect(drifted).toBeGreaterThan(0)
+  expect(f.h.writes).toEqual([])
+  await owner.dispose()
+})
+
+test("playlist review whose account revision already moved refuses before recovery reads accounts", async () => {
+  const source = await createWithdrawnPlaylistInput(false, false, { siblings: true }),
+    f = createWithdrawnPlaylistHarness(source.stores),
+    host = f.h.deps.recovery
+  if (host.kind !== "fixture") throw new Error("Missing plural host")
+  let changed = false,
+    reads = 0
+  const owner = createStartingLocalFilterWriter({
+    ...f.h.deps,
+    recovery: {
+      ...host,
+      accounts: {
+        async read() {
+          reads++
+          const rows = await host.accounts.read()
+          return changed ? rows.map(row => (row.acct === "AAAAAAAAAAAAAAAA" ? { ...row, lease: "rotated-sibling-A" } : row)) : rows
+        }
+      }
+    }
+  })
+  await heldReady(owner)
+  const selected = await selectPlaylist(owner)
+  changed = true
+  await owner.readWithdrawnWork(recoveryUi)
+  const before = reads
+  expect(playlistExecution(await owner.recoverWithdrawnWork(recoveryUi, { review: selected.review.review, job: selected.view.selection })).kind).toBe("unavailable")
+  expect(reads).toBe(before)
+  expect(f.h.writes).toEqual([])
+  await owner.dispose()
+})
+
 for (const image of ["missing", "deleted", "newer", "third", "settings"] as const)
   test(`playlist live Setup protection refuses ${image} before capture`, async () => {
     const source = await playlistFixture(),
