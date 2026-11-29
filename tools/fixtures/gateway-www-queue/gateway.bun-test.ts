@@ -667,6 +667,21 @@ test("lane deadlines bound queued adds with at most one send each", async () => 
   released(w)
 })
 
+test("a play-next whose budget runs out while it waits its turn sends nothing and answers unavailable", async () => {
+  const w = queueWorld()
+  w.replace(listA, [{ videoId: videoB, setVideoId: "entry-old-1" }])
+  playing(w, "entry-old-1")
+  w.scripts.push(pending(() => undefined))
+  // The list add listens for its whole budget. The play-next spent half of its own waiting for the jobs file.
+  const list = w.gateway.run({ kind: "queueAddList", videoIds: [videoA] })
+  const next = w.gateway.run({ kind: "queuePlayNext", videoId: videoC }, { budget: 5_000 })
+  await settle(w, 10_050)
+  await list
+  expect(await next).toEqual({ ok: false, reason: "unavailable" })
+  expect(w.calls).toHaveLength(1)
+  released(w)
+})
+
 test("queue jobs stay exempt after an account change while account jobs still trip", async () => {
   const w = queueWorld()
   w.replace(listA, [])
