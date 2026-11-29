@@ -15,7 +15,8 @@ import {
   type AccountKey,
   type Device,
   type SyncMeta,
-  type DocumentKey
+  type DocumentKey,
+  type ProgressShard
 } from "../../shared/model"
 import type { Origin } from "../../shared/contracts/results"
 import type { JsonObject } from "../../shared/contracts/json"
@@ -25,7 +26,7 @@ import { readSyncInventory } from "./sync-inventory"
 import { sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
 import { readFirstEditProvenance } from "./first-edit-provenance"
 import { planAccountSessionRemoval } from "./account-removal-session"
-import { removalProgressShards, type ProgressShard, type AccountRemovalHost } from "./account-removal-execution"
+import type { AccountRemovalHost } from "./account-removal-execution"
 import type { LocalWriteStorage } from "./local-filter-writer"
 import {
   pendingSyncJoinKey,
@@ -51,6 +52,7 @@ import {
   type SyncJoinCheckpoint,
   type AcceptedJoinEffect
 } from "./sync-join-persistence"
+import { removalProgressShards } from "./account-removal-record"
 export type UiOrigin = Extract<Origin, { kind: "ui" }>
 export type { SyncJoinSide } from "./sync-join-persistence"
 export type SyncJoinReview = { readonly kind: "sync-join-review" }

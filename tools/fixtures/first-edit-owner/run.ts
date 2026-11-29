@@ -1,11 +1,12 @@
 import { createLocalFilterWriter, createStartingLocalFilterWriter } from "../../../src/background/store/local-filter-writer"
 import { readFirstEditProvenance } from "../../../src/background/store/first-edit-provenance"
-import { accountRemovalLocalName, pendingAccountRemovalKey, type AccountRemovalHost } from "../../../src/background/store/account-removal-execution"
+import { accountRemovalLocalName, type AccountRemovalHost } from "../../../src/background/store/account-removal-execution"
 import { isInterimSourceKey, isInterimCanonicalKey } from "../../../src/background/store/interim-persistence"
 import { isAccountKey, isPlaylistId, type AccountKey, type PlaylistId } from "../../../src/shared/model"
 import { isJsonValue, type JsonObject, type JsonValue } from "../../../src/shared/contracts/json"
 import type { ClaimHost } from "../../../src/background/store/local-claim-writer"
 import type { LocalFilterChange } from "../../../src/background/store/local-filter-writer"
+import { pendingAccountRemovalKey } from "../../../src/background/store/account-removal-record"
 
 function object(value: unknown): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)

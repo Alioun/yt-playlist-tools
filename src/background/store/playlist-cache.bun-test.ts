@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
 import { PlaylistCacheCapture } from "./playlist-cache"
-import { pendingAccountRemovalKey } from "./account-removal-execution"
 import { decodeAccountCache, cacheRows, WATCH_LATER, CREATED_PLAYLIST_MS, type AccountKey } from "../../shared/model"
 import { a, b, alpha, beta, created, epoch, oldCache, seed, world, origin, video, type CacheFault } from "../../../tools/fixtures/playlists-cache/harness"
+import { pendingAccountRemovalKey } from "./account-removal-record"
 
 async function capture(h: ReturnType<typeof world>, acct: AccountKey = a) {
   const read = await h.owner.readPlaylistCache({ acct, private: false })

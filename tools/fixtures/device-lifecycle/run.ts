@@ -2,7 +2,6 @@ import { consentObject, readConsentDevice } from "../../../src/background/store/
 import { sameSyncJson } from "../../../src/background/store/sync-write-admission"
 import { createStartingLocalFilterWriter } from "../../../src/background/store/local-filter-writer"
 import { isInterimSourceKey, isInterimCanonicalKey, type StoreStartupHost } from "../../../src/background/store/interim-persistence"
-import { pendingAccountRemovalKey } from "../../../src/background/store/account-removal-execution"
 import { pendingSyncJoinKey } from "../../../src/background/store/sync-join-persistence"
 import {
   createStoreLifecycle,
@@ -14,6 +13,7 @@ import {
   type StoreLifecycleDependencies
 } from "../../../src/background/store/store-lifecycle"
 import type { JsonObject, JsonValue } from "../../../src/shared/contracts/json"
+import { pendingAccountRemovalKey } from "../../../src/background/store/account-removal-record"
 
 export type LifecycleStores = { local: JsonObject; session: JsonObject; database: "present" | "absent" }
 type SupervisorPort = "local.get" | "local.set" | "local.remove" | "local.names" | "session.clear" | "session.names" | "database.delete" | "producers.quiesce"

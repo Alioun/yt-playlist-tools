@@ -6,13 +6,12 @@ import {
   planAccountDocumentWrite,
   type AccountRemovalDependencies,
   type AccountRemovalHost,
-  type AccountDocumentKey,
-  type PendingAccountRemoval,
   type RemovalConfirmation,
   type RemovalPreparation,
   type RemovalResult,
   type UiOrigin
 } from "./account-removal-execution"
+import type { AccountDocumentKey, PendingAccountRemoval } from "./account-removal-record"
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 type Check<T extends true> = T

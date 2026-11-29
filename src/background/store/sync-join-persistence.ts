@@ -15,6 +15,7 @@ import {
   type AccountKey,
   type Device,
   type DocumentKey,
+  type ProgressShard,
   type SyncMeta
 } from "../../shared/model"
 import type { JsonObject } from "../../shared/contracts/json"
@@ -30,8 +31,8 @@ import {
 } from "./consent-agreement"
 import type { MigrationContext } from "./legacy-startup"
 import { readFirstEditProvenance, prepareFirstEditHistory } from "./first-edit-provenance"
-import { removalProgressShards, type ProgressShard } from "./account-removal-execution"
 import { sameSyncJson } from "./sync-write-admission"
+import { removalProgressShards } from "./account-removal-record"
 
 export const pendingSyncJoinKey = "pending:sync-join"
 export type SyncJoinSide = "use-synced" | "use-this-browser"

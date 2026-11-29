@@ -6,7 +6,7 @@ import type { Snapshot } from "../../shared/model/settings-view"
 import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import { freezeAgreement, agreementOrigin, type AgreementWrite } from "./consent-agreement"
 import { consentObject, isAgreement, readConsentDevice, type Agreement } from "./consent-withdrawal"
-import { parsePendingAccountRemoval, pendingAccountRemovalKey, type RemovalResult } from "./account-removal-execution"
+import type { RemovalResult } from "./account-removal-execution"
 import { sameSyncJson } from "./sync-write-admission"
 import { readSyncJoinCheckpoint, pendingSyncJoinKey } from "./sync-join-persistence"
 import { receivedResetKey, receivedResetResumable, readReceivedReset, type ReceivedResetResult } from "./sync-reset-receive"
@@ -70,6 +70,7 @@ import {
 } from "./settings-import-recovery"
 import type { SettingsImportResult } from "./settings-import-execution"
 import { settingsImportKey } from "./settings-import-persistence"
+import { parsePendingAccountRemoval, pendingAccountRemovalKey } from "./account-removal-record"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
 export function freezeConsentValue<T>(value: T): T {

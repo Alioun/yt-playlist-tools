@@ -40,8 +40,8 @@ import { prepareDocumentBody } from "./write-preparation"
 import { planSyncWrite, sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
 import { readSyncDocument } from "./sync-codec"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
-import { pendingAccountRemovalKey } from "./account-removal-execution"
 import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
+import { pendingAccountRemovalKey } from "./account-removal-record"
 
 export type RecoveryCapture = { readonly kind: "interim-recovery-capture" }
 export type PlaylistDestinationChoice = { readonly kind: "interim-playlist-destination-choice" }

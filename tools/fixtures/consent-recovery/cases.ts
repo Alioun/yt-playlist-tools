@@ -3,7 +3,6 @@ import { expect } from "bun:test"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, StartupReadinessError } from "../../../src/background/store/local-filter-writer"
 import { consentObject } from "../../../src/background/store/consent-withdrawal"
 import { parseConsentJobs, consentJobsKey } from "../../../src/background/store/consent-recovery"
-import { pendingAccountRemovalKey } from "../../../src/background/store/account-removal-execution"
 import { createRemovalHarness, removalFixture, withdrawRemovalFixture } from "../account-removal-execution/run"
 import type { JsonObject } from "../../../src/shared/contracts/json"
 import { isAccountKey } from "../../../src/shared/model"
@@ -14,6 +13,7 @@ import {
   withdrawalConfirmedInstallationFixture,
   withdrawalRetainedInstallationFixture
 } from "../interim-conversion/run"
+import { pendingAccountRemovalKey } from "../../../src/background/store/account-removal-record"
 
 export const origin = { kind: "ui", windowId: 1, incognito: false } as const
 export function account(value: string) {

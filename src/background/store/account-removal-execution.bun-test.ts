@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test"
-import { accountRemovalLocalName, planAccountDocumentWrite, parsePendingAccountRemoval, pendingAccountRemovalKey } from "./account-removal-execution"
+import { accountRemovalLocalName, planAccountDocumentWrite } from "./account-removal-execution"
 import type { JsonObject } from "../../shared/contracts/json"
 import { isAccountKey } from "../../shared/model"
 import { runAccountRemovalExecution, accountRemovalExecutionPartitionCount, createRemovalHarness, removalFixture } from "../../../tools/fixtures/account-removal-execution/run"
 import { createLocalFilterWriter } from "./local-filter-writer"
+import { parsePendingAccountRemoval, pendingAccountRemovalKey } from "./account-removal-record"
 
 const acct = "AAAAAAAAAAAAAAAA"
 if (!isAccountKey(acct)) throw Error("Invalid synthetic account")

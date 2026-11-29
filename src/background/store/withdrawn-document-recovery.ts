@@ -19,12 +19,12 @@ import {
 } from "./interim-recovery-execution"
 import type { ConfirmedRetainedAgreementV2 } from "./interim-installation"
 import { interimConversionKey, isInterimSourceKey, isInterimCanonicalKey, type InterimPersistenceSnapshot } from "./interim-persistence"
-import { pendingAccountRemovalKey } from "./account-removal-execution"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
 import { planSyncWrite } from "./sync-write-admission"
 import { readSyncDocument } from "./sync-codec"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import type { ClaimAuthority } from "./local-claim-writer"
+import { pendingAccountRemovalKey } from "./account-removal-record"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
 export type AcceptedFilterRecord = Omit<RetainedRecoveryV4, "basis" | "pending"> & {

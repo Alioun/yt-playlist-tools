@@ -239,8 +239,6 @@ import {
   prepareAccountRemovalCapture,
   executeAccountRemoval,
   resumePendingAccountRemoval,
-  parsePendingAccountRemoval,
-  pendingAccountRemovalKey,
   type AccountRemovalHost,
   type AccountRemovalDependencies,
   type RemovalCapture,
@@ -293,6 +291,7 @@ import {
   type InterimRetentionResult,
   type InterimNoteRead
 } from "./interim-persistence"
+import { parsePendingAccountRemoval, pendingAccountRemovalKey } from "./account-removal-record"
 
 export type SettingsRead = SettingsView | { readonly kind: "unavailable"; readonly reason: "consent-held" | "startup" | "newer-layout" | "disposed" | "stale" }
 export type SettingsEvent = { readonly kind: "settings-changed"; readonly source: "local" | "sync" }

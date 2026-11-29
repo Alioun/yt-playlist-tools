@@ -13,7 +13,6 @@ import {
   executeExactRetainedInstallation,
   type ExactRetainedInstallationPermit
 } from "./consent-recovery"
-import { pendingAccountRemovalKey } from "./account-removal-execution"
 import { createRemovalHarness, removalFixture, withdrawRemovalFixture } from "../../../tools/fixtures/account-removal-execution/run"
 import type { JsonObject } from "../../shared/contracts/json"
 import { renewWithdrawalAgreement, createInterimHarness, interimSnapshot } from "../../../tools/fixtures/interim-conversion/run"
@@ -36,6 +35,7 @@ import {
   retainedV1Seed,
   retainedInstallationSeed
 } from "../../../tools/fixtures/consent-recovery/cases"
+import { pendingAccountRemovalKey } from "./account-removal-record"
 
 for (const synced of [false, true])
   test(`held agreement and exact removal preserve current consent, ${synced ? "synced" : "local"}`, async () => {

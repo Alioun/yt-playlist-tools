@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 import { createLocalFilterWriter } from "./local-filter-writer"
-import { pendingAccountRemovalKey } from "./account-removal-execution"
 import { isAccountKey, isVideoId, progressKey, progressShard, PROGRESS_KEEP_MS, type VideoId } from "../../shared/model"
 import type { JsonObject, JsonValue } from "../../shared/contracts/json"
 import { createRemovalHarness, removalFixture } from "../../../tools/fixtures/account-removal-execution/run"
+import { pendingAccountRemovalKey } from "./account-removal-record"
 
 const acct = "AAAAAAAAAAAAAAAA",
   other = "BBBBBBBBBBBBBBBB"

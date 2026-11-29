@@ -1,8 +1,9 @@
 import type { AccountKey } from "../../shared/model"
 import { planAccountSessionRemoval } from "./account-removal-session"
-import { accountRemovalLocalName, removalProgressShards, type AccountRemovalHost, type RemovalLocalKey } from "./account-removal-execution"
+import { accountRemovalLocalName, type AccountRemovalHost, type RemovalLocalKey } from "./account-removal-execution"
 import { sameSyncJson } from "./sync-write-admission"
 import { isJsonValue } from "../../shared/contracts/json"
+import { removalProgressShards } from "./account-removal-record"
 
 export type ReceivedRemovalCleanup =
   | { readonly kind: "confirmed" }
