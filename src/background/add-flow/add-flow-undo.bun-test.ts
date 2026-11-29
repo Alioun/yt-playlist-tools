@@ -103,7 +103,7 @@ describe("what each Undo writes to the session", () => {
     const before = session.changes.length
     expect(await yt.flow.undo(added, normal)).toEqual({ kind: "undone" })
     await yt.flow.pause(false)
-    expect(sorted(session.changes.slice(before))).toEqual(["forget", "forget", "pause", "recent-add-undone"])
+    expect(sorted(session.changes.slice(before))).toEqual(["forget", "pause", "recent-add-undone"])
   })
 
   test("an untick's Undo re-adds and lists no Recent adds change", async () => {
@@ -124,7 +124,7 @@ describe("what each Undo writes to the session", () => {
     const before = session.changes.length
     expect(await yt.flow.undo(added, normal)).toEqual({ kind: "undone" })
     await yt.flow.pause(false)
-    expect(sorted(session.changes.slice(before))).toEqual(["forget", "forget", "pause", "recent-add-undone", "skip"])
+    expect(sorted(session.changes.slice(before))).toEqual(["forget", "pause", "recent-add-undone", "skip"])
   })
 
   test("a gather's Undo ends its record, forgets its entries and drops its Recent adds entry", async () => {

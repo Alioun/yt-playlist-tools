@@ -257,7 +257,7 @@ test("internal untick commits its private skip before queued auto-add and keeps 
   try {
     const stored = h.removal.state().session
     h.put(a, music, video)
-    h.reads.push(pass, pass, pass, gate.read)
+    h.reads.push(pass, pass, gate.read)
     const removing = h.flow.remove({ site: "www", playlist: music, video, opener: "quick-save", tick: null }, privateTab)
     await gate.entered.promise
     expect(h.events).toEqual([])

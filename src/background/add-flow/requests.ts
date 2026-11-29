@@ -130,7 +130,6 @@ export function createRequests(ports: { facts: SessionFacts; now(): number; acti
     if (answer.kind === "held") return answer.failure
     if (answer.kind === "fact") return observe(exec, acct, scope, answer.fact)
     if (!answer.result.ok) return observe(exec, acct, scope, failureOf(answer.result))
-    facts.note(scope, [{ kind: "forget", acct, playlist: entry.playlist, video: entry.video }], authorities.get(exec))
     return null
   }
 
