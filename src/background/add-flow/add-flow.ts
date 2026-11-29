@@ -1,20 +1,10 @@
-import type { FeatureId, JobData, JobInvocation, JobOf, JobResult, MembershipRow, Origin, RemovalIdentity, Site } from "../../shared/contracts"
+import type { FeatureId, JobData, JobInvocation, JobOf, JobResult, Origin, RemovalIdentity, Site } from "../../shared/contracts"
 import type { AccountKey, Filter, PlaylistId, ShortcutId, VideoId } from "../../shared/model"
 import { decide } from "../../shared/rules/channel-filter"
 import { failureOf, toastPlan, type ExplicitFailure, type ExplicitOutcome, type Failure, type Outcome, type ToastPlan } from "../../shared/rules/outcomes"
-import {
-  live,
-  PAUSE_MS,
-  RECENT_MS,
-  type GatherClosedTab,
-  type GatherClosing,
-  type GatherRecentAdd,
-  type GatherReopen,
-  type SessionPort,
-  type SessionRevision,
-  type Skip
-} from "../store/session-memory"
+import { live, RECENT_MS, type GatherClosedTab, type GatherClosing, type GatherRecentAdd, type GatherReopen, type SessionPort, type SessionRevision, type Skip } from "../store/session-memory"
 import { isTabPing, type TabPing } from "../../shared/contracts/tabs"
+import { createRequests, hold, holds, lacks, type Entry } from "./requests"
 import { createSessionFacts, type MemoryFailure, type MemoryReport, type PrivateSkipChange, type Scope } from "./session-facts"
 import type { TabAddRequest, TabRemoveRequest, UndoHandle } from "../../shared/contracts/tab-actions"
 import type { PopupAddRequest, PopupRemoveRequest } from "../../shared/contracts/ui-add"
@@ -176,7 +166,6 @@ export { RECENT_MS, PAUSE_MS, GATHERS } from "../store/session-memory"
 export const CREATED_MS = 30_000
 export const CHUNK = 50
 
-type Entry = { playlist: PlaylistId; video: VideoId; identity: RemovalIdentity }
 type Undo = { kind: UndoHandle["kind"]; acct: AccountKey; site: Site; auto: boolean; entries: Entry[] }
 type Ordinary = Undo & { kind: "add" | "remove"; scope: Scope; lane: string }
 type Reopen = NonNullable<Extract<UndoReport, { kind: "undone" }>["reopen"]>
@@ -190,7 +179,6 @@ type UndoSource = {
   // After the removals, failed or not. A gather's record keeps the entries Undo could not remove.
   leave?(work: Undo, revision: SessionRevision | undefined): Promise<void>
 }
-type Read = { kind: "rows"; rows: readonly MembershipRow[] } | { kind: "unreadable" } | { kind: "failed"; failure: ExplicitFailure }
 type Written = { outcomes: Record<PlaylistId, ExplicitOutcome>; held: PlaylistId[]; entries: Entry[] }
 
 class Stopped extends Error {}
@@ -198,13 +186,9 @@ class Stopped extends Error {}
 export function createAddFlow(ports: Ports): AddFlow {
   const instance = ports.generation()
   const tuples = new Map<string, Promise<void>>()
-  const lanes = new Map<string, Promise<void>>()
-  const tripped = new Set<string>()
-  const refused = new Set<string>()
   const shownTabs = new Map<string, Set<string>>()
   const undos = new Map<string, Ordinary>()
   const running = new Set<Promise<unknown>>()
-  const authorities = new WeakMap<Execution, SessionRevision>()
   let serial = 0
   let halted = false
   let draining: Promise<void> | null = null
@@ -224,6 +208,8 @@ export function createAddFlow(ports: Ports): AddFlow {
     }
   })
   const { memory, load, remember, note } = facts
+  const requests = createRequests({ facts, now: () => ports.now(), active, writable: () => !halted && ports.owner.writable() })
+  const { pin, send, mark, observe, blocked, read, addOne, removeOne, revision: revisionOf } = requests
 
   // Holds work until it settles, so quiesce drains it.
   function join(work: Promise<unknown>): void {
@@ -232,12 +218,6 @@ export function createAddFlow(ports: Ports): AddFlow {
       running.delete(work)
     }
     void work.then(forget, forget)
-  }
-
-  // Pins an execution to the memory this action just read, so a later read never lends it a newer revision.
-  function pin(exec: Execution): void {
-    const revision = facts.revision()
-    if (revision) authorities.set(exec, revision)
   }
 
   // Auto-add skips a video the user took back. A private skip must be in memory before queued auto-adds read it.
@@ -255,28 +235,6 @@ export function createAddFlow(ports: Ports): AddFlow {
   function skipped(scope: Scope, acct: AccountKey, playlist: PlaylistId, video: VideoId): boolean {
     const skip = memory(scope).skips.get(acct)?.get(video)
     return skip === "all" || skip?.includes(playlist) === true
-  }
-
-  async function hold<T>(tails: Map<string, Promise<void>>, keys: readonly string[], work: () => Promise<T>): Promise<T> {
-    let release = () => {}
-    const done = new Promise<void>(resolve => {
-      release = resolve
-    })
-    const prior = [...new Set(keys)].map(key => {
-      const before = tails.get(key) ?? Promise.resolve()
-      const tail = before.then(() => done)
-      tails.set(key, tail)
-      void tail.then(() => {
-        if (tails.get(key) === tail) tails.delete(key)
-      })
-      return before
-    })
-    try {
-      await Promise.all(prior)
-      return await work()
-    } finally {
-      release()
-    }
   }
 
   // Worker teardown revokes this engine's authority only. Normal gather history stays in the session for the next engine.
@@ -311,93 +269,6 @@ export function createAddFlow(ports: Ports): AddFlow {
     })
     join(action)
     return action
-  }
-
-  function send<T>(exec: Execution, acct: AccountKey, scope: Scope, request: () => Promise<T>, authorized = () => true): Promise<T | { kind: "held"; failure: ExplicitFailure }> {
-    if (!authorities.has(exec)) pin(exec)
-    return hold<T | { kind: "held"; failure: ExplicitFailure }>(lanes, [exec.lane], () => {
-      active()
-      const revision = authorities.get(exec)
-      const failure = !authorized() || !facts.current(revision, acct) ? "not-sent" : exec.acct === acct ? blocked(exec, acct, scope) : "account-changed"
-      if (failure) return Promise.resolve({ kind: "held", failure: observe(exec, acct, scope, failure) } as const)
-      return request()
-    })
-  }
-
-  function mark(marks: Pick<Owner, "mark">, change: Mark, origin: Origin): void {
-    if (!halted && ports.owner.writable()) marks.mark(change, origin)
-  }
-
-  function observe(exec: Execution, acct: AccountKey, scope: Scope, failure: Failure): ExplicitFailure {
-    if (failure === "rate-limited") note(scope, [{ kind: "cooldown", acct, until: ports.now() + PAUSE_MS }], authorities.get(exec))
-    if (failure === "account-changed") tripped.add(exec.lane)
-    if (failure === "account-refused") refused.add(`${exec.lane} ${acct}`)
-    // failureOf never yields membership-unreadable, but its type can't say so.
-    return failure === "membership-unreadable" ? "unrecognised" : failure
-  }
-
-  function blocked(exec: Execution, acct: AccountKey, scope: Scope): ExplicitFailure | null {
-    if (tripped.has(exec.lane)) return "account-changed"
-    if (refused.has(`${exec.lane} ${acct}`)) return "account-refused"
-    const until = memory(scope).cooldowns.get(acct)
-    if (until !== undefined && live(until - PAUSE_MS, PAUSE_MS, ports.now())) return "paused"
-    return null
-  }
-
-  async function read(exec: Execution, acct: AccountKey, scope: Scope, video: VideoId): Promise<Read> {
-    const answer = await send(exec, acct, scope, () => exec.run.membership({ job: { kind: "membership", videoId: video }, acct }))
-    if (answer.kind === "held") return { kind: "failed", failure: answer.failure }
-    if (answer.kind === "fact") {
-      return answer.fact === "unreadable" ? { kind: "unreadable" } : { kind: "failed", failure: observe(exec, acct, scope, answer.fact) }
-    }
-    if (answer.result.ok) return { kind: "rows", rows: answer.result.data }
-    return { kind: "failed", failure: observe(exec, acct, scope, failureOf(answer.result)) }
-  }
-
-  const holds = (membership: Read, playlist: PlaylistId) => membership.kind === "rows" && membership.rows.some(row => row.id === playlist && row.contains)
-  const lacks = (membership: Read, playlist: PlaylistId) => membership.kind === "rows" && membership.rows.some(row => row.id === playlist && row.contains === false)
-
-  async function addOne(
-    exec: Execution,
-    site: Site,
-    acct: AccountKey,
-    scope: Scope,
-    playlist: PlaylistId,
-    video: VideoId,
-    origin: Origin,
-    marks: Pick<Owner, "mark">,
-    authorized = () => true
-  ): Promise<[ExplicitOutcome, Entry | null]> {
-    const answer =
-      site === "www"
-        ? await send(exec, acct, scope, () => exec.run.add({ job: { kind: "add", playlistId: playlist, videoId: video }, acct }), authorized)
-        : await send(exec, acct, scope, () => exec.run.save({ job: { kind: "save", playlistId: playlist, videoId: video }, acct }), authorized)
-    if (answer.kind === "held") return [{ kind: "failed", failure: answer.failure }, null]
-    if (answer.kind === "fact") {
-      if (answer.fact === "duplicate") return [{ kind: "already-in" }, null]
-      if (answer.fact === "missing" || answer.fact === "full") mark(marks, { acct, playlist, mark: answer.fact }, origin)
-      return [{ kind: "failed", failure: observe(exec, acct, scope, answer.fact) }, null]
-    }
-    if (!answer.result.ok) return [{ kind: "failed", failure: observe(exec, acct, scope, failureOf(answer.result)) }, null]
-    note(scope, [{ kind: "recent", tuple: { acct, playlist, video, at: ports.now() } }], authorities.get(exec))
-    mark(marks, { acct, playlist, mark: "clear" }, origin)
-    const id = answer.result.data.setVideoId
-    // Success means a confirmed new addition. Known membership and duplicate facts never reach this branch.
-    const identity: RemovalIdentity = id !== null ? { setVideoId: id } : { videoId: video }
-    return [{ kind: "added" }, { playlist, video, identity }]
-  }
-
-  async function removeOne(exec: Execution, site: Site, acct: AccountKey, scope: Scope, entry: Entry, authorized = () => true): Promise<ExplicitFailure | null> {
-    const call = { playlistId: entry.playlist, ...entry.identity }
-    const answer =
-      site === "www"
-        ? await send(exec, acct, scope, () => exec.run.remove({ job: { kind: "remove", ...call }, acct }), authorized)
-        : await send(exec, acct, scope, () => exec.run.unsave({ job: { kind: "unsave", ...call }, acct }), authorized)
-    if (answer.kind === "held") return answer.failure
-    if (answer.kind === "fact") return observe(exec, acct, scope, answer.fact)
-    if (!answer.result.ok) return observe(exec, acct, scope, failureOf(answer.result))
-    note(scope, [{ kind: "forget", acct, playlist: entry.playlist, video: entry.video }], authorities.get(exec))
-    return null
   }
 
   async function ripen(createdAt: number | undefined): Promise<void> {
@@ -680,8 +551,8 @@ export function createAddFlow(ports: Ports): AddFlow {
           }
         )
         active()
-        const undo = keep({ kind: "add", acct, site: request.site, auto: request.via === "auto-add", entries: written.entries }, scope, exec.lane, authorities.get(exec))
-        listRecent(view, scope, acct, request, written.outcomes, undo, authorities.get(exec))
+        const undo = keep({ kind: "add", acct, site: request.site, auto: request.via === "auto-add", entries: written.entries }, scope, exec.lane, revisionOf(exec))
+        listRecent(view, scope, acct, request, written.outcomes, undo, revisionOf(exec))
         if (request.via === "auto-add") {
           const outcomes: Record<PlaylistId, Outcome> = { ...early, ...written.outcomes }
           for (const playlist of written.held) outcomes[playlist] = { kind: "failed", failure: "membership-unreadable" }
@@ -691,7 +562,7 @@ export function createAddFlow(ports: Ports): AddFlow {
           const toast = toastPlan({ kind: "auto-add", outcomes, shown: { tab, session } }, feedback)
           for (const key of toast?.remember.tab ?? []) shownTabs.set(exec.lane, tab.add(key))
           const [first, ...rest] = toast?.remember.session ?? []
-          if (first !== undefined) note(scope, [{ kind: "shown", acct, keys: [first, ...rest] }], authorities.get(exec))
+          if (first !== undefined) note(scope, [{ kind: "shown", acct, keys: [first, ...rest] }], revisionOf(exec))
           return { kind: "report", outcomes, toast, feedback, undo }
         }
         // A choose-mode pick also sets a destination, which the picker owns, so the picker plans that toast once its choice settles.
@@ -751,9 +622,9 @@ export function createAddFlow(ports: Ports): AddFlow {
             if (failure) return { kind: "failed", failure }
           }
           removed = true
-          note(scope, [{ kind: "forget", acct, playlist: request.playlist, video: request.video }], authorities.get(exec))
+          note(scope, [{ kind: "forget", acct, playlist: request.playlist, video: request.video }], revisionOf(exec))
           if (undo && entry) undo.entries = undo.entries.filter(item => item !== entry)
-          if (autoAdd.some(({ playlist }) => playlist === request.playlist)) await skipAutoAdd(scope, acct, request.playlist, request.video, authorities.get(exec))
+          if (autoAdd.some(({ playlist }) => playlist === request.playlist)) await skipAutoAdd(scope, acct, request.playlist, request.video, revisionOf(exec))
           active()
           // Already absent is settled, but creates no inverse write authority.
           const handle = lacks(membership, request.playlist)
@@ -768,7 +639,7 @@ export function createAddFlow(ports: Ports): AddFlow {
                 },
                 scope,
                 exec.lane,
-                authorities.get(exec)
+                revisionOf(exec)
               )
           const toast = handle ? toastPlan({ kind: "removed", playlist: request.playlist }, feedback) : null
           return { kind: "removed", playlist: request.playlist, video: request.video, feedback, toast, undo: handle }
@@ -813,18 +684,18 @@ export function createAddFlow(ports: Ports): AddFlow {
             const work = source.reread()
             if (!work) return { kind: "expired" }
             progress.of = work.entries.length
-            if (work.auto) for (const { playlist, video } of work.entries) await skipAutoAdd(scope, work.acct, playlist, video, authorities.get(exec))
+            if (work.auto) for (const { playlist, video } of work.entries) await skipAutoAdd(scope, work.acct, playlist, video, revisionOf(exec))
             const failure =
               work.kind === "remove"
                 ? await undoRemoval(exec, work, scope, origin, progress, authorized)
                 : work.kind === "gather"
                   ? await undoGather(exec, work, scope, progress, authorized)
                   : await undoAdd(exec, work, scope, progress, authorized)
-            if (source.leave) await source.leave(work, authorities.get(exec))
+            if (source.leave) await source.leave(work, revisionOf(exec))
             active()
             if (failure) return failed(failure)
             undos.delete(handle.id)
-            if (scope === "normal" && handle.kind !== "remove") note(scope, [{ kind: "recent-add-undone", acct: work.acct, undo: handle.id }], authorities.get(exec))
+            if (scope === "normal" && handle.kind !== "remove") note(scope, [{ kind: "recent-add-undone", acct: work.acct, undo: handle.id }], revisionOf(exec))
             return work.reopen ? { kind: "undone", reopen: work.reopen } : { kind: "undone" }
           }
         )
@@ -858,7 +729,7 @@ export function createAddFlow(ports: Ports): AddFlow {
       const result = lacks(membership, entry.playlist) ? null : await removeOne(exec, record.site, record.acct, scope, entry, authorized)
       if (result) failure ??= result
       else {
-        note(scope, [{ kind: "forget", acct: record.acct, playlist: entry.playlist, video: entry.video }], authorities.get(exec))
+        note(scope, [{ kind: "forget", acct: record.acct, playlist: entry.playlist, video: entry.video }], revisionOf(exec))
         record.entries = record.entries.filter(item => item !== entry)
         progress.completed++
       }
@@ -879,7 +750,7 @@ export function createAddFlow(ports: Ports): AddFlow {
         if (fresh.kind === "failed") return fresh.failure
         const failure = lacks(fresh, next.playlist) ? null : await removeOne(exec, record.site, record.acct, scope, next, authorized)
         if (failure) return failure
-        note(scope, [{ kind: "forget", acct: record.acct, playlist: next.playlist, video: next.video }], authorities.get(exec))
+        note(scope, [{ kind: "forget", acct: record.acct, playlist: next.playlist, video: next.video }], revisionOf(exec))
         record.entries.shift()
         progress.completed++
         continue
@@ -906,7 +777,7 @@ export function createAddFlow(ports: Ports): AddFlow {
       if (!answer.result.ok) return observe(exec, record.acct, scope, failureOf(answer.result))
       progress.completed += answer.result.data.removed
       if (answer.result.data.removed < chunk.length) return "unconfirmed"
-      for (const entry of chunk) note(scope, [{ kind: "forget", acct: record.acct, playlist: entry.playlist, video: entry.video }], authorities.get(exec))
+      for (const entry of chunk) note(scope, [{ kind: "forget", acct: record.acct, playlist: entry.playlist, video: entry.video }], revisionOf(exec))
       record.entries = record.entries.slice(chunk.length)
     }
     return null
@@ -1000,7 +871,7 @@ export function createAddFlow(ports: Ports): AddFlow {
                   outcomes.set(result.videoId, { kind: "added" })
                   const identity: RemovalIdentity = result.setVideoId !== null ? { setVideoId: result.setVideoId } : { videoId: result.videoId }
                   entries.push({ playlist: request.playlist, video: result.videoId, identity })
-                  note(scope, [{ kind: "recent", tuple: { acct, playlist: request.playlist, video: result.videoId, at: ports.now() } }], authorities.get(exec))
+                  note(scope, [{ kind: "recent", tuple: { acct, playlist: request.playlist, video: result.videoId, at: ports.now() } }], revisionOf(exec))
                 }
               }
               if (results.some(result => result.setVideoId !== undefined)) mark(view, { acct, playlist: request.playlist, mark: "clear" }, origin)
@@ -1008,7 +879,7 @@ export function createAddFlow(ports: Ports): AddFlow {
             active()
             const plan = request.record ? await request.record(observed()) : null
             active()
-            const undo = await keepGather(scope, acct, request.playlist, entries, authorities.get(exec), request.auto, plan, view.recentAdds)
+            const undo = await keepGather(scope, acct, request.playlist, entries, revisionOf(exec), request.auto, plan, view.recentAdds)
             return { kind: "report", outcomes: observed(), undo, ...(exec.served ? { served: exec.served() } : {}) }
           }
         )
@@ -1075,8 +946,7 @@ export function createAddFlow(ports: Ports): AddFlow {
   // Called when a tab starts a new page load. The earlier load's toasts and once-per-tab memory end with it.
   function releaseTab(lane: string): void {
     shownTabs.delete(lane)
-    tripped.delete(lane)
-    for (const key of refused) if (key.startsWith(`${lane} `)) refused.delete(key)
+    requests.releaseLane(lane)
     for (const [id, record] of undos) if (record.lane === lane) undos.delete(id)
   }
 

@@ -18,7 +18,7 @@ await flow.quiesce()
 
 ## Ports and ownership
 
-`execution(origin, site)` resolves a page through the later Tabs caller. It returns an account, a `lane` for one page load and seven typed job methods. Every invocation carries its account pin. Each actual request checks owner authority, lane failures, account pauses and its pin after waiting for the lane. The real executor must enforce that pin against the page's live account.
+`execution(origin, site)` resolves a page through the later Tabs caller. It returns an account, a `lane` for one page load and seven typed job methods. Every invocation carries its account pin. Each actual request checks owner authority, lane failures, account pauses and its pin after waiting for the lane. `requests.ts` sends each job and owns the state those checks read: the lane queue, the lanes that saw an account change, the accounts YouTube refused per lane, and each execution's pinned revision. The real executor must enforce that pin against the page's live account.
 
 `owner.writable()` represents consent and lifecycle authority. Each `owner.mark(change, origin)` retains the private-window origin, and the store owns private-window refusal.
 
