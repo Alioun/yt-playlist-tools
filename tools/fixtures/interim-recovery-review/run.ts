@@ -1250,7 +1250,7 @@ export const authorityAcceptanceFixture = {
         "queueButton": {
           "on": false,
           "feedback": true,
-          "corner": "top-left"
+          "corner": "top-right"
         },
         "watchButton": {
           "on": false,
