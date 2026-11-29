@@ -23,11 +23,10 @@ import {
   createWithdrawnPlaylistRecovery,
   type ExactRetainedFilterPermit,
   type RetainedFilterExecution,
-  type FilterObservationFailure,
   type ExactRetainedPlaylistPermit,
-  type RetainedPlaylistExecution,
-  type PlaylistObservationFailure
+  type RetainedPlaylistExecution
 } from "./withdrawn-document-recovery"
+import type { ObservationFailure } from "./withdrawn-document-observation"
 import type { RecoveryHost } from "./interim-recovery-execution"
 import { recoverSettingsImport, type ExactSettingsImportPermit, type ImportRecoveryOutcome } from "./settings-import-recovery"
 import type { SettingsImportResult } from "./settings-import-execution"
@@ -255,7 +254,7 @@ export type ExactRecoveryResult =
       readonly job: RetainedFilterJobIdentity
       readonly reason: "executor"
       readonly observation: RetainedFilterExecution
-      readonly completionCheck: FilterObservationFailure | { readonly kind: "not-complete" }
+      readonly completionCheck: ObservationFailure | { readonly kind: "not-complete" }
     }
   | {
       readonly kind: "recovered"
@@ -268,7 +267,7 @@ export type ExactRecoveryResult =
       readonly job: RetainedPlaylistJobIdentity
       readonly reason: "executor"
       readonly observation: RetainedPlaylistExecution
-      readonly completionCheck: PlaylistObservationFailure | { readonly kind: "not-complete" }
+      readonly completionCheck: ObservationFailure | { readonly kind: "not-complete" }
     }
   | InstallationAcceptanceFault
   | InstallationAcceptanceRecovered

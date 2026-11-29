@@ -381,6 +381,28 @@ export type ConsentRetainedPlaylistJob =
   | { readonly identity: RetainedPlaylistJobIdentity; readonly progress: { readonly kind: "accepted" }; readonly permission: Extract<Permission, { kind: "held" | "prepared" | "armed" }> }
   | { readonly identity: RetainedPlaylistJobIdentity; readonly progress: { readonly kind: "terminal" }; readonly permission: Exclude<Permission, { kind: "held" }> }
 
+export function retainedFilterJob(ledger: ConsentJobs, identity: RetainedFilterJobIdentity): ConsentRetainedFilterJob | undefined {
+  for (const job of ledger.jobs)
+    if (job.identity.operation.kind === "retained-filter-replacement" && sameValue(job.identity, identity)) {
+      const ownIdentity = { ...job.identity, operation: job.identity.operation }
+      if (job.progress.kind === "accepted" && (job.permission.kind === "held" || job.permission.kind === "prepared" || job.permission.kind === "armed"))
+        return { ...job, identity: ownIdentity, progress: { kind: "accepted" }, permission: job.permission }
+      if (job.progress.kind === "terminal" && job.permission.kind !== "held") return { ...job, identity: ownIdentity, progress: { kind: "terminal" }, permission: job.permission }
+    }
+}
+export function retainedPlaylistJob(ledger: ConsentJobs, identity: RetainedPlaylistJobIdentity): ConsentRetainedPlaylistJob | undefined {
+  for (const job of ledger.jobs)
+    if (job.identity.operation.kind === "retained-playlist-restore" && sameValue(job.identity, identity)) {
+      const ownIdentity = { ...job.identity, operation: job.identity.operation }
+      if (job.progress.kind === "accepted" && (job.permission.kind === "held" || job.permission.kind === "prepared" || job.permission.kind === "armed"))
+        return { ...job, identity: ownIdentity, progress: { kind: "accepted" }, permission: job.permission }
+      if (job.progress.kind === "terminal" && job.permission.kind !== "held") return { ...job, identity: ownIdentity, progress: { kind: "terminal" }, permission: job.permission }
+    }
+}
+export function replaceJob(ledger: ConsentJobs, entry: ConsentJob): ConsentJobs {
+  return { ...ledger, jobs: ledger.jobs.map(job => (job.identity.occurrence === entry.identity.occurrence ? entry : job)) }
+}
+
 export function parseRegisteredDocumentWitnesses(raw: unknown, ledger: ConsentJobs): RegisteredDocumentWitness[] | undefined {
   const jobs = ledger.jobs.filter(job => job.identity.operation.kind === "retained-filter-replacement" || job.identity.operation.kind === "retained-playlist-restore")
   if (!Array.isArray(raw) || raw.length !== jobs.length) return

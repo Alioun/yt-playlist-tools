@@ -13,7 +13,7 @@ import { sameSyncJson } from "./sync-write-admission"
 import { importJson, importObject, readSettingsImport, settingsImportKey, type AcceptedSettingsImport, type SettingsImportContinuation } from "./settings-import-persistence"
 import { consumeSettingsImportPermit, importJob, type ExactSettingsImportPermit } from "./settings-import-recovery"
 import { pendingAccountRemovalKey, removalProgressShards } from "./account-removal-record"
-import { consentJobsKey, parseConsentJobs, type ConsentJobs, type ConsentSettingsImportJob } from "./consent-jobs"
+import { consentJobsKey, parseConsentJobs, replaceJob, type ConsentJobs, type ConsentSettingsImportJob } from "./consent-jobs"
 import { importPermissionCurrent } from "./consent-work"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
@@ -135,9 +135,6 @@ function materialized(records: JsonObject): JsonObject {
 }
 function matches(observed: Inventory, expected: Inventory): boolean {
   return sameSyncJson(materialized(observed.local), materialized(expected.local)) && sameSyncJson(observed.session, expected.session)
-}
-function replaceJob(ledger: ConsentJobs, job: ConsentSettingsImportJob): ConsentJobs {
-  return { ...ledger, jobs: ledger.jobs.map(entry => (entry.identity.occurrence === job.identity.occurrence ? job : entry)) }
 }
 function joinClear(records: JsonObject): boolean {
   const join = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
