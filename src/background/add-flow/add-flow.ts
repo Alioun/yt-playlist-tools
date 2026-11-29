@@ -3,27 +3,20 @@ import type { AccountKey, Filter, PlaylistId, ShortcutId, VideoId } from "../../
 import { decide } from "../../shared/rules/channel-filter"
 import { failureOf, toastPlan, type ExplicitFailure, type ExplicitOutcome, type Failure, type Outcome, type ToastPlan } from "../../shared/rules/outcomes"
 import {
-  applySessionEdits,
-  emptySessionMemory,
   live,
   PAUSE_MS,
   RECENT_MS,
-  sessionAccountCurrent,
-  sessionEditAccount,
   type GatherClosedTab,
   type GatherClosing,
   type GatherRecentAdd,
   type GatherReopen,
   type GatherUndo,
-  type SessionEdit,
-  type SessionMemory,
   type SessionPort,
-  type SessionRead,
-  type SessionWrite,
   type SessionRevision,
   type Skip
 } from "../store/session-memory"
 import { isTabPing, type TabPing } from "../../shared/contracts/tabs"
+import { createSessionFacts, type MemoryFailure, type MemoryReport, type PrivateSkipChange, type Scope } from "./session-facts"
 import type { TabAddRequest, TabRemoveRequest, UndoHandle } from "../../shared/contracts/tab-actions"
 import type { PopupAddRequest, PopupRemoveRequest } from "../../shared/contracts/ui-add"
 
@@ -115,9 +108,7 @@ export type BatchRequest = {
 export type { UndoHandle }
 // The later tab router resolves `acct` from its authenticated registry, never from a page message.
 export type SkipRequest = { acct: AccountKey; video: VideoId } & ({ kind: "skip"; playlists: Skip } | { kind: "unskip" })
-export type MemoryReport = { kind: "remembered"; scope: "normal" | "private" } | { kind: "stopped" } | Exclude<SessionWrite, { kind: "committed" }>
-export type MemoryFailure = Exclude<MemoryReport, { kind: "remembered" | "stopped" }>
-export type PrivateSkipChange = { readonly acct: AccountKey; readonly scope: "private" }
+export type { MemoryFailure, MemoryReport, PrivateSkipChange }
 export type PrivateSkipRequest = {
   readonly context: {
     readonly tab: { readonly tabId: number; readonly incognito: true; readonly site: Site }
@@ -187,10 +178,8 @@ export const CREATED_MS = 30_000
 export const CHUNK = 50
 
 type Entry = { playlist: PlaylistId; video: VideoId; identity: RemovalIdentity }
-type Scope = "normal" | "private"
 type Undo = { kind: UndoHandle["kind"]; acct: AccountKey; site: Site; auto: boolean; entries: Entry[] }
 type Ordinary = Undo & { kind: "add" | "remove"; scope: Scope; lane: string }
-type Pending = { readonly revision: SessionRevision; readonly at: number; edits: readonly SessionEdit[]; failure: MemoryFailure | null }
 type Read = { kind: "rows"; rows: readonly MembershipRow[] } | { kind: "unreadable" } | { kind: "failed"; failure: ExplicitFailure }
 type Written = { outcomes: Record<PlaylistId, ExplicitOutcome>; held: PlaylistId[]; entries: Entry[] }
 
@@ -205,24 +194,7 @@ export function createAddFlow(ports: Ports): AddFlow {
   const shownTabs = new Map<string, Set<string>>()
   const undos = new Map<string, Ordinary>()
   const running = new Set<Promise<unknown>>()
-  // Rejected facts remain local evidence, never confirmed session progress. Private memory never leaves these variables.
-  let normal: { memory: SessionMemory; revision: SessionRevision; sequence: number } | null = null
-  const pending = new Set<Pending>()
-  const notes = new Set<Promise<void>>()
   const authorities = new WeakMap<Execution, SessionRevision>()
-  const privateSkipListeners = new Set<(event: PrivateSkipChange) => void>()
-  const privateSkipRevocations = new Set<() => void>()
-  function revokePrivateSkips() {
-    privateSkipListeners.clear()
-    const stops = [...privateSkipRevocations]
-    privateSkipRevocations.clear()
-    for (const stop of stops) {
-      try {
-        stop()
-      } catch {}
-    }
-  }
-  let privateMemory = emptySessionMemory
   let serial = 0
   let halted = false
   let draining: Promise<void> | null = null
@@ -233,156 +205,29 @@ export function createAddFlow(ports: Ports): AddFlow {
 
   const tuple = (acct: AccountKey, playlist: PlaylistId, video: VideoId) => `${acct} ${playlist} ${video}`
   const scopeOf = (origin: Origin): Scope => ("incognito" in origin && origin.incognito ? "private" : "normal")
-
-  function memory(scope: Scope): SessionMemory {
-    if (scope === "private") return privateMemory
-    pruneFacts()
-    let current = normal?.memory ?? emptySessionMemory
-    for (const { edits } of pending) {
-      const [first, ...rest] = edits
-      if (first) current = applySessionEdits(current, [first, ...rest], ports.now())
-    }
-    return current
-  }
-
-  const factKey = (edit: SessionEdit): string | null =>
-    edit.kind === "recent"
-      ? tuple(edit.tuple.acct, edit.tuple.playlist, edit.tuple.video)
-      : edit.kind === "forget"
-        ? tuple(edit.acct, edit.playlist, edit.video)
-        : edit.kind === "cooldown"
-          ? `cooldown ${edit.acct}`
-          : null
-
-  function pruneFacts(): void {
-    const now = ports.now()
-    for (const entry of pending) {
-      if (entry.failure)
-        entry.edits = entry.edits.filter(edit =>
-          edit.kind === "recent"
-            ? live(edit.tuple.at, RECENT_MS, now)
-            : edit.kind === "cooldown"
-              ? live(edit.until - PAUSE_MS, PAUSE_MS, now)
-              : edit.kind === "forget" && live(entry.at, RECENT_MS, now)
-        )
-      if (!entry.edits.length) pending.delete(entry)
-    }
-  }
-
-  function adopt(view: Extract<SessionRead, { kind: "memory" }> | Extract<SessionWrite, { kind: "committed" }>): void {
-    if (normal && view.sequence <= normal.sequence) return
-    if (normal) {
-      const before = normal.revision
-      const current = (acct: AccountKey) => sessionAccountCurrent(before, view.revision, acct)
+  const facts = createSessionFacts({
+    session: ports.session,
+    now: () => ports.now(),
+    life: { halted: () => halted, active, stop, join },
+    reconciled(current) {
       for (const [id, undo] of undos) if (!current(undo.acct)) undos.delete(id)
-      privateMemory =
-        before.reset !== view.revision.reset
-          ? emptySessionMemory
-          : {
-              ...privateMemory,
-              recent: privateMemory.recent.filter(row => current(row.acct)),
-              cooldowns: new Map([...privateMemory.cooldowns].filter(([acct]) => current(acct))),
-              skips: new Map([...privateMemory.skips].filter(([acct]) => current(acct))),
-              shown: { global: privateMemory.shown.global, accounts: new Map([...privateMemory.shown.accounts].filter(([acct]) => current(acct))) },
-              gathers: privateMemory.gathers.filter(record => current(record.acct)),
-              gather: {
-                ...privateMemory.gather,
-                last: privateMemory.gather.last.filter(record => record.kind === "sent" || current(record.record.acct)),
-                refused: new Map([...privateMemory.gather.refused].filter(([acct]) => current(acct)))
-              }
-            }
-      for (const entry of pending) {
-        entry.edits = entry.edits.filter(edit => sessionAccountCurrent(entry.revision, view.revision, sessionEditAccount(edit)))
-        if (!entry.edits.length) pending.delete(entry)
-      }
     }
-    normal = { memory: view.memory, revision: view.revision, sequence: view.sequence }
-    pruneFacts()
-  }
+  })
+  const { memory, load, remember, note } = facts
 
-  async function load(): Promise<Exclude<SessionWrite, { kind: "committed" | "failed" }> | null> {
-    let read: SessionRead
-    try {
-      read = await ports.session.read()
-    } catch (error) {
-      return { kind: "unconfirmed", cause: { kind: "read-failed", error } }
-    }
-    if (read.kind === "memory") {
-      adopt(read)
-      return null
-    }
-    if (read.reason === "disposed" || read.reason === "consent-held") stop()
-    return read
-  }
-
-  async function remember(scope: Scope, edits: readonly [SessionEdit, ...SessionEdit[]], revision = normal?.revision): Promise<MemoryReport> {
-    const now = ports.now()
-    if (!normal || !revision) return { kind: "unavailable", reason: "stale" }
-    const current = normal.revision
-    if (!edits.every(edit => sessionAccountCurrent(revision, current, sessionEditAccount(edit)))) return { kind: "unavailable", reason: "revision" }
-    if (scope === "private") {
-      if (halted) return { kind: "stopped" }
-      const changesSkips = edits.some(edit => edit.kind === "skip" || edit.kind === "unskip")
-      // Confirmed request facts must be visible to queued work before the fresh read finishes.
-      if (!changesSkips) privateMemory = applySessionEdits(privateMemory, edits, now)
-      const unloaded = await load()
-      if (unloaded) return unloaded
-      active()
-      const observed = normal.revision
-      if (!edits.every(edit => sessionAccountCurrent(revision, observed, sessionEditAccount(edit)))) return { kind: "unavailable", reason: "revision" }
-      if (!changesSkips) return { kind: "remembered", scope }
-      const before = privateMemory.skips
-      privateMemory = applySessionEdits(privateMemory, edits, ports.now())
-      const accounts = new Set(edits.flatMap(edit => (edit.kind === "skip" || edit.kind === "unskip" ? [edit.acct] : [])))
-      const value = (rows: ReadonlyMap<VideoId, Skip> | undefined) => JSON.stringify([...(rows ?? [])].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
-      for (const acct of accounts)
-        if (value(before.get(acct)) !== value(privateMemory.skips.get(acct))) {
-          for (const listener of [...privateSkipListeners])
-            if (privateSkipListeners.has(listener)) {
-              try {
-                listener({ acct, scope: "private" })
-              } catch {}
-            }
-        }
-      return { kind: "remembered", scope }
-    }
-    // Confirmed facts from requests still draining are kept. The owner refuses them itself once withdrawal or disposal stops it.
-    const keys = new Set(edits.map(factKey).filter((key): key is string => key !== null))
-    for (const entry of pending)
-      entry.edits = entry.edits.filter(edit => {
-        const key = factKey(edit)
-        return key === null || !keys.has(key)
-      })
-    const entry: Pending = { revision, at: now, edits, failure: null }
-    pending.add(entry)
-    let result: SessionWrite
-    try {
-      result = await ports.session.change({ revision, now, edits })
-      if (result.kind === "committed") {
-        adopt(result)
-        pending.delete(entry)
-        return { kind: "remembered", scope }
-      }
-    } catch (error) {
-      result = { kind: "unconfirmed", cause: { kind: "read-failed", error } }
-    }
-    entry.failure = result
-    entry.edits = entry.edits.filter(edit => factKey(edit) !== null)
-    pruneFacts()
-    if (result.kind === "unavailable" && result.reason === "revision") await load()
-    return result
-  }
-
-  // For memory a report does not depend on. The write still joins `running`, so quiesce drains it.
-  function note(scope: Scope, edits: readonly [SessionEdit, ...SessionEdit[]], revision?: SessionRevision): void {
-    const write = remember(scope, edits, revision).then(() => {})
-    notes.add(write)
-    running.add(write)
+  // Holds work until it settles, so quiesce drains it.
+  function join(work: Promise<unknown>): void {
+    running.add(work)
     const forget = () => {
-      notes.delete(write)
-      running.delete(write)
+      running.delete(work)
     }
-    void write.then(forget, forget)
+    void work.then(forget, forget)
+  }
+
+  // Pins an execution to the memory this action just read, so a later read never lends it a newer revision.
+  function pin(exec: Execution): void {
+    const revision = facts.revision()
+    if (revision) authorities.set(exec, revision)
   }
 
   // Auto-add skips a video the user took back. A private skip must be in memory before queued auto-adds read it.
@@ -429,9 +274,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     halted = true
     halt()
     undos.clear()
-    revokePrivateSkips()
-    privateMemory = emptySessionMemory
-    pending.clear()
+    facts.clear()
   }
 
   function stop(): never {
@@ -449,30 +292,23 @@ export function createAddFlow(ports: Ports): AddFlow {
       active()
       const result = await work()
       if (!context) return result
-      await Promise.all([...notes])
-      pruneFacts()
       const { scope, acct } = context()
-      const issues = scope === "normal" ? [...pending].flatMap(entry => (entry.failure && entry.edits.some(edit => sessionEditAccount(edit) === acct) ? [entry.failure] : [])) : []
+      const issues = await facts.failures(scope, acct)
       return issues.length ? { ...result, memory: issues } : result
     })().catch((error: unknown) => {
       if (error instanceof Stopped) return stopped()
       throw error
     })
-    const forget = () => {
-      running.delete(action)
-    }
-    running.add(action)
-    void action.then(forget, forget)
+    join(action)
     return action
   }
 
   function send<T>(exec: Execution, acct: AccountKey, scope: Scope, request: () => Promise<T>, authorized = () => true): Promise<T | { kind: "held"; failure: ExplicitFailure }> {
-    if (!authorities.has(exec) && normal) authorities.set(exec, normal.revision)
+    if (!authorities.has(exec)) pin(exec)
     return hold<T | { kind: "held"; failure: ExplicitFailure }>(lanes, [exec.lane], () => {
       active()
       const revision = authorities.get(exec)
-      const failure =
-        !authorized() || !revision || !normal || !sessionAccountCurrent(revision, normal.revision, acct) ? "not-sent" : exec.acct === acct ? blocked(exec, acct, scope) : "account-changed"
+      const failure = !authorized() || !facts.current(revision, acct) ? "not-sent" : exec.acct === acct ? blocked(exec, acct, scope) : "account-changed"
       if (failure) return Promise.resolve({ kind: "held", failure: observe(exec, acct, scope, failure) } as const)
       return request()
     })
@@ -609,7 +445,7 @@ export function createAddFlow(ports: Ports): AddFlow {
   }
 
   function keep(undo: Undo & { kind: "add" | "remove" }, scope: Scope, lane: string, revision: SessionRevision | undefined): UndoHandle | null {
-    if (!undo.entries.length || !revision || !normal || !sessionAccountCurrent(revision, normal.revision, undo.acct)) return null
+    if (!undo.entries.length || !facts.current(revision, undo.acct)) return null
     const id = `${instance}:${++serial}`
     undos.set(id, { ...undo, scope, lane })
     return { kind: undo.kind, id }
@@ -659,7 +495,7 @@ export function createAddFlow(ports: Ports): AddFlow {
 
   // A reopen-only gather removes no playlist entry, so it needs no serving tab. It ends its record, then hands back what it can reopen.
   async function undoReopen(scope: Scope, record: GatherReopen): Promise<UndoReport> {
-    const left = await remember(scope, [{ kind: "gather-left", id: record.id, acct: record.acct, added: [] }], normal?.revision)
+    const left = await remember(scope, [{ kind: "gather-left", id: record.id, acct: record.acct, added: [] }], facts.revision())
     active()
     if (left.kind !== "remembered") return { kind: "failed", completed: 0, of: 0, failure: "not-sent", toast: toastPlan({ kind: "undo-failed" }, true) }
     return { kind: "undone", reopen: { windowId: record.windowId, closed: record.closed ?? [], ...(record.closing?.length ? { closing: record.closing } : {}) } }
@@ -774,7 +610,7 @@ export function createAddFlow(ports: Ports): AddFlow {
           const toast = request.via === "choose-quick-save" || request.via === "choose-shortcut" ? null : toastPlan({ kind: request.via, outcomes }, feedback)
           return { kind: "report", outcomes, toast, feedback, undo: null }
         }
-        if (normal) authorities.set(exec, normal.revision)
+        pin(exec)
         // Pause is the shared session switch, so a private window obeys it without reading any normal account record.
         if (request.via === "auto-add" && memory("normal").paused) return quiet
         const remaining =
@@ -853,7 +689,7 @@ export function createAddFlow(ports: Ports): AddFlow {
         const autoAdd = view.account({ kind: "auto-add" }, acct)?.targets
         if (!autoAdd) return { kind: "failed", failure: "account-changed" }
         if (await load()) return { kind: "failed", failure: "not-sent" }
-        if (normal) authorities.set(exec, normal.revision)
+        pin(exec)
         const key = tuple(acct, request.playlist, request.video)
         return hold(tuples, [key], async (): Promise<RemoveReport> => {
           const found = request.tick?.kind === "add" ? undos.get(request.tick.id) : undefined
@@ -930,7 +766,7 @@ export function createAddFlow(ports: Ports): AddFlow {
         const exec = await ports.execution(origin, record.site)
         if (!exec) return { kind: "no-tab" }
         if (exec.acct === null) return { kind: "signed-out" }
-        if (normal) authorities.set(exec, normal.revision)
+        pin(exec)
         const stop = exec.acct === record.acct ? blocked(exec, record.acct, scope) : "account-changed"
         if (stop) return failed(stop)
         return hold(
@@ -1076,7 +912,7 @@ export function createAddFlow(ports: Ports): AddFlow {
           for (const video of videos) outcomes.set(video, { kind: "failed", failure: "not-sent" })
           return { kind: "report", outcomes: observed(), undo: null }
         }
-        if (normal) authorities.set(exec, normal.revision)
+        pin(exec)
         return hold(
           tuples,
           videos.map(video => tuple(acct, request.playlist, video)),
@@ -1168,13 +1004,13 @@ export function createAddFlow(ports: Ports): AddFlow {
     const scope = scopeOf(origin)
     return track<MemoryReport>(
       async () => {
-        const revision = scope === "private" ? normal?.revision : undefined
+        const revision = scope === "private" ? facts.revision() : undefined
         return (
           (await load()) ??
           remember(
             scope,
             [request.kind === "skip" ? { kind: "skip", acct: request.acct, video: request.video, playlists: request.playlists } : { kind: "unskip", acct: request.acct, video: request.video }],
-            revision ?? normal?.revision
+            revision ?? facts.revision()
           )
         )
       },
@@ -1204,11 +1040,8 @@ export function createAddFlow(ports: Ports): AddFlow {
         if (await load()) return { kind: "unavailable", reason: "session" }
         if (halted) return { kind: "unavailable", reason: "disposed" }
         if (!ports.owner.writable()) return { kind: "unavailable", reason: "held" }
-        if (!normal || !sessionAccountCurrent(revision, normal.revision, acct)) return { kind: "unavailable", reason: "revision" }
-        const entries = [...(privateMemory.skips.get(acct) ?? [])]
-          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-          .map(([video, skip]): readonly [VideoId, Skip] => [video, skip === "all" ? "all" : [...skip]])
-        return { kind: "skips", entries }
+        if (!facts.current(revision, acct)) return { kind: "unavailable", reason: "revision" }
+        return { kind: "skips", entries: facts.privateSkips(acct) }
       },
       () => ({ kind: "unavailable", reason: "disposed" })
     )
@@ -1242,22 +1075,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     release,
     releaseTab,
     quiesce,
-    subscribePrivateSkips(changed, revoked = () => {}) {
-      if (halted) {
-        try {
-          revoked()
-        } catch {}
-        return () => {}
-      }
-      const registered = (event: PrivateSkipChange) => changed(event)
-      const stop = () => revoked()
-      privateSkipListeners.add(registered)
-      privateSkipRevocations.add(stop)
-      return () => {
-        privateSkipListeners.delete(registered)
-        privateSkipRevocations.delete(stop)
-      }
-    }
+    subscribePrivateSkips: facts.subscribePrivateSkips
   }
 }
 
