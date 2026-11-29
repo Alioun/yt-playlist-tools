@@ -4,7 +4,7 @@ import { encodeSyncDocument } from "./sync-codec"
 import type { AccountRemovalHost, RemovalLocalKey } from "./account-removal-execution"
 import type { RemovalSessionKey } from "./account-removal-session"
 import { removalFixture } from "../../../tools/fixtures/account-removal-execution/run"
-import { documentKey, isAccountKey, parseDocumentKey } from "../../shared/model"
+import { documentKey, isAccountKey, isChannelId, isPlaylistId, parseDocumentKey, type ChannelId } from "../../shared/model"
 import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 
 const DAY = 24 * 60 * 60 * 1000,
@@ -504,5 +504,177 @@ test("a newer live Setup written between the two turns survives the cleanup", as
     expect(here.mutations.filter(mutation => mutation.kind.startsWith("sync."))).toEqual([])
   } finally {
     await owner.dispose()
+  }
+})
+
+// ADR 0015: a large document's superseded chunks go once nothing can still need them.
+const ui = { kind: "ui", windowId: 1, incognito: false } as const
+const selected = `doc:filter:${acct}:PL_selected`,
+  kept = `doc:filter:${acct}:PL_kept`
+const selectedPlaylist = "PL_selected"
+if (!isPlaylistId(selectedPlaylist)) throw Error("Expected a canonical synthetic playlist")
+
+function channel(index: number): [ChannelId, string, string] {
+  const id = `UC${String(index).padStart(22, "0")}`
+  if (!isChannelId(id)) throw Error("Expected a canonical synthetic channel")
+  return [id, `Channel ${index} ${"x".repeat(80)}`, `@channel${index}`]
+}
+function filter(gen: string, at: number, channels: number): JsonObject {
+  return { v: 1, gen, at, by: "writer", data: { mode: "allow", on: true, channels: Array.from({ length: channels }, (_, index) => channel(index)) } }
+}
+function encoded(name: string, document: JsonObject): JsonObject {
+  const key = parseDocumentKey(name),
+    result = key && encodeSyncDocument({ key, document })
+  if (result?.kind !== "encoded") throw Error("Expected an encodable document")
+  return Object.fromEntries(result.encoded.items.map(item => [item.key, item.value]))
+}
+function chunks(name: string, document: JsonObject): JsonObject {
+  const items = encoded(name, document)
+  delete items[base(name)]
+  if (Object.keys(items).length < 2) throw Error("Expected a chunked document")
+  return items
+}
+function without(sync: JsonObject, keys: readonly string[]): JsonObject {
+  return Object.fromEntries(Object.entries(sync).filter(([key]) => !keys.includes(key)))
+}
+const generations = (sync: JsonObject, name: string) =>
+  [...new Set(Object.keys(sync).flatMap(key => (key.startsWith(`${base(name)}@`) ? [key.slice(base(name).length + 1, key.lastIndexOf("."))] : [])))].sort()
+
+// A browser holding live documents, every one acknowledged, so a pass has nothing to push.
+function liveSeed(change?: (state: State) => void): State {
+  const state: State = removalFixture(true)
+  for (const name of ["doc:settings", `doc:setup:${other}`]) place(state, name, json(state.local[name]))
+  change?.(state)
+  return state
+}
+// The Settings document's previous generation, superseded in every seed below, shows that a cleanup pass ran.
+const settingsChunks = (state: State) => chunks("doc:settings", { ...json(state.local["doc:settings"]), gen: "settings-old", at: 0, padding: "x".repeat(9000) })
+
+test("rewriting a large filter frees its old chunks, so edits keep fitting the synced copy", async () => {
+  const seed = liveSeed(state => place(state, selected, filter("selected-0", 1, 150))),
+    world = createWorld(removedAt, seed.sync),
+    here = world.join("here", seed),
+    owner = here.owner()
+  try {
+    await owner.startSync()
+    await world.settle()
+    for (let round = 1; round <= 8; round++) {
+      const edit = { acct, playlist: selectedPlaylist, channel: channel(1000 + round), action: "list", mode: null, clearListedChannels: "not-confirmed" } as const
+      expect({ round, result: await owner.changeFilterChannel(ui, edit) }).toEqual({ round, result: { kind: "result", result: { ok: true } } })
+      await world.settle()
+    }
+    // The fixture's unreadable "old" chunk stays, as nothing proves which generation it belongs to.
+    expect(json(here.state().local[selected]).gen).toBe("here-8")
+    expect(generations(world.sync, selected)).toEqual(["here-8", "old"])
+    const synced = here.mutations.filter(mutation => mutation.kind.startsWith("sync."))
+    expect(synced.map(mutation => mutation.kind.split(":")[0])).toEqual(Array.from({ length: 8 }, () => ["sync.set", "sync.remove"]).flat())
+    for (const [index, mutation] of synced.entries()) if (index > 0) expect(mutation.mono - synced[index - 1]!.mono).toBeGreaterThanOrEqual(5000)
+  } finally {
+    await owner.dispose()
+  }
+})
+
+const older = filter("kept-old", 10, 70),
+  current = filter("kept-current", 20, 70)
+const chunkCases: Record<
+  string,
+  { readonly current: JsonObject; readonly present: JsonObject; readonly removed: boolean; readonly change?: (state: State) => void; readonly status?: string }
+> = {
+  "removes an older generation under a pointer to a newer one": { current, present: chunks(kept, older), removed: true },
+  "removes an older generation under a single-item document": { current: filter("kept-current", 20, 1), present: chunks(kept, older), removed: true },
+  "removes an older generation under a tombstone": { current: { v: 1, gen: "kept-current", at: 20, by: "writer", deleted: true }, present: chunks(kept, older), removed: true },
+  "keeps a newer generation whose pointer hasn't arrived": { current, present: chunks(kept, filter("kept-newer", 30, 70)), removed: false },
+  "keeps an older generation missing a chunk": { current, present: without(chunks(kept, older), [`${base(kept)}@kept-old.1`]), removed: false },
+  "keeps a new document's chunks while its base hasn't arrived": { current, present: chunks(`doc:filter:${acct}:PL_new`, filter("new", 30, 70)), removed: false },
+  "keeps every chunk of a document a newer version wrote": {
+    current,
+    present: chunks(kept, older),
+    removed: false,
+    change: state => {
+      state.sync[base(kept)] = { v: 2, gen: "kept-future", at: 30, by: "elsewhere", data: { future: true } }
+    },
+    status: "update-needed"
+  },
+  "keeps keys that only look like chunks": {
+    current,
+    present: Object.fromEntries(
+      [`${base(kept)}@kept-old.x`, `${base(kept)}@kept-old.01`, `${base(kept)}@.0`, `s:list:${acct}@kept-old.0`, `s:filter:${acct}:PL kept@kept-old.0`].map(key => [key, "{}"])
+    ),
+    removed: false
+  }
+}
+
+test.each(Object.keys(chunkCases))("a cleanup pass %s", async name => {
+  const { current, present, removed, change, status } = chunkCases[name]!
+  const seed = liveSeed(state => {
+    place(state, kept, current)
+    Object.assign(state.sync, settingsChunks(state), present)
+    change?.(state)
+  })
+  const world = createWorld(removedAt, seed.sync),
+    here = world.join("here", seed),
+    owner = here.owner()
+  const started = world.mono()
+  try {
+    await owner.startSync()
+    await world.settle()
+    const gone = [...Object.keys(settingsChunks(seed)), ...(removed ? Object.keys(present) : [])]
+    expect(world.sync).toEqual(without(seed.sync, gone))
+    expect(here.state().local).toEqual(status ? { ...seed.local, sync: { ...(seed.local.sync as JsonObject), status } } : seed.local)
+    const [cleanup, ...rest] = here.mutations.filter(mutation => mutation.kind.startsWith("sync."))
+    expect(rest).toEqual([])
+    expect(cleanup?.kind.startsWith("sync.remove:") && removedNames(cleanup).sort()).toEqual(gone.sort())
+    expect(cleanup!.mono).toBeGreaterThanOrEqual(started + 5000)
+  } finally {
+    await owner.dispose()
+  }
+})
+
+test.each(["chunks first", "pointer first"] as const)("another browser's rewrite arriving %s keeps every chunk until it is whole, then frees the old ones", async order => {
+  const rewrite = { ...filter("kept-rewrite", 30, 71), by: "elsewhere" },
+    seed = liveSeed(state => place(state, kept, current)),
+    world = createWorld(removedAt, seed.sync),
+    here = world.join("here", seed),
+    owner = here.owner()
+  const items = encoded(kept, rewrite),
+    early = order === "chunks first" ? without(items, [base(kept)]) : { [base(kept)]: items[base(kept)]!, [`${base(kept)}@kept-rewrite.0`]: items[`${base(kept)}@kept-rewrite.0`]! }
+  try {
+    await owner.startSync()
+    await world.settle()
+    Object.assign(world.sync, copy(early))
+    world.changed()
+    await world.settle()
+    expect(world.sync).toEqual({ ...seed.sync, ...early })
+    expect(here.state().local[kept]).toEqual(current)
+    Object.assign(world.sync, copy(items))
+    world.changed()
+    await world.settle()
+    expect(here.state().local[kept]).toEqual(rewrite)
+    expect(generations(world.sync, kept)).toEqual(["kept-rewrite"])
+    expect(world.sync).toEqual({ ...without(seed.sync, Object.keys(chunks(kept, current))), ...items })
+  } finally {
+    await owner.dispose()
+  }
+})
+
+test("two browsers removing the same superseded chunks converge", async () => {
+  const seed = liveSeed(state => {
+    place(state, kept, current)
+    Object.assign(state.sync, chunks(kept, older))
+  })
+  const world = createWorld(removedAt, seed.sync),
+    first = world.join("first", seed),
+    second = world.join("second", { ...seed, local: { ...seed.local, device: { ...json(seed.local.device), id: "second" } } })
+  const one = first.owner(),
+    two = second.owner()
+  try {
+    await Promise.all([one.startSync(), two.startSync()])
+    await world.settle()
+    expect(world.sync).toEqual(without(seed.sync, Object.keys(chunks(kept, older))))
+    expect(first.state().local).toEqual(seed.local)
+    expect([...first.mutations, ...second.mutations].filter(mutation => mutation.kind.startsWith("sync.set"))).toEqual([])
+  } finally {
+    await one.dispose()
+    await two.dispose()
   }
 })
