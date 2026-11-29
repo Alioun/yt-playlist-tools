@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter, createLocalFilterWriter } from "./local-filter-writer"
 import { classifyRetainedAuthority } from "./interim-canonical-authority"
-import { isInterimSourceKey, projectInterimNote } from "./interim-persistence"
+import { isInterimSourceKey } from "./interim-persistence"
 import { readJoinLocal } from "./sync-join-execution"
 import { projectClaimNotice } from "./claim-notice"
 import {
@@ -18,6 +18,7 @@ import { interimSnapshot } from "../../../tools/fixtures/interim-conversion/run"
 import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
 import { isPlaylistId } from "../../shared/model/validation"
 import { readRetainedCheckpoint, readCanonicalAuthorityRecord } from "./interim-checkpoint"
+import { projectInterimNote } from "./interim-retention"
 
 const name = "doc:filter:AAAAAAAAAAAAAAAA:PL_ONE"
 const copy = <T>(raw: T): T => JSON.parse(JSON.stringify(raw))

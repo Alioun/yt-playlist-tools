@@ -1,12 +1,5 @@
 import { expect, test } from "bun:test"
-import {
-  executeInterimRetention,
-  readRetainedInterim,
-  recoveredRetainedV1AgreementDifference,
-  retainedCheckpointDifference,
-  projectInterimNote,
-  type InterimPersistenceSnapshot
-} from "./interim-persistence"
+import { readRetainedInterim, type InterimPersistenceSnapshot } from "./interim-persistence"
 import { createStartingLocalFilterWriter, createLocalFilterWriter, StartupReadinessError } from "./local-filter-writer"
 import { createInterimHarness, interimSnapshot, runInterimConversion, withdrawalRetainedV1Fixture } from "../../../tools/fixtures/interim-conversion/run"
 import { createRemovalHarness, removalFixture } from "../../../tools/fixtures/account-removal-execution/run"
@@ -50,6 +43,7 @@ test("V1 recovery comparison pins complete history and permits only the current-
 import type { InterimConversionContext } from "./interim-conversion"
 import { createRecoveryHarness, recoveryAgree, recoveryDiscardSelection, recoveryAcceptanceFixture, recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { readRetainedCheckpoint } from "./interim-checkpoint"
+import { executeInterimRetention, recoveredRetainedV1AgreementDifference, retainedCheckpointDifference, projectInterimNote } from "./interim-retention"
 
 const context: InterimConversionContext = { deviceId: "fixture", at: 1, platform: { browser: "chrome", os: "linux" }, commands: [], interimShortcutId: "conv01", documentGenerations: {} }
 

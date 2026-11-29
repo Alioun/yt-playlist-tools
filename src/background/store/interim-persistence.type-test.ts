@@ -1,13 +1,4 @@
-import {
-  executeInterimRetention,
-  readRetainedInterim,
-  projectInterimNote,
-  type RetainedInterimRead,
-  type InterimPersistenceSnapshot,
-  type InterimRetentionResult,
-  type InterimNoteRead,
-  type StoreStartupHost
-} from "./interim-persistence"
+import { readRetainedInterim, type RetainedInterimRead, type InterimPersistenceSnapshot, type StoreStartupHost } from "./interim-persistence"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, StartupReadinessError } from "./local-filter-writer"
 import type { StartupHost } from "./legacy-execution"
 
@@ -67,7 +58,7 @@ function successorNegative(successor: RetainedAgreementV2, original: RetainedInt
 }
 void successorNegative
 
-import { recoveredRetainedV1AgreementDifference, type AcceptedRetainedAgreementV2 } from "./interim-persistence"
+import type { AcceptedRetainedAgreementV2 } from "./interim-persistence"
 import type { Snapshot } from "../../shared/model/settings-view"
 function v1ComparisonProof(retained: Snapshot<RetainedInterim>, accepted: Snapshot<AcceptedRetainedAgreementV2>, current: InterimPersistenceSnapshot, successor: RetainedAgreementV2) {
   const difference: "source" | "canonical" | "history" | "checkpoint" | undefined = recoveredRetainedV1AgreementDifference(retained, accepted, current, { v: 1, at: 300 }, "v1")
@@ -80,7 +71,6 @@ function v1ComparisonProof(retained: Snapshot<RetainedInterim>, accepted: Snapsh
 void v1ComparisonProof
 
 import type { RetainedInstallationV3 } from "./interim-installation"
-import { projectInterimInstallationNote } from "./interim-persistence"
 export type InstallationPersistenceProofs = [
   Check<Equal<Extract<RetainedCheckpointRead, { kind: "installation" }>["checkpoint"], import("../../shared/model/settings-view").Snapshot<RetainedInstallationV3>>>,
   Check<Equal<Extract<InterimRetentionResult, { kind: "pending-installation" | "installed-interim" }>["checkpoint"], import("../../shared/model/settings-view").Snapshot<RetainedInstallationV3>>>,
@@ -97,10 +87,17 @@ export type RecoveryPersistenceProofs = [
   Check<Equal<Extract<RetainedCheckpointRead, { kind: "recovery" }>["checkpoint"], import("../../shared/model/settings-view").Snapshot<RetainedRecoveryV4>>>,
   Check<Equal<Extract<InterimRetentionResult, { kind: "confirmed-recovery" | "pending-recovery" }>["checkpoint"], import("../../shared/model/settings-view").Snapshot<RetainedRecoveryV4>>>
 ]
-
-import { recoveredRetainedAgreementDifference } from "./interim-persistence"
 import type { RetainedRecoveryV4 } from "./interim-recovery-record"
 import { readRetainedCheckpoint, type RetainedCheckpointRead } from "./interim-checkpoint"
+import {
+  executeInterimRetention,
+  projectInterimNote,
+  recoveredRetainedV1AgreementDifference,
+  projectInterimInstallationNote,
+  recoveredRetainedAgreementDifference,
+  type InterimRetentionResult,
+  type InterimNoteRead
+} from "./interim-retention"
 function recoveredComparisonPositive(
   checkpoint: import("../../shared/model/settings-view").Snapshot<RetainedAgreementV2>,
   current: InterimPersistenceSnapshot,

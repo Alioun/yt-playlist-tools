@@ -17,7 +17,7 @@ import type { UiOrigin } from "./account-removal-execution"
 import type { ClaimAuthority, ClaimAuthorityState } from "./local-claim-writer"
 import { agreementOrigin, detachAgreement, freezeAgreement } from "./consent-agreement"
 import { retainedInstallationDifference } from "./interim-installation"
-import { interimConversionKey, isInterimCanonicalKey, isInterimSourceKey, retainedCheckpointDifference, type InterimPersistenceSnapshot, type StoreStartupHost } from "./interim-persistence"
+import { interimConversionKey, isInterimCanonicalKey, isInterimSourceKey, type InterimPersistenceSnapshot, type StoreStartupHost } from "./interim-persistence"
 import { openInterimRecoveryReview, type RecoveryItemId, type RecoveryReviewView } from "./interim-recovery-review"
 import { prepareFirstEditHistory, type StoredEditHistory } from "./first-edit-provenance"
 import { planSyncWrite, sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
@@ -57,6 +57,7 @@ import {
   type RetainedCanonicalAuthorityV5
 } from "./interim-recovery-record"
 import { readRetainedCheckpoint, readCanonicalAuthorityRecord, readRetainedRecovery } from "./interim-checkpoint"
+import { retainedCheckpointDifference } from "./interim-retention"
 
 export type RecoveryCapture = { readonly kind: "interim-recovery-capture" }
 export type PlaylistDestinationChoice = { readonly kind: "interim-playlist-destination-choice" }

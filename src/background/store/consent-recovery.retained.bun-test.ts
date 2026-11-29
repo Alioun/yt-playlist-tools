@@ -4,9 +4,9 @@ import { readConsentDevice } from "./consent-withdrawal"
 import { parseConsentJobs, consentJobsKey } from "./consent-recovery"
 import { withdrawRemovalFixture } from "../../../tools/fixtures/account-removal-execution/run"
 import { createInterimHarness, interimSnapshot, runWithdrawalRetainedAgreement } from "../../../tools/fixtures/interim-conversion/run"
-import { recoveredRetainedAgreementDifference, retainedCheckpointDifference } from "./interim-persistence"
 import { origin, retained, retainedSelection, retainedAgreementSeed } from "../../../tools/fixtures/consent-recovery/cases"
 import { readRetainedCheckpoint } from "./interim-checkpoint"
+import { recoveredRetainedAgreementDifference, retainedCheckpointDifference } from "./interim-retention"
 
 test("actual withdrawal V2 observer covers exact receipt stages, faults, private origins and serialized restarts", async () => {
   const observed = await runWithdrawalRetainedAgreement()

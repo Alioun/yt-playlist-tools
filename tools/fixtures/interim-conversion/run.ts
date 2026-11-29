@@ -5,12 +5,13 @@ import { createStoreLifecycle } from "../../../src/background/store/store-lifecy
 import { createLifecycleHarness, settingsOrigin } from "../device-lifecycle/run"
 import { sameSyncJson } from "../../../src/background/store/sync-write-admission"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, StartupReadinessError } from "../../../src/background/store/local-filter-writer"
-import { interimConversionKey, executeInterimRetention, readRetainedInterim, projectInterimNote, type InterimPersistenceSnapshot } from "../../../src/background/store/interim-persistence"
+import { interimConversionKey, readRetainedInterim, type InterimPersistenceSnapshot } from "../../../src/background/store/interim-persistence"
 import { createStoreStartupHost, isStartupValueKey, projectInterimSnapshot, type SanitizedStartupInventory } from "../../../src/background/adapters/startup-source"
 import { isJsonValue, type JsonObject, type JsonValue } from "../../../src/shared/contracts/json"
 import { isAccountKey, isPlaylistId } from "../../../src/shared/model/validation"
 import { decodeDocument, decodeFilter, decodeSettings, decodeSetup } from "../../../src/shared/model"
 import { readRetainedCheckpoint } from "../../../src/background/store/interim-checkpoint"
+import { executeInterimRetention, projectInterimNote } from "../../../src/background/store/interim-retention"
 
 const A = "AAAAAAAAAAAAAAAA",
   B = "BBBBBBBBBBBBBBBB",

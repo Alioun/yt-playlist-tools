@@ -8,7 +8,7 @@ import type {
   InterimInstallationEffect
 } from "./interim-installation"
 import { deriveInterimInstallationEffect, retainedInstallationDifference } from "./interim-installation"
-import { retainedCheckpointDifference, type RetainedAgreementV2, type InterimPersistenceSnapshot } from "./interim-persistence"
+import type { RetainedAgreementV2, InterimPersistenceSnapshot } from "./interim-persistence"
 import { createStartingLocalFilterWriter, createLocalFilterWriter } from "./local-filter-writer"
 import type { Snapshot } from "../../shared/model/settings-view"
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -53,6 +53,7 @@ function negative(
 void negative
 
 import { recoveredRetainedInstallationDifference, type AcceptedRetainedInstallationV3, type InstalledRetainedInstallationV3 } from "./interim-installation"
+import { retainedCheckpointDifference } from "./interim-retention"
 function recoveredPositive(accepted: Snapshot<AcceptedRetainedInstallationV3>, current: InterimPersistenceSnapshot, history: RetainedInstallationHistory, effect: InterimInstallationEffect) {
   void recoveredRetainedInstallationDifference({ accepted, current, history, effect, agreement: { v: 1, at: 300 }, expected: { checkpoint: "accepted", progress: "accepted" } })
   void recoveredRetainedInstallationDifference({ accepted, current, history, effect, agreement: { v: 1, at: 301 }, expected: { checkpoint: "installed", progress: "terminal" } })

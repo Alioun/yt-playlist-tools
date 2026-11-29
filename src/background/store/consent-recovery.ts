@@ -16,8 +16,6 @@ import {
   retainedAgreementDevice,
   isInterimSourceKey,
   isInterimCanonicalKey,
-  recoveredRetainedAgreementDifference,
-  recoveredRetainedV1AgreementDifference,
   type InterimPersistenceSnapshot,
   type RetainedInterim,
   type AcceptedRetainedAgreementV2
@@ -71,6 +69,7 @@ import type { SettingsImportResult } from "./settings-import-execution"
 import { settingsImportKey } from "./settings-import-persistence"
 import { parsePendingAccountRemoval, pendingAccountRemovalKey } from "./account-removal-record"
 import { readRetainedCheckpoint } from "./interim-checkpoint"
+import { recoveredRetainedAgreementDifference, recoveredRetainedV1AgreementDifference } from "./interim-retention"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
 export function freezeConsentValue<T>(value: T): T {

@@ -37,7 +37,6 @@ export type InstallationReadinessProofs = [
 ]
 
 import type { RecoveryTransactionResult } from "./interim-recovery-execution"
-import type { InterimRetentionResult } from "./interim-persistence"
 export type RecoveryReadinessProofs = [
   Check<Equal<Extract<RecoveryTransactionResult, { kind: "committed" }>["activation"], "held" | "canonical">>,
   Check<Equal<Extract<InterimRetentionResult, { kind: "confirmed-recovery" | "pending-recovery" }>["checkpoint"]["v"], 4>>,
@@ -45,6 +44,7 @@ export type RecoveryReadinessProofs = [
 ]
 
 import type { RetainedAgreementRecoveryExecution } from "./consent-recovery"
+import type { InterimRetentionResult } from "./interim-retention"
 export type RetainedReceiptReadinessProofs = [
   Check<Equal<Extract<RetainedAgreementRecoveryExecution, { kind: "confirmed" }>["activation"], "held">>,
   Check<Equal<Awaited<ReturnType<ReturnType<typeof createStartingLocalFilterWriter>["ready"]>>, "ok" | "newer-layout">>

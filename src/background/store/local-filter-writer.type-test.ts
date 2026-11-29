@@ -65,9 +65,8 @@ import type { SetupDestinationResult } from "./setup-edit-execution"
 
 import type { AccountRemovalHost, RemovalConfirmation, RemovalPreparation, RemovalResult } from "./account-removal-execution"
 
-import type { InterimNoteRead } from "./interim-persistence"
-
 import type { AgreementRead, AgreementInput, AgreementResult } from "./consent-agreement"
+import type { InterimNoteRead } from "./interim-retention"
 
 type ExpectedFactory = (deps: {
   readonly syncMutationPace?: import("./sync-mutation-pacing").SyncMutationPace
