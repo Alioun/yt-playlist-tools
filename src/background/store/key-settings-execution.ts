@@ -9,7 +9,7 @@ import { planSyncWrite, sameSyncJson, type SyncWritePlanInput } from "./sync-wri
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import { consentObject, readConsentDevice } from "./consent-withdrawal"
 import { commitKeySettings, readKeySettingsProgress, keySettingsProgressKey, type AcceptedKeySettings } from "./key-settings-progress"
-import type { LocalSettingsWriteResult } from "./shared-setting-execution"
+import type { LocalSettingsWriteResult } from "./settings-transaction"
 
 type UndoTarget = { readonly acct: AccountKey; readonly playlist: string; readonly revision: number }
 type UndoCapture = {

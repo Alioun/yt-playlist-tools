@@ -6,7 +6,7 @@ import type { SharedSettingResult } from "./settings-edit"
 import { planSyncWrite, sameSyncJson } from "./sync-write-admission"
 import type { SettingsMutationDependencies } from "./feature-settings-mutation"
 
-import type { LocalSettingsWriteResult } from "./shared-setting-execution"
+import type { LocalSettingsWriteResult } from "./settings-transaction"
 
 function jsonObject(value: unknown): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)

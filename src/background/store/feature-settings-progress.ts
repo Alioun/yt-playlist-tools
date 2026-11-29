@@ -7,7 +7,7 @@ import { joinProgressPlan } from "./sync-join-persistence"
 import { sameSyncJson } from "./sync-write-admission"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import type { LocalWriteStorage } from "./local-filter-writer"
-import type { LocalSettingsWriteResult } from "./shared-setting-execution"
+import type { LocalSettingsWriteResult } from "./settings-transaction"
 
 export const featureProgressKey = "feature-settings:progress"
 type FeatureProgressIdentity = {

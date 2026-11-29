@@ -1,7 +1,7 @@
 import { createLocalFilterWriter, createStartingLocalFilterWriter, type SettingsRead, type SettingsEvent } from "./local-filter-writer"
 import type { Origin } from "../../shared/contracts/results"
 import type { SharedSettingChange } from "./settings-edit"
-import type { LocalSettingsWriteResult } from "./shared-setting-execution"
+import type { LocalSettingsWriteResult } from "./settings-transaction"
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 type Check<T extends true> = T
 type Writer = ReturnType<typeof createLocalFilterWriter>

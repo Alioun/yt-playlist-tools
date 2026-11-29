@@ -7,7 +7,7 @@ import type { SharedSettingResult } from "./settings-edit"
 import { planSyncWrite, sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
 import { prepareDocumentBody } from "./write-preparation"
 
-import type { LocalSettingsWriteResult } from "./shared-setting-execution"
+import type { LocalSettingsWriteResult } from "./settings-transaction"
 
 type Authority =
   | {

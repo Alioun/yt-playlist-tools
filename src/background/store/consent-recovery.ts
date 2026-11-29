@@ -1,6 +1,6 @@
 import { keySettingsProgressKey, readKeySettingsProgress } from "./key-settings-progress"
 import { featureProgressKey, readFeatureProgress } from "./feature-settings-progress"
-import type { LocalSettingsWriteResult } from "./shared-setting-execution"
+import type { LocalSettingsWriteResult } from "./settings-transaction"
 import type { Origin } from "../../shared/contracts/results"
 import type { JsonObject } from "../../shared/contracts/json"
 import { freezeAgreement, agreementOrigin, type AgreementWrite } from "./consent-agreement"

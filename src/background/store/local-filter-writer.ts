@@ -170,7 +170,8 @@ import {
 import { executeLegacyStartup, type StartupExecutionResult } from "./legacy-execution"
 
 import { readSettingsView, type SettingsView } from "../../shared/model/settings-view"
-import { executeSharedSetting, type LocalSettingsWriteResult } from "./shared-setting-execution"
+import { executeSharedSetting } from "./shared-setting-execution"
+import type { LocalSettingsWriteResult } from "./settings-transaction"
 import { executeSetupDestination, executeSetupEdit, type SetupDestinationResult } from "./setup-edit-execution"
 import { autoAddFact, planAutoAddChoice, type AutoAddChoiceResult } from "./auto-add-choice"
 import {

@@ -1,7 +1,7 @@
 import { isJsonValue } from "../../shared/contracts/json"
 import { isFeatureSettingChange, type FeatureSettingChange } from "../../shared/contracts/shared-settings"
 import type { PresetConflict } from "../../shared/keys/bindings"
-import type { LocalSettingsWriteResult } from "./shared-setting-execution"
+import type { LocalSettingsWriteResult } from "./settings-transaction"
 import { executeSettingsMutation, type SettingsMutationDependencies } from "./feature-settings-mutation"
 import { planFeatureSetting, type FeatureAccess, type FeaturePlan } from "./feature-settings"
 import { commitFeatureProgress } from "./feature-settings-progress"

@@ -5,7 +5,7 @@ import { consentObject, isAgreement, readConsentDevice, type Agreement } from ".
 import { sameSyncJson } from "./sync-write-admission"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import type { LocalWriteStorage } from "./local-filter-writer"
-import type { LocalSettingsWriteResult } from "./shared-setting-execution"
+import type { LocalSettingsWriteResult } from "./settings-transaction"
 
 export const keySettingsProgressKey = "key-settings:progress"
 type Identity = { readonly v: 1; readonly kind: "key-settings-progress"; readonly id: string; readonly deviceId: string; readonly original: Agreement; readonly retired: readonly ShortcutId[] }

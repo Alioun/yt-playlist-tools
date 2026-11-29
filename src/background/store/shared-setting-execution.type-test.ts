@@ -1,4 +1,5 @@
-import { executeSharedSetting, type LocalSettingsWriteResult } from "./shared-setting-execution"
+import { executeSharedSetting } from "./shared-setting-execution"
+import type { LocalSettingsWriteResult } from "./settings-transaction"
 import type { SharedSettingChange } from "./settings-edit"
 import type { createStartingLocalFilterWriter } from "./local-filter-writer"
 import type { BrowserStartingOwner } from "../adapters/starting-owner"
