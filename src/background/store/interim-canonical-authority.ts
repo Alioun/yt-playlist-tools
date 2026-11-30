@@ -1,7 +1,6 @@
-import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { decodeSyncState } from "../../shared/model"
 import type { Snapshot } from "../../shared/model/settings-view"
-import { detachAgreement } from "./consent-agreement"
 import { readInterimInstallationHistory } from "./interim-installation"
 import { interimConversionKey, isInterimCanonicalKey, isInterimSourceKey } from "./interim-persistence"
 import { LEGACY_DELETE_KEYS } from "./legacy"
@@ -94,7 +93,7 @@ export function archiveConsent(archive: Snapshot<RetainedArchiveV5>) {
 }
 
 export function selectRecords(records: Readonly<Record<string, unknown>>, keep: (key: string) => boolean): JsonObject {
-  return detachAgreement(Object.fromEntries(Object.entries(records).filter(([key]) => keep(key)))) as JsonObject
+  return copyJson(Object.fromEntries(Object.entries(records).filter(([key]) => keep(key)))) as JsonObject
 }
 // Absence or archived authority needs the complete inventory, including the checkpoint.
 export function classifyRetainedAuthority(records: Readonly<Record<string, unknown>>): RetainedAuthorityClass {
@@ -122,13 +121,13 @@ export function currentAuthorityAnchor(records: JsonObject): AuthorityAnchorV5 |
   if (Object.hasOwn(records, pendingSyncJoinKey)) {
     const read = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
     if (read.kind !== "valid" || read.checkpoint.phase !== "off" || !isJsonObject(records[pendingSyncJoinKey])) return
-    join = { kind: "off", raw: detachAgreement(records[pendingSyncJoinKey]) }
+    join = { kind: "off", raw: copyJson(records[pendingSyncJoinKey]) }
   }
   return { canonical: selectRecords(records, isInterimCanonicalKey), history: history.history, join }
 }
 export function archiveFor(checkpoint: unknown): RetainedArchiveV5 | undefined {
   const read = readRetainedCheckpoint(checkpoint)
-  if (read.kind === "installation" && read.checkpoint.installation.kind === "installed") return detachAgreement({ kind: "installed-v3", checkpoint: checkpoint as InstalledRetainedV3 })
+  if (read.kind === "installation" && read.checkpoint.installation.kind === "installed") return copyJson({ kind: "installed-v3", checkpoint: checkpoint as InstalledRetainedV3 })
   if (read.kind === "recovery" && read.checkpoint.pending.kind === "none" && read.checkpoint.basis.checkpoint.v === 3 && read.checkpoint.basis.checkpoint.installation.kind === "installed")
-    return detachAgreement({ kind: "completed-v4", checkpoint: checkpoint as CompletedRecoveryV4 })
+    return copyJson({ kind: "completed-v4", checkpoint: checkpoint as CompletedRecoveryV4 })
 }

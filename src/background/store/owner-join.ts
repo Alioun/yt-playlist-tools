@@ -17,13 +17,13 @@ import {
   type SyncJoinSide,
   type JoinRemote
 } from "./sync-join-execution"
-import { agreementOrigin, detachAgreement } from "./consent-agreement"
+import { agreementOrigin } from "./consent-agreement"
 import type { JsonObject } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 import { pendingAccountRemovalKey } from "./account-removal-record"
 import type { UiOrigin, LocalFilterWriter } from "./local-filter-writer"
 import { snapshot, type Owner } from "./owner-coordinator"
-import { isJsonObject } from "../../shared/contracts/json"
+import { isJsonObject, copyJson } from "../../shared/contracts/json"
 
 type JoinCapture = {
   readonly origin: JsonObject
@@ -128,7 +128,7 @@ export function createOwnerJoin(owner: Owner) {
       joinReviews.set(review, {
         origin: caller,
         local: snapshot(localRead.records),
-        remote: detachAgreement(remote),
+        remote: copyJson(remote),
         revision: owner.ownerState.agreementRevision,
         remoteRevision: owner.ownerState.joinRemoteRevision,
         classification: classification.kind,

@@ -1,7 +1,7 @@
 import { parseDocumentKey } from "../../shared/model"
 import { createInterimRecoveryExecution } from "./interim-recovery-execution"
-import { agreementOrigin, detachAgreement } from "./consent-agreement"
-import { isJsonValue, isJsonObject } from "../../shared/contracts/json"
+import { agreementOrigin } from "./consent-agreement"
+import { isJsonValue, isJsonObject, copyJson } from "../../shared/contracts/json"
 import type { RecoveryUnavailable } from "./interim-recovery-record"
 import { repairedHistory, type Owner } from "./owner-coordinator"
 import type { LocalFilterWriter } from "./local-filter-writer"
@@ -80,8 +80,8 @@ export function createOwnerRecovery(owner: Owner) {
         !input.item.path.every(part => typeof part === "string" || (typeof part === "number" && Number.isSafeInteger(part) && part >= 0))
       )
         return Promise.resolve({ kind: "refused", reason: "invalid" })
-      const caller = detachAgreement(origin),
-        requested = { capture: input.capture, item: detachAgreement(input.item) }
+      const caller = copyJson(origin),
+        requested = { capture: input.capture, item: copyJson(input.item) }
       return recoveryTask(() => retainedRecovery.discard(caller, requested))
     },
     prepareInterimPlaylistRestore(origin, input) {
@@ -96,39 +96,39 @@ export function createOwnerRecovery(owner: Owner) {
         !input.item.path.every(part => typeof part === "string" || (typeof part === "number" && Number.isSafeInteger(part) && part >= 0))
       )
         return Promise.resolve({ kind: "refused", reason: "invalid" })
-      const caller = detachAgreement(origin),
-        requested = { capture: input.capture, item: detachAgreement(input.item) }
+      const caller = copyJson(origin),
+        requested = { capture: input.capture, item: copyJson(input.item) }
       return recoveryTask(() => retainedRecovery.preparePlaylist(caller, requested))
     },
     restoreInterimPlaylist(origin, input) {
       const captured = input && retainedRecovery.consumeChoice(input.choice)
       const key = input && typeof input.acct === "string" ? parseDocumentKey(`doc:setup:${input.acct}`) : undefined
       if (!agreementOrigin(origin) || key?.kind !== "setup") return Promise.resolve({ kind: "refused", reason: "invalid" })
-      const caller = detachAgreement(origin),
+      const caller = copyJson(origin),
         acct = key.acct
       return recoveryTask(() => retainedRecovery.restorePlaylist(caller, captured, acct))
     },
     cancelInterimPlaylistRestore: (_origin, choice) => retainedRecovery.cancelPlaylist(choice),
     resumeInterimPlaylistRestore(origin) {
       if (!agreementOrigin(origin)) return Promise.resolve({ kind: "refused", reason: "invalid" })
-      const caller = detachAgreement(origin)
+      const caller = copyJson(origin)
       return recoveryTask(() => retainedRecovery.resume(caller, "playlist-restore"))
     },
     prepareInterimFilterReplacement(origin, input) {
       if (!agreementOrigin(origin) || !input || !isJsonValue(input.item)) return Promise.resolve({ kind: "refused", reason: "invalid" })
-      const caller = detachAgreement(origin),
-        requested = { capture: input.capture, item: detachAgreement(input.item) }
+      const caller = copyJson(origin),
+        requested = { capture: input.capture, item: copyJson(input.item) }
       return recoveryTask(() => retainedRecovery.prepare(caller, requested))
     },
     replaceInterimFilter(origin, confirmation) {
       if (!agreementOrigin(origin)) return Promise.resolve({ kind: "refused", reason: "invalid" })
-      const caller = detachAgreement(origin)
+      const caller = copyJson(origin)
       return recoveryTask(() => retainedRecovery.replace(caller, confirmation))
     },
     cancelInterimFilterReplacement: (origin, confirmation) => retainedRecovery.cancel(origin, confirmation),
     resumeInterimFilterReplacement(origin) {
       if (!agreementOrigin(origin)) return Promise.resolve({ kind: "refused", reason: "invalid" })
-      const caller = detachAgreement(origin)
+      const caller = copyJson(origin)
       return recoveryTask(() => retainedRecovery.resume(caller))
     }
   }

@@ -1,7 +1,7 @@
-import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
-import { detachAgreement, freezeAgreement } from "./consent-agreement"
+import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
+import { freezeAgreement } from "./consent-agreement"
 import { sameSyncJson } from "./sync-write-admission"
-import { readRetainedInterim, jsonObject, dataRecord, copy, frozen, retainedAgreementDevice, type RetainedInterimRead, type RetainedAgreementV2, type RetainedInterim } from "./interim-persistence"
+import { readRetainedInterim, jsonObject, dataRecord, retainedAgreementDevice, type RetainedInterimRead, type RetainedAgreementV2, type RetainedInterim } from "./interim-persistence"
 import { deriveInterimInstallationEffect, readInterimInstallationHistory, retainedInstallationDifference, type RetainedInstallationV3, type ConfirmedRetainedAgreementV2 } from "./interim-installation"
 import { isRecord } from "../../shared/model/codec"
 import { CONSENT_VERSION } from "../../shared/model/documents"
@@ -34,7 +34,7 @@ import { decodeDevice, decodeSyncState, documentKey } from "../../shared/model"
 import { readSyncJoinCheckpoint } from "./sync-join-persistence"
 function json(raw: unknown): JsonObject {
   if (!isJsonObject(raw)) throw new TypeError("Recovery requires a JSON object")
-  return detachAgreement(raw)
+  return copyJson(raw)
 }
 function same(a: unknown, b: unknown): boolean {
   return isJsonValue(a) && isJsonValue(b) && sameSyncJson(a, b)
@@ -84,10 +84,10 @@ export function readRetainedCheckpoint(raw: unknown): RetainedCheckpointRead {
       ...raw,
       v: 3,
       kind: "retained-interim",
-      agreed: copy(raw.agreed as unknown as ConfirmedRetainedAgreementV2),
+      agreed: copyJson(raw.agreed as unknown as ConfirmedRetainedAgreementV2),
       installation: { kind: raw.installation.kind === "accepted" ? "accepted" : "installed", history: checked.history }
     }
-    return { kind: "installation", checkpoint: frozen(checkpoint) }
+    return { kind: "installation", checkpoint: freezeAgreement(checkpoint) }
   }
   if (version !== 2) return readRetainedInterim(raw)
   if (
@@ -120,10 +120,10 @@ export function readRetainedCheckpoint(raw: unknown): RetainedCheckpointRead {
     ...raw,
     v: 2,
     kind: "retained-interim",
-    retained: copy(raw.retained as unknown as RetainedInterim),
+    retained: copyJson(raw.retained as unknown as RetainedInterim),
     agreement: { kind: raw.agreement.kind === "accepted" ? "accepted" : "confirmed", effect: { consent, device } }
   }
-  return { kind: "agreement", checkpoint: frozen(checkpoint) }
+  return { kind: "agreement", checkpoint: freezeAgreement(checkpoint) }
 }
 
 export function readRetainedRecovery(raw: unknown): { readonly kind: "recovery"; readonly checkpoint: Snapshot<RetainedRecoveryV4> } | { readonly kind: "invalid" } {
@@ -215,17 +215,17 @@ function historicalAnchor(archive: Snapshot<RetainedArchiveV5>): { readonly cano
   const canonical = startingCanonical(basis)
   if (!canonical) return
   const initial: unknown = archive.kind === "installed-v3" ? basis.installation.history : archive.checkpoint.basis.history
-  let history = detachAgreement(initial) as RecoveryStoredObject
+  let history = copyJson(initial) as RecoveryStoredObject
   for (const resolution of archiveResolutions(archive)) {
     switch (resolution.kind) {
       case "discarded":
         break
       case "filter-replaced":
-        canonical[`doc:filter:${resolution.effect.key.acct}:${resolution.effect.key.playlist}`] = detachAgreement(resolution.effect.after)
+        canonical[`doc:filter:${resolution.effect.key.acct}:${resolution.effect.key.playlist}`] = copyJson(resolution.effect.after)
         history = resolution.effect.history.after
         break
       case "playlist-restored":
-        canonical[`doc:setup:${resolution.effect.key.acct}`] = detachAgreement(resolution.effect.after)
+        canonical[`doc:setup:${resolution.effect.key.acct}`] = copyJson(resolution.effect.after)
         history = resolution.effect.history.after
         break
       default: {
@@ -268,9 +268,9 @@ function readAnchor(raw: unknown, archive: Snapshot<RetainedArchiveV5>): Authori
   else if (raw.join.kind === "off" && exact(raw.join, ["kind", "raw"]) && isJsonObject(raw.join.raw)) {
     const read = readSyncJoinCheckpoint(raw.join.raw)
     if (read.kind !== "valid" || read.checkpoint.phase !== "off") return
-    join = { kind: "off", raw: detachAgreement(raw.join.raw) }
+    join = { kind: "off", raw: copyJson(raw.join.raw) }
   } else return
-  return { canonical: detachAgreement(raw.canonical), history: checked.history, join }
+  return { canonical: copyJson(raw.canonical), history: checked.history, join }
 }
 function readHandoff(raw: unknown, archive: Snapshot<RetainedArchiveV5>): AuthorityHandoffV5 | undefined {
   if (!isJsonObject(raw) || !text(raw.handoffId) || !text(raw.sourceEpoch)) return
@@ -328,7 +328,7 @@ export function readCanonicalAuthorityRecord(raw: unknown): CanonicalAuthorityRe
       ...raw,
       v: 5,
       kind: "retained-interim",
-      archive: { kind: archive.kind, checkpoint: detachAgreement(raw.archive as JsonObject).checkpoint },
+      archive: { kind: archive.kind, checkpoint: copyJson(raw.archive as JsonObject).checkpoint },
       handoff,
       resolutions,
       pending

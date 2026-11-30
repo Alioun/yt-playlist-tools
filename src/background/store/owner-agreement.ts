@@ -6,7 +6,6 @@ import { classifySyncJoin, syncJoinDecision } from "./sync-join-execution"
 import {
   agreementOrigin,
   agreementAccess,
-  detachAgreement,
   freezeAgreement,
   parseAgreementChoice,
   readCanonicalAgreement,
@@ -20,7 +19,7 @@ import {
   type AgreementWrite
 } from "./consent-agreement"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
-import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { planSyncWrite, sameSyncJson } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import { interimConversionKey, retainedAgreementDevice, isInterimCanonicalKey, isInterimSourceKey, type RetainedAgreementV2, type InterimPersistenceSnapshot } from "./interim-persistence"
@@ -66,7 +65,7 @@ export function createOwnerAgreement(owner: Owner) {
         owner.ownerState.agreementRevision++
         return { kind: "invalid", field: "records" }
       }
-      retained = detachAgreement(raw)
+      retained = copyJson(raw)
       const selected = (keep: (name: string) => boolean) => Object.fromEntries(Object.entries(records).filter(([name]) => keep(name)))
       const checkpoint = Object.hasOwn(records, interimConversionKey) ? { kind: "present", value: records[interimConversionKey] } : { kind: "absent" }
       if (
@@ -248,7 +247,7 @@ export function createOwnerAgreement(owner: Owner) {
     if (owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("feature", "key")) return owner.ownerCommands.consent.heldAgree(origin, input)
     const accessDescriptor = input && typeof input === "object" ? Object.getOwnPropertyDescriptor(input, "access") : undefined
     const access = Promise.resolve(accessDescriptor && "value" in accessDescriptor ? accessDescriptor.value : undefined).then(
-      value => ({ kind: "observed", value: agreementAccess(value) ? detachAgreement(value) : undefined }) as const,
+      value => ({ kind: "observed", value: agreementAccess(value) ? copyJson(value) : undefined }) as const,
       error => ({ kind: "rejected", error }) as const
     )
     let at: number
@@ -292,7 +291,7 @@ export function createOwnerAgreement(owner: Owner) {
         const permission = await access
         if (permission.kind === "rejected") return { kind: "failed", stage: "before-set", error: permission.error }
         if (!agreementAccess(permission.value)) return { kind: "refused", reason: "invalid" }
-        const observedAccess = detachAgreement(permission.value)
+        const observedAccess = copyJson(permission.value)
         const action = { choice, access: observedAccess, displayedVersion }
         if (!isJsonObject(action)) return { kind: "refused", reason: "invalid" }
         try {

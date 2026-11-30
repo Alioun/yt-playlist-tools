@@ -1,7 +1,7 @@
-import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { documentKey } from "../../shared/model"
 import type { Origin } from "../../shared/contracts/results"
-import { agreementOrigin, detachAgreement, type AgreementWrite } from "./consent-agreement"
+import { agreementOrigin, type AgreementWrite } from "./consent-agreement"
 import { readConsentDevice, sameConsentValue as same, freezeConsentValue, type Agreement } from "./consent-withdrawal"
 import type { RecoveryHost } from "./interim-recovery-execution"
 import { interimConversionKey, type InterimPersistenceSnapshot } from "./interim-persistence"
@@ -94,7 +94,7 @@ export type ExactRetainedPlaylistPermit = { readonly [exactPlaylist]: true }
 
 function json(raw: unknown): JsonObject {
   if (!isJsonObject(raw)) throw new TypeError("Expected complete JSON object")
-  return detachAgreement(raw)
+  return copyJson(raw)
 }
 function ledgerFor(records: JsonObject, deviceId: string): ConsentJobs {
   const ledger = retainedLedgerFor(records, deviceId)
@@ -446,7 +446,7 @@ function createWithdrawnDocumentRecovery<D extends DocumentTypes, View extends D
     expectedSnapshots: { readonly explicit: unknown; readonly startup: unknown } | undefined
   function observedSnapshot(channel: "explicit" | "startup", value: unknown) {
     if (snapshots.has(channel) && !same(snapshots.get(channel), value) && !(expectedSnapshots && same(expectedSnapshots[channel], value))) epoch++
-    snapshots.set(channel, isJsonValue(value) ? detachAgreement(value) : null)
+    snapshots.set(channel, isJsonValue(value) ? copyJson(value) : null)
     return value
   }
   let closed = false

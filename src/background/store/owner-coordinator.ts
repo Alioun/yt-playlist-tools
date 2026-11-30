@@ -6,9 +6,9 @@ import { cacheDeviceAuthority } from "./playlist-cache"
 import { readConsentDevice, sameConsentValue } from "./consent-withdrawal"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
 import type { SyncJoinHost } from "./sync-join-execution"
-import { detachAgreement, type AgreementResult, type AgreementReview } from "./consent-agreement"
+import { type AgreementResult, type AgreementReview } from "./consent-agreement"
 import { readFirstEditProvenance } from "./first-edit-provenance"
-import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, type JsonValue, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { AutoAddChoiceChange, AutoAddLifetime } from "../../shared/contracts/auto-add-choice"
@@ -208,16 +208,16 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
   if (rawStartup)
     startup = {
       ...rawStartup,
-      context: detachAgreement(rawStartup.context),
+      context: copyJson(rawStartup.context),
       async readInterimSnapshot() {
         const raw = await rawStartup.readInterimSnapshot()
         if (!isJsonValue(raw)) {
           ownerState.agreementRevision++
           return raw
         }
-        const current = detachAgreement(raw)
+        const current = copyJson(raw)
         if (observedInterimSnapshot && !agreementSame(observedInterimSnapshot, current)) ownerState.agreementRevision++
-        observedInterimSnapshot = detachAgreement(current)
+        observedInterimSnapshot = copyJson(current)
         return current
       }
     }
@@ -241,7 +241,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
         agreementSame(read.checkpoint.handoff, active.checkpoint.handoff) &&
         coversArchivedSource(full, read.checkpoint)
       if (valid && read.kind === "authority") {
-        active.record = detachAgreement(full[interimConversionKey] as JsonValue)
+        active.record = copyJson(full[interimConversionKey] as JsonValue)
         active.checkpoint = read.checkpoint
         expectedAuthorityRecord = undefined
       }
@@ -388,7 +388,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
     },
     set: items => rawLocal.set(items)
   }
-  const agreementCreation = startup ? detachAgreement(startup.context) : undefined
+  const agreementCreation = startup ? copyJson(startup.context) : undefined
   const agreementReviews = new WeakMap<AgreementReview, ReviewCapture>()
   function fencedSession(session: Extract<AccountRemovalHost, { kind: "fixture" }>["session"]): typeof session {
     return {

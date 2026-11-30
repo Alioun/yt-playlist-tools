@@ -19,12 +19,12 @@ import {
   type SyncMeta
 } from "../../shared/model"
 import type { JsonObject } from "../../shared/contracts/json"
-import { agreementAccess, detachAgreement, prepareCanonicalAgreement, readCanonicalAgreement, parseAgreementChoice, type PageFeatureId, type AgreementAccess } from "./consent-agreement"
+import { agreementAccess, prepareCanonicalAgreement, readCanonicalAgreement, parseAgreementChoice, type PageFeatureId, type AgreementAccess } from "./consent-agreement"
 import type { MigrationContext } from "./legacy-startup"
 import { readFirstEditProvenance, prepareFirstEditHistory } from "./first-edit-provenance"
 import { sameSyncJson } from "./sync-write-admission"
 import { removalProgressShards } from "./account-removal-record"
-import { isJsonObject } from "../../shared/contracts/json"
+import { isJsonObject, copyJson } from "../../shared/contracts/json"
 
 export const pendingSyncJoinKey = "pending:sync-join"
 export type SyncJoinSide = "use-synced" | "use-this-browser"
@@ -119,7 +119,7 @@ export type SyncJoinCheckpointV2 = { readonly v: 2 } & JoinCheckpointBody
 export type SyncJoinCheckpoint = { readonly v: 1 | 2 } & JoinCheckpointBody
 export function joinJson(raw: unknown): JsonObject {
   if (!isJsonObject(raw)) throw new TypeError("Invalid join JSON")
-  return detachAgreement(raw)
+  return copyJson(raw)
 }
 export function joinStored(records: JsonObject, name: string): StoredJoinObject {
   return Object.hasOwn(records, name) ? { kind: "present", value: joinJson(records[name]) } : { kind: "absent" }
@@ -465,13 +465,13 @@ function agreement(raw: unknown): JoinAgreementFacts | undefined {
     platform: { browser: platform.browser, os: platform.os },
     commands: context.commands.map(x => {
       if (!isJsonObject(x) || typeof x.command !== "string" || !isKey(x.key)) throw new TypeError("Invalid command")
-      return { command: x.command, key: detachAgreement(x.key) }
+      return { command: x.command, key: copyJson(x.key) }
     })
   }
 
   return choice.kind === "first-run"
-    ? { kind: choice.kind, selected: choice.selected, access: detachAgreement(raw.access), consent, context: migration, reservedUnclaimed: reserved }
-    : { kind: choice.kind, selected: choice.selected, percentage: choice.percentage, access: detachAgreement(raw.access), consent, context: migration, reservedUnclaimed: reserved }
+    ? { kind: choice.kind, selected: choice.selected, access: copyJson(raw.access), consent, context: migration, reservedUnclaimed: reserved }
+    : { kind: choice.kind, selected: choice.selected, percentage: choice.percentage, access: copyJson(raw.access), consent, context: migration, reservedUnclaimed: reserved }
 }
 function reconcileEffect(raw: JsonObject, device: StoredJoinObject, history: StoredJoinObject): ReconcileEffect | undefined {
   if (!isJsonObject(raw.basis) || !exactKeys(raw.basis, ["kind", "priorDebt", "localDocuments", "remoteDocuments", "metadataBefore"]) || raw.basis.kind !== "outbound-drift") return
@@ -739,7 +739,7 @@ export function readSyncJoinCheckpoint(
       }
       if (fixed) checkpoint = { v, kind: "sync-join", phase: "choice", lastJoined: raw.lastJoined, observedMetadata: joinJson(raw.observedMetadata), suspended: fixed }
     }
-    return checkpoint ? { kind: "valid", checkpoint: detachAgreement(checkpoint), raw: joinJson(raw) } : { kind: "invalid" }
+    return checkpoint ? { kind: "valid", checkpoint: copyJson(checkpoint), raw: joinJson(raw) } : { kind: "invalid" }
   } catch {
     return { kind: "invalid" }
   }

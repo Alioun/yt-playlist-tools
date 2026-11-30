@@ -21,7 +21,7 @@ import {
   type Setup,
   LAST_ACCOUNT_KEY
 } from "../../shared/model"
-import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject, type JsonValue, copyJson } from "../../shared/contracts/json"
 import type { ImportPlan } from "../../shared/settings-file"
 import { filterShape, settingsShape, setupShape, type project } from "../../shared/settings-file/shape"
 import { planSetupRemoval, type SetupRemoval } from "./accounts"
@@ -78,13 +78,6 @@ export type SettingsImportPlanResult =
   | SettingsImportPlan
   | { readonly kind: "refused"; readonly reason: "invalid" | "update-needed" | "sync-full" }
   | { readonly kind: "unavailable"; readonly reason: "inventory" | "device" | "history" | "session" | "sync-facts" | "stamp" }
-function copy(value: JsonValue): JsonValue {
-  if (value === null || typeof value !== "object") return value
-  return Array.isArray(value) ? value.map(copy) : copyObject(value)
-}
-function copyObject(value: JsonObject): JsonObject {
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copy(child)]))
-}
 
 type BodyShape = Parameters<typeof project>[0]
 // Dictionaries replace their members. Rows retain extensions only when their domain identity survives.
@@ -172,14 +165,14 @@ export function planSettingsImport(input: SettingsImportPlanInput): SettingsImpo
     input.parsed.replacement.absentAccounts !== "keep"
   )
     return invalid
-  const local = copyObject(input.local),
-    session = copyObject(input.session)
+  const local = copyJson(input.local),
+    session = copyJson(input.session)
   const ready = readConsentDevice(local)
   if (ready.kind !== "supported") return { kind: "unavailable", reason: "device" }
   const deviceId = ready.device.id
   if (ready.device.syncOn !== (input.sync.kind === "on") || (input.sync.kind === "on" && !isJsonObject(input.sync.records))) return { kind: "unavailable", reason: "sync-facts" }
   if (!Number.isSafeInteger(input.at) || input.at < 0) return { kind: "unavailable", reason: "stamp" }
-  const sync: ImportSyncFacts = input.sync.kind === "off" ? { kind: "off" } : { kind: "on", records: copyObject(input.sync.records) }
+  const sync: ImportSyncFacts = input.sync.kind === "off" ? { kind: "off" } : { kind: "on", records: copyJson(input.sync.records) }
   let joined: string | null = null
   try {
     if (Object.hasOwn(local, "sync")) {
@@ -281,7 +274,7 @@ export function planSettingsImport(input: SettingsImportPlanInput): SettingsImpo
     const allWrites: Put[] = [first]
     const cleanups: ImportAccountCleanup[] = [],
       sessionEffects: RemovalSessionEffect[] = []
-    let expectedSession = copyObject(session)
+    let expectedSession = copyJson(session)
     for (const entry of input.parsed.accounts) {
       const setupKey: DocumentKey = { kind: "setup", acct: entry.account }
       const setupBefore = addressed.get(documentKey(setupKey))
@@ -351,7 +344,7 @@ export function planSettingsImport(input: SettingsImportPlanInput): SettingsImpo
       preparedHistory.kind === "unchanged" && syncPlan.kind === "on" && syncPlan.admission.repairs.length > 0 && isJsonObject(effectiveHistory)
         ? { kind: "set", sync: effectiveHistory }
         : preparedHistory
-    const expectedLocal = copyObject(local)
+    const expectedLocal = copyJson(local)
     for (const change of changes) {
       const name = documentKey(change.key)
       if (change.kind === "put") expectedLocal[name] = change.document

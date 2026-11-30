@@ -1,7 +1,7 @@
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import { DOCUMENT_VERSION, decodeDocument, decodeSettings, type Device, type Settings } from "../../shared/model"
 import { readSettingsView, type Snapshot } from "../../shared/model/settings-view"
-import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject, copyJson } from "../../shared/contracts/json"
 import type { ChangeResult } from "../../shared/contracts/results"
 import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
 import { planSyncWrite, sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
@@ -59,7 +59,7 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
       const complete = await deps.local.get(null)
       if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
       if (!isJsonObject(complete) || !sameSyncJson(readSettingsSnapshot(complete), baseline)) return { kind: "unavailable", reason: "stale" }
-      const admission = planSyncWrite({ local: copyObject(complete), sync: await deps.sync.get(), intent: { kind: "unchanged", key: { kind: "settings" } } })
+      const admission = planSyncWrite({ local: copyJson(complete), sync: await deps.sync.get(), intent: { kind: "unchanged", key: { kind: "settings" } } })
       if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
       if (admission.kind === "unavailable") return unavailable
       if (admission.kind === "refused") return { kind: "result", result: { refused: admission.reason } }
@@ -73,7 +73,7 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
       if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
       if (!isJsonObject(records) || !sameSyncJson(readSettingsSnapshot(records), baseline)) return { kind: "unavailable", reason: "stale" }
     }
-    const snapshot = copyObject(records)
+    const snapshot = copyJson(records)
     const raw = baseline["doc:settings"]
     const envelope = { ...(isJsonObject(raw) ? raw : {}), v: DOCUMENT_VERSION, gen: deps.generation(), at: deps.now(), by: ready.device.id, data: body.data }
     if ("deleted" in envelope) delete envelope.deleted
@@ -97,7 +97,7 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
     const before = await deps.local.get(["schema", "device", "sync", "doc:settings"])
     if (!isJsonObject(before) || !sameSyncJson(readSettingsSnapshot(before), baseline)) return { kind: "unavailable", reason: "stale" }
     if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
-    if (commit) return await commit(copyObject(snapshot), items)
+    if (commit) return await commit(copyJson(snapshot), items)
     try {
       await deps.local.set(items)
     } catch (error) {
@@ -116,15 +116,6 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
   }
 }
 
-function copy(value: JsonValue): JsonValue {
-  if (value === null || typeof value !== "object") return value
-  return Array.isArray(value) ? value.map(copy) : copyObject(value)
-}
-
-function copyObject(value: JsonObject): JsonObject {
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copy(child)]))
-}
-
 function readSettingsSnapshot(records: JsonObject): JsonObject {
-  return copyObject(Object.fromEntries(Object.entries(records).filter(([key]) => ["schema", "device", "sync", "doc:settings"].includes(key))))
+  return copyJson(Object.fromEntries(Object.entries(records).filter(([key]) => ["schema", "device", "sync", "doc:settings"].includes(key))))
 }

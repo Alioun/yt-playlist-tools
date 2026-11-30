@@ -1,4 +1,4 @@
-import { isJsonValue } from "../../shared/contracts/json"
+import { isJsonValue, copyJson } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 import {
   dataRecord,
@@ -8,7 +8,6 @@ import {
   jsonObject,
   readRetainedInterim,
   retainedAgreementDevice,
-  copy,
   interimConversionKey,
   hasInterimEvidence,
   conversionContext,
@@ -238,7 +237,7 @@ export async function executeInterimRetention(deps: {
       try {
         const raw = await deps.local.get(null)
         if (!jsonObject(raw)) return { kind: "invalid", reason: "snapshot" }
-        const records = copy(raw),
+        const records = copyJson(raw),
           current = await deps.snapshot()
         if (deps.isStopped()) return { kind: "stale", reason: "stopped" }
         if (snapshotIssue(current)) return { kind: "invalid", reason: "snapshot" }
@@ -268,7 +267,7 @@ export async function executeInterimRetention(deps: {
       try {
         const raw = await deps.local.get(null)
         if (!jsonObject(raw)) return { kind: "invalid", reason: "snapshot" }
-        const records = copy(raw),
+        const records = copyJson(raw),
           history = recoveryHistory(records),
           current = await deps.snapshot()
         if (deps.isStopped()) return { kind: "stale", reason: "stopped" }
@@ -293,7 +292,7 @@ export async function executeInterimRetention(deps: {
       try {
         const rawRecords = await deps.local.get(null)
         if (!jsonObject(rawRecords)) return { kind: "invalid", reason: "snapshot" }
-        const records = copy(rawRecords)
+        const records = copyJson(rawRecords)
         const history = readInterimInstallationHistory(records)
         if (history.kind !== "history") return { kind: "stale", reason: "history" }
         const selectedMap = (keep: (key: string) => boolean) => Object.fromEntries(Object.entries(records).filter(([key]) => keep(key)))
@@ -318,10 +317,10 @@ export async function executeInterimRetention(deps: {
       : { kind: "retained-but-held", checkpoint: read.checkpoint, observation: { kind: "existing" } }
   }
   if (!hasInterimEvidence(initial.source)) return { kind: "not-interim" }
-  initial = copy(initial)
+  initial = copyJson(initial)
   const suppliedContext = deps.context(initial)
   if (!conversionContext(suppliedContext)) return { kind: "invalid", reason: "context" }
-  const context = copy(suppliedContext)
+  const context = copyJson(suppliedContext)
   if (!jsonObject(initial.source) || !jsonObject(initial.canonical)) return { kind: "invalid", reason: "snapshot" }
   const base = { source: initial.source, canonical: initial.canonical, historicalAuthorization: initial.historicalAuthorization, priorCredentialPresence: initial.priorCredentialPresence }
   const outcome = planInterimConversion(inputFor(base), context)
@@ -350,7 +349,7 @@ export async function executeInterimRetention(deps: {
   if (preflight.checkpoint.kind !== "absent") return { kind: "stale", reason: "checkpoint" }
   let observation: WriteObservation = { kind: "resolved" }
   try {
-    await deps.local.set({ [interimConversionKey]: copy(intended) })
+    await deps.local.set({ [interimConversionKey]: copyJson(intended) })
   } catch (error) {
     observation = { kind: "rejected", error }
   }

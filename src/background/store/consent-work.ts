@@ -1,5 +1,4 @@
-import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
-import { detachAgreement } from "./consent-agreement"
+import { isJsonValue, type JsonObject, type JsonValue, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { sameConsentValue as sameValue, readConsentDevice, freezeConsentValue, type Agreement } from "./consent-withdrawal"
 import { keySettingsProgressKey, keySettingsWork, readKeySettingsProgress, type KeySettingsWorkView } from "./key-settings-progress"
 import { featureProgressKey, featureProgressWork, readFeatureProgress, type FeatureProgressView } from "./feature-settings-progress"
@@ -53,7 +52,7 @@ import { importJson, readSettingsImport, settingsImportKey } from "./settings-im
 
 function json(raw: unknown): JsonObject {
   if (!isJsonObject(raw)) throw new TypeError("Expected complete JSON object")
-  return detachAgreement(raw)
+  return copyJson(raw)
 }
 
 export type HeldJobSelection = { readonly kind: "held-job-selection" }

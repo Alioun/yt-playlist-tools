@@ -1,7 +1,7 @@
 import { readInterimInstallationHistory, retainedInstallationDifference, type RetainedInstallationV3 } from "./interim-installation"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
-import { agreementOrigin, detachAgreement, freezeAgreement } from "./consent-agreement"
-import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
+import { agreementOrigin, freezeAgreement } from "./consent-agreement"
+import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import {
@@ -87,7 +87,7 @@ export function createOwnerAuthority(owner: Owner) {
     const after = authorityBlocked()
     if (after) return after
     if (!isJsonObject(records) || !isJsonValue(raw)) return authorityUnavailable("inventory")
-    const retained = detachAgreement(raw)
+    const retained = copyJson(raw)
     const selected = (keep: (key: string) => boolean) => Object.fromEntries(Object.entries(records).filter(([key]) => keep(key)))
     const present = Object.hasOwn(records, interimConversionKey) ? { kind: "present", value: records[interimConversionKey] } : { kind: "absent" }
     if (
@@ -118,7 +118,7 @@ export function createOwnerAuthority(owner: Owner) {
       archive = archiveFor(records[interimConversionKey])
     } else if (read.kind === "authority") {
       if (!coversArchivedSource(records, read.checkpoint)) return authorityUnavailable("stale")
-      const archived: unknown = detachAgreement<unknown>(read.checkpoint.archive)
+      const archived: unknown = copyJson<unknown>(read.checkpoint.archive)
       archive = archived as RetainedArchiveV5
     } else return authorityUnavailable("retention")
     if (!archive) return authorityUnavailable("retention")

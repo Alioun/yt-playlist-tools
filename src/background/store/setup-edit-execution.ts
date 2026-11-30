@@ -1,6 +1,6 @@
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import { DOCUMENT_VERSION, decodeDocument, decodeSetup, documentKey, type AccountKey } from "../../shared/model"
-import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject, copyJson } from "../../shared/contracts/json"
 import type { ChangeResult } from "../../shared/contracts/results"
 import type { executeSharedSetting } from "./shared-setting-execution"
 import { deferSyncDocument, sameSyncJson } from "./sync-write-admission"
@@ -23,15 +23,6 @@ export type SetupEditPorts = Parameters<typeof executeSharedSetting>[0] & {
   readonly remove: (capture: RemovalCapture, expectedRecords: JsonObject) => Promise<RemovalResult>
 }
 
-function copy(value: JsonValue): JsonValue {
-  if (value === null || typeof value !== "object") return value
-  return Array.isArray(value) ? value.map(copy) : copyObject(value)
-}
-
-function copyObject(value: JsonObject): JsonObject {
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copy(child)]))
-}
-
 export async function executeSetupDestination(deps: SetupEditPorts, change: SetupDestinationChange): Promise<SetupDestinationResult> {
   return executeSetupEdit(deps, change.acct, records => planSetupDestination({ records, change }))
 }
@@ -47,7 +38,7 @@ export async function executeSetupEdit(deps: SetupEditPorts, acct: AccountKey, p
     const ready = deps.authority(records)
     if (ready.kind !== "ready") return { kind: "unavailable", reason: ready.reason === "account-context" ? "sync-writer-required" : ready.reason }
     if (!isJsonObject(records)) return invalid
-    const before = copyObject(records)
+    const before = copyJson(records)
     const plan = planEdit(before)
     switch (plan.kind) {
       case "invalid":
@@ -112,7 +103,7 @@ export async function executeSetupEdit(deps: SetupEditPorts, acct: AccountKey, p
     const current = await deps.local.get(null)
     if (deps.disposed()) return stopped
     if (!isJsonObject(current) || !sameSyncJson(current, before)) return { kind: "unavailable", reason: "stale" }
-    const expected = copyObject({ ...before, ...items })
+    const expected = copyJson({ ...before, ...items })
     try {
       await deps.local.set(items)
     } catch (error) {

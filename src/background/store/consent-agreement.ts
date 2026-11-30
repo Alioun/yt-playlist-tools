@@ -1,7 +1,7 @@
 import type { SyncJoinReview, SyncJoinPreparation, SyncJoinResult } from "./sync-join-execution"
 import type { Origin } from "../../shared/contracts/results"
 import type { FeatureId } from "../../shared/contracts/vocabulary"
-import { isJsonObject, type JsonObject } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject, copyJson } from "../../shared/contracts/json"
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION, DecodeError, decodeDevice, decodeSyncState, readStoredUnclaimed, isShortcutId, type Device, type Settings, type ShortcutId } from "../../shared/model"
 import { readSettingsView, type Snapshot } from "../../shared/model/settings-view"
 import { applyPresets, type PresetConflict } from "../../shared/keys/bindings"
@@ -123,12 +123,8 @@ export type AgreementResult =
       readonly write: AgreementWrite
       readonly cause: { readonly kind: "readback" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown }
     }
-export function detachAgreement<T>(raw: T): T {
-  if (raw === null || typeof raw !== "object") return raw
-  return (Array.isArray(raw) ? raw.map(detachAgreement) : Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, detachAgreement(value)]))) as T
-}
 export function freezeAgreement<T>(raw: T): Snapshot<T> {
-  const copy = detachAgreement(raw)
+  const copy = copyJson(raw)
   const pending: unknown[] = [copy]
   while (pending.length) {
     const value = pending.pop()
@@ -270,7 +266,7 @@ export function prepareCanonicalAgreement(input: {
 }): CanonicalAgreementPlan | AgreementUnavailable | Extract<AgreementResult, { kind: "refused" }> {
   const { records, state, choice, access, consent, context } = input
   const invalid = { kind: "refused", reason: "invalid" } as const
-  let settings = detachAgreement(state.settings) as Settings
+  let settings = copyJson(state.settings) as Settings
   const original = prepareDocumentBody({ kind: "settings", data: settings })
   if (original.kind !== "prepared") return invalid
   const applications: AgreementApplication[] = [],
@@ -314,7 +310,7 @@ export function prepareCanonicalAgreement(input: {
       if (feature === "shortcuts" && !context) return { kind: "unavailable", reason: "creation-context" }
       if (feature === "shortcuts" && (!context || !isShortcutId(context.shortcutId) || reserved.has(context.shortcutId) || settings.shortcuts.list.length >= 20)) return invalid
       const preset = applyPresets(settings, feature === "shortcuts" && context ? { feature, shortcutId: context.shortcutId, reservedShortcutIds: reserved } : { feature: "music-keys" })
-      settings = detachAgreement(preset.settings) as Settings
+      settings = copyJson(preset.settings) as Settings
       blocked.push(...preset.blocked)
     }
     if (on && feature === "music-actions" && !settings.musicActions.preset) settings.musicActions = { ...settings.musicActions, preset: true }

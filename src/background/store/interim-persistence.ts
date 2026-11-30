@@ -1,4 +1,4 @@
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, copyJson } from "../../shared/contracts/json"
 import { isRecord } from "../../shared/model/codec"
 import { isKey } from "../../shared/model/keys"
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION } from "../../shared/model/documents"
@@ -9,6 +9,7 @@ import type { Snapshot } from "../../shared/model/settings-view"
 import type { StartupHost } from "./legacy-execution"
 import { planInterimConversion, type HistoricalFact, type InterimConversionContext, type InterimConversionInput, type InterimConversionPlan } from "./interim-conversion"
 import { sameSyncJson } from "./sync-write-admission"
+import { freezeAgreement } from "./consent-agreement"
 
 export const interimConversionKey = "interimConversion"
 const markers = ["savedAccountKeys", "sessionConsent", "sessionGeneration", "legacyClaimed"]
@@ -113,23 +114,6 @@ export function conversionContext(raw: unknown): raw is InterimConversionContext
     return false
   return dataRecord(raw.documentGenerations) && Object.entries(raw.documentGenerations).every(([key, gen]) => parseDocumentKey(key) && typeof gen === "string" && gen.trim() !== "")
 }
-export function copy<T>(value: T): T {
-  // Callers validate JSON before copying, so no serialization hook can run.
-  if (value === null || typeof value !== "object") return value
-  const result = Array.isArray(value) ? value.map(child => copy(child)) : Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copy(child)]))
-  return result as T
-}
-export function frozen<T>(value: T): Snapshot<T> {
-  const cloned = copy(value)
-  const pending: unknown[] = [cloned]
-  while (pending.length) {
-    const next = pending.pop()
-    if (next === null || typeof next !== "object") continue
-    pending.push(...Object.values(next))
-    Object.freeze(next)
-  }
-  return cloned as Snapshot<T>
-}
 export function inputFor(saved: Pick<RetainedInterim, "source" | "canonical" | "historicalAuthorization" | "priorCredentialPresence">): InterimConversionInput {
   return {
     schema: saved.canonical.schema,
@@ -177,7 +161,7 @@ export function readRetainedInterim(raw: unknown): RetainedInterimRead {
   // Full current-converter equality above validates the stored outcome, including reviewFacts.
   const context: InterimConversionContext = raw.context
   const checkpoint: RetainedInterim = { ...raw, ...base, v: 1, kind: "retained-interim", context, outcome, recovery }
-  return { kind: "valid", checkpoint: frozen(checkpoint) }
+  return { kind: "valid", checkpoint: freezeAgreement(checkpoint) }
 }
 export function retainedAgreementDevice(retained: Snapshot<RetainedInterim>, consent: NonNullable<Device["consent"]>): JsonObject | undefined {
   if (Object.hasOwn(retained.canonical, "schema") && Object.getOwnPropertyDescriptor(retained.canonical, "schema")?.value !== STORAGE_SCHEMA_VERSION) return
@@ -188,7 +172,7 @@ export function retainedAgreementDevice(retained: Snapshot<RetainedInterim>, con
   try {
     const device = decodeDevice(raw)
     if (device.consent && device.consent.v > CONSENT_VERSION) return
-    return { ...copy(raw), consent: { ...consent } }
+    return { ...copyJson(raw), consent: { ...consent } }
   } catch {
     return
   }

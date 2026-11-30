@@ -19,7 +19,7 @@ import {
   type ShortcutId
 } from "../../shared/model"
 import { readSettingsView, type Snapshot } from "../../shared/model/settings-view"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, copyJson } from "../../shared/contracts/json"
 import { changeAccountChoice, type AccountChoice } from "./accounts"
 import { normalizeSetupForWrite } from "../../shared/model/normalize"
 import { sameSyncJson } from "./sync-write-admission"
@@ -90,12 +90,6 @@ export function parseSetupDestinationChange(raw: unknown): SetupDestinationChang
   return Object.freeze({ acct, destination, expected, playlist })
 }
 
-function detach(value: JsonValue): JsonValue {
-  if (value === null || typeof value !== "object") return value
-  if (Array.isArray(value)) return value.map(detach)
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, detach(child)]))
-}
-
 function destinationOf(setup: Snapshot<Setup>, destination: SetupDestination): PlaylistId | null {
   const value = destination.kind === "shortcut" ? (Object.hasOwn(setup.targets, destination.shortcut) ? setup.targets[destination.shortcut] : null) : setup[fields[destination.kind]]
   return isPlaylistId(value) ? value : null
@@ -117,7 +111,7 @@ function readSetupDocument(records: Readonly<Record<string, unknown>>, acct: Acc
   if (raw === undefined) return { kind: "none" }
   if (!isJsonValue(raw)) return { kind: "invalid" }
   try {
-    const document = decodeDocument(detach(raw), decodeSetup)
+    const document = decodeDocument(copyJson(raw), decodeSetup)
     if (document.kind === "newer-version") return { kind: "newer-version" }
     return document.kind === "value" ? { kind: "live", setup: document.document.data } : { kind: "none" }
   } catch (error) {

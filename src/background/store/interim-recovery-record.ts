@@ -1,5 +1,4 @@
-import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
-import { detachAgreement } from "./consent-agreement"
+import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
 import {
   DOCUMENT_VERSION,
@@ -123,7 +122,7 @@ export type RetainedRecoveryV4 = {
 }
 function json(raw: unknown): JsonObject {
   if (!isJsonObject(raw)) throw new TypeError("Recovery requires a JSON object")
-  return detachAgreement(raw)
+  return copyJson(raw)
 }
 function same(a: unknown, b: unknown): boolean {
   return isJsonValue(a) && isJsonValue(b) && sameSyncJson(a, b)
@@ -157,7 +156,7 @@ export function recoveryHistory(records: JsonObject): RecoveryStoredObject | und
   } catch {
     return
   }
-  return { kind: "present", raw: detachAgreement(raw) }
+  return { kind: "present", raw: copyJson(raw) }
 }
 export function stored(raw: unknown): RecoveryStoredObject | undefined {
   if (!isJsonObject(raw)) return
@@ -193,7 +192,7 @@ export function recoveryLocatorIdentity(item: RecoveryLocator): string {
 }
 type ResolutionOccurrence = RecoveryDiscardResolution | { readonly kind: "filter-replaced" | "playlist-restored"; readonly effect: { readonly item: RecoveryLocator } }
 export function resolutionItem(resolution: ResolutionOccurrence): RecoveryLocator {
-  return detachAgreement(resolution.kind === "discarded" ? resolution.item : resolution.effect.item)
+  return copyJson(resolution.kind === "discarded" ? resolution.item : resolution.effect.item)
 }
 export function selectedOccurrence(original: Snapshot<RetainedInterim>, canonical: JsonObject, item: RecoveryLocator): RecoveryItem | undefined {
   const current = observation(original, canonical, "validated-occurrence"),
@@ -277,7 +276,7 @@ export function replacement(original: Snapshot<RetainedInterim>, canonical: Json
     const setup = decodeDocument(parent, decodeSetup),
       filter = decodeDocument(before, decodeFilter)
     if (setup.kind !== "value" || filter.kind !== "value") return unavailable("destination")
-    const retained: Filter = { mode: row.facts.mode, on: row.facts.on, channels: detachAgreement(row.facts.channels) }
+    const retained: Filter = { mode: row.facts.mode, on: row.facts.on, channels: copyJson(row.facts.channels) }
     const current = known(filter.document.data)
     if (same(current, retained)) return unavailable("already-present")
     const prepared = prepareDocumentBody({ kind: "filter", data: { ...before.data, ...retained } })
@@ -470,7 +469,7 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
     const setup = decodeDocument(raw.parent, decodeSetup),
       filter = decodeDocument(raw.before, decodeFilter)
     if (setup.kind !== "value" || filter.kind !== "value") return
-    const retained: Filter = { mode: row.facts.mode, on: row.facts.on, channels: detachAgreement(row.facts.channels) }
+    const retained: Filter = { mode: row.facts.mode, on: row.facts.on, channels: copyJson(row.facts.channels) }
     if (same(known(filter.document.data), retained)) return
     const prepared = prepareDocumentBody({ kind: "filter", data: { ...raw.before.data, ...retained } })
     const after = raw.after
@@ -525,9 +524,9 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
       kind: "filter-replacement",
       item,
       key,
-      parent: detachAgreement(raw.parent),
-      before: detachAgreement(raw.before),
-      after: detachAgreement(after),
+      parent: copyJson(raw.parent),
+      before: copyJson(raw.before),
+      after: copyJson(after),
       history: { before: beforeHistory, after: afterHistory },
       scope,
       admission
@@ -571,7 +570,7 @@ function validateRestoreHistory(raw: JsonObject, item: RecoveryLocator, key: Rec
   }
   if (!same(deriveHistory(beforeHistory, scope.kind === "syncing-browsers", admission.kind === "off" ? [] : admission.requiredRepairs), afterHistory)) return
   if (!isJsonObject(raw.before) || !isJsonObject(raw.after)) return
-  return { kind: "playlist-restore", item, key, before: detachAgreement(raw.before), after: detachAgreement(raw.after), history: { before: beforeHistory, after: afterHistory }, scope, admission }
+  return { kind: "playlist-restore", item, key, before: copyJson(raw.before), after: copyJson(raw.after), history: { before: beforeHistory, after: afterHistory }, scope, admission }
 }
 export function validateArchivedRestore(raw: unknown, original: Snapshot<RetainedInterim>, anchor: JsonObject): PlaylistRestoreEffect | undefined {
   try {

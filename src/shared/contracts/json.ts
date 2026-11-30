@@ -61,6 +61,12 @@ export function isJsonObject(value: unknown): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
 }
 
+// Callers validate the value as JSON first, so no serialization hook runs while it is copied.
+export function copyJson<T>(value: T): T {
+  if (value === null || typeof value !== "object") return value
+  return (Array.isArray(value) ? value.map(copyJson) : Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copyJson(child)]))) as T
+}
+
 export function parseJsonText(text: unknown): JsonParseResult {
   if (typeof text !== "string") return { ok: false }
   try {

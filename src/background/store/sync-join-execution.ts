@@ -20,7 +20,6 @@ import {
 } from "../../shared/model"
 import type { Origin } from "../../shared/contracts/results"
 import type { JsonObject } from "../../shared/contracts/json"
-import { detachAgreement } from "./consent-agreement"
 import { encodeSyncDocument, projectSyncWrite, type SyncItem } from "./sync-codec"
 import { readSyncInventory } from "./sync-inventory"
 import { sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
@@ -53,7 +52,7 @@ import {
   type AcceptedJoinEffect
 } from "./sync-join-persistence"
 import { removalProgressShards } from "./account-removal-record"
-import { isJsonObject } from "../../shared/contracts/json"
+import { isJsonObject, copyJson } from "../../shared/contracts/json"
 export type UiOrigin = Extract<Origin, { kind: "ui" }>
 export type { SyncJoinSide } from "./sync-join-persistence"
 export type SyncJoinReview = { readonly kind: "sync-join-review" }
@@ -247,7 +246,7 @@ export function prepareJoinEffect(input: {
   try {
     const { local, remote, at } = input
     if (!Number.isSafeInteger(at) || at < 0) return { kind: "refused", reason: "invalid" }
-    const selection: JoinSelectionFacts = { localDocuments: joinDocuments(local), remoteDocuments: detachAgreement(remote.documents), decision: input.decision }
+    const selection: JoinSelectionFacts = { localDocuments: joinDocuments(local), remoteDocuments: copyJson(remote.documents), decision: input.decision }
     const used = new Set([...selection.localDocuments, ...selection.remoteDocuments].map(x => decodeStamp(x.document).gen))
     if (isJsonObject(local.sync) && typeof local.sync.joined === "string") used.add(local.sync.joined)
     if (remote.target.kind !== "empty") used.add(decodeSyncMeta(remote.target.metadata).id)

@@ -1,6 +1,5 @@
-import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { documentKey, parseDocumentKey, decodeSyncState, type AccountKey, type PlaylistId } from "../../shared/model"
-import { detachAgreement } from "./consent-agreement"
 import { sameConsentValue as same, freezeConsentValue } from "./consent-withdrawal"
 import type { RecoveryHost } from "./interim-recovery-execution"
 import { interimConversionKey, isInterimSourceKey, isInterimCanonicalKey, type InterimPersistenceSnapshot } from "./interim-persistence"
@@ -22,7 +21,7 @@ export type ObservationFailure = { readonly kind: "different" | "authority" | "s
 
 function json(raw: unknown): JsonObject {
   if (!isJsonObject(raw)) throw new TypeError("Expected complete JSON object")
-  return detachAgreement(raw)
+  return copyJson(raw)
 }
 export type Observation = { readonly records: JsonObject; readonly snapshot: InterimPersistenceSnapshot; readonly revision: number; readonly epoch: number }
 export class ObservationError extends Error {
@@ -68,7 +67,7 @@ export async function authorize(deps: Pick<ObservationSource, "host" | "stopped"
     const raw: unknown = await (host.kind === "fixture" ? host.authority.read() : undefined)
     stop(deps)
     if (tracker.authority !== undefined && !same(tracker.authority, raw)) tracker.revision++
-    tracker.authority = isJsonValue(raw) ? detachAgreement(raw) : null
+    tracker.authority = isJsonValue(raw) ? copyJson(raw) : null
     if (!isJsonObject(raw) || raw.kind !== "ready" || !isJsonObject(raw.authority)) throw new ObservationError({ kind: "authority" })
     const a = raw.authority,
       key = typeof a.acct === "string" ? parseDocumentKey(`doc:setup:${a.acct}`) : undefined
@@ -90,11 +89,11 @@ export async function authorize(deps: Pick<ObservationSource, "host" | "stopped"
   const first = await read(),
     at = tracker.revision
   stop(deps)
-  const owned = await host.ownership.lookup(detachAgreement(first))
+  const owned = await host.ownership.lookup(copyJson(first))
   stop(deps)
   const evidence = owned.kind === "fixture-owned" ? { authority: json(owned.authority), ids: [...owned.ownedPlaylistIds].sort(), lineage: Object.hasOwn(owned, "lineage") } : { kind: "unavailable" }
   if (tracker.ownership !== undefined && !same(tracker.ownership, evidence)) tracker.revision++
-  tracker.ownership = detachAgreement(evidence)
+  tracker.ownership = copyJson(evidence)
   const second = await read()
   if (
     owned.kind !== "fixture-owned" ||
@@ -176,7 +175,7 @@ export async function readPlaylistAccounts(deps: Pick<ObservationSource, "host" 
   accounts.sort((a, b) => (a.acct < b.acct ? -1 : a.acct > b.acct ? 1 : 0))
   const observed = valid ? accounts : null
   if (tracker.accounts !== undefined && !same(tracker.accounts, observed)) tracker.revision++
-  tracker.accounts = detachAgreement(observed)
+  tracker.accounts = copyJson(observed)
   if (!valid) throw new ObservationError({ kind: "authority" })
   return accounts
 }
@@ -188,11 +187,11 @@ export async function authorizePlaylist(deps: Pick<ObservationSource, "host" | "
     revision = tracker.revision
   if (!first) throw new ObservationError({ kind: "authority" })
   stop(deps)
-  const owned = await host.ownership.lookup(detachAgreement(first))
+  const owned = await host.ownership.lookup(copyJson(first))
   stop(deps)
   const evidence = owned.kind === "fixture-owned" ? { authority: json(owned.authority), ids: [...owned.ownedPlaylistIds].sort(), lineage: Object.hasOwn(owned, "lineage") } : { kind: "unavailable" }
   if (tracker.ownership !== undefined && !same(tracker.ownership, evidence)) tracker.revision++
-  tracker.ownership = detachAgreement(evidence)
+  tracker.ownership = copyJson(evidence)
   const second = await readPlaylistAccounts(deps, tracker)
   if (
     owned.kind !== "fixture-owned" ||

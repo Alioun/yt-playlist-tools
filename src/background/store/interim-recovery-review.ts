@@ -1,4 +1,4 @@
-import { isJsonValue, type JsonValue } from "../../shared/contracts/json"
+import { isJsonValue, type JsonValue, copyJson } from "../../shared/contracts/json"
 import { DecodeError, isRecord, type Decoder } from "../../shared/model/codec"
 import { decodeFilter } from "../../shared/model/decodeFilter"
 import { decodeSettings } from "../../shared/model/decodeSettings"
@@ -161,10 +161,6 @@ function dataRecord(raw: unknown): raw is Record<string, unknown> {
 }
 function ownValue(raw: unknown, key: string): unknown {
   return raw !== null && typeof raw === "object" ? Object.getOwnPropertyDescriptor(raw, key)?.value : undefined
-}
-function copyJson(value: JsonValue): JsonValue {
-  if (value === null || typeof value !== "object") return value
-  return Array.isArray(value) ? value.map(copyJson) : Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copyJson(child)]))
 }
 function selectedField(record: Record<string, unknown>, key: string): JsonValue | undefined {
   if (!Object.hasOwn(record, key)) return { kind: "missing" }

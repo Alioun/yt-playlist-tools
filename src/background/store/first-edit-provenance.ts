@@ -1,4 +1,4 @@
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, copyJson } from "../../shared/contracts/json"
 import { DecodeError } from "../../shared/model/codec"
 import { decodeSyncState } from "../../shared/model/decodeSyncState"
 import type { SyncState } from "../../shared/model/types"
@@ -9,18 +9,9 @@ export type FirstEditProvenance = { readonly kind: "unedited" } | { readonly kin
 
 export type FirstEditHistoryPatch = { readonly kind: "unchanged" } | { readonly kind: "set"; readonly sync: JsonObject } | { readonly kind: "unavailable"; readonly reason: "history" }
 
-function copy(value: JsonValue): JsonValue {
-  if (value === null || typeof value !== "object") return value
-  return Array.isArray(value) ? value.map(copy) : copyObject(value)
-}
-
-function copyObject(value: JsonObject): JsonObject {
-  return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copy(child)]))
-}
-
 function supported(raw: unknown): { raw: JsonObject; state: SyncState } | null {
   if (!isJsonValue(raw) || raw === null || typeof raw !== "object" || Array.isArray(raw)) return null
-  const detached = copyObject(raw)
+  const detached = copyJson(raw)
   try {
     const state = decodeSyncState(detached)
     if (state.everEdited === false && state.editedSinceOff) return null
