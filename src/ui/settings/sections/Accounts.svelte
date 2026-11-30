@@ -33,7 +33,7 @@
       <div class="flex items-center gap-3">
         {#if entry.setup.label?.avatar}<img src={entry.setup.label.avatar} alt="" class="size-8 rounded-full" />{/if}
         <div class="min-w-0 flex-1">
-          <p class="text-[14px] font-medium">{pageState.accountName(entry.acct)}{#if entry.setup.label?.handle} <span class="text-muted-foreground">{entry.setup.label.handle}</span>{/if}</p>
+          <p class="text-[14px] font-medium">{pageState.accountName(entry.acct)}{#if entry.setup.label?.handle}{" "}<span class="text-muted-foreground font-normal">{entry.setup.label.handle}</span>{/if}</p>
           <p class="text-muted-foreground text-[12.5px]">{entry.cache === null && count > 0
             ? i18n.message(i18n.plural(count) === "one" ? "autoAddList_syncOnly_one" : "autoAddList_syncOnly_other", { count: i18n.number(count), account: pageState.accountName(entry.acct) })
             : i18n.message(i18n.plural(count) === "one" ? "set_accounts_summary_one" : "set_accounts_summary_other", { count: i18n.number(count) })}</p>

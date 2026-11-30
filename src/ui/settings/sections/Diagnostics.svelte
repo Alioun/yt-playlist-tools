@@ -115,8 +115,8 @@
       <h3 class="text-[15px] font-semibold">{i18n.message("diag_reportHeading")}</h3>
       <Button size="sm" variant="outline" onclick={copy}>{copied ? i18n.message("diag_copied") : i18n.message("diag_copy")}</Button>
     </div>
-    <pre class="bg-muted overflow-x-auto rounded-lg p-3 font-mono text-[12px] leading-relaxed" data-report>{report}</pre>
-    <div class="mt-3 flex flex-wrap gap-3 text-[13.5px]">
+    <pre class="bg-muted overflow-x-auto rounded-lg break-words whitespace-pre-wrap p-3 font-mono text-[12px] leading-relaxed" data-report>{report}</pre>
+    <div class="mt-3 flex flex-wrap items-center gap-3 text-[13.5px]">
       <a class="text-primary hover:underline" href={knownProblems} target="_blank" rel="noreferrer">{i18n.message("diag_known")}</a>
       <Button size="sm" variant="outline" onclick={() => { reporting = "other" }}>{i18n.message("diag_report")}</Button>
     </div>
