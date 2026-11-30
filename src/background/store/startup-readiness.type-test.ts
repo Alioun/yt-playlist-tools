@@ -43,7 +43,7 @@ export type RecoveryReadinessProofs = [
   Check<Equal<Awaited<ReturnType<ReturnType<typeof createStartingLocalFilterWriter>["ready"]>>, "ok" | "newer-layout">>
 ]
 
-import type { RetainedAgreementRecoveryExecution } from "./consent-recovery"
+import type { RetainedAgreementRecoveryExecution } from "./retained-agreement-recovery"
 import type { InterimRetentionResult } from "./interim-retention"
 export type RetainedReceiptReadinessProofs = [
   Check<Equal<Extract<RetainedAgreementRecoveryExecution, { kind: "confirmed" }>["activation"], "held">>,

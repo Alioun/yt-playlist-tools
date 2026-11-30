@@ -27,16 +27,13 @@ import { executeExactRetainedPlaylist, readExactPlaylistSync } from "./withdrawn
 import { readConsentDevice, agreementItems, freezeConsentValue, sameConsentValue } from "./consent-withdrawal"
 import {
   createConsentRecovery,
-  executeExactRetainedAgreement,
-  executeExactRetainedV1Acceptance,
   executeExactRetainedInstallation,
   executeExactRetainedInstallationAcceptance,
-  type ExactRetainedAgreementPermit,
-  type RetainedAgreementRecoveryExecution,
   type HeldWorkRead,
   type WithdrawnWorkReview,
   type ExactRecoveryResult
 } from "./consent-recovery"
+import { executeExactRetainedAgreement, executeExactRetainedV1Acceptance, type ExactRetainedAgreementPermit, type RetainedAgreementRecoveryExecution } from "./retained-agreement-recovery"
 import {
   deriveInterimInstallationEffect,
   readInterimInstallationHistory,

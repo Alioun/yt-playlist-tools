@@ -1,15 +1,8 @@
 import { expect, test } from "bun:test"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, StartupReadinessError } from "./local-filter-writer"
 import { consentObject, readConsentDevice, sameConsentValue } from "./consent-withdrawal"
-import {
-  acceptedRemovalLedger,
-  createConsentRecovery,
-  executeExactRetainedV1Acceptance,
-  executeExactRetainedAgreement,
-  type ExactRetainedV1AcceptancePermit,
-  executeExactRetainedInstallation,
-  type ExactRetainedInstallationPermit
-} from "./consent-recovery"
+import { acceptedRemovalLedger, createConsentRecovery, executeExactRetainedInstallation, type ExactRetainedInstallationPermit } from "./consent-recovery"
+import { executeExactRetainedV1Acceptance, executeExactRetainedAgreement, type ExactRetainedV1AcceptancePermit } from "./retained-agreement-recovery"
 import { createRemovalHarness, removalFixture, withdrawRemovalFixture } from "../../../tools/fixtures/account-removal-execution/run"
 import type { JsonObject } from "../../shared/contracts/json"
 import { renewWithdrawalAgreement, createInterimHarness, interimSnapshot } from "../../../tools/fixtures/interim-conversion/run"

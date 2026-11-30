@@ -11,7 +11,7 @@ function negative() {
 }
 void negative
 
-import { executeExactRetainedAgreement, type ExactRetainedAgreementPermit, type RetainedAgreementRecoveryPorts, type RetainedAgreementRecoveryExecution } from "./consent-recovery"
+import { executeExactRetainedAgreement, type ExactRetainedAgreementPermit, type RetainedAgreementRecoveryPorts, type RetainedAgreementRecoveryExecution } from "./retained-agreement-recovery"
 import type { createLocalFilterWriter } from "./local-filter-writer"
 type LocalFilterWriter = ReturnType<typeof createLocalFilterWriter>
 import type { JsonObject } from "../../shared/contracts/json"
@@ -101,7 +101,7 @@ import {
   type RetainedV1RecoveryCompletion,
   type RetainedV1AcceptancePorts,
   type RetainedV1AcceptanceBatch
-} from "./consent-recovery"
+} from "./retained-agreement-recovery"
 
 function v1Positive(
   descriptor: RetainedV1Descriptor,
