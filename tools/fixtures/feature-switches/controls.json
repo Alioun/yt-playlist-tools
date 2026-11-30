@@ -24,8 +24,8 @@
       "id": "permission-observation-trust",
       "target": "src/background/store/feature-settings-execution.ts",
       "patch": "controls/permission-observation-trust.patch",
-      "baseSha256": "e61aff4b1c08d79016ed25f15b45b05135c6f884c380210296323fdefd9c3d2e",
-      "mutatedSha256": "bde152caec1fe9e5d6719c13464ee2914d5aa04bcbefc6ca6d6296196a9e8e75",
+      "baseSha256": "fac242158dc82c4b8950f13dc25fde52803ccc35f535422a6e0117306f31c1bb",
+      "mutatedSha256": "20f28da34582a5d42bc15d0823a12c24a8cb42835b3cde390de0101d5d0ef29d",
       "mode": "100644",
       "anchors": [
         {
@@ -43,15 +43,15 @@
       "id": "private-blanket-rejection",
       "target": "src/background/router/ui-playlists/index.ts",
       "patch": "controls/private-blanket-rejection.patch",
-      "baseSha256": "c83c2d46563197f88cac4d86be1f2bfc51b3c9771545cf63032a46262a0c242d",
-      "mutatedSha256": "493c7111d7294c7873f332f08caa760800b39bdee100acb25e85dc92dc38b2a0",
+      "baseSha256": "797cdaf8442c5d05829a8f0b3a74c8ca16f6f040a956e44f365b0120bdc5a861",
+      "mutatedSha256": "07cfa795954e31037d5edc0983554084b8523ebd340e4777fd5396b47ec0c2a6",
       "mode": "100644",
       "anchors": [
         {
           "before": "if (!active || resolved.kind !== \"ui\" || resolved.page === \"onboarding\"",
           "after": "if (!active || resolved.kind !== \"ui\" || resolved.origin.incognito || resolved.page === \"onboarding\"",
           "occurrence": 1,
-          "line": 244
+          "line": 354
         }
       ],
       "testFile": "tools/fixtures/feature-switches/boundaries.bun-test.ts",
@@ -81,8 +81,8 @@
       "id": "omitted-account-and-shard",
       "target": "src/background/store/feature-settings-progress.ts",
       "patch": "controls/omitted-account-and-shard.patch",
-      "baseSha256": "8d49ae2bdcf00898ac483d8a59f022ef2d13cf4937debed07f63dca653ac990e",
-      "mutatedSha256": "3d8ccdb4ab8f63ecce201c305c94e3801dcbebe5a9b24f48af266ce4f1864f56",
+      "baseSha256": "25970d63013c888391dba6b1229e9127c66913a1b34c8243ea8a2baba871ddcd",
+      "mutatedSha256": "5b13d9dce6ed4abb048ade188d599242e4a353ec29a2eb7052a4ff6ff4d4a958",
       "mode": "100644",
       "anchors": [
         {
@@ -98,17 +98,17 @@
     },
     {
       "id": "premature-success",
-      "target": "src/background/store/feature-settings-mutation.ts",
+      "target": "src/background/store/settings-transaction.ts",
       "patch": "controls/premature-success.patch",
-      "baseSha256": "5e639151f517c31017b67eaebca884db8e8a6e3f4e69ec2fb3108795ef4728f8",
-      "mutatedSha256": "b21f4862b01c9acd364f175bd2444b14725c9380997cec075fde2eca7b4c80bd",
+      "baseSha256": "364a999878c76b11675cec1c2e1c68f0654b0e14a728b0e5fa58bb866b4fcd2d",
+      "mutatedSha256": "97998cddb23e40f5bb86ec965b8816a96e42f8fe5c0b9c142c46454b15cf8a72",
       "mode": "100644",
       "anchors": [
         {
           "before": "const confirmed = await deps.local.get([\"schema\", \"device\", \"sync\", \"doc:settings\"])",
           "after": "const confirmed = { ...baseline, ...items }",
           "occurrence": 1,
-          "line": 97
+          "line": 111
         }
       ],
       "testFile": "tools/fixtures/feature-switches/boundaries.bun-test.ts",
@@ -119,8 +119,8 @@
       "id": "lost-options",
       "target": "src/background/store/feature-settings.ts",
       "patch": "controls/lost-options.patch",
-      "baseSha256": "0b7e817acec48345ecb87e1d266e29167f8b63d48d7f87e027113925f4b01851",
-      "mutatedSha256": "0308211c596f3968a2a0d0b23c777a06dd373063145d1e58c165d290c5bf3108",
+      "baseSha256": "2bbe5179006e30d311c15ff6b87d0960219214f97709f2d472d23456ae9eb656",
+      "mutatedSha256": "9d982aec1efe39114a4c67b2fe003da934f254831c50bd9acdc8a1d961319b0e",
       "mode": "100644",
       "anchors": [
         {

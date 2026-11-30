@@ -55,8 +55,8 @@
       "testFile": "tools/fixtures/key-settings/owner.bun-test.ts",
       "namedAssertion": "owner private=true removal and real Undo preserve all unrelated records",
       "patch": "controls/missed-second-account.patch",
-      "baseSha256": "811d0d20cfee68a8082e236281287332278ce1209b7475d2d3a418ead09147f5",
-      "mutatedSha256": "a9aa81439b739b087a4641f50ec88a18742eab3868a1a1319d6133945621eaff",
+      "baseSha256": "7e55b00a03737fb7ca340f4bb4f5bf3df23bd21b917a23970ee1a15657b79289",
+      "mutatedSha256": "5d990305215fd1b78c1ded8e764a3b6ebf600b9b3b0d35bc18c7d4d8c2bc8bd4",
       "mode": "100644",
       "state": "compiling-mutation-proposal-unexecuted",
       "compilerCredit": false
@@ -75,28 +75,8 @@
       "testFile": "tools/fixtures/key-settings/owner.bun-test.ts",
       "namedAssertion": "owner expiry revokes ephemeral Undo",
       "patch": "controls/extended-undo-window.patch",
-      "baseSha256": "811d0d20cfee68a8082e236281287332278ce1209b7475d2d3a418ead09147f5",
-      "mutatedSha256": "0df571caf14a5d6dd876c7e2f000e1d86598d22a66f2e21d9261c5e45c10a340",
-      "mode": "100644",
-      "state": "compiling-mutation-proposal-unexecuted",
-      "compilerCredit": false
-    },
-    {
-      "id": "unrelated-row-normalized",
-      "target": "src/background/store/key-settings-mutation.ts",
-      "anchors": [
-        {
-          "before": "    if (!jsonObject(edit.settings)) return invalid",
-          "after": "    edit.settings.shortcuts.list.forEach(row => { row.label = row.label.trim() })\n    if (!jsonObject(edit.settings)) return invalid",
-          "occurrence": 1,
-          "line": 44
-        }
-      ],
-      "testFile": "tools/fixtures/key-settings/owner.bun-test.ts",
-      "namedAssertion": "owner unrelated untrimmed row and key extensions survive a field edit",
-      "patch": "controls/unrelated-row-normalized.patch",
-      "baseSha256": "cb7a07a022071ef109e295671a1fa08bcefb64d13dff9ffe7298d9facb5d45ce",
-      "mutatedSha256": "ace4aa567166205e81129e6cf22ed1f53d9e8577bb19c4369d655503feae95ec",
+      "baseSha256": "7e55b00a03737fb7ca340f4bb4f5bf3df23bd21b917a23970ee1a15657b79289",
+      "mutatedSha256": "1f8712f0e91a17fdd03cd013cfd8c24000c783046c5cd7dd17502cf613dbd9b6",
       "mode": "100644",
       "state": "compiling-mutation-proposal-unexecuted",
       "compilerCredit": false
@@ -115,8 +95,8 @@
       "testFile": "tools/fixtures/key-settings/owner.bun-test.ts",
       "namedAssertion": "owner removal phase 3 ignore never issues a successful receipt or event",
       "patch": "controls/premature-key-success.patch",
-      "baseSha256": "a78d71504916423e2d13ec81e40a3e68ad368b294a8918ea4fe61e1f34795de0",
-      "mutatedSha256": "8f1f2639e30c0511ab3f8c212d2086a2a05a9727ca7f8f55a59076685475a3fc",
+      "baseSha256": "2d9c66944ac95e3f9d95f871f862b9007b8e8eb351dfc0269741a90f7db5a5af",
+      "mutatedSha256": "172071dafc9ff50d6490727cd519f2f04695893f28ac650c1f7d666e0221ae89",
       "mode": "100644",
       "state": "compiling-mutation-proposal-unexecuted",
       "compilerCredit": false
