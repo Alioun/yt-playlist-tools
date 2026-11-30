@@ -1,0 +1,2298 @@
+{
+  "library": [
+    {
+      "status": 200,
+      "body": {
+        "contents": {
+          "twoColumnBrowseResultsRenderer": {
+            "tabs": [
+              {
+                "tabRenderer": {
+                  "selected": true,
+                  "content": {
+                    "richGridRenderer": {
+                      "contents": [
+                        {
+                          "richItemRenderer": {
+                            "content": {
+                              "lockupViewModel": {
+                                "contentImage": {
+                                  "collectionThumbnailViewModel": {
+                                    "primaryThumbnail": {
+                                      "thumbnailViewModel": {
+                                        "overlays": [
+                                          {
+                                            "thumbnailOverlayBadgeViewModel": {
+                                              "thumbnailBadges": [
+                                                {
+                                                  "thumbnailBadgeViewModel": {
+                                                    "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                    "text": "text",
+                                                    "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                                                    "backgroundColor": { "lightTheme": 3355443, "darkTheme": 3355443 }
+                                                  }
+                                                }
+                                              ],
+                                              "position": "text"
+                                            }
+                                          },
+                                          {
+                                            "thumbnailHoverOverlayViewModel": {
+                                              "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                              "text": { "content": "text", "styleRuns": [{ "startIndex": 0, "length": 8 }] },
+                                              "style": "THUMBNAIL_HOVER_OVERLAY_STYLE_COVER"
+                                            }
+                                          }
+                                        ],
+                                        "backgroundColor": { "lightTheme": 4144959, "darkTheme": 4144959 }
+                                      }
+                                    },
+                                    "stackColor": { "lightTheme": 10066329, "darkTheme": 9211020 }
+                                  }
+                                },
+                                "metadata": {
+                                  "lockupMetadataViewModel": {
+                                    "title": { "content": "text" },
+                                    "metadata": {
+                                      "contentMetadataViewModel": {
+                                        "metadataRows": [
+                                          { "metadataParts": [{ "text": { "content": "text" } }, { "text": { "content": "text" } }] },
+                                          {
+                                            "metadataParts": [
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 18,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": {
+                                                              "url": "/playlist?list=x",
+                                                              "webPageType": "WEB_PAGE_TYPE_PLAYLIST",
+                                                              "rootVe": 5754,
+                                                              "apiUrl": "/youtubei/v1/browse"
+                                                            }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "VLPLsynthetic00" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 18, "weightLabel": "text" }]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ],
+                                        "delimiter": "text"
+                                      }
+                                    },
+                                    "menuButton": {
+                                      "buttonViewModel": {
+                                        "iconName": "text",
+                                        "onTap": {
+                                          "innertubeCommand": {
+                                            "showSheetCommand": {
+                                              "panelLoadingStrategy": {
+                                                "inlineContent": {
+                                                  "sheetViewModel": {
+                                                    "content": {
+                                                      "listViewModel": {
+                                                        "listItems": [
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "loggingContext": {},
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "commandMetadata": { "webCommandMetadata": { "sendPost": true } },
+                                                                      "signalServiceEndpoint": {
+                                                                        "signal": "text",
+                                                                        "actions": [
+                                                                          {
+                                                                            "addToPlaylistCommand": {
+                                                                              "openMiniplayer": true,
+                                                                              "videoId": "vid00000001",
+                                                                              "listId": "PLsynthetic00",
+                                                                              "listType": "PLsynthetic0002aaaaaaaaaaaaaa",
+                                                                              "onCreateListCommand": {
+                                                                                "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/playlist/create" } },
+                                                                                "createPlaylistServiceEndpoint": { "videoIds": ["vid00000001"], "params": "text" }
+                                                                              },
+                                                                              "videoIds": ["vid00000001"],
+                                                                              "videoCommand": {
+                                                                                "commandMetadata": {
+                                                                                  "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 }
+                                                                                },
+                                                                                "watchEndpoint": {
+                                                                                  "videoId": "vid00000001",
+                                                                                  "playlistId": "PLsynthetic00",
+                                                                                  "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          },
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/playlist/delete" } },
+                                                                      "deletePlaylistEndpoint": { "playlistId": "PLsynthetic00", "deletePlaylistContext": "text" }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          },
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "showEngagementPanelEndpoint": {
+                                                                        "identifier": { "tag": "text" },
+                                                                        "globalConfiguration": {
+                                                                          "initialState": { "engagementPanelSectionListRenderer": { "veType": 211188, "identifier": { "tag": "text" } } },
+                                                                          "params": "text"
+                                                                        },
+                                                                        "engagementPanelPresentationConfigs": { "engagementPanelPopupPresentationConfig": { "popupType": "PANEL_POPUP_TYPE_DIALOG" } }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "accessibilityText": "text",
+                                        "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                                        "type": "BUTTON_VIEW_MODEL_TYPE_TEXT",
+                                        "buttonSize": "text",
+                                        "state": "BUTTON_VIEW_MODEL_STATE_ACTIVE"
+                                      }
+                                    }
+                                  }
+                                },
+                                "contentId": "PLsynthetic00",
+                                "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                                "itemPlayback": {
+                                  "inlinePlayerData": {
+                                    "onSelect": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000001",
+                                          "playlistId": "PLsynthetic00",
+                                          "params": "text",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    },
+                                    "onVisible": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000001",
+                                          "playlistId": "PLsynthetic00",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "rendererContext": {
+                                  "loggingContext": {},
+                                  "commandContext": {
+                                    "onTap": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000001",
+                                          "playlistId": "PLsynthetic00",
+                                          "params": "text",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "richItemRenderer": {
+                            "content": {
+                              "lockupViewModel": {
+                                "contentImage": {
+                                  "collectionThumbnailViewModel": {
+                                    "primaryThumbnail": {
+                                      "thumbnailViewModel": {
+                                        "overlays": [
+                                          {
+                                            "thumbnailOverlayBadgeViewModel": {
+                                              "thumbnailBadges": [
+                                                {
+                                                  "thumbnailBadgeViewModel": {
+                                                    "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                    "text": "text",
+                                                    "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                                                    "backgroundColor": { "lightTheme": 2628362, "darkTheme": 2628362 }
+                                                  }
+                                                }
+                                              ],
+                                              "position": "text"
+                                            }
+                                          },
+                                          {
+                                            "thumbnailHoverOverlayViewModel": {
+                                              "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                              "text": { "content": "text", "styleRuns": [{ "startIndex": 0, "length": 8 }] },
+                                              "style": "THUMBNAIL_HOVER_OVERLAY_STYLE_COVER"
+                                            }
+                                          }
+                                        ],
+                                        "backgroundColor": { "lightTheme": 5847830, "darkTheme": 5847830 }
+                                      }
+                                    },
+                                    "stackColor": { "lightTheme": 12559749, "darkTheme": 9668214 }
+                                  }
+                                },
+                                "metadata": {
+                                  "lockupMetadataViewModel": {
+                                    "title": { "content": "text" },
+                                    "metadata": {
+                                      "contentMetadataViewModel": {
+                                        "metadataRows": [
+                                          { "metadataParts": [{ "text": { "content": "text" } }, { "text": { "content": "text" } }] },
+                                          {
+                                            "metadataParts": [
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 18,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": {
+                                                              "url": "/playlist?list=x",
+                                                              "webPageType": "WEB_PAGE_TYPE_PLAYLIST",
+                                                              "rootVe": 5754,
+                                                              "apiUrl": "/youtubei/v1/browse"
+                                                            }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "VLPLsynthetic00" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 18, "weightLabel": "text" }]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ],
+                                        "delimiter": "text"
+                                      }
+                                    },
+                                    "menuButton": {
+                                      "buttonViewModel": {
+                                        "iconName": "text",
+                                        "onTap": {
+                                          "innertubeCommand": {
+                                            "showSheetCommand": {
+                                              "panelLoadingStrategy": {
+                                                "inlineContent": {
+                                                  "sheetViewModel": {
+                                                    "content": {
+                                                      "listViewModel": {
+                                                        "listItems": [
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "loggingContext": {},
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "commandMetadata": { "webCommandMetadata": { "sendPost": true } },
+                                                                      "signalServiceEndpoint": {
+                                                                        "signal": "text",
+                                                                        "actions": [
+                                                                          {
+                                                                            "addToPlaylistCommand": {
+                                                                              "openMiniplayer": true,
+                                                                              "videoId": "vid00000002",
+                                                                              "listId": "PLsynthetic00",
+                                                                              "listType": "PLsynthetic0002aaaaaaaaaaaaaa",
+                                                                              "onCreateListCommand": {
+                                                                                "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/playlist/create" } },
+                                                                                "createPlaylistServiceEndpoint": { "videoIds": ["vid00000002"], "params": "text" }
+                                                                              },
+                                                                              "videoIds": ["vid00000002"],
+                                                                              "videoCommand": {
+                                                                                "commandMetadata": {
+                                                                                  "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 }
+                                                                                },
+                                                                                "watchEndpoint": {
+                                                                                  "videoId": "vid00000002",
+                                                                                  "playlistId": "PLsynthetic00",
+                                                                                  "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          },
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/playlist/delete" } },
+                                                                      "deletePlaylistEndpoint": { "playlistId": "PLsynthetic00", "deletePlaylistContext": "text" }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          },
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "showEngagementPanelEndpoint": {
+                                                                        "identifier": { "tag": "text" },
+                                                                        "globalConfiguration": {
+                                                                          "initialState": { "engagementPanelSectionListRenderer": { "veType": 211188, "identifier": { "tag": "text" } } },
+                                                                          "params": "text"
+                                                                        },
+                                                                        "engagementPanelPresentationConfigs": { "engagementPanelPopupPresentationConfig": { "popupType": "PANEL_POPUP_TYPE_DIALOG" } }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "accessibilityText": "text",
+                                        "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                                        "type": "BUTTON_VIEW_MODEL_TYPE_TEXT",
+                                        "buttonSize": "text",
+                                        "state": "BUTTON_VIEW_MODEL_STATE_ACTIVE"
+                                      }
+                                    }
+                                  }
+                                },
+                                "contentId": "PLsynthetic00",
+                                "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                                "itemPlayback": {
+                                  "inlinePlayerData": {
+                                    "onSelect": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000002",
+                                          "playlistId": "PLsynthetic00",
+                                          "params": "text",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    },
+                                    "onVisible": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000002",
+                                          "playlistId": "PLsynthetic00",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "rendererContext": {
+                                  "loggingContext": {},
+                                  "commandContext": {
+                                    "onTap": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000002",
+                                          "playlistId": "PLsynthetic00",
+                                          "params": "text",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "richItemRenderer": {
+                            "content": {
+                              "lockupViewModel": {
+                                "contentImage": {
+                                  "collectionThumbnailViewModel": {
+                                    "primaryThumbnail": {
+                                      "thumbnailViewModel": {
+                                        "overlays": [
+                                          {
+                                            "thumbnailOverlayBadgeViewModel": {
+                                              "thumbnailBadges": [
+                                                {
+                                                  "thumbnailBadgeViewModel": {
+                                                    "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                    "text": "text",
+                                                    "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                                                    "backgroundColor": { "lightTheme": 991526, "darkTheme": 991526 }
+                                                  }
+                                                }
+                                              ],
+                                              "position": "text"
+                                            }
+                                          },
+                                          {
+                                            "thumbnailHoverOverlayViewModel": {
+                                              "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                              "text": { "content": "text", "styleRuns": [{ "startIndex": 0, "length": 8 }] },
+                                              "style": "THUMBNAIL_HOVER_OVERLAY_STYLE_COVER"
+                                            }
+                                          }
+                                        ],
+                                        "backgroundColor": { "lightTheme": 1983308, "darkTheme": 1983308 }
+                                      }
+                                    },
+                                    "stackColor": { "lightTheme": 7049113, "darkTheme": 7374476 }
+                                  }
+                                },
+                                "metadata": {
+                                  "lockupMetadataViewModel": {
+                                    "title": { "content": "text" },
+                                    "metadata": {
+                                      "contentMetadataViewModel": {
+                                        "metadataRows": [
+                                          { "metadataParts": [{ "text": { "content": "text" } }, { "text": { "content": "text" } }] },
+                                          {
+                                            "metadataParts": [
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 18,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": {
+                                                              "url": "/playlist?list=x",
+                                                              "webPageType": "WEB_PAGE_TYPE_PLAYLIST",
+                                                              "rootVe": 5754,
+                                                              "apiUrl": "/youtubei/v1/browse"
+                                                            }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "VLLRsynthetic1" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 18, "weightLabel": "text" }]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ],
+                                        "delimiter": "text"
+                                      }
+                                    },
+                                    "menuButton": {
+                                      "buttonViewModel": {
+                                        "iconName": "text",
+                                        "onTap": {
+                                          "innertubeCommand": {
+                                            "showSheetCommand": {
+                                              "panelLoadingStrategy": {
+                                                "inlineContent": {
+                                                  "sheetViewModel": {
+                                                    "content": {
+                                                      "listViewModel": {
+                                                        "listItems": [
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "loggingContext": {},
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "commandMetadata": { "webCommandMetadata": { "sendPost": true } },
+                                                                      "signalServiceEndpoint": {
+                                                                        "signal": "text",
+                                                                        "actions": [
+                                                                          {
+                                                                            "addToPlaylistCommand": {
+                                                                              "openMiniplayer": true,
+                                                                              "videoId": "vid00000003",
+                                                                              "listId": "LRsynthetic1",
+                                                                              "listType": "PLsynthetic0002aaaaaaaaaaaaaa",
+                                                                              "onCreateListCommand": {
+                                                                                "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/playlist/create" } },
+                                                                                "createPlaylistServiceEndpoint": { "videoIds": ["vid00000003"], "params": "text" }
+                                                                              },
+                                                                              "videoIds": ["vid00000003"],
+                                                                              "videoCommand": {
+                                                                                "commandMetadata": {
+                                                                                  "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 }
+                                                                                },
+                                                                                "watchEndpoint": {
+                                                                                  "videoId": "vid00000003",
+                                                                                  "playlistId": "LRsynthetic1",
+                                                                                  "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "accessibilityText": "text",
+                                        "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                                        "type": "BUTTON_VIEW_MODEL_TYPE_TEXT",
+                                        "buttonSize": "text",
+                                        "state": "BUTTON_VIEW_MODEL_STATE_ACTIVE"
+                                      }
+                                    }
+                                  }
+                                },
+                                "contentId": "LRsynthetic1",
+                                "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                                "itemPlayback": {
+                                  "inlinePlayerData": {
+                                    "onSelect": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000003",
+                                          "playlistId": "LRsynthetic1",
+                                          "params": "text",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    },
+                                    "onVisible": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000003",
+                                          "playlistId": "LRsynthetic1",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "rendererContext": {
+                                  "loggingContext": {},
+                                  "commandContext": {
+                                    "onTap": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000003",
+                                          "playlistId": "LRsynthetic1",
+                                          "params": "text",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "richItemRenderer": {
+                            "content": {
+                              "lockupViewModel": {
+                                "contentImage": {
+                                  "collectionThumbnailViewModel": {
+                                    "primaryThumbnail": {
+                                      "thumbnailViewModel": {
+                                        "overlays": [
+                                          {
+                                            "thumbnailOverlayBadgeViewModel": {
+                                              "thumbnailBadges": [
+                                                {
+                                                  "thumbnailBadgeViewModel": {
+                                                    "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                    "text": "text",
+                                                    "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                                                    "backgroundColor": { "lightTheme": 2629653, "darkTheme": 2629653 }
+                                                  }
+                                                }
+                                              ],
+                                              "position": "text"
+                                            }
+                                          },
+                                          {
+                                            "thumbnailHoverOverlayViewModel": {
+                                              "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                              "text": { "content": "text", "styleRuns": [{ "startIndex": 0, "length": 8 }] },
+                                              "style": "THUMBNAIL_HOVER_OVERLAY_STYLE_COVER"
+                                            }
+                                          }
+                                        ],
+                                        "backgroundColor": { "lightTheme": 4996392, "darkTheme": 4996392 }
+                                      }
+                                    },
+                                    "stackColor": { "lightTheme": 12560005, "darkTheme": 9668470 }
+                                  }
+                                },
+                                "metadata": {
+                                  "lockupMetadataViewModel": {
+                                    "title": { "content": "text" },
+                                    "metadata": {
+                                      "contentMetadataViewModel": {
+                                        "metadataRows": [
+                                          {
+                                            "metadataParts": [
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 14,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": { "url": "/@channel1", "webPageType": "WEB_PAGE_TYPE_CHANNEL", "rootVe": 3611, "apiUrl": "/youtubei/v1/browse" }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "UCotherchannel0000000001", "canonicalBaseUrl": "/@channel1" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 14, "weightLabel": "text" }]
+                                                }
+                                              },
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 8,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": { "url": "/@channel1", "webPageType": "WEB_PAGE_TYPE_CHANNEL", "rootVe": 3611, "apiUrl": "/youtubei/v1/browse" }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "UCotherchannel0000000001", "canonicalBaseUrl": "/@channel1" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 8, "weightLabel": "text" }]
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "metadataParts": [
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 18,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": {
+                                                              "url": "/playlist?list=x",
+                                                              "webPageType": "WEB_PAGE_TYPE_PLAYLIST",
+                                                              "rootVe": 5754,
+                                                              "apiUrl": "/youtubei/v1/browse"
+                                                            }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "VLPLsynthetic0005aaaaaaaaaaaaaaaaaaa" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 18, "weightLabel": "text" }]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ],
+                                        "delimiter": "text"
+                                      }
+                                    },
+                                    "menuButton": {
+                                      "buttonViewModel": {
+                                        "iconName": "text",
+                                        "onTap": {
+                                          "innertubeCommand": {
+                                            "showSheetCommand": {
+                                              "panelLoadingStrategy": {
+                                                "inlineContent": {
+                                                  "sheetViewModel": {
+                                                    "content": {
+                                                      "listViewModel": {
+                                                        "listItems": [
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "loggingContext": {},
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "commandMetadata": { "webCommandMetadata": { "sendPost": true } },
+                                                                      "signalServiceEndpoint": {
+                                                                        "signal": "text",
+                                                                        "actions": [
+                                                                          {
+                                                                            "addToPlaylistCommand": {
+                                                                              "openMiniplayer": true,
+                                                                              "videoId": "vid00000004",
+                                                                              "listId": "PLsynthetic0005aaaaaaaaaaaaaaaaaaa",
+                                                                              "listType": "PLsynthetic0002aaaaaaaaaaaaaa",
+                                                                              "onCreateListCommand": {
+                                                                                "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/playlist/create" } },
+                                                                                "createPlaylistServiceEndpoint": { "videoIds": ["vid00000004"], "params": "text" }
+                                                                              },
+                                                                              "videoIds": ["vid00000004"],
+                                                                              "videoCommand": {
+                                                                                "commandMetadata": {
+                                                                                  "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 }
+                                                                                },
+                                                                                "watchEndpoint": {
+                                                                                  "videoId": "vid00000004",
+                                                                                  "playlistId": "PLsynthetic0005aaaaaaaaaaaaaaaaaaa",
+                                                                                  "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "accessibilityText": "text",
+                                        "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                                        "type": "BUTTON_VIEW_MODEL_TYPE_TEXT",
+                                        "buttonSize": "text",
+                                        "state": "BUTTON_VIEW_MODEL_STATE_ACTIVE"
+                                      }
+                                    }
+                                  }
+                                },
+                                "contentId": "PLsynthetic0005aaaaaaaaaaaaaaaaaaa",
+                                "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                                "itemPlayback": {
+                                  "inlinePlayerData": {
+                                    "onSelect": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000004",
+                                          "playlistId": "PLsynthetic0005aaaaaaaaaaaaaaaaaaa",
+                                          "params": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    },
+                                    "onVisible": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000004",
+                                          "playlistId": "PLsynthetic0005aaaaaaaaaaaaaaaaaaa",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "rendererContext": {
+                                  "loggingContext": {},
+                                  "commandContext": {
+                                    "onTap": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000004",
+                                          "playlistId": "PLsynthetic0005aaaaaaaaaaaaaaaaaaa",
+                                          "params": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "richItemRenderer": {
+                            "content": {
+                              "lockupViewModel": {
+                                "contentImage": {
+                                  "collectionThumbnailViewModel": {
+                                    "primaryThumbnail": {
+                                      "thumbnailViewModel": {
+                                        "overlays": [
+                                          {
+                                            "thumbnailOverlayBadgeViewModel": {
+                                              "thumbnailBadges": [
+                                                {
+                                                  "thumbnailBadgeViewModel": {
+                                                    "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                    "text": "text",
+                                                    "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                                                    "backgroundColor": { "lightTheme": 3350294, "darkTheme": 3350294 }
+                                                  }
+                                                }
+                                              ],
+                                              "position": "text"
+                                            }
+                                          },
+                                          {
+                                            "thumbnailHoverOverlayViewModel": {
+                                              "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                              "text": { "content": "text", "styleRuns": [{ "startIndex": 0, "length": 8 }] },
+                                              "style": "THUMBNAIL_HOVER_OVERLAY_STYLE_COVER"
+                                            }
+                                          }
+                                        ],
+                                        "backgroundColor": { "lightTheme": 4992545, "darkTheme": 4992545 }
+                                      }
+                                    },
+                                    "stackColor": { "lightTheme": 10058091, "darkTheme": 9666422 }
+                                  }
+                                },
+                                "metadata": {
+                                  "lockupMetadataViewModel": {
+                                    "title": { "content": "text" },
+                                    "metadata": {
+                                      "contentMetadataViewModel": {
+                                        "metadataRows": [
+                                          {
+                                            "metadataParts": [
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 14,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": { "url": "/@channel2", "webPageType": "WEB_PAGE_TYPE_CHANNEL", "rootVe": 3611, "apiUrl": "/youtubei/v1/browse" }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "UCotherchannel0000000002", "canonicalBaseUrl": "/@channel2" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 14, "weightLabel": "text" }]
+                                                },
+                                                "icon": {
+                                                  "accessibilityLabel": "text",
+                                                  "ytIcon": {
+                                                    "sources": [
+                                                      { "width": 14, "height": 14, "customImageSource": { "youtubeIconSource": { "clientResource": { "icon": "YTICON_FILL_VERIFIED_BADGE_S12" } } } }
+                                                    ]
+                                                  }
+                                                }
+                                              },
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 8,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": { "url": "/@channel2", "webPageType": "WEB_PAGE_TYPE_CHANNEL", "rootVe": 3611, "apiUrl": "/youtubei/v1/browse" }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "UCotherchannel0000000002", "canonicalBaseUrl": "/@channel2" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 8, "weightLabel": "text" }]
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "metadataParts": [
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 18,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": {
+                                                              "url": "/playlist?list=x",
+                                                              "webPageType": "WEB_PAGE_TYPE_PLAYLIST",
+                                                              "rootVe": 5754,
+                                                              "apiUrl": "/youtubei/v1/browse"
+                                                            }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "VLPLsynthetic0006aaaaaaaaaaaaaaaaaaa" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 18, "weightLabel": "text" }]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ],
+                                        "delimiter": "text"
+                                      }
+                                    },
+                                    "menuButton": {
+                                      "buttonViewModel": {
+                                        "iconName": "text",
+                                        "onTap": {
+                                          "innertubeCommand": {
+                                            "showSheetCommand": {
+                                              "panelLoadingStrategy": {
+                                                "inlineContent": {
+                                                  "sheetViewModel": {
+                                                    "content": {
+                                                      "listViewModel": {
+                                                        "listItems": [
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "loggingContext": {},
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "commandMetadata": { "webCommandMetadata": { "sendPost": true } },
+                                                                      "signalServiceEndpoint": {
+                                                                        "signal": "text",
+                                                                        "actions": [
+                                                                          {
+                                                                            "addToPlaylistCommand": {
+                                                                              "openMiniplayer": true,
+                                                                              "videoId": "vid00000005",
+                                                                              "listId": "PLsynthetic0006aaaaaaaaaaaaaaaaaaa",
+                                                                              "listType": "PLsynthetic0002aaaaaaaaaaaaaa",
+                                                                              "onCreateListCommand": {
+                                                                                "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/playlist/create" } },
+                                                                                "createPlaylistServiceEndpoint": { "videoIds": ["vid00000005"], "params": "text" }
+                                                                              },
+                                                                              "videoIds": ["vid00000005"],
+                                                                              "videoCommand": {
+                                                                                "commandMetadata": {
+                                                                                  "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 }
+                                                                                },
+                                                                                "watchEndpoint": {
+                                                                                  "videoId": "vid00000005",
+                                                                                  "playlistId": "PLsynthetic0006aaaaaaaaaaaaaaaaaaa",
+                                                                                  "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "accessibilityText": "text",
+                                        "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                                        "type": "BUTTON_VIEW_MODEL_TYPE_TEXT",
+                                        "buttonSize": "text",
+                                        "state": "BUTTON_VIEW_MODEL_STATE_ACTIVE"
+                                      }
+                                    }
+                                  }
+                                },
+                                "contentId": "PLsynthetic0006aaaaaaaaaaaaaaaaaaa",
+                                "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                                "itemPlayback": {
+                                  "inlinePlayerData": {
+                                    "onSelect": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000005",
+                                          "playlistId": "PLsynthetic0006aaaaaaaaaaaaaaaaaaa",
+                                          "params": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    },
+                                    "onVisible": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000005",
+                                          "playlistId": "PLsynthetic0006aaaaaaaaaaaaaaaaaaa",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "rendererContext": {
+                                  "loggingContext": {},
+                                  "commandContext": {
+                                    "onTap": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000005",
+                                          "playlistId": "PLsynthetic0006aaaaaaaaaaaaaaaaaaa",
+                                          "params": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "richItemRenderer": {
+                            "content": {
+                              "lockupViewModel": {
+                                "contentImage": {
+                                  "collectionThumbnailViewModel": {
+                                    "primaryThumbnail": {
+                                      "thumbnailViewModel": {
+                                        "overlays": [
+                                          {
+                                            "thumbnailOverlayBadgeViewModel": {
+                                              "thumbnailBadges": [
+                                                {
+                                                  "thumbnailBadgeViewModel": {
+                                                    "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                    "text": "text",
+                                                    "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                                                    "backgroundColor": { "lightTheme": 2106662, "darkTheme": 2106662 }
+                                                  }
+                                                }
+                                              ],
+                                              "position": "text"
+                                            }
+                                          },
+                                          {
+                                            "thumbnailHoverOverlayViewModel": {
+                                              "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                              "text": { "content": "text", "styleRuns": [{ "startIndex": 0, "length": 8 }] },
+                                              "style": "THUMBNAIL_HOVER_OVERLAY_STYLE_COVER"
+                                            }
+                                          }
+                                        ],
+                                        "backgroundColor": { "lightTheme": 3554879, "darkTheme": 3554879 }
+                                      }
+                                    },
+                                    "stackColor": { "lightTheme": 8623513, "darkTheme": 7899276 }
+                                  }
+                                },
+                                "metadata": {
+                                  "lockupMetadataViewModel": {
+                                    "title": { "content": "text" },
+                                    "metadata": {
+                                      "contentMetadataViewModel": {
+                                        "metadataRows": [
+                                          {
+                                            "metadataParts": [
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 16,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": { "url": "/@channel3", "webPageType": "WEB_PAGE_TYPE_CHANNEL", "rootVe": 3611, "apiUrl": "/youtubei/v1/browse" }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "UCotherchannel0000000003", "canonicalBaseUrl": "/@channel3" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 16, "weightLabel": "text" }]
+                                                },
+                                                "icon": {
+                                                  "accessibilityLabel": "text",
+                                                  "ytIcon": {
+                                                    "sources": [
+                                                      { "width": 14, "height": 14, "customImageSource": { "youtubeIconSource": { "clientResource": { "icon": "YTICON_FILL_VERIFIED_BADGE_S12" } } } }
+                                                    ]
+                                                  }
+                                                }
+                                              },
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 8,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": { "url": "/@channel3", "webPageType": "WEB_PAGE_TYPE_CHANNEL", "rootVe": 3611, "apiUrl": "/youtubei/v1/browse" }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "UCotherchannel0000000003", "canonicalBaseUrl": "/@channel3" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 8, "weightLabel": "text" }]
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "metadataParts": [
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 18,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": {
+                                                              "url": "/playlist?list=x",
+                                                              "webPageType": "WEB_PAGE_TYPE_PLAYLIST",
+                                                              "rootVe": 5754,
+                                                              "apiUrl": "/youtubei/v1/browse"
+                                                            }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "VLPLsynthetic0007aaaaaaaaaaaaaaaaaaa" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 18, "weightLabel": "text" }]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ],
+                                        "delimiter": "text"
+                                      }
+                                    },
+                                    "menuButton": {
+                                      "buttonViewModel": {
+                                        "iconName": "text",
+                                        "onTap": {
+                                          "innertubeCommand": {
+                                            "showSheetCommand": {
+                                              "panelLoadingStrategy": {
+                                                "inlineContent": {
+                                                  "sheetViewModel": {
+                                                    "content": {
+                                                      "listViewModel": {
+                                                        "listItems": [
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "loggingContext": {},
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "commandMetadata": { "webCommandMetadata": { "sendPost": true } },
+                                                                      "signalServiceEndpoint": {
+                                                                        "signal": "text",
+                                                                        "actions": [
+                                                                          {
+                                                                            "addToPlaylistCommand": {
+                                                                              "openMiniplayer": true,
+                                                                              "videoId": "vid00000006",
+                                                                              "listId": "PLsynthetic0007aaaaaaaaaaaaaaaaaaa",
+                                                                              "listType": "PLsynthetic0002aaaaaaaaaaaaaa",
+                                                                              "onCreateListCommand": {
+                                                                                "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/playlist/create" } },
+                                                                                "createPlaylistServiceEndpoint": { "videoIds": ["vid00000006"], "params": "text" }
+                                                                              },
+                                                                              "videoIds": ["vid00000006"],
+                                                                              "videoCommand": {
+                                                                                "commandMetadata": {
+                                                                                  "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 }
+                                                                                },
+                                                                                "watchEndpoint": {
+                                                                                  "videoId": "vid00000006",
+                                                                                  "playlistId": "PLsynthetic0007aaaaaaaaaaaaaaaaaaa",
+                                                                                  "playerParams": "text",
+                                                                                  "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "accessibilityText": "text",
+                                        "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                                        "type": "BUTTON_VIEW_MODEL_TYPE_TEXT",
+                                        "buttonSize": "text",
+                                        "state": "BUTTON_VIEW_MODEL_STATE_ACTIVE"
+                                      }
+                                    }
+                                  }
+                                },
+                                "contentId": "PLsynthetic0007aaaaaaaaaaaaaaaaaaa",
+                                "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                                "itemPlayback": {
+                                  "inlinePlayerData": {
+                                    "onSelect": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000006",
+                                          "playlistId": "PLsynthetic0007aaaaaaaaaaaaaaaaaaa",
+                                          "params": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    },
+                                    "onVisible": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000006",
+                                          "playlistId": "PLsynthetic0007aaaaaaaaaaaaaaaaaaa",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "rendererContext": {
+                                  "loggingContext": {},
+                                  "commandContext": {
+                                    "onTap": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000006",
+                                          "playlistId": "PLsynthetic0007aaaaaaaaaaaaaaaaaaa",
+                                          "params": "text",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "richItemRenderer": {
+                            "content": {
+                              "lockupViewModel": {
+                                "contentImage": {
+                                  "collectionThumbnailViewModel": {
+                                    "primaryThumbnail": {
+                                      "thumbnailViewModel": {
+                                        "overlays": [
+                                          {
+                                            "thumbnailOverlayBadgeViewModel": {
+                                              "thumbnailBadges": [
+                                                {
+                                                  "thumbnailBadgeViewModel": {
+                                                    "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                    "text": "text",
+                                                    "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                                                    "backgroundColor": { "lightTheme": 3351063, "darkTheme": 3351063 }
+                                                  }
+                                                }
+                                              ],
+                                              "position": "text"
+                                            }
+                                          },
+                                          {
+                                            "thumbnailHoverOverlayViewModel": {
+                                              "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                              "text": { "content": "text", "styleRuns": [{ "startIndex": 0, "length": 8 }] },
+                                              "style": "THUMBNAIL_HOVER_OVERLAY_STYLE_COVER"
+                                            }
+                                          }
+                                        ],
+                                        "backgroundColor": { "lightTheme": 4993571, "darkTheme": 4993571 }
+                                      }
+                                    },
+                                    "stackColor": { "lightTheme": 10058859, "darkTheme": 9666934 }
+                                  }
+                                },
+                                "metadata": {
+                                  "lockupMetadataViewModel": {
+                                    "title": { "content": "text" },
+                                    "metadata": {
+                                      "contentMetadataViewModel": {
+                                        "metadataRows": [
+                                          { "metadataParts": [{ "text": { "content": "text" } }, { "text": { "content": "text" } }] },
+                                          { "metadataParts": [{ "text": { "content": "text" } }] },
+                                          {
+                                            "metadataParts": [
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 18,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": {
+                                                              "url": "/playlist?list=x",
+                                                              "webPageType": "WEB_PAGE_TYPE_PLAYLIST",
+                                                              "rootVe": 5754,
+                                                              "apiUrl": "/youtubei/v1/browse"
+                                                            }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "VLLL" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 18, "weightLabel": "text" }]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ],
+                                        "delimiter": "text"
+                                      }
+                                    },
+                                    "menuButton": {
+                                      "buttonViewModel": {
+                                        "iconName": "text",
+                                        "onTap": {
+                                          "innertubeCommand": {
+                                            "showSheetCommand": {
+                                              "panelLoadingStrategy": {
+                                                "inlineContent": {
+                                                  "sheetViewModel": {
+                                                    "content": {
+                                                      "listViewModel": {
+                                                        "listItems": [
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "loggingContext": {},
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "commandMetadata": { "webCommandMetadata": { "sendPost": true } },
+                                                                      "signalServiceEndpoint": {
+                                                                        "signal": "text",
+                                                                        "actions": [
+                                                                          {
+                                                                            "addToPlaylistCommand": {
+                                                                              "openMiniplayer": true,
+                                                                              "videoId": "vid00000007",
+                                                                              "listId": "LL",
+                                                                              "listType": "PLsynthetic0002aaaaaaaaaaaaaa",
+                                                                              "onCreateListCommand": {
+                                                                                "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/playlist/create" } },
+                                                                                "createPlaylistServiceEndpoint": { "videoIds": ["vid00000007"], "params": "text" }
+                                                                              },
+                                                                              "videoIds": ["vid00000007"],
+                                                                              "videoCommand": {
+                                                                                "commandMetadata": {
+                                                                                  "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 }
+                                                                                },
+                                                                                "watchEndpoint": {
+                                                                                  "videoId": "vid00000007",
+                                                                                  "playlistId": "LL",
+                                                                                  "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "accessibilityText": "text",
+                                        "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                                        "type": "BUTTON_VIEW_MODEL_TYPE_TEXT",
+                                        "buttonSize": "text",
+                                        "state": "BUTTON_VIEW_MODEL_STATE_ACTIVE"
+                                      }
+                                    }
+                                  }
+                                },
+                                "contentId": "LL",
+                                "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                                "itemPlayback": {
+                                  "inlinePlayerData": {
+                                    "onSelect": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000007",
+                                          "playlistId": "LL",
+                                          "params": "text",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    },
+                                    "onVisible": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000007",
+                                          "playlistId": "LL",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "rendererContext": {
+                                  "loggingContext": {},
+                                  "commandContext": {
+                                    "onTap": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000007",
+                                          "playlistId": "LL",
+                                          "params": "text",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "richItemRenderer": {
+                            "content": {
+                              "lockupViewModel": {
+                                "contentImage": {
+                                  "collectionThumbnailViewModel": {
+                                    "primaryThumbnail": {
+                                      "thumbnailViewModel": {
+                                        "overlays": [
+                                          {
+                                            "thumbnailOverlayBadgeViewModel": {
+                                              "thumbnailBadges": [
+                                                {
+                                                  "thumbnailBadgeViewModel": {
+                                                    "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                    "text": "text",
+                                                    "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT",
+                                                    "backgroundColor": { "lightTheme": 3351070, "darkTheme": 3351070 }
+                                                  }
+                                                }
+                                              ],
+                                              "position": "text"
+                                            }
+                                          },
+                                          {
+                                            "thumbnailHoverOverlayViewModel": {
+                                              "icon": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                              "text": { "content": "text", "styleRuns": [{ "startIndex": 0, "length": 8 }] },
+                                              "style": "THUMBNAIL_HOVER_OVERLAY_STYLE_COVER"
+                                            }
+                                          }
+                                        ],
+                                        "backgroundColor": { "lightTheme": 4993837, "darkTheme": 4993837 }
+                                      }
+                                    },
+                                    "stackColor": { "lightTheme": 10056811, "darkTheme": 9665654 }
+                                  }
+                                },
+                                "metadata": {
+                                  "lockupMetadataViewModel": {
+                                    "title": { "content": "text" },
+                                    "metadata": {
+                                      "contentMetadataViewModel": {
+                                        "metadataRows": [
+                                          { "metadataParts": [{ "text": { "content": "text" } }, { "text": { "content": "text" } }] },
+                                          { "metadataParts": [{ "text": { "content": "text" } }] },
+                                          {
+                                            "metadataParts": [
+                                              {
+                                                "text": {
+                                                  "content": "text",
+                                                  "commandRuns": [
+                                                    {
+                                                      "startIndex": 0,
+                                                      "length": 18,
+                                                      "onTap": {
+                                                        "innertubeCommand": {
+                                                          "commandMetadata": {
+                                                            "webCommandMetadata": {
+                                                              "url": "/playlist?list=x",
+                                                              "webPageType": "WEB_PAGE_TYPE_PLAYLIST",
+                                                              "rootVe": 5754,
+                                                              "apiUrl": "/youtubei/v1/browse"
+                                                            }
+                                                          },
+                                                          "browseEndpoint": { "browseId": "VLWL" }
+                                                        }
+                                                      }
+                                                    }
+                                                  ],
+                                                  "styleRuns": [{ "startIndex": 0, "length": 18, "weightLabel": "text" }]
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        ],
+                                        "delimiter": "text"
+                                      }
+                                    },
+                                    "menuButton": {
+                                      "buttonViewModel": {
+                                        "iconName": "text",
+                                        "onTap": {
+                                          "innertubeCommand": {
+                                            "showSheetCommand": {
+                                              "panelLoadingStrategy": {
+                                                "inlineContent": {
+                                                  "sheetViewModel": {
+                                                    "content": {
+                                                      "listViewModel": {
+                                                        "listItems": [
+                                                          {
+                                                            "listItemViewModel": {
+                                                              "title": { "content": "text" },
+                                                              "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                              "rendererContext": {
+                                                                "loggingContext": {},
+                                                                "commandContext": {
+                                                                  "onTap": {
+                                                                    "innertubeCommand": {
+                                                                      "commandMetadata": { "webCommandMetadata": { "sendPost": true } },
+                                                                      "signalServiceEndpoint": {
+                                                                        "signal": "text",
+                                                                        "actions": [
+                                                                          {
+                                                                            "addToPlaylistCommand": {
+                                                                              "openMiniplayer": true,
+                                                                              "videoId": "vid00000008",
+                                                                              "listId": "WL",
+                                                                              "listType": "PLsynthetic0002aaaaaaaaaaaaaa",
+                                                                              "onCreateListCommand": {
+                                                                                "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/playlist/create" } },
+                                                                                "createPlaylistServiceEndpoint": { "videoIds": ["vid00000008"], "params": "text" }
+                                                                              },
+                                                                              "videoIds": ["vid00000008"],
+                                                                              "videoCommand": {
+                                                                                "commandMetadata": {
+                                                                                  "webCommandMetadata": { "url": "/watch?v=x&list=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 }
+                                                                                },
+                                                                                "watchEndpoint": {
+                                                                                  "videoId": "vid00000008",
+                                                                                  "playlistId": "WL",
+                                                                                  "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                                                                }
+                                                                              }
+                                                                            }
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "accessibilityText": "text",
+                                        "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                                        "type": "BUTTON_VIEW_MODEL_TYPE_TEXT",
+                                        "buttonSize": "text",
+                                        "state": "BUTTON_VIEW_MODEL_STATE_ACTIVE"
+                                      }
+                                    }
+                                  }
+                                },
+                                "contentId": "WL",
+                                "contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                                "itemPlayback": {
+                                  "inlinePlayerData": {
+                                    "onSelect": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000008",
+                                          "playlistId": "WL",
+                                          "params": "text",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    },
+                                    "onVisible": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000008",
+                                          "playlistId": "WL",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "rendererContext": {
+                                  "loggingContext": {},
+                                  "commandContext": {
+                                    "onTap": {
+                                      "innertubeCommand": {
+                                        "commandMetadata": { "webCommandMetadata": { "url": "/watch?v=x&list=x&pp=x", "webPageType": "WEB_PAGE_TYPE_WATCH", "rootVe": 3832 } },
+                                        "watchEndpoint": {
+                                          "videoId": "vid00000008",
+                                          "playlistId": "WL",
+                                          "params": "text",
+                                          "playerParams": "text",
+                                          "loggingContext": { "vssLoggingContext": { "serializedContextData": "text" } }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "header": {
+                        "chipBarViewModel": {
+                          "chips": [
+                            {
+                              "chipViewModel": {
+                                "text": "text",
+                                "displayType": "CHIP_VIEW_MODEL_DISPLAY_TYPE_DROP_DOWN",
+                                "tapCommand": {
+                                  "innertubeCommand": {
+                                    "showSheetCommand": {
+                                      "panelLoadingStrategy": {
+                                        "inlineContent": {
+                                          "sheetViewModel": {
+                                            "content": {
+                                              "listViewModel": {
+                                                "listItems": [
+                                                  {
+                                                    "listItemViewModel": {
+                                                      "title": { "content": "text" },
+                                                      "rendererContext": {
+                                                        "commandContext": {
+                                                          "onTap": {
+                                                            "innertubeCommand": {
+                                                              "commandExecutorCommand": {
+                                                                "commands": [
+                                                                  {
+                                                                    "entityUpdateCommand": {
+                                                                      "entityBatchUpdate": {
+                                                                        "mutations": [
+                                                                          {
+                                                                            "entityKey": "text",
+                                                                            "type": "ENTITY_MUTATION_TYPE_REPLACE",
+                                                                            "payload": { "chipEntity": { "key": "text", "text": "text" } }
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse" } },
+                                                                    "continuationCommand": { "token": "text", "request": "text", "command": { "showReloadUiCommand": { "targetId": "text" } } }
+                                                                  }
+                                                                ]
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  },
+                                                  {
+                                                    "listItemViewModel": {
+                                                      "title": { "content": "text" },
+                                                      "rendererContext": {
+                                                        "commandContext": {
+                                                          "onTap": {
+                                                            "innertubeCommand": {
+                                                              "commandExecutorCommand": {
+                                                                "commands": [
+                                                                  {
+                                                                    "entityUpdateCommand": {
+                                                                      "entityBatchUpdate": {
+                                                                        "mutations": [
+                                                                          {
+                                                                            "entityKey": "text",
+                                                                            "type": "ENTITY_MUTATION_TYPE_REPLACE",
+                                                                            "payload": { "chipEntity": { "key": "text", "text": "text" } }
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse" } },
+                                                                    "continuationCommand": { "token": "text", "request": "text", "command": { "showReloadUiCommand": { "targetId": "text" } } }
+                                                                  }
+                                                                ]
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "accessibilityLabel": "text",
+                                "chipEntityKey": "text"
+                              }
+                            },
+                            {
+                              "chipViewModel": {
+                                "text": "text",
+                                "selected": false,
+                                "displayType": "CHIP_VIEW_MODEL_DISPLAY_TYPE_UNSPECIFIED",
+                                "tapCommand": {
+                                  "innertubeCommand": {
+                                    "commandMetadata": { "webCommandMetadata": { "url": "/feed/playlists", "webPageType": "WEB_PAGE_TYPE_BROWSE", "rootVe": 6827, "apiUrl": "/youtubei/v1/browse" } },
+                                    "browseEndpoint": { "browseId": "FEplaylist_aggregation", "params": "text", "nofollow": true, "navigationType": "BROWSE_NAVIGATION_TYPE_LOAD_IN_PLACE" }
+                                  }
+                                },
+                                "accessibilityLabel": "text"
+                              }
+                            },
+                            {
+                              "chipViewModel": {
+                                "text": "text",
+                                "selected": false,
+                                "displayType": "CHIP_VIEW_MODEL_DISPLAY_TYPE_UNSPECIFIED",
+                                "tapCommand": {
+                                  "innertubeCommand": {
+                                    "commandMetadata": { "webCommandMetadata": { "url": "/feed/playlists", "webPageType": "WEB_PAGE_TYPE_BROWSE", "rootVe": 6827, "apiUrl": "/youtubei/v1/browse" } },
+                                    "browseEndpoint": { "browseId": "FEplaylist_aggregation", "params": "text", "nofollow": true, "navigationType": "BROWSE_NAVIGATION_TYPE_LOAD_IN_PLACE" }
+                                  }
+                                },
+                                "accessibilityLabel": "text"
+                              }
+                            },
+                            {
+                              "chipViewModel": {
+                                "text": "text",
+                                "selected": false,
+                                "displayType": "CHIP_VIEW_MODEL_DISPLAY_TYPE_UNSPECIFIED",
+                                "tapCommand": {
+                                  "innertubeCommand": {
+                                    "commandMetadata": { "webCommandMetadata": { "url": "/feed/playlists", "webPageType": "WEB_PAGE_TYPE_BROWSE", "rootVe": 6827, "apiUrl": "/youtubei/v1/browse" } },
+                                    "browseEndpoint": { "browseId": "FEplaylist_aggregation", "params": "text", "nofollow": true, "navigationType": "BROWSE_NAVIGATION_TYPE_LOAD_IN_PLACE" }
+                                  }
+                                },
+                                "accessibilityLabel": "text"
+                              }
+                            },
+                            {
+                              "chipViewModel": {
+                                "text": "text",
+                                "selected": false,
+                                "displayType": "CHIP_VIEW_MODEL_DISPLAY_TYPE_UNSPECIFIED",
+                                "tapCommand": {
+                                  "innertubeCommand": {
+                                    "commandMetadata": { "webCommandMetadata": { "url": "/feed/playlists", "webPageType": "WEB_PAGE_TYPE_BROWSE", "rootVe": 6827, "apiUrl": "/youtubei/v1/browse" } },
+                                    "browseEndpoint": { "browseId": "FEplaylist_aggregation", "params": "text", "nofollow": true, "navigationType": "BROWSE_NAVIGATION_TYPE_LOAD_IN_PLACE" }
+                                  }
+                                },
+                                "accessibilityLabel": "text"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "targetId": "text",
+                      "layoutSizing": "text",
+                      "layoutType": "RICH_GRID_LAYOUT_TYPE_COMPACT_LIST"
+                    }
+                  },
+                  "targetId": "text"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "addTo": [
+    {
+      "status": 200,
+      "body": {
+        "contents": [
+          {
+            "addToPlaylistRenderer": {
+              "playlists": [
+                {
+                  "playlistAddToOptionRenderer": {
+                    "playlistId": "WL",
+                    "title": { "accessibility": { "accessibilityData": { "label": "text" } }, "simpleText": "text" },
+                    "privacy": "PRIVATE",
+                    "containsSelectedVideos": "text",
+                    "privacyIcon": { "iconType": "PRIVACY_PRIVATE" },
+                    "addToPlaylistServiceEndpoint": {
+                      "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
+                      "playlistEditEndpoint": { "playlistId": "WL", "actions": [{ "addedVideoId": "vid00000009", "action": "text" }] }
+                    },
+                    "removeFromPlaylistServiceEndpoint": {
+                      "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
+                      "playlistEditEndpoint": { "playlistId": "WL", "actions": [{ "action": "text", "removedVideoId": "vid00000009" }] }
+                    }
+                  }
+                },
+                {
+                  "playlistAddToOptionRenderer": {
+                    "playlistId": "PLsynthetic0005aaaaaaaaaaaaaaaaaaa",
+                    "title": { "accessibility": { "accessibilityData": { "label": "text" } }, "simpleText": "text" },
+                    "privacy": "UNLISTED",
+                    "shortBylineText": {
+                      "runs": [
+                        { "text": "text" },
+                        {
+                          "text": "text",
+                          "navigationEndpoint": {
+                            "commandMetadata": {
+                              "webCommandMetadata": { "url": "/channel/UCotherchannel0000000001", "webPageType": "WEB_PAGE_TYPE_CHANNEL", "rootVe": 3611, "apiUrl": "/youtubei/v1/browse" }
+                            },
+                            "browseEndpoint": { "browseId": "UCotherchannel0000000001" }
+                          }
+                        },
+                        { "text": "text" }
+                      ]
+                    },
+                    "containsSelectedVideos": "text",
+                    "privacyIcon": { "iconType": "PRIVACY_UNLISTED" },
+                    "addToPlaylistServiceEndpoint": {
+                      "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
+                      "playlistEditEndpoint": { "playlistId": "PLsynthetic0005aaaaaaaaaaaaaaaaaaa", "actions": [{ "addedVideoId": "vid00000009", "action": "text" }] }
+                    },
+                    "removeFromPlaylistServiceEndpoint": {
+                      "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
+                      "playlistEditEndpoint": { "playlistId": "PLsynthetic0005aaaaaaaaaaaaaaaaaaa", "actions": [{ "action": "text", "removedVideoId": "vid00000009" }] }
+                    }
+                  }
+                },
+                {
+                  "playlistAddToOptionRenderer": {
+                    "playlistId": "PLsynthetic00",
+                    "title": { "accessibility": { "accessibilityData": { "label": "text" } }, "simpleText": "text" },
+                    "privacy": "PRIVATE",
+                    "containsSelectedVideos": "text",
+                    "privacyIcon": { "iconType": "PRIVACY_PRIVATE" },
+                    "addToPlaylistServiceEndpoint": {
+                      "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
+                      "playlistEditEndpoint": { "playlistId": "PLsynthetic00", "actions": [{ "addedVideoId": "vid00000009", "action": "text" }] }
+                    },
+                    "removeFromPlaylistServiceEndpoint": {
+                      "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
+                      "playlistEditEndpoint": { "playlistId": "PLsynthetic00", "actions": [{ "action": "text", "removedVideoId": "vid00000009" }] }
+                    }
+                  }
+                },
+                {
+                  "playlistAddToOptionRenderer": {
+                    "playlistId": "PLsynthetic00",
+                    "title": { "accessibility": { "accessibilityData": { "label": "text" } }, "simpleText": "text" },
+                    "privacy": "PRIVATE",
+                    "containsSelectedVideos": "text",
+                    "privacyIcon": { "iconType": "PRIVACY_PRIVATE" },
+                    "addToPlaylistServiceEndpoint": {
+                      "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
+                      "playlistEditEndpoint": { "playlistId": "PLsynthetic00", "actions": [{ "addedVideoId": "vid00000009", "action": "text" }] }
+                    },
+                    "removeFromPlaylistServiceEndpoint": {
+                      "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
+                      "playlistEditEndpoint": { "playlistId": "PLsynthetic00", "actions": [{ "action": "text", "removedVideoId": "vid00000009" }] }
+                    }
+                  }
+                }
+              ],
+              "actions": [
+                { "menuTitleRenderer": { "title": { "runs": [{ "text": "text" }] } } },
+                {
+                  "buttonRenderer": {
+                    "style": "STYLE_DEFAULT",
+                    "size": "text",
+                    "text": { "runs": [{ "text": "text" }] },
+                    "icon": { "iconType": "ADD" },
+                    "command": {
+                      "commandExecutorCommand": {
+                        "commands": [
+                          { "signalAction": { "signal": "text" } },
+                          {
+                            "showDialogCommand": {
+                              "panelLoadingStrategy": {
+                                "inlineContent": {
+                                  "dialogViewModel": {
+                                    "header": { "dialogHeaderViewModel": { "headline": { "content": "text" } } },
+                                    "footer": {
+                                      "formFooterViewModel": {
+                                        "panelFooter": {
+                                          "panelFooterViewModel": {
+                                            "primaryButton": {
+                                              "buttonViewModel": {
+                                                "title": "text",
+                                                "accessibilityText": "text",
+                                                "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                                                "isFullWidth": false,
+                                                "type": "BUTTON_VIEW_MODEL_TYPE_FILLED",
+                                                "buttonSize": "text",
+                                                "state": "BUTTON_VIEW_MODEL_STATE_DISABLED"
+                                              }
+                                            },
+                                            "secondaryButton": {
+                                              "buttonViewModel": {
+                                                "title": "text",
+                                                "onTap": { "innertubeCommand": { "dismissDialogEndpoint": {} } },
+                                                "accessibilityText": "text",
+                                                "style": "BUTTON_VIEW_MODEL_STYLE_MONO",
+                                                "isFullWidth": false,
+                                                "type": "BUTTON_VIEW_MODEL_TYPE_OUTLINE",
+                                                "buttonSize": "text",
+                                                "state": "BUTTON_VIEW_MODEL_STATE_ACTIVE"
+                                              }
+                                            },
+                                            "shouldHideDivider": true
+                                          }
+                                        },
+                                        "formId": "text",
+                                        "containerType": "FORM_FOOTER_CONTAINER_TYPE_DIALOG",
+                                        "enableLongLivedCommandDispatcher": true
+                                      }
+                                    },
+                                    "customContent": {
+                                      "createPlaylistDialogFormViewModel": {
+                                        "playlistTitle": {
+                                          "textFieldViewModel": {
+                                            "displayProperties": { "isMultiline": true, "disableNewLines": true },
+                                            "contentProperties": { "labelText": "text", "placeholderText": "text", "maxCharacterCount": 150 },
+                                            "initialState": { "isFocused": true },
+                                            "formFieldMetadata": { "formId": "text", "fieldId": "text" },
+                                            "enableEditableTextV2": false
+                                          }
+                                        },
+                                        "playlistVisibility": {
+                                          "dropdownViewModel": {
+                                            "label": { "content": "text" },
+                                            "placeholderText": { "content": "text" },
+                                            "disabled": false,
+                                            "options": [
+                                              {
+                                                "title": { "content": "text" },
+                                                "subtitle": { "content": "text" },
+                                                "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                "value": { "privacyStatusValue": "text" },
+                                                "onTap": { "innertubeCommand": { "notifyDropdownOptionSelectedCommand": { "dropdownId": "text", "selectedOptionIndex": 0 } } }
+                                              },
+                                              {
+                                                "title": { "content": "text" },
+                                                "subtitle": { "content": "text" },
+                                                "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                "value": { "privacyStatusValue": "text" },
+                                                "onTap": { "innertubeCommand": { "notifyDropdownOptionSelectedCommand": { "dropdownId": "text", "selectedOptionIndex": 1 } } }
+                                              },
+                                              {
+                                                "title": { "content": "text" },
+                                                "subtitle": { "content": "text" },
+                                                "leadingImage": { "sources": [{ "clientResource": { "imageName": "text" } }] },
+                                                "isSelected": true,
+                                                "value": { "privacyStatusValue": "text" },
+                                                "onTap": { "innertubeCommand": { "notifyDropdownOptionSelectedCommand": { "dropdownId": "text", "selectedOptionIndex": 2 } } }
+                                              }
+                                            ],
+                                            "type": "SELECTION_TYPE_PRIVACY_STATUS",
+                                            "id": "text"
+                                          }
+                                        },
+                                        "playlistCollaborate": {
+                                          "switchListItemViewModel": {
+                                            "title": { "content": "text" },
+                                            "isDisabled": false,
+                                            "a11yLabelSwitchedOn": "text",
+                                            "a11yLabelSwitchedOff": "text",
+                                            "formFieldMetadata": { "formId": "text", "fieldId": "text" }
+                                          }
+                                        },
+                                        "createPlaylistDialogFormSchema": {
+                                          "id": "text",
+                                          "initialValues": { "visibility": "text", "isCollaborative": false },
+                                          "fieldSchemas": {
+                                            "title": {
+                                              "validationSchema": {
+                                                "syncStep": {
+                                                  "rules": [
+                                                    {
+                                                      "lengthValidationRule": { "minLength": 1, "maxLength": 150, "translations": { "minLengthErrorMessage": "text", "maxLengthErrorMessage": "text" } }
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            "visibility": {
+                                              "validationSchema": {
+                                                "dependencies": ["text"],
+                                                "syncStep": {
+                                                  "rules": [
+                                                    {
+                                                      "collaborativePlaylistVisibilityValidationRule": {
+                                                        "translations": {
+                                                          "visibilityNotValidErrorMessage": {
+                                                            "content": "text",
+                                                            "commandRuns": [
+                                                              {
+                                                                "startIndex": 39,
+                                                                "length": 10,
+                                                                "onTap": {
+                                                                  "innertubeCommand": {
+                                                                    "commandMetadata": {
+                                                                      "webCommandMetadata": {
+                                                                        "url": "https://support.google.com/youtube/answer/6109639?nohelpkit=1",
+                                                                        "webPageType": "WEB_PAGE_TYPE_UNKNOWN",
+                                                                        "rootVe": 83769
+                                                                      }
+                                                                    },
+                                                                    "urlEndpoint": { "url": "https://support.google.com/youtube/answer/6109639?nohelpkit=1", "target": "text" }
+                                                                  }
+                                                                }
+                                                              }
+                                                            ],
+                                                            "styleRuns": [{ "startIndex": 39, "length": 10 }]
+                                                          }
+                                                        },
+                                                        "dependencies": { "collaborationFieldId": "text" }
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "disablePlaylistCollaborate": false,
+                                        "createPlaylistParamsCollaborationEnabled": "text",
+                                        "createPlaylistParamsCollaborationDisabled": "text",
+                                        "videoIds": ["vid00000009"]
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "removeDefaultPadding": true
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
