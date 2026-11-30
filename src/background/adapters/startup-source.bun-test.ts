@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { createStoreStartupHost, projectInterimSnapshot, StartupSourceRefusal, type SanitizedStartupInventory, type StartupSourceRefusalCode } from "./startup-source"
 import type { StoreStartupHost } from "../store/interim-persistence"
 import { LEGACY_DELETE_KEYS } from "../store/legacy"
@@ -107,7 +108,6 @@ function startingOwner(initial: Record<string, unknown>, authorization: (records
         records = { ...records, ...copy(items) }
       }
     },
-    claim: { kind: "unavailable" as const },
     removal: { kind: "unavailable" as const },
     sync: {
       async get() {
@@ -375,7 +375,7 @@ test("fresh startup through the source confirms only schema 1", async () => {
   expect(await h.owner.ready()).toBe("ok")
   expect(h.batches).toEqual([{ schema: 1 }])
   expect(h.records()).toEqual({ schema: 1 })
-  expect(await h.owner.claim()).toEqual({ kind: "unavailable", reason: "authority" })
+  expect(await h.owner.claim(noAuthorityHost)).toEqual({ kind: "unavailable", reason: "authority" })
   noCleanupEffects(h.effects)
   noAmbientWork(h.effects)
   await h.owner.dispose()

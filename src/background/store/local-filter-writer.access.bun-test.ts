@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { createHash } from "node:crypto"
 import { createLocalFilterWriter, type LocalWriteStorage, type SyncStorage } from "./local-filter-writer"
 import { keySettingsProgressKey } from "./key-settings-progress"
@@ -78,7 +79,7 @@ const entries: Record<string, (writer: Writer) => Promise<unknown>> = {
   loadProgress: writer => writer.loadProgress({ acct: accountA, video, private: false }),
   readPlaylistCache: writer => writer.readPlaylistCache({ acct: accountA, private: false }),
   readAutoAddChoice: writer => writer.readAutoAddChoice(normal, { kind: "auto-add-read", acct: accountA, playlist: selected }),
-  claim: writer => writer.claim(),
+  claim: writer => writer.claim(noAuthorityHost),
   discardUnclaimed: writer => writer.discardUnclaimed(normal)
 }
 
@@ -169,7 +170,6 @@ function writerFor(gates: Record<string, unknown>, syncOn: boolean, fault: Fault
   const writer = createLocalFilterWriter({
     local,
     sync,
-    claim: { kind: "unavailable" },
     removal: nativeAccountRemovalHost({ removeLocal, session }),
     settingsImport: nativeSettingsImportHost({ removeLocal, session }),
     resetReceive: {

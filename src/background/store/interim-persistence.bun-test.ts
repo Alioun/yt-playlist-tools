@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { readRetainedInterim, type InterimPersistenceSnapshot } from "./interim-persistence"
 import { createStartingLocalFilterWriter, createLocalFilterWriter, StartupReadinessError } from "./local-filter-writer"
 import { createInterimHarness, interimSnapshot, runInterimConversion, withdrawalRetainedV1Fixture } from "../../../tools/fixtures/interim-conversion/run"
@@ -308,7 +309,7 @@ test("actual pending removal and interim capture are preserved without cleanup o
       })
     expect((await writer.prepareAccountRemoval(ui, acct)).kind).toBe("unavailable")
     expect((await writer.read("settings")).kind).toBe("unavailable")
-    expect((await writer.claim()).kind).toBe("unavailable")
+    expect((await writer.claim(noAuthorityHost)).kind).toBe("unavailable")
     expect((await writer.flushSync()).kind).toBe("unavailable")
     await writer.startSync()
     expect(resumed.state()).toEqual(state)
@@ -342,7 +343,7 @@ test("a checkpoint without any markers closes every preinitialized first operati
         : operation === "edit"
           ? await writer.changeSharedSetting(ui, { kind: "theme", value: "dark" })
           : operation === "claim"
-            ? await writer.claim()
+            ? await writer.claim(noAuthorityHost)
             : operation === "notice"
               ? await writer.readClaimNotice()
               : operation === "removal"

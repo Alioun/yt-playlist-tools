@@ -57,7 +57,6 @@ export function createBrowserLocalFilterWriter(
   const release = acquireLocalFilterWriterArea(area)
   try {
     const writer = createLocalFilterWriter({
-      claim: { kind: "unavailable" },
       session: {
         get: () => nativeBrowser.storage.session.get(null),
         set: items => nativeBrowser.storage.session.set(items),

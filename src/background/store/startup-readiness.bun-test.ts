@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test"
+import type { ClaimHost } from "./local-claim-writer"
+import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { createStartingLocalFilterWriter, createLocalFilterWriter, StartupReadinessError } from "./local-filter-writer"
 import { isAccountKey, isPlaylistId, type AccountKey, type PlaylistId } from "../../shared/model"
 import type { JsonValue } from "../../shared/contracts/json"
@@ -183,6 +185,26 @@ export async function readinessAcceptance(
         effects.push("session-done")
       }
     }
+    const claim: ClaimHost = {
+      authority: {
+        async read() {
+          effects.push("authority")
+          return { kind: "ready" as const, authority }
+        }
+      },
+      session: {
+        async takeLookup() {
+          effects.push("lookup-budget")
+          return true
+        }
+      },
+      ownership: {
+        async lookup() {
+          if (!allowLookup) throw Error("Consumed null performed ownership lookup")
+          return { kind: "owned" as const, authority, ownedPlaylistIds: new Set([playlist]) }
+        }
+      }
+    }
     const deps = {
       startup,
       local: {
@@ -193,27 +215,6 @@ export async function readinessAcceptance(
         async set(items: Readonly<Record<string, JsonValue>>) {
           effects.push({ set: copy(items) })
           records = { ...records, ...copy(partialSet ? { device: items.device } : items) }
-        }
-      },
-      claim: {
-        kind: "fixture" as const,
-        authority: {
-          async read() {
-            effects.push("authority")
-            return { kind: "ready" as const, authority }
-          }
-        },
-        session: {
-          async takeLookup() {
-            effects.push("lookup-budget")
-            return true
-          }
-        },
-        ownership: {
-          async lookup() {
-            if (!allowLookup) throw Error("Consumed null performed ownership lookup")
-            return { kind: "fixture-owned" as const, authority, lineage: "local-migration-only" as const, ownedPlaylistIds: new Set([playlist]) }
-          }
         }
       },
       sync: {
@@ -261,6 +262,7 @@ export async function readinessAcceptance(
     }
     return {
       deps,
+      claim,
       effects,
       records: () => copy(records),
       holdRead(fn: typeof read) {
@@ -290,7 +292,7 @@ export async function readinessAcceptance(
   const origin = { kind: "ui", windowId: 1, incognito: false } as const
   async function closed(writer: ReturnType<typeof api.create>, h: ReturnType<typeof harness>, newer = false) {
     const before = copy(h.effects)
-    equal(await writer.claim(), { kind: "unavailable", reason: "startup" }, "closed claim")
+    equal(await writer.claim(h.claim), { kind: "unavailable", reason: "startup" }, "closed claim")
     equal(await writer.change(origin, change), { kind: "unavailable", reason: newer ? "newer-layout" : "startup" }, "closed edit")
     equal(await writer.receiveSyncDocument({ kind: "settings" }), { kind: "unavailable", reason: "authority" }, "closed receive")
     equal(await writer.flushSync(), { kind: "unavailable" }, "closed flush")
@@ -330,7 +332,7 @@ export async function readinessAcceptance(
     gate.resolve()
     equal(await writer.ready(), "ok", "current release")
     const before = h.records()
-    equal(await writer.claim(), { kind: "consumed" }, "null is consumed")
+    equal(await writer.claim(h.claim), { kind: "consumed" }, "null is consumed")
     equal(h.records(), before, "consumed notice raw state unchanged")
     check(
       !h.effects.includes("stamp") && !h.effects.includes("generation") && !h.effects.includes("lookup-budget") && !h.effects.some(item => item && typeof item === "object" && "set" in item),
@@ -349,7 +351,7 @@ export async function readinessAcceptance(
     const replacement = harness(JSON.parse(JSON.stringify(h.records()))),
       next = api.create(replacement.deps)
     equal(await next.ready(), "ok", "drained replacement ready")
-    equal(await next.claim(), { kind: "consumed" }, "serialized null remains consumed")
+    equal(await next.claim(replacement.claim), { kind: "consumed" }, "serialized null remains consumed")
     equal(replacement.records(), h.records(), "restart notice state exact")
     await next.dispose()
   }
@@ -358,9 +360,9 @@ export async function readinessAcceptance(
     const writer = api.create(h.deps)
     equal(await writer.ready(), "ok", "pending claim canonical startup")
     h.uncertainClaim()
-    equal((await writer.claim()).kind, "unconfirmed", "actual claim partial batch latches uncertainty")
+    equal((await writer.claim(h.claim)).kind, "unconfirmed", "actual claim partial batch latches uncertainty")
     const before = copy(h.effects)
-    equal(await writer.claim(), { kind: "unavailable", reason: "stale" }, "claim uncertainty remains global")
+    equal(await writer.claim(h.claim), { kind: "unavailable", reason: "stale" }, "claim uncertainty remains global")
     equal(await writer.change(origin, change), { kind: "unavailable", reason: "stale" }, "uncertain owner refuses edit")
     equal(await writer.receiveSyncDocument({ kind: "settings" }), { kind: "unavailable", reason: "authority" }, "uncertain receive closed")
     equal(await writer.flushSync(), { kind: "unavailable" }, "uncertain flush closed")
@@ -533,7 +535,7 @@ test("accepted account removal drains before readiness and closes every early ow
   expect(await owner.read("settings")).toEqual({ kind: "unavailable", reason: "startup" })
   expect(await owner.readClaimNotice()).toEqual({ kind: "unavailable", reason: "startup" })
   expect(await owner.prepareAccountRemoval(origin, acct)).toEqual({ kind: "unavailable", reason: "startup" })
-  expect(await owner.claim()).toEqual({ kind: "unavailable", reason: "startup" })
+  expect(await owner.claim(noAuthorityHost)).toEqual({ kind: "unavailable", reason: "startup" })
   expect(await owner.receiveSyncDocument({ kind: "settings" })).toEqual({ kind: "unavailable", reason: "authority" })
   expect(await owner.flushSync()).toEqual({ kind: "unavailable" })
   await owner.startSync()

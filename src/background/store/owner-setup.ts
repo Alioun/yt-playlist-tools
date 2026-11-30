@@ -197,14 +197,13 @@ export function createOwnerSetup(owner: Owner) {
         return result
       })
     },
-    claim() {
+    claim(host) {
       if (owner.ownerState.writerLifetime.kind === "disposed") return Promise.reject(new Error("Writer disposed"))
       if (owner.ownerState.initialization !== "ok") return Promise.resolve({ kind: "unavailable", reason: "startup" })
       if (owner.ownerState.claimConfirmation === "unconfirmed") return Promise.resolve({ kind: "unavailable", reason: "stale" })
       return owner.ownerEnqueue(async () => {
         if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
-        if (owner.ownerDeps.claim.kind === "unavailable") return { kind: "unavailable", reason: "authority" }
-        const result = await executeLocalClaim({ local: owner.guardedLocal, host: owner.ownerDeps.claim, now: owner.ownerDeps.now, generation: owner.ownerDeps.generation })
+        const result = await executeLocalClaim({ local: owner.guardedLocal, host, now: owner.ownerDeps.now, generation: owner.ownerDeps.generation })
         if (result.kind === "unconfirmed") {
           owner.ownerState.claimConfirmation = "unconfirmed"
           owner.deactivate("stopped")

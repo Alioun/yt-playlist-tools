@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { accountRemovalLocalName, planAccountDocumentWrite } from "./account-removal-execution"
 import type { JsonObject } from "../../shared/contracts/json"
 import { isAccountKey } from "../../shared/model"
@@ -186,7 +187,7 @@ test("uncertain acceptance blocks already queued reads, writes, claims, receives
   const read = writer.read("settings"),
     notice = writer.readClaimNotice(),
     change = writer.changeSharedSetting(origin, { kind: "theme", value: "dark" }),
-    claim = writer.claim(),
+    claim = writer.claim(noAuthorityHost),
     receive = writer.receiveSyncDocument({ kind: "settings" }),
     flush = writer.flushSync(),
     next = writer.prepareAccountRemoval(origin, acct)

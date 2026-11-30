@@ -122,7 +122,6 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
       callback: (() => void) | undefined
     const authority = { acct, lease: "synthetic-lease", browserSession: "synthetic-session", consentGeneration: "synthetic-consent", signedIn: true, incognito: false } as const
     const claim: ClaimHost = {
-      kind: "fixture",
       authority: {
         async read() {
           return { kind: "ready", authority }
@@ -136,7 +135,7 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
       ownership: {
         async lookup(active) {
           lookups++
-          return { kind: "fixture-owned", authority: active, lineage: "local-migration-only", ownedPlaylistIds: new Set([playlist]) }
+          return { kind: "owned", authority: active, ownedPlaylistIds: new Set([playlist]) }
         }
       }
     }
@@ -165,7 +164,6 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
       }
     }
     const deps = {
-      claim,
       removal,
       local: {
         async get(keys: readonly string[] | null) {
@@ -269,6 +267,7 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
     }
     return {
       deps,
+      claim,
       startup,
       error,
       events,
@@ -300,10 +299,10 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
       }
     }
   }
-  async function action(writer: ReturnType<typeof api.create>, op: Operation) {
+  async function action(writer: ReturnType<typeof api.create>, op: Operation, host: ClaimHost) {
     if (op === "settings") return writer.changeSharedSetting(origin, { kind: "theme", value: "dark" })
     if (op === "filter") return writer.change(origin, request)
-    if (op === "claim") return writer.claim()
+    if (op === "claim") return writer.claim(host)
     const prepared = await writer.prepareAccountRemoval(origin, acct)
     return prepared.kind === "confirmation-required" ? writer.removeAccountSetup(origin, prepared.confirmation) : prepared
   }
@@ -345,7 +344,7 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
       const initial = seed(item.raw, false, op),
         h = harness(initial),
         writer = api.create(h.deps)
-      const result = await action(writer, op)
+      const result = await action(writer, op, h.claim)
       check(result.kind === (op === "filter" ? "result" : "committed"), "actual changed document commits")
       equal(h.raw().sync, item.expected, "actual edit persists complete true history")
       if (op === "settings") equal(h.raw()["doc:settings"], DARK, "complete deterministic Settings envelope")
@@ -369,7 +368,7 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
       const initial = seed(raw, false, op),
         h = harness(initial),
         writer = api.create(h.deps),
-        result = await action(writer, op)
+        result = await action(writer, op, h.claim)
       check(result.kind === "unavailable" || result.kind === "invalid", "invalid history refuses before edit or removal acceptance")
       equal(h.batches, [], "invalid history has no writes")
       equal(h.state().local, initial, "invalid history unchanged")
@@ -391,7 +390,7 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
           remote[`s:setup:${other}`] = copy(local[unrelated]!)
         })
         const writer = api.create(h.deps),
-          result = await action(writer, op)
+          result = await action(writer, op, h.claim)
         check(result.kind === (op === "filter" ? "result" : "committed"), "synced edit commits")
         equal(h.raw().sync, { ...REPAIRED, editedSinceOff: off }, "repairs compose before provenance without changing off bit")
         check(
@@ -424,7 +423,7 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
     else initial.unclaimed = { from: "1.5.0", autoAdd: [], shortcutPlaylist: playlist, filters: {}, at: 1 }
     const h = harness(initial),
       writer = api.create(h.deps),
-      result = await writer.claim()
+      result = await writer.claim(h.claim)
     check(result.kind === "committed", "non-edit claim commits notice and consumption")
     equal(h.raw().sync, H0, "committed non-edit claim preserves provenance")
     equal(h.counts().generation, 0, "non-edit claim has no generation")
@@ -448,7 +447,7 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
         if (blocker === "reset") json(remote["s:meta"]).reset = true
       })
       const writer = api.create(h.deps),
-        result = await action(writer, op)
+        result = await action(writer, op, h.claim)
       check(result.kind === "unavailable" || result.kind === "result", "sync admission refuses blocker")
       equal(h.batches, [], "refused admission writes neither documents history nor acceptance")
       equal(h.raw(), initial, "refused admission preserves full local state")
@@ -476,7 +475,7 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
       writer.readClaimNotice(),
       writer.changeSharedSetting(origin, { kind: "theme", value: "dark" }),
       writer.change(origin, request),
-      writer.claim(),
+      writer.claim(h.claim),
       writer.prepareAccountRemoval(origin, acct),
       writer.removeAccountSetup(origin, { kind: "account-removal-confirmation" }),
       writer.receiveSyncDocument({ kind: "settings" }),
@@ -589,7 +588,7 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
           if (!interrupted && object(h.raw().sync) && json(h.raw().sync).everEdited === true && Object.hasOwn(h.raw(), pendingAccountRemovalKey)) interrupt()
         })
       const writer = api.create(h.deps),
-        result = await action(writer, "remove")
+        result = await action(writer, "remove", h.claim)
       check(interrupted, "real removal reached selected interruption")
       const saved = h.state(),
         bytes = JSON.stringify(saved),
@@ -655,7 +654,7 @@ export async function runFirstEditOwnerFixture(api = { create: createLocalFilter
       initial = seed(raw, true, op),
       h = harness(initial),
       writer = api.create(h.deps)
-    const result = await action(writer, op)
+    const result = await action(writer, op, h.claim)
     check(result.kind === (op === "filter" ? "result" : "committed"), "already true synced edit commits")
     equal(h.raw().sync, raw, "no repairs and true provenance preserve exact history")
     check(!h.batches.some(batch => object(batch) && object(batch.items) && Object.hasOwn(batch.items, "sync")), "no redundant synced history set")

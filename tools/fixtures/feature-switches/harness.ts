@@ -109,7 +109,6 @@ export function world(route: Route, initial: JsonObject = seed(), privateWindow 
           now: () => 200,
           generation,
           syncClock,
-          claim: { kind: "unavailable" },
           sync: {
             get: () => native.storage.sync.get(null),
             set: items => native.storage.sync.set(items),

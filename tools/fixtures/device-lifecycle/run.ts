@@ -228,7 +228,6 @@ export function createLifecycleHarness(seed: LifecycleStores, options: HarnessOp
             Object.assign(stores.local, copy(items))
           })
       },
-      claim: { kind: "unavailable" },
       removal: { kind: "fixture", removeLocal: () => host("removal.removeLocal", undefined), session: hostSession },
       join: { kind: "fixture", removeLocal: () => host("join.removeLocal", undefined), session: hostSession },
       sync: {

@@ -2,7 +2,8 @@ import { syncJoinHarness } from "../account-removal-admission/run"
 import type { AgreementChoice, AgreementInput, AgreementResult, PageFeatureId } from "../../../src/background/store/consent-agreement"
 import { decodeDocument, decodeSettings, defaultDevice, defaultSettings, defaultSetup, isAccountKey, isPlaylistId, type Unclaimed } from "../../../src/shared/model"
 import { isJsonValue, type JsonObject, type JsonValue } from "../../../src/shared/contracts/json"
-import type { ClaimAuthority, ClaimAuthorityState } from "../../../src/background/store/local-claim-writer"
+import type { ClaimAuthority, ClaimAuthorityState, ClaimHost } from "../../../src/background/store/local-claim-writer"
+import { noAuthorityHost } from "./hosts"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, type SettingsRead } from "../../../src/background/store/local-filter-writer"
 
 import { LEGACY_DELETE_KEYS } from "../../../src/background/store/legacy"
@@ -119,7 +120,6 @@ export function agreementHarness(initial: JsonObject = {}, remote: JsonObject = 
         if (setMode === "rejected-applied" || setMode === "rejected-read-failed") throw writeError
       }
     },
-    claim: { kind: "unavailable" as const },
     sync: {
       async get() {
         effects.push("sync-get")
@@ -391,7 +391,7 @@ export async function runCanonicalAgreements(api = { create: createStartingLocal
     if (expected === "unconfirmed") {
       check(barrier.kind === "unavailable" && barrier.reason === "stale", "agreement uncertainty closes agreement reads")
       check(
-        (await owner.read("settings")).kind === "unavailable" && (await owner.claim()).kind === "unavailable" && (await owner.flushSync()).kind === "unavailable",
+        (await owner.read("settings")).kind === "unavailable" && (await owner.claim(noAuthorityHost)).kind === "unavailable" && (await owner.flushSync()).kind === "unavailable",
         "agreement uncertainty closes ordinary owner"
       )
     }
@@ -447,30 +447,27 @@ export async function runCanonicalAgreements(api = { create: createStartingLocal
     const h = agreementHarness(upgrade.saved)
     let lookups = 0
     const authority: ClaimAuthority = { acct, lease: "after-agreement", browserSession: "synthetic-session", consentGeneration: "canonical", signedIn: true, incognito: false }
-    const owner = api.create({
-      ...h.deps,
-      claim: {
-        kind: "fixture",
-        authority: {
-          async read() {
-            return { kind: "ready", authority }
-          }
-        },
-        session: {
-          async takeLookup() {
-            return true
-          }
-        },
-        ownership: {
-          async lookup() {
-            lookups++
-            return { kind: "fixture-owned", authority, lineage: "local-migration-only", ownedPlaylistIds: new Set([playlist]) }
-          }
+    const owner = api.create(h.deps)
+    const host: ClaimHost = {
+      authority: {
+        async read() {
+          return { kind: "ready", authority }
+        }
+      },
+      session: {
+        async takeLookup() {
+          return true
+        }
+      },
+      ownership: {
+        async lookup() {
+          lookups++
+          return { kind: "owned", authority, ownedPlaylistIds: new Set([playlist]) }
         }
       }
-    })
+    }
     await owner.ready()
-    const claim = await owner.claim(),
+    const claim = await owner.claim(host),
       pending = await owner.readClaimNotice()
     check(claim.kind === "committed" && pending.kind === "pending" && lookups === 1, "claim is a separate normal ownership action after actual Agree")
     const acknowledgement = await owner.acknowledgeClaimNotice(ui, pending.notice)
@@ -607,7 +604,7 @@ export async function runCanonicalAgreements(api = { create: createStartingLocal
     await owner.flushSync()
     await owner.read("settings")
     await owner.readClaimNotice()
-    await owner.claim()
+    await owner.claim(noAuthorityHost)
     check(h.effects.length === before && unsubscribed === 1 && timers.every(timer => timer.cancelled), "agreement barrier retires subscription and stale timer ingress")
     await owner.dispose()
     outcomes.push({
@@ -1048,6 +1045,31 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
     const entered = new Promise<void>(resolve => {
       enteredLookup = resolve
     })
+    const claimHost: ClaimHost = {
+      authority: {
+        async read(): Promise<ClaimAuthorityState> {
+          return { kind: "ready", authority }
+        }
+      },
+      session: {
+        async takeLookup(active: ClaimAuthority) {
+          const key = `${active.acct}:${active.browserSession}`
+          if (checked.has(key)) return false
+          checked.add(key)
+          return true
+        }
+      },
+      ownership: {
+        async lookup(active: ClaimAuthority) {
+          lookups++
+          if (name === "joint") {
+            enteredLookup()
+            await held
+          }
+          return { kind: "owned" as const, authority: active, ownedPlaylistIds: new Set([playlist]) }
+        }
+      }
+    }
     const deps = {
       local: {
         async get() {
@@ -1059,32 +1081,6 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
           const saved: Record<string, JsonValue> = JSON.parse(JSON.stringify(items))
           batches.push(saved)
           records = { ...records, ...saved }
-        }
-      },
-      claim: {
-        kind: "fixture" as const,
-        authority: {
-          async read(): Promise<ClaimAuthorityState> {
-            return { kind: "ready", authority }
-          }
-        },
-        session: {
-          async takeLookup(active: ClaimAuthority) {
-            const key = `${active.acct}:${active.browserSession}`
-            if (checked.has(key)) return false
-            checked.add(key)
-            return true
-          }
-        },
-        ownership: {
-          async lookup(active: ClaimAuthority) {
-            lookups++
-            if (name === "joint") {
-              enteredLookup()
-              await held
-            }
-            return { kind: "fixture-owned" as const, authority: active, lineage: "local-migration-only" as const, ownedPlaylistIds: new Set([playlist]) }
-          }
         }
       },
       sync: {
@@ -1121,7 +1117,7 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
     )
     const writer = api.create({ ...deps, startup })
     if ((await writer.ready()) !== "ok") throw Error("Canonical startup was not ready")
-    const claiming = writer.claim()
+    const claiming = writer.claim(claimHost)
     let joint
     if (name === "joint") {
       await entered
@@ -1158,7 +1154,7 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
     records = JSON.parse(serialized)
     const restarted = api.create({ ...deps, startup })
     if ((await restarted.ready()) !== "ok") throw Error("Consumed restart was not ready")
-    const restart = await restarted.claim()
+    const restart = await restarted.claim(claimHost)
     await restarted.dispose()
     outcomes.push({ name, initialization: "separately-preinitialized-consented-fixture", startupEffects, result, restart, ...(joint ? { joint } : {}), saved: records, batches, lookups, generations })
   }
@@ -1176,6 +1172,23 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
       },
       effects
     )
+    const claimHost: ClaimHost = {
+      authority: {
+        async read(): Promise<ClaimAuthorityState> {
+          return { kind: "ready", authority }
+        }
+      },
+      session: {
+        async takeLookup() {
+          throw Error("Startup claim reached lookup budget")
+        }
+      },
+      ownership: {
+        async lookup() {
+          throw Error("Startup claim reached ownership")
+        }
+      }
+    }
     const deps = {
       startup,
       local: {
@@ -1185,24 +1198,6 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
         async set(items: Readonly<Record<string, JsonValue>>) {
           batches.push(JSON.parse(JSON.stringify(items)))
           records = { ...records, ...items }
-        }
-      },
-      claim: {
-        kind: "fixture" as const,
-        authority: {
-          async read(): Promise<ClaimAuthorityState> {
-            return { kind: "ready", authority }
-          }
-        },
-        session: {
-          async takeLookup() {
-            throw Error("Startup claim reached lookup budget")
-          }
-        },
-        ownership: {
-          async lookup() {
-            throw Error("Startup claim reached ownership")
-          }
         }
       },
       sync: {
@@ -1250,7 +1245,7 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
     }
     const writer = api.create(deps)
     const ready = await writer.ready()
-    const claim = await writer.claim()
+    const claim = await writer.claim(claimHost)
     await writer.dispose()
     if (ready !== "ok" || records.schema !== 1 || LEGACY_DELETE_KEYS.some(key => Object.hasOwn(records, key))) throw Error("Startup fixture failed")
     if (claim.kind !== "unavailable" || claim.reason !== "startup") throw Error("Startup consent/note guard bypassed")
@@ -1285,7 +1280,6 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
           records = { ...records, ...items }
         }
       },
-      claim: { kind: "unavailable" as const },
       sync: {
         async get() {
           throw Error("Settings read/edit while off reached sync")
@@ -1371,6 +1365,25 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
       effects: unknown[] = [],
       events: unknown[] = []
     const counters = { reads: 0, generations: 0, stamps: 0, monotonic: 0, wall: 0, lookups: 0, authority: 0, sync: 0, timers: 0 }
+    const claimHost: ClaimHost = {
+      authority: {
+        async read(): Promise<ClaimAuthorityState> {
+          counters.authority++
+          return { kind: "ready", authority }
+        }
+      },
+      session: {
+        async takeLookup() {
+          return true
+        }
+      },
+      ownership: {
+        async lookup(active: ClaimAuthority) {
+          counters.lookups++
+          return { kind: "owned" as const, authority: active, ownedPlaylistIds: new Set([playlist]) }
+        }
+      }
+    }
     const deps = {
       startup: startupHost(
         {
@@ -1390,26 +1403,6 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
           const saved = JSON.parse(JSON.stringify(items))
           batches.push(saved)
           records = { ...records, ...saved }
-        }
-      },
-      claim: {
-        kind: "fixture" as const,
-        authority: {
-          async read(): Promise<ClaimAuthorityState> {
-            counters.authority++
-            return { kind: "ready", authority }
-          }
-        },
-        session: {
-          async takeLookup() {
-            return true
-          }
-        },
-        ownership: {
-          async lookup(active: ClaimAuthority) {
-            counters.lookups++
-            return { kind: "fixture-owned" as const, authority: active, lineage: "local-migration-only" as const, ownedPlaylistIds: new Set([playlist]) }
-          }
         }
       },
       sync: {
@@ -1453,7 +1446,7 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
     }
     let writer = api.create(deps)
     if ((await writer.ready()) !== "ok") throw Error("Notice startup not ready")
-    const claim = await writer.claim()
+    const claim = await writer.claim(claimHost)
     if (claim.kind !== "committed") throw Error("Notice claim did not commit")
     const savedBeforeOK = JSON.parse(JSON.stringify(records)),
       claimBatches = batches.length
@@ -1496,7 +1489,7 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
     const restarted = api.create(deps)
     if ((await restarted.ready()) !== "ok") throw Error("Notice final restart not ready")
     const restart = await restarted.readClaimNotice(),
-      consumed = await restarted.claim()
+      consumed = await restarted.claim(claimHost)
     await restarted.dispose()
     if (restart.kind !== "empty" || consumed.kind !== "consumed" || JSON.stringify(records) !== JSON.stringify(expectedSaved)) throw Error("Notice removal did not survive restart")
     noticeOutcomes.push({

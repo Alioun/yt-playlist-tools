@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test"
+import type { ClaimHost } from "./local-claim-writer"
+import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, StartupReadinessError, type SettingsRead } from "./local-filter-writer"
 import { isAccountKey, isPlaylistId, type AccountKey, type PlaylistId } from "../../shared/model"
 import type { JsonValue } from "../../shared/contracts/json"
@@ -148,7 +150,6 @@ export async function settingsAcceptance(
           if (setMode === "committed-reject") throw original
         }
       },
-      claim: { kind: "unavailable" as const },
       sync: {
         async get() {
           effects.push("sync-get")
@@ -322,7 +323,7 @@ export async function settingsAcceptance(
     const before = h.stats()
     equal(await owner.read("settings"), { kind: "unavailable", reason: "stale" }, "uncertainty closes reads")
     equal(await owner.changeSharedSetting(origin, { kind: "theme", value: "light" }), { kind: "unavailable", reason: "stale" }, "uncertainty closes writes")
-    equal(await owner.claim(), { kind: "unavailable", reason: "stale" }, "uncertainty closes claim")
+    equal(await owner.claim(noAuthorityHost), { kind: "unavailable", reason: "stale" }, "uncertainty closes claim")
     equal(await owner.flushSync(), { kind: "unavailable" }, "uncertainty closes sync")
     equal(h.stats(), before, "closed owner performs zero effects")
     await owner.dispose()
@@ -568,32 +569,29 @@ export async function settingsAcceptance(
       entered = gate(),
       held = gate()
     const authority = { acct, lease: "lease", browserSession: "session", consentGeneration: "consent", signedIn: true, incognito: false } as const
-    const owner = api.starting({
-      ...h.deps,
-      claim: {
-        kind: "fixture",
-        authority: {
-          async read() {
-            return { kind: "ready", authority }
-          }
-        },
-        session: {
-          async takeLookup() {
-            return true
-          }
-        },
-        ownership: {
-          async lookup() {
-            entered.resolve()
-            await held.promise
-            return { kind: "fixture-owned", authority, lineage: "local-migration-only", ownedPlaylistIds: new Set([playlist]) }
-          }
+    const owner = api.starting(h.deps)
+    const host: ClaimHost = {
+      authority: {
+        async read() {
+          return { kind: "ready", authority }
+        }
+      },
+      session: {
+        async takeLookup() {
+          return true
+        }
+      },
+      ownership: {
+        async lookup() {
+          entered.resolve()
+          await held.promise
+          return { kind: "owned", authority, ownedPlaylistIds: new Set([playlist]) }
         }
       }
-    })
+    }
     await owner.ready()
     if (uncertain) h.setMode("partial")
-    const claim = owner.claim()
+    const claim = owner.claim(host)
     await entered.promise
     const before = h.stats(),
       edit = owner.changeSharedSetting(origin, { kind: "theme", value: "dark" }),
@@ -731,7 +729,6 @@ export async function followAcceptance(follow: typeof import("../../../tools/fix
         records = { ...records, ...copy(items) }
       }
     },
-    claim: { kind: "unavailable" },
     sync: {
       async get() {
         throw Error("follow read sync")

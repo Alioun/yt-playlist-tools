@@ -1,4 +1,5 @@
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "../../../src/background/store/sync-join-persistence"
+import { noAuthorityHost } from "../claim-transaction/hosts"
 import { syncJoinLocalName, joinEffectCompatible, type SyncJoinHost } from "../../../src/background/store/sync-join-execution"
 import { isInterimSourceKey, isInterimCanonicalKey, type StoreStartupHost } from "../../../src/background/store/interim-persistence"
 import { defaultDevice, defaultSettings, defaultSetup, documentKey, isAccountKey, isPlaylistId, isShortcutId, type DocumentKey, type Filter, type PlaylistId } from "../../../src/shared/model"
@@ -286,7 +287,6 @@ export function syncJoinHarness(
     local: localPort,
     join,
     startup,
-    claim: { kind: "unavailable" as const },
     sync: {
       async get() {
         syncReads++
@@ -726,7 +726,7 @@ export async function runSyncJoinObservations(
           check((result as { kind?: string }).kind === "committed", "real branch commit")
           if (branch === "proven-never-edited") equal(json(h.state().local.sync).everEdited, false, "adoption preserves existing false without initialization")
           if (branch === "private") {
-            check((await owner.claim()).kind === "unavailable", "private adoption gives no claim host")
+            check((await owner.claim(noAuthorityHost)).kind === "unavailable", "private adoption grants no claim")
             const removal = await owner.prepareAccountRemoval(origin, acct)
             check(removal.kind === "result" && "refused" in removal.result && removal.result.refused === "private", "private shared adoption grants no explicit removal")
           }
@@ -1600,7 +1600,6 @@ export async function runAccountRemovalAdmission() {
           return () => {}
         }
       },
-      claim: { kind: "unavailable" as const },
       now: () => 100,
       generation: () => `filter-edit-${++generations}`,
       syncClock: {

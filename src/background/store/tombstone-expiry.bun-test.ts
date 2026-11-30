@@ -181,7 +181,6 @@ function createWorld(wall: number, sync: JsonObject) {
     }
     const deps = {
       removal,
-      claim: { kind: "unavailable" as const },
       local: {
         get: (keys: readonly string[] | null) =>
           port("local.get", () => copy(keys === null ? state.local : Object.fromEntries(keys.filter(key => Object.hasOwn(state.local, key)).map(key => [key, state.local[key]!])))),

@@ -36,22 +36,17 @@ export type ClaimAuthority = {
   readonly incognito: false
 }
 export type ClaimAuthorityState = { readonly kind: "ready"; readonly authority: ClaimAuthority } | { readonly kind: "unavailable" }
-export type ClaimOwnership =
-  | {
-      readonly kind: "fixture-owned"
-      readonly authority: ClaimAuthority
-      readonly lineage: "local-migration-only"
-      readonly ownedPlaylistIds: ReadonlySet<PlaylistId>
-    }
-  | { readonly kind: "unavailable" }
-export type ClaimHost =
-  | { readonly kind: "unavailable" }
-  | {
-      readonly kind: "fixture"
-      readonly authority: { read(): Promise<ClaimAuthorityState> }
-      readonly session: { takeLookup(authority: ClaimAuthority): Promise<boolean> }
-      readonly ownership: { lookup(authority: ClaimAuthority): Promise<ClaimOwnership> }
-    }
+/** The playlists one exact authority owns, or no answer. Recovery's ownership is a separate type, so neither stands in for the other. */
+export type ClaimOwnership = { readonly kind: "owned"; readonly authority: ClaimAuthority; readonly ownedPlaylistIds: ReadonlySet<PlaylistId> } | { readonly kind: "unavailable" }
+/**
+ * What one claim runs against. Production builds one per tab (`accounts/claiming.ts`), fixtures build their own. `authority.read`
+ * is reread between steps, so any change to the account, lease, browser session or consent generation makes the claim stale.
+ */
+export type ClaimHost = {
+  readonly authority: { read(): Promise<ClaimAuthorityState> }
+  readonly session: { takeLookup(authority: ClaimAuthority): Promise<boolean> }
+  readonly ownership: { lookup(authority: ClaimAuthority): Promise<ClaimOwnership> }
+}
 export type ClaimWriteObservation = { readonly kind: "resolved" } | { readonly kind: "rejected"; readonly error: unknown }
 export type ClaimTransactionResult =
   | { readonly kind: "absent" | "consumed" | "empty-source" | "no-match" }
@@ -140,7 +135,7 @@ function readContext(records: JsonObject, acct: AccountKey) {
 /** Non-owning transaction. The combined owner holds its lane through full readback. */
 export async function executeLocalClaim(deps: {
   readonly local: LocalWriteStorage
-  readonly host: Extract<ClaimHost, { kind: "fixture" }>
+  readonly host: ClaimHost
   readonly now: () => number
   readonly generation: () => string
 }): Promise<ClaimTransactionResult> {
@@ -163,8 +158,7 @@ export async function executeLocalClaim(deps: {
     const preflight = snapshot(await deps.local.get(null))
     if (!preflight || !sameSyncJson(baseline, preflight)) return unavailable("stale")
     if (!sameAuthority(authority, await deps.host.authority.read())) return unavailable("stale")
-    if (ownership.kind !== "fixture-owned" || ownership.lineage !== "local-migration-only" || !sameAuthority(authority, { kind: "ready", authority: ownership.authority }))
-      return unavailable("ownership")
+    if (ownership.kind !== "owned" || !sameAuthority(authority, { kind: "ready", authority: ownership.authority })) return unavailable("ownership")
     const ownedPlaylistIds = new Set<PlaylistId>()
     for (const playlist of ownership.ownedPlaylistIds) {
       if (!isPlaylistId(playlist)) return unavailable("ownership")

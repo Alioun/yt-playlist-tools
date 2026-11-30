@@ -192,7 +192,6 @@ export async function runSetupDestinationFixture(api = { create: createLocalFilt
       startup,
       removal,
       join,
-      claim: { kind: "unavailable" as const },
       local: {
         async get(keys: readonly string[] | null) {
           effects.push("get")

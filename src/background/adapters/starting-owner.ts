@@ -8,7 +8,7 @@ import { acquireLocalFilterWriterArea } from "./starting-owner-area"
 type NativeBrowser = typeof import("wxt/browser").browser
 type StartingDependencies = Parameters<typeof createStartingLocalFilterWriter>[0]
 type StartingOwner = ReturnType<typeof createStartingLocalFilterWriter>
-type HostName = "claim" | "join" | "recovery" | "canonicalAuthority" | "settingsImport"
+type HostName = "join" | "recovery" | "canonicalAuthority" | "settingsImport"
 type NativeHosts = {
   readonly [Name in HostName]?: Exclude<NonNullable<StartingDependencies[Name]>, { readonly kind: "fixture" }>
 }
@@ -30,7 +30,7 @@ export function createBrowserStartingLocalFilterWriter(
   options: BrowserStartingOwnerOptions
 ): BrowserStartingOwner {
   if (!options.local || !options.startup) throw new TypeError("Starting owner requires supplied local and startup collaborators")
-  for (const host of [options.claim, options.join, options.recovery, options.canonicalAuthority, options.settingsImport]) {
+  for (const host of [options.join, options.recovery, options.canonicalAuthority, options.settingsImport]) {
     if (host && host.kind !== "unavailable") throw new TypeError("Native starting owner host is unavailable")
   }
   const release = acquireLocalFilterWriterArea(native.storage.local)
@@ -78,7 +78,6 @@ export function createBrowserStartingLocalFilterWriter(
           return options.local.set(items)
         }
       },
-      claim: options.claim ?? { kind: "unavailable" },
       removal: nativeAccountRemovalHost({
         session,
         removeLocal(names) {

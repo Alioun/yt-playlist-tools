@@ -1,4 +1,5 @@
 import { readConsentDevice } from "../../../src/background/store/consent-withdrawal"
+import type { ClaimHost } from "../../../src/background/store/local-claim-writer"
 import { createStoreLifecycle } from "../../../src/background/store/store-lifecycle"
 import { createLifecycleHarness, settingsOrigin, type LifecycleStores } from "../device-lifecycle/run"
 import { isInterimSourceKey, isInterimCanonicalKey } from "../../../src/background/store/interim-persistence"
@@ -218,7 +219,6 @@ export function createRemovalHarness(initial: RemovalFixtureState = removalFixtu
   const deps = {
     local,
     removal,
-    claim: { kind: "unavailable" as const },
     sync: {
       async get() {
         return port("sync.get", () => copy(state.sync))
@@ -694,27 +694,24 @@ export async function runAccountRemovalExecution(api = { create: createLocalFilt
       if (!nextCase()) continue
       const seed = copy(baseline.accepted),
         h = createRemovalHarness(seed, { host: false })
-      const writer = api.create({
-        ...h.deps,
-        claim: {
-          kind: "fixture",
-          authority: {
-            async read() {
-              return { kind: "ready", authority: { acct, lease: "fixture", browserSession: "fixture", consentGeneration: "fixture", signedIn: true, incognito: false } }
-            }
-          },
-          session: {
-            async takeLookup() {
-              throw Error("Pending removal must block claim lookup")
-            }
-          },
-          ownership: {
-            async lookup() {
-              throw Error("Pending removal must block ownership lookup")
-            }
+      const writer = api.create(h.deps)
+      const host: ClaimHost = {
+        authority: {
+          async read() {
+            return { kind: "ready", authority: { acct, lease: "fixture", browserSession: "fixture", consentGeneration: "fixture", signedIn: true, incognito: false } }
+          }
+        },
+        session: {
+          async takeLookup() {
+            throw Error("Pending removal must block claim lookup")
+          }
+        },
+        ownership: {
+          async lookup() {
+            throw Error("Pending removal must block ownership lookup")
           }
         }
-      })
+      }
       let result: unknown
       switch (first) {
         case "read":
@@ -730,7 +727,7 @@ export async function runAccountRemovalExecution(api = { create: createLocalFilt
           result = await writer.changeSharedSetting(ui, { kind: "theme", value: "dark" })
           break
         case "claim":
-          result = await writer.claim()
+          result = await writer.claim(host)
           break
         case "filter": {
           const playlist = "PL_selected"

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { createBrowserLocalFilterWriter } from "./local-filter-writer"
 import { createBrowserStartingLocalFilterWriter } from "./starting-owner"
 import { StartupReadinessError } from "../store/local-filter-writer"
@@ -226,7 +227,7 @@ test("session aliases persist only canonical batches and exact account removals 
     expect(h.session()).toEqual({ unknown: { kept: true } })
     expect(owner.session.read).toBe(owner.readSession)
     expect(owner.session.change).toBe(owner.changeSession)
-    expect(await owner.claim()).toEqual({ kind: "unavailable", reason: "authority" })
+    expect(await owner.claim(noAuthorityHost)).toEqual({ kind: "unavailable", reason: "authority" })
     expect(h.counts.rawLocal).toBe(0)
   } finally {
     await owner.dispose()

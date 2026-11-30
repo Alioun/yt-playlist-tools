@@ -1,4 +1,5 @@
 import { deriveInterimInstallationEffect } from "../../../src/background/store/interim-installation"
+import { noAuthorityHost } from "../claim-transaction/hosts"
 import type { HeldWorkRead } from "../../../src/background/store/consent-recovery"
 import { readConsentDevice } from "../../../src/background/store/consent-withdrawal"
 import { createStoreLifecycle } from "../../../src/background/store/store-lifecycle"
@@ -134,7 +135,6 @@ export function createInterimHarness(initial: JsonObject = interimFixture(), mod
         if (mode === "rejected-applied" || mode === "rejected-divergent") throw error
       }
     },
-    claim: { kind: "unavailable" as const },
     removal: { kind: "unavailable" as const },
     sync: {
       async get() {
@@ -255,7 +255,7 @@ export async function runInterimConversion(
     equal(await owner.change(ui, { acct, playlist, desired: { mode: "allow", on: true }, clearListedChannels: "not-confirmed" }), { kind: "unavailable", reason: "startup" }, "held Filter edit")
     equal(await owner.prepareAccountRemoval(ui, acct), { kind: "unavailable", reason: "startup" }, "held account removal preparation")
     equal(await owner.removeAccountSetup(ui, { kind: "account-removal-confirmation" }), { kind: "unavailable", reason: "startup" }, "held account removal execution")
-    equal(await owner.claim(), { kind: "unavailable", reason: "startup" }, "held claim")
+    equal(await owner.claim(noAuthorityHost), { kind: "unavailable", reason: "startup" }, "held claim")
     equal(await owner.receiveSyncDocument({ kind: "settings" }), { kind: "unavailable", reason: "authority" }, "held incoming sync")
     equal(await owner.flushSync(), { kind: "unavailable" }, "held outgoing sync")
     const stop = owner.subscribe(() => {

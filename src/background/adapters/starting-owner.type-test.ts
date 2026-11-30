@@ -1,5 +1,6 @@
 import { createBrowserStartingLocalFilterWriter, type BrowserStartingOwner, type BrowserStartingOwnerOptions } from "./starting-owner"
 import type { createStartingLocalFilterWriter } from "../store/local-filter-writer"
+import type { ClaimHost } from "../store/local-claim-writer"
 import type { FirstRunReceiverPorts } from "../router/first-run"
 import type { SessionPort, SessionChange } from "../store/session-memory"
 import type { TabViewPorts } from "../tab-view/producer"
@@ -20,7 +21,7 @@ function boundaries(
   options: BrowserStartingOwnerOptions,
   owner: BrowserStartingOwner,
   change: SessionChange,
-  claim: Extract<Dependencies["claim"], { kind: "fixture" }>,
+  claim: ClaimHost,
   removal: Extract<NonNullable<Dependencies["removal"]>, { kind: "fixture" }>,
   join: Extract<NonNullable<Dependencies["join"]>, { kind: "fixture" }>,
   recovery: Extract<NonNullable<Dependencies["recovery"]>, { kind: "fixture" }>,
@@ -49,7 +50,7 @@ function boundaries(
   void owner.session.set({ paused: true })
   // @ts-expect-error Invented methods cannot appear on the complete derived owner.
   void owner.activateNativeAuthority()
-  // @ts-expect-error Fixture claim authority cannot enter native configuration.
+  // @ts-expect-error A claim host cannot enter native configuration. Each claim brings its own.
   void createBrowserStartingLocalFilterWriter(native, { ...options, claim })
   // @ts-expect-error Fixture removal authority cannot enter native configuration.
   void createBrowserStartingLocalFilterWriter(native, { ...options, removal })

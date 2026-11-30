@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { createLocalFilterWriter, type LocalFilterChange, type LocalWriteStorage, type SyncAutomaticResult } from "./local-filter-writer"
-import type { ClaimAuthority, ClaimAuthorityState } from "./local-claim-writer"
+import type { ClaimAuthority, ClaimAuthorityState, ClaimHost } from "./local-claim-writer"
+import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { isAccountKey, isPlaylistId, type AccountKey, type PlaylistId } from "../../shared/model"
 import type { JsonValue } from "../../shared/contracts/json"
 
@@ -128,34 +129,33 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
         }
       }
     }
-    const deps = {
-      local,
-      claim: {
-        kind: "fixture" as const,
-        authority: {
-          async read() {
-            authorityReads++
-            effects.push("authority")
-            return authority
-          }
-        },
-        session: {
-          async takeLookup(a: ClaimAuthority) {
-            const key = a.acct + a.browserSession
-            if (ledger.has(key)) return false
-            ledger.add(key)
-            return true
-          }
-        },
-        ownership: {
-          async lookup(a: ClaimAuthority) {
-            lookups++
-            effects.push("lookup")
-            await hooks.lookup()
-            return { kind: "fixture-owned" as const, authority: a, lineage: "local-migration-only" as const, ownedPlaylistIds: new Set([playlist]) }
-          }
+    const claim: ClaimHost = {
+      authority: {
+        async read() {
+          authorityReads++
+          effects.push("authority")
+          return authority
         }
       },
+      session: {
+        async takeLookup(a: ClaimAuthority) {
+          const key = a.acct + a.browserSession
+          if (ledger.has(key)) return false
+          ledger.add(key)
+          return true
+        }
+      },
+      ownership: {
+        async lookup(a: ClaimAuthority) {
+          lookups++
+          effects.push("lookup")
+          await hooks.lookup()
+          return { kind: "owned" as const, authority: a, ownedPlaylistIds: new Set([playlist]) }
+        }
+      }
+    }
+    const deps = {
+      local,
       sync: {
         async get() {
           effects.push("sync.get")
@@ -211,6 +211,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
     }
     return {
       deps,
+      claim,
       hooks,
       batches,
       effects,
@@ -245,11 +246,11 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
   const edit: LocalFilterChange = { acct, playlist, desired: { mode: "allow", on: true }, clearListedChannels: "not-confirmed" }
   {
     const h = harness(),
-      w = create({ ...h.deps, claim: { kind: "unavailable" } }),
+      w = h.make(),
       before = copy(h.stats)
-    equal(await w.claim(), { kind: "unavailable", reason: "authority" }, "disabled claim refuses")
-    equal(h.stats, before, "disabled claim has no dependency calls")
-    equal(h.effects, [], "disabled claim has no effects")
+    equal(await w.claim(noAuthorityHost), { kind: "unavailable", reason: "authority" }, "a host with no authority refuses")
+    equal(h.stats, before, "a refused claim has no dependency calls")
+    equal(h.effects, [], "a refused claim has no effects")
     await w.dispose()
   }
   {
@@ -257,7 +258,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
       pause = gate(),
       w = h.make()
     h.hooks.lookup = pause.wait
-    const claiming = w.claim()
+    const claiming = w.claim(h.claim)
     await settle()
     check(pause.reached, "joint claim reaches held lookup")
     await pause.entered
@@ -316,7 +317,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
     const saved = copy(h.records),
       stats = copy(h.stats),
       restart = h.make()
-    equal(await restart.claim(), { kind: "consumed" }, "serialized shared owner restart consumed")
+    equal(await restart.claim(h.claim), { kind: "consumed" }, "serialized shared owner restart consumed")
     equal(h.records, saved, "restart retains exact saved notice/null")
     equal(h.stats.lookups, stats.lookups, "restart has no lookup")
     equal(h.stats.generations, stats.generations, "restart has no stamp")
@@ -338,7 +339,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
     check(pause.reached, "Filter reaches held set")
     await pause.entered
     const before = copy(h.stats),
-      claiming = w.claim()
+      claiming = w.claim(h.claim)
     await settle()
     equal(h.stats, before, "claim waits for Filter native set before authority/read/lookup")
     pause.release()
@@ -371,7 +372,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
     check(pause.reached, "sync reaches held " + stage)
     await pause.entered
     const before = copy(h.stats),
-      claiming = w.claim()
+      claiming = w.claim(h.claim)
     await settle()
     equal(h.stats, before, "claim waits for sync " + stage)
     pause.release()
@@ -412,7 +413,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
           }
         if (mode !== "resolved-bad") throw marker
       }
-    const claiming = w.claim()
+    const claiming = w.claim(h.claim)
     await settle()
     check(pause.reached, "claim reaches held lookup " + mode)
     await pause.entered
@@ -420,7 +421,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
       receiving = w.receiveSyncDocument({ kind: "settings" }),
       flushing = w.flushSync(),
       starting = w.startSync(),
-      nextClaim = w.claim()
+      nextClaim = w.claim(h.claim)
     pause.release()
     const result = await claiming
     if (["complete", "none", "before-set"].includes(mode)) {
@@ -447,7 +448,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
       equal(await w.receiveSyncDocument({ kind: "settings" }), { kind: "unavailable", reason: "authority" }, "new receive blocked by uncertainty " + mode)
       equal(await w.flushSync(), { kind: "unavailable" }, "manual success cannot revive uncertain owner " + mode)
       await w.startSync()
-      equal(await w.claim(), { kind: "unavailable", reason: "stale" }, "new claim blocked by uncertainty " + mode)
+      equal(await w.claim(h.claim), { kind: "unavailable", reason: "stale" }, "new claim blocked by uncertainty " + mode)
       equal(h.stats, stats, "uncertainty closes all dependency calls " + mode)
       equal(h.effects.length, effects, "uncertainty closes all effects " + mode)
       equal(h.batches.length, 1, "uncertainty never rolls back or recomputes notice " + mode)
@@ -455,7 +456,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
     await w.dispose()
     let rejected = false
     try {
-      await w.claim()
+      await w.claim(h.claim)
     } catch (error) {
       rejected = error instanceof Error && error.message === "Writer disposed"
     }
@@ -467,14 +468,14 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
       pause = gate(),
       w = h.make()
     h.hooks.lookup = pause.wait
-    const first = w.claim()
+    const first = w.claim(h.claim)
     await settle()
     check(pause.reached, "draining claim reaches held lookup")
     await pause.entered
     const preserved = copy(h.records),
       batches = copy(h.batches),
       lookups = h.stats.lookups
-    const second = w.claim()
+    const second = w.claim(h.claim)
     let drained = false
     const disposal = w.dispose().then(() => {
       drained = true
@@ -483,7 +484,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
     equal(drained, false, "disposal waits for held claim")
     let rejected = false
     try {
-      await w.claim()
+      await w.claim(h.claim)
     } catch (error) {
       rejected = error instanceof Error && error.message === "Writer disposed"
     }
@@ -519,7 +520,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
       tickets = h.timers.length
     h.move(65001)
     const before = h.stats.clockReads
-    equal(await w.claim(), { kind: "unavailable", reason: "sync-on" }, "held sync-on claim refuses")
+    equal(await w.claim(h.claim), { kind: "unavailable", reason: "sync-on" }, "held sync-on claim refuses")
     equal(h.stats.clockReads, before, "claim creates no R155 clock/event grant")
     await settle()
     equal(h.effects.filter(effect => effect === "sync.set").length, invocations, "claim completion creates no recovery attempt")
@@ -554,7 +555,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
       h.records.unclaimed = null
       throw Error("partial fixture batch")
     }
-    const claiming = w.claim()
+    const claiming = w.claim(h.claim)
     await settle()
     check(pause.reached, "active claim reaches held lookup")
     listener()

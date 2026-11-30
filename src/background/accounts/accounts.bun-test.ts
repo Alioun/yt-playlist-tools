@@ -3,6 +3,7 @@ import { createAccounts, accountDisplayName } from "./accounts"
 import { ACCOUNT_LABEL_MS, checkedAccountLabel } from "../store/account-label"
 import { createI18n } from "../../shared/i18n"
 import catalogue from "../../public/_locales/en/messages.json"
+import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { a, b, alpha, beta, epoch, seed, world, object, deferred, success, signedIn, signedOut, origin, type WriteFault } from "../../../tools/fixtures/accounts-label/harness"
 
 test("first seen account uses its actual Tabs label job and confirmed owner writes", async () => {
@@ -417,7 +418,7 @@ test("disposal during lookup prevents a label completion and later seen work", a
 
 test("an explicitly connected claim collaborator returns the actual fixture-only owner outcome", async () => {
   const h = world()
-  const accounts = createAccounts({ owner: h.owner, tabs: h.engine, now: h.clock.wallNow, claim: { kind: "connected", onSeen: () => h.owner.claim() } })
+  const accounts = createAccounts({ owner: h.owner, tabs: h.engine, now: h.clock.wallNow, claim: { kind: "connected", onSeen: () => h.owner.claim(noAuthorityHost) } })
   try {
     expect((await accounts.onSeen(h.context())).claim).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "authority" } })
   } finally {

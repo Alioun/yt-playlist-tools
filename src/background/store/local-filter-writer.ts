@@ -177,7 +177,6 @@ export type LocalFilterWriterDependencies = {
   readonly removal?: AccountRemovalHost
   readonly session?: SessionStorage
   readonly local: LocalWriteStorage
-  readonly claim: ClaimHost
   readonly sync: SyncStorage
   readonly now: () => number
   readonly generation: () => string
@@ -244,7 +243,8 @@ export type LocalFilterWriter = PlaylistCacheOwner &
     markPlaylists(request: SetupMarkRequest): Promise<SetupDestinationResult>
     readAutoAddChoice(origin: UiOrigin, request: AutoAddReadChange): Promise<AutoAddReadAnswer>
     changeAutoAddChoice(origin: UiOrigin, change: AutoAddChoiceChange): Promise<AutoAddChoiceResult>
-    claim(): Promise<ClaimTransactionResult>
+    /** Claims the unclaimed 1.x setup for the account `host` vouches for (ACC-30). The lane stays held through the host's ownership lookup. */
+    claim(host: ClaimHost): Promise<ClaimTransactionResult>
     discardUnclaimed(origin: UiOrigin): Promise<UnclaimedDiscard>
     change(origin: UiOrigin, change: LocalFilterChange): Promise<LocalFilterWriteResult>
     changeFilterChannel(origin: UiOrigin, change: FilterChannelChange): Promise<LocalFilterWriteResult>

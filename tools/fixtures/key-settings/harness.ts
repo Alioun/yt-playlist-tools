@@ -111,7 +111,6 @@ export function world(route: Route, initial: JsonObject = seed(), privateWindow 
       ? createStartingLocalFilterWriter({
           ...options,
           generation,
-          claim: { kind: "unavailable" },
           sync: {
             get: () => h.native.storage.sync.get(null),
             set: items => h.native.storage.sync.set(items),

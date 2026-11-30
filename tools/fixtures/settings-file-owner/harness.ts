@@ -119,7 +119,6 @@ export function harness(initial: Record<string, unknown> = seed()) {
   const owner = createStartingLocalFilterWriter({
     local,
     startup,
-    claim: { kind: "unavailable" },
     session: {
       async get() {
         return unexpected("session.get")

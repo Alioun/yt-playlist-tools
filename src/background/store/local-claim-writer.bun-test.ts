@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { defaultDevice, defaultSettings, defaultSetup, isAccountKey, isPlaylistId, type Unclaimed } from "../../shared/model"
 import type { JsonValue } from "../../shared/contracts/json"
-import type { ClaimAuthority, ClaimAuthorityState, ClaimOwnership } from "./local-claim-writer"
+import type { ClaimAuthority, ClaimAuthorityState, ClaimHost, ClaimOwnership } from "./local-claim-writer"
 import { createLocalFilterWriter } from "./local-filter-writer"
 
 const acct = "synthetic_acct01"
@@ -33,7 +33,7 @@ function host() {
     sync: { joined: "history", pushed: {}, status: "off", editedSinceOff: false, extension: "keep" }
   }
   let authority: ClaimAuthorityState = { kind: "ready", authority: active }
-  let ownership: ClaimOwnership = { kind: "fixture-owned", authority: active, lineage: "local-migration-only", ownedPlaylistIds: new Set([owned]) }
+  let ownership: ClaimOwnership = { kind: "owned", authority: active, ownedPlaylistIds: new Set([owned]) }
   const ledger = new Set<string>(),
     batches: Readonly<Record<string, JsonValue>>[] = []
   let reads = 0,
@@ -49,6 +49,30 @@ function host() {
       records = { ...records, ...items }
     }
   }
+  const claim: ClaimHost = {
+    authority: {
+      async read() {
+        await hooks.authority(++authorityReads)
+        return authority
+      }
+    },
+    session: {
+      async takeLookup(a: ClaimAuthority) {
+        const key = `${a.acct}:${a.browserSession}`
+        if (ledger.has(key)) return false
+        ledger.add(key)
+        await hooks.take()
+        return true
+      }
+    },
+    ownership: {
+      async lookup() {
+        lookups++
+        await hooks.lookup()
+        return ownership
+      }
+    }
+  }
   const deps = {
     local: {
       async get() {
@@ -58,31 +82,6 @@ function host() {
       async set(items: Readonly<Record<string, JsonValue>>) {
         batches.push(structuredClone(items))
         await hooks.set(items)
-      }
-    },
-    claim: {
-      kind: "fixture" as const,
-      authority: {
-        async read() {
-          await hooks.authority(++authorityReads)
-          return authority
-        }
-      },
-      session: {
-        async takeLookup(a: ClaimAuthority) {
-          const key = `${a.acct}:${a.browserSession}`
-          if (ledger.has(key)) return false
-          ledger.add(key)
-          await hooks.take()
-          return true
-        }
-      },
-      ownership: {
-        async lookup() {
-          lookups++
-          await hooks.lookup()
-          return ownership
-        }
       }
     },
     sync: {
@@ -109,6 +108,7 @@ function host() {
   }
   return {
     deps,
+    claim,
     hooks,
     batches,
     writer: () => createLocalFilterWriter(deps),
@@ -134,7 +134,7 @@ describe("exclusive fixture claim transaction", () => {
   test("one literal atomic batch, serialized restart and exact saved notice", async () => {
     const h = host(),
       writer = h.writer()
-    expect(await writer.claim()).toEqual({ kind: "committed", notice, write: { kind: "resolved" } })
+    expect(await writer.claim(h.claim)).toEqual({ kind: "committed", notice, write: { kind: "resolved" } })
     expect(h.batches).toEqual([
       {
         device: { ...defaultDevice("fixture"), consent: { v: 1, at: 1 }, extension: "keep", claimNotice: notice },
@@ -161,7 +161,7 @@ describe("exclusive fixture claim transaction", () => {
     await writer.dispose()
     h.records = JSON.parse(JSON.stringify(h.records))
     const restarted = h.writer()
-    expect(await restarted.claim()).toEqual({ kind: "consumed" })
+    expect(await restarted.claim(h.claim)).toEqual({ kind: "consumed" })
     expect(h.stats).toEqual({ reads: 4, lookups: 1, generations: 2 })
     expect(h.batches).toHaveLength(1)
     expect(h.records.device).toEqual(h.batches[0]?.device)
@@ -172,7 +172,7 @@ describe("exclusive fixture claim transaction", () => {
     if (kind === "absent") delete h.records.unclaimed
     else h.records.unclaimed = kind === "consumed" ? null : { ...source, autoAdd: [], shortcutPlaylist: null, filters: {} }
     const writer = h.writer()
-    expect(await writer.claim()).toEqual({ kind })
+    expect(await writer.claim(h.claim)).toEqual({ kind })
     await writer.dispose()
     expect(h.stats.lookups).toBe(0)
     expect(h.batches).toEqual([])
@@ -193,7 +193,7 @@ describe("exclusive fixture claim transaction", () => {
     if (which === "sync") h.records.sync = { status: "off" }
     const old = structuredClone(h.records),
       writer = h.writer(),
-      result = await writer.claim()
+      result = await writer.claim(h.claim)
     expect(["invalid", "unavailable"]).toContain(result.kind)
     expect(h.records).toEqual(old)
     expect(h.batches).toEqual([])
@@ -203,21 +203,21 @@ describe("exclusive fixture claim transaction", () => {
   test("no-match and failed lookup spend session budget across leases and recreation", async () => {
     for (const reject of [false, true]) {
       const h = host()
-      h.ownership = { kind: "fixture-owned", authority: active, lineage: "local-migration-only", ownedPlaylistIds: new Set() }
+      h.ownership = { kind: "owned", authority: active, ownedPlaylistIds: new Set() }
       if (reject)
         h.hooks.lookup = async () => {
           throw new Error("synthetic lookup rejection")
         }
       const first = h.writer()
-      expect((await first.claim()).kind).toBe(reject ? "failed" : "no-match")
+      expect((await first.claim(h.claim)).kind).toBe(reject ? "failed" : "no-match")
       await first.dispose()
       h.authority = { kind: "ready", authority: { ...active, lease: "another-tab" } }
       const second = h.writer()
-      expect(await second.claim()).toEqual({ kind: "unavailable", reason: "checked-this-session" })
+      expect(await second.claim(h.claim)).toEqual({ kind: "unavailable", reason: "checked-this-session" })
       await second.dispose()
       h.authority = { kind: "ready", authority: { ...active, browserSession: "new-session" } }
       const third = h.writer()
-      await third.claim()
+      await third.claim(h.claim)
       await third.dispose()
       expect(h.stats.lookups).toBe(2)
     }
@@ -233,7 +233,7 @@ describe("exclusive fixture claim transaction", () => {
       }
     }
     const writer = h.writer()
-    expect(await writer.claim()).toEqual({ kind: "unavailable", reason: "stale" })
+    expect(await writer.claim(h.claim)).toEqual({ kind: "unavailable", reason: "stale" })
     await writer.dispose()
     expect(h.batches).toEqual([])
   })
@@ -243,7 +243,7 @@ describe("exclusive fixture claim transaction", () => {
       if (n === count) h.authority = { kind: "unavailable" }
     }
     const writer = h.writer()
-    expect((await writer.claim()).kind).toBe("unavailable")
+    expect((await writer.claim(h.claim)).kind).toBe("unavailable")
     await writer.dispose()
     expect(h.batches).toEqual([])
   })
@@ -263,8 +263,8 @@ describe("exclusive fixture claim transaction", () => {
       if (mode !== "resolved-bad") throw error
     }
     const writer = h.writer(),
-      queued = writer.claim(),
-      next = writer.claim(),
+      queued = writer.claim(h.claim),
+      next = writer.claim(h.claim),
       result = await queued
     if (mode === "complete") expect(result).toEqual({ kind: "committed", notice, write: { kind: "rejected", error } })
     else if (mode === "none") {
@@ -274,7 +274,7 @@ describe("exclusive fixture claim transaction", () => {
       expect(result.kind).toBe("unconfirmed")
       expect(await next).toEqual({ kind: "unavailable", reason: "stale" })
       const stats = h.stats
-      expect(await writer.claim()).toEqual({ kind: "unavailable", reason: "stale" })
+      expect(await writer.claim(h.claim)).toEqual({ kind: "unavailable", reason: "stale" })
       expect(h.stats).toEqual(stats)
     }
     await next
@@ -296,7 +296,7 @@ describe("exclusive fixture claim transaction", () => {
       await paused
     }
     const writer = h.writer(),
-      accepted = writer.claim()
+      accepted = writer.claim(h.claim)
     await entered
     const preserved = structuredClone(h.records),
       batches = structuredClone(h.batches)
@@ -304,7 +304,7 @@ describe("exclusive fixture claim transaction", () => {
     const disposed = writer.dispose().then(() => {
       drained = true
     })
-    await expect(writer.claim()).rejects.toThrow("Writer disposed")
+    await expect(writer.claim(h.claim)).rejects.toThrow("Writer disposed")
     expect(drained).toBe(false)
     expect(h.stats.lookups).toBe(1)
     release()
@@ -314,14 +314,14 @@ describe("exclusive fixture claim transaction", () => {
     expect(h.records).toEqual(preserved)
     expect(h.batches).toEqual(batches)
     expect(h.stats.lookups).toBe(1)
-    await expect(writer.claim()).rejects.toThrow("Writer disposed")
+    await expect(writer.claim(h.claim)).rejects.toThrow("Writer disposed")
   })
   test("semantic removal is refused without partial effects", async () => {
     const h = host()
     h.records.unclaimed = { ...source, autoAdd: [], filters: {}, originalShortcutId: "gone01" }
     h.records[`doc:setup:${acct}`] = envelope(defaultSetup())
     const writer = h.writer()
-    expect(await writer.claim()).toEqual({ kind: "unavailable", reason: "removal-required" })
+    expect(await writer.claim(h.claim)).toEqual({ kind: "unavailable", reason: "removal-required" })
     await writer.dispose()
     expect(h.batches).toEqual([])
     expect(h.records.unclaimed).not.toBeNull()
@@ -341,7 +341,7 @@ describe("claim boundaries during awaited work", () => {
         if (count === 2) await revoke()
       }
     const writer = h.writer()
-    expect(await writer.claim()).toEqual({ kind: "unavailable", reason: "stale" })
+    expect(await writer.claim(h.claim)).toEqual({ kind: "unavailable", reason: "stale" })
     await writer.dispose()
     expect(h.batches).toEqual([])
   })
@@ -352,7 +352,7 @@ describe("claim boundaries during awaited work", () => {
       if (count === 3) h.records.unclaimed = newer
     }
     const writer = h.writer()
-    expect(await writer.claim()).toEqual({ kind: "unconfirmed", write: { kind: "resolved" }, cause: { kind: "readback" } })
+    expect(await writer.claim(h.claim)).toEqual({ kind: "unconfirmed", write: { kind: "resolved" }, cause: { kind: "readback" } })
     await writer.dispose()
     expect(h.records.unclaimed).toEqual(newer)
     expect(h.batches).toHaveLength(1)
@@ -369,7 +369,7 @@ describe("claim boundaries during awaited work", () => {
       }
     })
     const writer = createLocalFilterWriter({ ...h.deps, local: { get: async () => raw, set: h.deps.local.set } })
-    expect(await writer.claim()).toEqual({ kind: "invalid", field: "snapshot" })
+    expect(await writer.claim(h.claim)).toEqual({ kind: "invalid", field: "snapshot" })
     expect(calls).toBe(0)
     expect(h.batches).toEqual([])
     await writer.dispose()
@@ -381,7 +381,7 @@ describe("claim boundaries during awaited work", () => {
     h.records[`doc:setup:${acct}`] = { ...envelope(setup), toJSON: "inert", ...JSON.parse('{"__proto__":{"own":true}}') }
     h.records[`doc:filter:${acct}:${owned}`] = filter
     const writer = h.writer(),
-      result = await writer.claim()
+      result = await writer.claim(h.claim)
     expect(result.kind).toBe("committed")
     await writer.dispose()
     expect(h.batches).toHaveLength(1)
@@ -410,7 +410,7 @@ test.each(["missing-filter-id", "extra-setup-segment", "invalid-filter", "newer-
       kind === "invalid-filter" ? envelope({ mode: "other" }) : kind === "newer-filter" ? { ...filter, v: 2 } : { v: 1, gen: "old", at: 1, by: "fixture", deleted: true }
   const writer = h.writer(),
     old = structuredClone(h.records),
-    result = await writer.claim()
+    result = await writer.claim(h.claim)
   expect(["unavailable", "invalid"]).toContain(result.kind)
   expect(h.records).toEqual(old)
   expect(h.stats.lookups).toBe(0)
@@ -425,8 +425,8 @@ test.each(["now", "generation"] as const)("injected %s failure occurs before set
     throw error
   }
   const writer = h.writer()
-  expect(await writer.claim()).toEqual({ kind: "failed", stage: "before-set", error })
-  expect(await writer.claim()).toEqual({ kind: "unavailable", reason: "checked-this-session" })
+  expect(await writer.claim(h.claim)).toEqual({ kind: "failed", stage: "before-set", error })
+  expect(await writer.claim(h.claim)).toEqual({ kind: "unavailable", reason: "checked-this-session" })
   expect(h.records.unclaimed).toEqual(source)
   expect(h.batches).toEqual([])
   await writer.dispose()

@@ -1656,6 +1656,23 @@ export function createAuthorityHarness(seed: JsonObject = authorityAcceptanceFix
       }
     }
   }
+  // Each claim brings this host. Ownership comes from the recovery host's answer, turned into claim ownership.
+  const claimHost: import("../../../src/background/store/local-claim-writer").ClaimHost = {
+    authority: h.deps.recovery.authority,
+    session: {
+      async takeLookup() {
+        h.effects.push("claim-lookup-taken")
+        return true
+      }
+    },
+    ownership: {
+      async lookup(authority) {
+        if (h.deps.recovery.kind !== "fixture") return { kind: "unavailable" }
+        const owned = await h.deps.recovery.ownership.lookup(authority)
+        return owned.kind === "fixture-owned" ? { kind: "owned", authority: owned.authority, ownedPlaylistIds: owned.ownedPlaylistIds } : owned
+      }
+    }
+  }
   function actor(name: string) {
     producers.add(name)
     const local = {
@@ -1767,30 +1784,12 @@ export function createAuthorityHarness(seed: JsonObject = authorityAcceptanceFix
         })
       }
     }
-    const claim: import("../../../src/background/store/local-claim-writer").ClaimHost = {
-      kind: "fixture",
-      authority: h.deps.recovery.authority,
-      session: {
-        async takeLookup() {
-          h.effects.push("claim-lookup-taken")
-          return true
-        }
-      },
-      ownership: {
-        async lookup(authority) {
-          if (h.deps.recovery.kind !== "fixture") return { kind: "unavailable" }
-          const owned = await h.deps.recovery.ownership.lookup(authority)
-          return owned.kind === "fixture-owned" ? { ...owned, lineage: "local-migration-only" } : owned
-        }
-      }
-    }
     return {
       ...h.deps,
       local,
       canonicalAuthority,
       removal,
       join,
-      claim,
       startup: {
         ...h.deps.startup,
         async readSnapshot(): Promise<never> {
@@ -1832,6 +1831,7 @@ export function createAuthorityHarness(seed: JsonObject = authorityAcceptanceFix
     ...h,
     actor,
     trace,
+    claimHost,
     delayedProducer(name: string, wait: Promise<void>, items: JsonObject) {
       const port = actor(name)
       let drained = () => {}
@@ -1975,7 +1975,7 @@ export async function observeCanonicalAuthorityExecution() {
   const settings = await reopened.read("settings"),
     settingChange = await reopened.changeSharedSetting(recoveryUi, { kind: "theme", value: "system" })
   const notice = await reopened.readClaimNotice(),
-    claim = await reopened.claim(),
+    claim = await reopened.claim(restart.claimHost),
     agreement = await reopened.readAgreement(recoveryUi),
     join = await reopened.readSyncJoin(recoveryUi)
   if (agreement.kind !== "review") throw Error("Canonical agreement review refused archive")

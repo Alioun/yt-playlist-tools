@@ -5,10 +5,9 @@ import type { ClaimAuthority, ClaimAuthorityState, ClaimOwnership, ClaimHost, Cl
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 type Check<T extends true> = T
-type Deps = Extract<ClaimHost, { kind: "fixture" }>
 export type ClaimWriterProofs = [
   Check<Equal<keyof typeof import("./local-claim-writer"), "executeLocalClaim">>,
-  Check<Equal<Parameters<ReturnType<typeof createLocalFilterWriter>["claim"]>, []>>,
+  Check<Equal<Parameters<ReturnType<typeof createLocalFilterWriter>["claim"]>, [host: ClaimHost]>>,
   Check<
     Equal<
       ClaimAuthority,
@@ -16,17 +15,21 @@ export type ClaimWriterProofs = [
     >
   >,
   Check<Equal<LocalWriteStorage, { get(keys: readonly string[] | null): Promise<Readonly<Record<string, unknown>>>; set(items: Readonly<Record<string, JsonValue>>): Promise<void> }>>,
-  Check<Equal<Deps["authority"], { read(): Promise<ClaimAuthorityState> }>>,
-  Check<Equal<Deps["session"], { takeLookup(authority: ClaimAuthority): Promise<boolean> }>>,
-  Check<Equal<Deps["ownership"], { lookup(authority: ClaimAuthority): Promise<ClaimOwnership> }>>,
-  Check<Equal<Extract<ClaimOwnership, { kind: "fixture-owned" }>["ownedPlaylistIds"], ReadonlySet<PlaylistId>>>,
+  Check<Equal<ClaimHost["authority"], { read(): Promise<ClaimAuthorityState> }>>,
+  Check<Equal<ClaimHost["session"], { takeLookup(authority: ClaimAuthority): Promise<boolean> }>>,
+  Check<Equal<ClaimHost["ownership"], { lookup(authority: ClaimAuthority): Promise<ClaimOwnership> }>>,
+  Check<Equal<Extract<ClaimOwnership, { kind: "owned" }>["ownedPlaylistIds"], ReadonlySet<PlaylistId>>>,
   Check<Equal<"remove" extends keyof LocalWriteStorage ? true : false, false>>
 ]
-function negative(writer: ReturnType<typeof createLocalFilterWriter>, authority: ClaimAuthority, ownership: Extract<ClaimOwnership, { kind: "fixture-owned" }>, local: LocalWriteStorage) {
+function negative(writer: ReturnType<typeof createLocalFilterWriter>, authority: ClaimAuthority, ownership: Extract<ClaimOwnership, { kind: "owned" }>, local: LocalWriteStorage) {
   // @ts-expect-error Requests cannot select account or origin authority.
   writer.claim({ acct: authority.acct, incognito: false })
+  // @ts-expect-error A claim needs a host.
+  writer.claim()
   // @ts-expect-error Ownership IDs must be validated brands.
-  const wrong: ClaimOwnership = { kind: "fixture-owned", authority, lineage: "local-migration-only", ownedPlaylistIds: new Set<string>() }
+  const wrong: ClaimOwnership = { kind: "owned", authority, ownedPlaylistIds: new Set<string>() }
+  // @ts-expect-error Recovery's fixture ownership is not claim ownership.
+  const recovery: ClaimOwnership = { kind: "fixture-owned", authority, ownedPlaylistIds: ownership.ownedPlaylistIds }
   // @ts-expect-error The ownership set is immutable to consumers.
   ownership.ownedPlaylistIds.add("PLraw")
   // @ts-expect-error Authority is immutable.
@@ -34,13 +37,12 @@ function negative(writer: ReturnType<typeof createLocalFilterWriter>, authority:
   // @ts-expect-error This port cannot physically remove data.
   local.remove("unclaimed")
   void wrong
+  void recovery
   void local.set({ unclaimed: null })
 }
 void negative
 
-type ExpectedOwnership =
-  | { readonly kind: "fixture-owned"; readonly authority: ClaimAuthority; readonly lineage: "local-migration-only"; readonly ownedPlaylistIds: ReadonlySet<PlaylistId> }
-  | { readonly kind: "unavailable" }
+type ExpectedOwnership = { readonly kind: "owned"; readonly authority: ClaimAuthority; readonly ownedPlaylistIds: ReadonlySet<PlaylistId> } | { readonly kind: "unavailable" }
 type ExpectedWrite = { readonly kind: "resolved" } | { readonly kind: "rejected"; readonly error: unknown }
 type ExpectedResult =
   | { readonly kind: "absent" | "consumed" | "empty-source" | "no-match" }
@@ -56,24 +58,17 @@ export type ExactClaimProofs = [
   Check<
     Equal<
       typeof executeLocalClaim,
-      (deps: {
-        readonly local: LocalWriteStorage
-        readonly host: Extract<ClaimHost, { kind: "fixture" }>
-        readonly now: () => number
-        readonly generation: () => string
-      }) => Promise<ClaimTransactionResult>
+      (deps: { readonly local: LocalWriteStorage; readonly host: ClaimHost; readonly now: () => number; readonly generation: () => string }) => Promise<ClaimTransactionResult>
     >
   >,
   Check<
     Equal<
       ClaimHost,
-      | { readonly kind: "unavailable" }
-      | {
-          readonly kind: "fixture"
-          readonly authority: { read(): Promise<ClaimAuthorityState> }
-          readonly session: { takeLookup(authority: ClaimAuthority): Promise<boolean> }
-          readonly ownership: { lookup(authority: ClaimAuthority): Promise<ClaimOwnership> }
-        }
+      {
+        readonly authority: { read(): Promise<ClaimAuthorityState> }
+        readonly session: { takeLookup(authority: ClaimAuthority): Promise<boolean> }
+        readonly ownership: { lookup(authority: ClaimAuthority): Promise<ClaimOwnership> }
+      }
     >
   >
 ]
@@ -83,7 +78,7 @@ async function readonlyStorage(local: LocalWriteStorage, host: ClaimHost, author
   // @ts-expect-error Full snapshots are readonly at the storage boundary.
   records.unclaimed = null
   // @ts-expect-error Host capability cannot be replaced by a caller.
-  host.kind = "unavailable"
+  host.authority = { read: async () => ({ kind: "unavailable" }) }
   // @ts-expect-error Account authority requires the canonical brand.
   const raw: ClaimAuthority = { ...authority, acct: "raw-account" }
   void raw

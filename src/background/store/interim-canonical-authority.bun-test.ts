@@ -223,7 +223,7 @@ test("a receipt grants no live ownership before disposal, against competitors or
     writes = p.h.writes.length
   p.h.revoke()
   expect((await first.read("settings")).kind).toBe("unavailable")
-  expect((await first.claim()).kind).toBe("unavailable")
+  expect((await first.claim(p.h.claimHost)).kind).toBe("unavailable")
   expect(await first.flushSync()).toEqual({ kind: "unavailable" })
   expect(p.h.records()).toEqual(before)
   expect(p.h.writes.length).toBe(writes)
@@ -336,7 +336,7 @@ for (const stage of ["accept", "record"] as const)
         if (mode === "read-failed") expect(result.kind === "unconfirmed" && result.cause.kind === "read-failed" && result.cause.error === p.h.readError).toBe(true)
         p.h.get(undefined)
         const writes = p.h.writes.length
-        expect((await p.owner.claim()).kind).toBe("unavailable")
+        expect((await p.owner.claim(p.h.claimHost)).kind).toBe("unavailable")
         expect(await p.owner.flushSync()).toEqual({ kind: "unavailable" })
         expect(p.h.writes.length).toBe(writes)
       }
@@ -425,7 +425,7 @@ test("all independent guards admit only exact released source coverage", async (
     records = p.h.records()
   expect(readJoinLocal(records).kind).toBe("local")
   expect(projectClaimNotice({ records })).toEqual({ kind: "empty" })
-  expect((await p.fresh.claim()).kind).not.toBe("unavailable")
+  expect((await p.fresh.claim(p.h.claimHost)).kind).not.toBe("unavailable")
   expect((await p.fresh.readAgreement(ui)).kind).toBe("review")
   expect(await p.fresh.readCanonicalAuthority(ui)).toEqual({ kind: "canonical", recovery: "retained-inactive" })
   p.h.foreign(raw => {
@@ -676,7 +676,7 @@ for (const stage of ["accept", "record"] as const)
     const result = await p.owner.releaseRetainedAuthority(ui, token)
     expect(result).toMatchObject({ kind: "unconfirmed", stage, cause: { kind: "stopped" } })
     const writes = p.h.writes.length
-    await expect(p.owner.claim()).rejects.toThrow("Writer disposed")
+    await expect(p.owner.claim(p.h.claimHost)).rejects.toThrow("Writer disposed")
     expect((await p.owner.readSyncJoin(ui)).kind).toBe("unavailable")
     await expect(p.owner.flushSync()).rejects.toThrow("Writer disposed")
     expect(p.h.writes.length).toBe(writes)

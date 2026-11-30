@@ -78,7 +78,6 @@ type ExpectedFactory = (deps: {
   readonly removal?: AccountRemovalHost
   readonly session?: SessionStorage
   readonly local: LocalWriteStorage
-  readonly claim: ClaimHost
   readonly sync: SyncStorage
   readonly now: () => number
   readonly generation: () => string
@@ -129,7 +128,7 @@ type ExpectedFactory = (deps: {
   subscribeSetup(fn: (event: SetupEvent) => void): () => void
   subscribeView(fn: (event: import("./local-filter-writer").ConfirmedViewChange) => void, revoked?: () => void): () => void
   changeSetupDestination(origin: UiOrigin, change: SetupDestinationChange): Promise<SetupDestinationResult>
-  claim(): Promise<ClaimTransactionResult>
+  claim(host: ClaimHost): Promise<ClaimTransactionResult>
   change(origin: UiOrigin, change: LocalFilterChange): Promise<LocalFilterWriteResult>
   receiveSyncDocument(key: SyncReceiveKey): Promise<SyncReceiveResult>
   flushSync(): Promise<SyncFlushResult>
@@ -271,13 +270,11 @@ function recoveryTypeBoundaries(clock: SyncClock) {
 }
 void recoveryTypeBoundaries
 
-function claimCapability(deps: Parameters<typeof createLocalFilterWriter>[0]) {
-  const { claim, ...withoutClaim } = deps
-  // @ts-expect-error Every core host must choose its claim capability.
-  createLocalFilterWriter(withoutClaim)
-  void claim
+function claimHostPerClaim(deps: Parameters<typeof createLocalFilterWriter>[0], host: ClaimHost) {
+  // @ts-expect-error The owner holds no claim host. Each claim brings its own.
+  createLocalFilterWriter({ ...deps, claim: host })
 }
-void claimCapability
+void claimHostPerClaim
 
 function filterConfirmation(result: LocalFilterWriteResult) {
   if (result.kind === "unconfirmed") {

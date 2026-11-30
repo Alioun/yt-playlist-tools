@@ -1,10 +1,12 @@
 import { isInterimSourceKey, isInterimCanonicalKey } from "./interim-persistence"
 import { expect, test } from "bun:test"
 import { executeSyntheticNodeRealm } from "../../../tools/fixtures/owner-services-reconciliation/node-realm-transport"
+import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { readFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 import { isAccountKey, isPlaylistId, type AccountKey, type PlaylistId } from "../../shared/model"
 import type { JsonObject } from "../../shared/contracts/json"
+import type { ClaimHost } from "./local-claim-writer"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, type SyncAutomaticResult, type LocalFilterChange, type LocalWriteStorage } from "./local-filter-writer"
 
 async function acceptance(create: typeof createLocalFilterWriter, acct: AccountKey, playlist: PlaylistId, FixtureDate = Date, controls = true) {
@@ -100,7 +102,6 @@ async function acceptance(create: typeof createLocalFilterWriter, acct: AccountK
       }
     }
     const writer = create({
-      claim: { kind: "unavailable" },
       syncClock: {
         now: () => 0,
         wallNow: () => 1000000,
@@ -537,7 +538,6 @@ async function acceptance(create: typeof createLocalFilterWriter, acct: AccountK
     const x = harness({ ...seed(), sync: history() }),
       marker = new Error("programmer error")
     const writer = create({
-      claim: { kind: "unavailable" },
       syncClock: {
         now: () => 0,
         wallNow: () => 1000000,
@@ -577,7 +577,6 @@ async function acceptance(create: typeof createLocalFilterWriter, acct: AccountK
     const x = harness(),
       marker = new Error("clock failure")
     const writer = create({
-      claim: { kind: "unavailable" },
       syncClock: {
         now: () => 0,
         wallNow: () => 1000000,
@@ -812,7 +811,6 @@ async function syncAcceptance(create: typeof createLocalFilterWriter, acct: Acco
       }
     }
     const writer = create({
-      claim: { kind: "unavailable" },
       syncClock: {
         now: () => 0,
         wallNow: () => 1000000,
@@ -1225,7 +1223,7 @@ async function flushAcceptance(create: typeof createLocalFilterWriter, acct: Acc
       now: () => 100,
       generation: () => `g${++generations}`
     }
-    const core = create({ ...deps, claim: { kind: "unavailable" } })
+    const core = create({ ...deps })
     const writer = {
       ...core,
       flushSync() {
@@ -1637,7 +1635,6 @@ async function driverAcceptance(create: typeof createLocalFilterWriter, acct: Ac
       }
     }
     const writer = create({
-      claim: { kind: "unavailable" },
       local,
       sync,
       now: () => wall,
@@ -2273,7 +2270,6 @@ async function receiveAcceptance(create: typeof createLocalFilterWriter, acct: A
       }
     }
     const writer = create({
-      claim: { kind: "unavailable" },
       local: io,
       sync,
       now: () => {
@@ -2908,7 +2904,6 @@ async function automaticIncomingAcceptance(create: typeof createLocalFilterWrite
       snapshot: (value: typeof remote) => value
     }
     const writer = create({
-      claim: { kind: "unavailable" },
       local: {
         async get() {
           reads.push("L" + ++lr)
@@ -3722,7 +3717,6 @@ async function settingsIncomingAcceptance(create: typeof createLocalFilterWriter
       listeners = new Set<() => void>()
     const hooks = { local: async (_n: number) => {}, remote: async (_n: number) => {}, set: async (_items: unknown) => {}, afterSet: async () => {} }
     const writer = create({
-      claim: { kind: "unavailable" },
       local: {
         async get() {
           reads.push("L" + lr)
@@ -4445,7 +4439,6 @@ async function keptIncomingAcceptance(create: typeof createLocalFilterWriter, ac
       timers = new Map<number, { due: number; run: () => void }>()
     const hooks = { io: async (_stage: string) => {}, afterSet: async () => {} }
     const writer = create({
-      claim: { kind: "unavailable" },
       local: {
         async get() {
           const stage = "L" + lr++
@@ -5196,7 +5189,6 @@ async function setupIncomingAcceptance(create: typeof createLocalFilterWriter, a
       timers = new Map<number, { due: number; run: () => void }>()
     const hooks = { io: async (_stage: string) => {}, afterSet: async () => {}, snapshot: (raw: Record<string, unknown>) => clone(raw) }
     const writer = create({
-      claim: { kind: "unavailable" },
       local: {
         async get() {
           const stage = "L" + lr++
@@ -6146,7 +6138,6 @@ async function recoveryAcceptance(create: typeof createLocalFilterWriter, acct: 
     }
     const make = () =>
       create({
-        claim: { kind: "unavailable" },
         local,
         sync,
         now: () => {
@@ -7034,7 +7025,6 @@ export async function noticeOwnerAcceptance(
     }
     const deps = {
       local,
-      claim: { kind: "unavailable" as const },
       sync: {
         async get() {
           remote++
@@ -7349,7 +7339,7 @@ export async function noticeOwnerAcceptance(
       batches = h.batches.length
     equal(await h.writer.readClaimNotice(), { kind: "unavailable", reason: "stale" }, "uncertain notice read blocked")
     equal(await h.writer.acknowledgeClaimNotice(origin, notice), { kind: "unavailable", reason: "stale" }, "uncertain repeated OK blocked")
-    equal(await h.writer.claim(), { kind: "unavailable", reason: "stale" }, "uncertain claim blocked")
+    equal(await h.writer.claim(noAuthorityHost), { kind: "unavailable", reason: "stale" }, "uncertain claim blocked")
     equal(await h.writer.changeSharedSetting(origin, { kind: "theme", value: "dark" }), { kind: "unavailable", reason: "stale" }, "uncertain Settings blocked")
     equal(
       await h.writer.change(origin, { acct, playlist, desired: { mode: "deny", on: true }, clearListedChannels: "not-confirmed" }),
@@ -7372,30 +7362,27 @@ export async function noticeOwnerAcceptance(
     })
     const lookup = gate()
     const authority = { acct, lease: "lease", browserSession: "session", consentGeneration: "consent", signedIn: true as const, incognito: false as const }
-    const writer = api.create({
-      ...h.deps,
-      claim: {
-        kind: "fixture",
-        authority: {
-          async read() {
-            return { kind: "ready", authority }
-          }
-        },
-        session: {
-          async takeLookup() {
-            return true
-          }
-        },
-        ownership: {
-          async lookup() {
-            lookup.enter()
-            await lookup.held
-            return { kind: "fixture-owned", authority, lineage: "local-migration-only", ownedPlaylistIds: new Set([playlist]) }
-          }
+    const writer = api.create(h.deps)
+    const host: ClaimHost = {
+      authority: {
+        async read() {
+          return { kind: "ready", authority }
+        }
+      },
+      session: {
+        async takeLookup() {
+          return true
+        }
+      },
+      ownership: {
+        async lookup() {
+          lookup.enter()
+          await lookup.held
+          return { kind: "owned", authority, ownedPlaylistIds: new Set([playlist]) }
         }
       }
-    })
-    const claiming = writer.claim()
+    }
+    const claiming = writer.claim(host)
     await lookup.entered
     const reads = h.reads,
       batches = h.batches.length

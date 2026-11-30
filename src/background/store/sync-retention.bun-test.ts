@@ -78,7 +78,6 @@ async function retentionAcceptance(api: RetentionApi) {
     }
   }
   const writer = api.createLocalFilterWriter({
-    claim: { kind: "unavailable" },
     local: {
       async get(keys) {
         return keys === null ? { ...local } : Object.fromEntries(keys.filter(key => Object.hasOwn(local, key)).map(key => [key, local[key]]))
