@@ -104,8 +104,8 @@
     {
       "name": "late-hello-overwrites-push",
       "path": "src/site/core/extlink.ts",
-      "before": " || pushed !== 0",
-      "after": "",
+      "before": "if (!live() || epoch !== ticket || pushed !== 0) return",
+      "after": "if (!live() || epoch !== ticket) return",
       "test": "a valid pushed view wins over an older pending hello answer",
       "assertion": "The received push revision two remains after the delayed hello revision one resolves.",
       "compilerArgv": [
