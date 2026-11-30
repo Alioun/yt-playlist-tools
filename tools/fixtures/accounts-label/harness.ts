@@ -1,4 +1,5 @@
 import { createAccounts, type Claiming } from "../../../src/background/accounts/accounts"
+import { createClaiming, readOwnedPlaylists, type OwnedPlaylistsRead } from "../../../src/background/accounts/claiming"
 import { createLocalFilterWriter } from "../../../src/background/store/local-filter-writer"
 import { createTabs } from "../../../src/background/tabs/tabs"
 import type { NativeTab, TabNativePort, TabContext, TabsPorts } from "../../../src/background/tabs/ports"
@@ -122,7 +123,29 @@ export function world(initial = seed(), claim?: Claiming) {
     }
   }
   const engine = createTabs(ports)
-  const accounts = createAccounts({ owner, tabs: engine, now: clock.wallNow, claim: claim ?? { kind: "unavailable", reason: "production-ownership-required" } })
+  // Production claiming over the same store and tabs. Ownership starts as production's unavailable read until a test swaps it.
+  let ownership: OwnedPlaylistsRead = readOwnedPlaylists,
+    sessions = 0
+  const claiming = createClaiming({
+    owner,
+    native,
+    local: { get: keys => removal.deps.local.get(keys) },
+    session: {
+      async get(key) {
+        const session = removal.state().session
+        return Object.hasOwn(session, key) ? { [key]: session[key] } : {}
+      },
+      async set(items) {
+        const added = object(JSON.parse(JSON.stringify(items)))
+        removal.foreign(state => {
+          state.session = { ...state.session, ...added }
+        })
+      }
+    },
+    ownership: (authority, tab, signal) => ownership(authority, tab, signal),
+    newSession: () => `browser-session-${++sessions}`
+  })
+  const accounts = createAccounts({ owner, tabs: engine, now: clock.wallNow, claim: claim ?? claiming })
   function context(acct: AccountKey = a, tabId = 1, incognito = false): TabContext {
     const tab = { ...nativeTab(tabId, { incognito, windowId: incognito ? 2 : 1 }), site: "www" as const }
     const info = signedIn(acct)
@@ -134,6 +157,7 @@ export function world(initial = seed(), claim?: Claiming) {
     owner,
     engine,
     accounts,
+    claiming,
     removal,
     calls,
     tabs,
@@ -142,6 +166,9 @@ export function world(initial = seed(), claim?: Claiming) {
     context,
     script(fn: typeof script) {
       script = fn
+    },
+    ownership(read: OwnedPlaylistsRead) {
+      ownership = read
     },
     fault(stage: "metadata" | "label", kind: WriteFault) {
       fault = { stage, kind }
@@ -166,6 +193,7 @@ export function world(initial = seed(), claim?: Claiming) {
     },
     async dispose() {
       accounts.dispose()
+      claiming.dispose()
       engine.dispose()
       await owner.dispose()
     }

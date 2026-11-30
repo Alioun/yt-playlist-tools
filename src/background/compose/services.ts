@@ -1,4 +1,5 @@
 import { createAccounts } from "../accounts/accounts"
+import { createClaiming, readOwnedPlaylists } from "../accounts/claiming"
 import { composeAccountLabel } from "./account-label"
 import { composeActions, type Actions, type ActingTab, type MusicChecks } from "./actions"
 import { composeAnyTab } from "./any-tab"
@@ -225,7 +226,15 @@ export function composeServices(deps: {
   native.permissions.onAdded.addListener(reconcileMenu)
   native.permissions.onRemoved.addListener(reconcileMenu)
   reconcileMenu()
-  const accounts = createAccounts({ owner, tabs, claim: { kind: "unavailable", reason: "production-ownership-required" }, now: () => Date.now() })
+  const claiming = createClaiming({
+    owner,
+    native: browserTabs.port,
+    local: { get: keys => native.storage.local.get([...keys]) },
+    session: { get: key => native.storage.session.get(key), set: items => native.storage.session.set(items) },
+    ownership: readOwnedPlaylists,
+    newSession: () => crypto.randomUUID()
+  })
+  const accounts = createAccounts({ owner, tabs, claim: claiming, now: () => Date.now() })
   const gather = composeGather({
     native: { ...native, runtime },
     senders: { ...native, runtime },
@@ -423,6 +432,7 @@ export function composeServices(deps: {
         () => autoAddRoutes.dispose(),
         () => healthRoutes.dispose(),
         () => accounts.dispose(),
+        () => claiming.dispose(),
         () => gather.dispose(),
         stopMenuSettings,
         () => native.permissions.onAdded.removeListener(reconcileMenu),

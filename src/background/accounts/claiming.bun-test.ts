@@ -1,0 +1,189 @@
+import { expect, test } from "bun:test"
+import { defaultDevice, isPlaylistId, type AccountKey, type PlaylistId } from "../../shared/model"
+import type { ClaimAuthority } from "../store/local-claim-writer"
+import { claimLookupsKey, readOwnedPlaylists, type OwnedPlaylistsRead } from "./claiming"
+import { a, b, object, seed, signedIn, world } from "../../../tools/fixtures/accounts-label/harness"
+
+type World = ReturnType<typeof world>
+const owned = playlist("PLclaimed")
+const source = { from: "1.5.0", autoAdd: [owned], shortcutPlaylist: null, filters: {}, at: 1 }
+const ownsClaimed: OwnedPlaylistsRead = async authority => ({ kind: "owned", authority, ownedPlaylistIds: new Set([owned]) })
+
+function playlist(value: string): PlaylistId {
+  if (!isPlaylistId(value)) throw Error("Invalid synthetic playlist")
+  return value
+}
+/** The accounts-label world after a 1.x upgrade and Agree: complete Device with consent, and a pending `unclaimed` setup. */
+function claimable() {
+  const initial = seed()
+  initial.local.device = object(JSON.parse(JSON.stringify({ ...defaultDevice("fixture"), consent: { v: 1, at: 1 } })))
+  initial.local.unclaimed = object(structuredClone(source))
+  return initial
+}
+const claimOf = async (h: World, context = h.context()) => (await h.accounts.onSeen(context)).claim
+
+test("production ownership answers unavailable, so the claim leaves the 1.x setup unclaimed", async () => {
+  const h = world(claimable())
+  try {
+    const context = h.context()
+    expect(await readOwnedPlaylists({ acct: a, lease: "tab:1", browserSession: "s", consentGeneration: "c", signedIn: true, incognito: false }, context.tab, AbortSignal.timeout(1000))).toEqual({
+      kind: "unavailable"
+    })
+    expect(await claimOf(h, context)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
+    expect(h.stored().unclaimed).toEqual(source)
+    expect(object(h.stored().device).claimNotice).toBeNull()
+    expect(h.removal.state().session[claimLookupsKey]).toEqual({ session: "browser-session-1", looked: [a] })
+    expect(await claimOf(h, context)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "checked-this-session" } })
+    expect(h.stored().unclaimed).toEqual(source)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("an owned-set read commits the claim through the production host", async () => {
+  const h = world(claimable()),
+    asked: { authority: ClaimAuthority; tabId: number }[] = []
+  h.ownership(async (authority, tab, signal) => {
+    asked.push({ authority, tabId: tab.tabId })
+    return ownsClaimed(authority, tab, signal)
+  })
+  try {
+    const claim = await claimOf(h)
+    expect(claim).toMatchObject({ kind: "owner", result: { kind: "committed", write: { kind: "resolved" } } })
+    expect(asked).toEqual([{ authority: { acct: a, lease: "tab:1", browserSession: "browser-session-1", consentGeneration: "0:1:1", signedIn: true, incognito: false }, tabId: 1 }])
+    expect(h.stored().unclaimed).toBeNull()
+    const notice = object(h.stored().device).claimNotice
+    expect(notice).toMatchObject({ acct: a, claim: { autoAddAdded: 1, playlists: [owned] } })
+    expect<unknown>(claim).toEqual({ kind: "owner", result: { kind: "committed", notice, write: { kind: "resolved" } } })
+    expect(JSON.stringify(object(h.stored()[`doc:setup:${a}`]).data)).toContain(owned)
+    expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "consumed" } })
+    expect(asked).toHaveLength(1)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("each account gets one ownership lookup per browser session, and a worker restart keeps the budget", async () => {
+  const looked: AccountKey[] = []
+  const counting: OwnedPlaylistsRead = async authority => {
+    looked.push(authority.acct)
+    return { kind: "unavailable" }
+  }
+  const h = world(claimable())
+  h.ownership(counting)
+  try {
+    expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
+    expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "checked-this-session" } })
+    expect(await claimOf(h, h.context(b, 2))).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
+    expect(looked).toEqual([a, b])
+  } finally {
+    await h.dispose()
+  }
+  const restarted = world(h.removal.state())
+  restarted.ownership(counting)
+  try {
+    expect(await claimOf(restarted)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "checked-this-session" } })
+    expect(looked).toEqual([a, b])
+    // A new browser session starts with empty session storage, so the budget starts over.
+    restarted.removal.foreign(state => {
+      delete state.session[claimLookupsKey]
+    })
+    expect(await claimOf(restarted)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
+    expect(looked).toEqual([a, b, a])
+    expect(restarted.stored().unclaimed).toEqual(source)
+  } finally {
+    await restarted.dispose()
+  }
+})
+
+const midLookup: readonly (readonly [string, (h: World) => void])[] = [
+  ["the tab switches account", h => h.pings.set(1, signedIn(b))],
+  ["the tab closes", h => h.tabs.delete(1)],
+  [
+    "the tab leaves its site",
+    h => {
+      const tab = h.tabs.get(1)
+      if (tab) h.tabs.set(1, { ...tab, site: "music" })
+    }
+  ],
+  [
+    "consent is withdrawn",
+    h =>
+      h.removal.foreign(state => {
+        object(state.local.device).consent = null
+      })
+  ],
+  [
+    "consent is agreed again",
+    h =>
+      h.removal.foreign(state => {
+        object(state.local.device).consent = { v: 1, at: 2 }
+      })
+  ],
+  [
+    "the browser session changes",
+    h =>
+      h.removal.foreign(state => {
+        state.session[claimLookupsKey] = { session: "another-session", looked: [] }
+      })
+  ]
+]
+for (const [change, apply] of midLookup)
+  test(`a claim turns stale when ${change} during the ownership lookup`, async () => {
+    const h = world(claimable())
+    h.ownership(async (authority, tab, signal) => {
+      apply(h)
+      return ownsClaimed(authority, tab, signal)
+    })
+    try {
+      expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "stale" } })
+      expect(h.stored().unclaimed).toEqual(source)
+      expect(object(h.stored().device).claimNotice).toBeNull()
+    } finally {
+      await h.dispose()
+    }
+  })
+
+test("a claim needs consent, a normal tab that still answers for the account, and live claiming", async () => {
+  const h = world(claimable())
+  h.ownership(ownsClaimed)
+  try {
+    expect(await h.claiming.onSeen(h.context(a, 9, true))).toEqual({ kind: "unavailable", reason: "authority" })
+    const context = h.context()
+    h.pings.delete(1)
+    expect(await h.claiming.onSeen(context)).toEqual({ kind: "unavailable", reason: "authority" })
+    h.pings.set(1, context.info)
+    h.removal.foreign(state => {
+      object(state.local.device).consent = null
+    })
+    expect(await h.claiming.onSeen(context)).toEqual({ kind: "unavailable", reason: "authority" })
+    h.removal.foreign(state => {
+      object(state.local.device).consent = { v: 1, at: 1 }
+    })
+    h.claiming.dispose()
+    expect(await h.claiming.onSeen(context)).toEqual({ kind: "unavailable", reason: "authority" })
+    expect(h.stored().unclaimed).toEqual(source)
+    expect(h.removal.state().session).not.toHaveProperty(claimLookupsKey)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("a hello with no 1.x setup, or one already claimed, never reaches the tab or the session budget", async () => {
+  const initial = seed()
+  delete initial.local.unclaimed
+  const h = world(initial)
+  try {
+    const context = h.context(),
+      calls = h.calls.length
+    expect(await h.claiming.onSeen(context)).toEqual({ kind: "absent" })
+    h.removal.foreign(state => {
+      state.local.unclaimed = null
+    })
+    expect(await h.claiming.onSeen(context)).toEqual({ kind: "consumed" })
+    expect(h.calls).toHaveLength(calls)
+    expect(h.removal.state().session).not.toHaveProperty(claimLookupsKey)
+  } finally {
+    await h.dispose()
+  }
+})

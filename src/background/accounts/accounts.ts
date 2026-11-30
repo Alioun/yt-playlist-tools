@@ -5,9 +5,9 @@ import type { ClaimTransactionResult } from "../store/local-claim-writer"
 import type { PlaylistCacheOwner, PlaylistCacheCapture, PlaylistCacheRead } from "../store/playlist-cache"
 import type { TabContext, Tabs, TabJobOutcome } from "../tabs/ports"
 
-export type Claiming = { readonly kind: "unavailable"; readonly reason: "production-ownership-required" } | { readonly kind: "connected"; onSeen(context: TabContext): Promise<ClaimTransactionResult> }
+/** Runs the owner's claim for the account a tab showed. Production passes `createClaiming` from `claiming.ts`. */
+export type Claiming = { onSeen(context: TabContext): Promise<ClaimTransactionResult> }
 export type SeenClaim =
-  | Extract<Claiming, { kind: "unavailable" }>
   | { readonly kind: "not-eligible"; readonly reason: "signed-out" | "private" | "held" | "disposed" }
   | { readonly kind: "owner"; readonly result: ClaimTransactionResult }
   | { readonly kind: "failed" }
@@ -111,7 +111,6 @@ export function createAccounts(ports: {
       if (disposed) return { label, claim: { kind: "not-eligible", reason: "disposed" } }
       if (label.kind !== "stored" && label.kind !== "no-setup" && !(label.kind === "completed" && (label.result.kind === "committed" || label.result.kind === "current")))
         return { label, claim: { kind: "not-eligible", reason: "held" } }
-      if (ports.claim.kind === "unavailable") return { label, claim: ports.claim }
       try {
         return { label, claim: { kind: "owner", result: await ports.claim.onSeen(context) } }
       } catch {

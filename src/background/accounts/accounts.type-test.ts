@@ -40,7 +40,7 @@ const wrongJob: JobResult<JobOf<"accountLabel">> = { ok: true, data: [{ id: play
 const optimistic: Extract<AccountLabelWrite, { kind: "committed" | "current" }> = write
 // @ts-expect-error A result with held claiming is not the complete Accounts service.
 const fakeClaim: { readonly kind: "owner"; readonly result: { readonly kind: "committed" } } = seen.claim
-// @ts-expect-error Claiming must explicitly declare its unavailable or connected state.
+// @ts-expect-error Claiming must run a claim for each seen tab.
 const omittedClaim: Claiming = {}
 // @ts-expect-error Label display data never establishes playlist ownership.
 const owned: { readonly ownedPlaylistIds: ReadonlySet<PlaylistId> } = live.label

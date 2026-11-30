@@ -20,7 +20,7 @@ test("first seen account uses its actual Tabs label job and confirmed owner writ
     const result = await h.accounts.onSeen(context)
     expect(result).toEqual({
       label: { kind: "completed", acct: a, result: { kind: "committed", label: { name: "Updated", handle: "@updated", avatar: "https://img.test/avatar" }, checkedAt: epoch } },
-      claim: { kind: "unavailable", reason: "production-ownership-required" }
+      claim: { kind: "owner", result: { kind: "consumed" } }
     })
     expect(h.runs()).toHaveLength(1)
     expect(h.runs()[0]).toMatchObject({ tabId: 1 })
@@ -416,13 +416,18 @@ test("disposal during lookup prevents a label completion and later seen work", a
   }
 })
 
-test("an explicitly connected claim collaborator returns the actual fixture-only owner outcome", async () => {
+test("a claim collaborator's owner outcome and its failure stay apart from the label", async () => {
   const h = world()
-  const accounts = createAccounts({ owner: h.owner, tabs: h.engine, now: h.clock.wallNow, claim: { kind: "connected", onSeen: () => h.owner.claim(noAuthorityHost) } })
+  const refused = createAccounts({ owner: h.owner, tabs: h.engine, now: h.clock.wallNow, claim: { onSeen: () => h.owner.claim(noAuthorityHost) } })
+  const thrown = createAccounts({ owner: h.owner, tabs: h.engine, now: h.clock.wallNow, claim: { onSeen: () => Promise.reject(Error("Synthetic claim failure")) } })
   try {
-    expect((await accounts.onSeen(h.context())).claim).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "authority" } })
+    expect((await refused.onSeen(h.context())).claim).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "authority" } })
+    const seen = await thrown.onSeen(h.context())
+    expect(seen.label.kind).toBe("stored")
+    expect(seen.claim).toEqual({ kind: "failed" })
   } finally {
-    accounts.dispose()
+    refused.dispose()
+    thrown.dispose()
     await h.dispose()
   }
 })

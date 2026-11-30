@@ -34,9 +34,15 @@ The production private-header binding still needs evidence for a foreign pending
 
 ## Claiming dependency
 
-The required `claim` port has explicit `unavailable` and `connected` variants. There is no successful default adapter. An explicitly connected collaborator returns the real owner `claim()` result. The service retains that result separately from labels, including unavailable, no-match, removal-required and unconfirmed outcomes. It does not start claiming after a failed, stale or unconfirmed label operation.
+The required `claim` port runs the owner's `claim(host)` for the account a tab showed. The service returns that result separately from labels, including unavailable, no-match, removal-required and unconfirmed outcomes. It does not start claiming after a failed, stale or unconfirmed label operation.
 
-The existing executor is fixture-only, refuses sync-on and can require removal. Playlist-list rows contain no ownership classification. Labels, playlist titles and cached rows prove no ownership. Production ownership and ACC-35's collaborative-playlist question remain open. The exact completion proposal is in the authoring return. This unit does not qualify the complete Accounts service.
+Production passes `createClaiming` from `claiming.ts` (ACC-30, ACC-46). Most hellos stop at one read of `unclaimed`: absent or consumed never enters the store's lane. Otherwise each claim gets a host bound to the tab that said hello:
+
+- Authority is that tab's signed-in account, the lease `tab:<tabId>`, this browser session and the current consent generation. Each reread checks that the tab still exists in a normal window on the same site and that its core still answers for the same signed-in account. A closed tab, a site change, an account switch, a withdrawal, a new agreement or a new browser session makes the claim stale.
+- The lookup budget is the `claimLookups` record in `storage.session`: this browser session's ID and the accounts already looked up. A service-worker restart keeps it, and a new browser session starts it over. An account gets one ownership lookup per browser session, and later claims end `checked-this-session`.
+- Ownership goes through `readOwnedPlaylists`, which runs inside the store's lane and reaches the tab only through the native tab port. It answers `unavailable` until the live capture for ACC-35 (`tools/live-checks/claim-ownership/README.md`) fills it, so every production claim ends `unavailable/ownership` and leaves `unclaimed` as it is. Filling that one function turns claiming on.
+
+Playlist-list rows contain no ownership classification. Labels, playlist titles and cached rows prove no ownership. ACC-35's collaborative-playlist question remains open.
 
 ## Verification status
 

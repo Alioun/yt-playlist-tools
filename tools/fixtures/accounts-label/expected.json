@@ -14,8 +14,10 @@
         }
       },
       "claim": {
-        "kind": "unavailable",
-        "reason": "production-ownership-required"
+        "kind": "owner",
+        "result": {
+          "kind": "consumed"
+        }
       }
     },
     "checkedAt": 1700000000000,
@@ -34,8 +36,10 @@
         "lastAccount": "unchanged"
       },
       "claim": {
-        "kind": "unavailable",
-        "reason": "production-ownership-required"
+        "kind": "owner",
+        "result": {
+          "kind": "consumed"
+        }
       }
     },
     "runs": 1
@@ -55,8 +59,10 @@
         }
       },
       "claim": {
-        "kind": "unavailable",
-        "reason": "production-ownership-required"
+        "kind": "owner",
+        "result": {
+          "kind": "consumed"
+        }
       }
     },
     "label": {
@@ -85,8 +91,10 @@
         "kind": "no-setup"
       },
       "claim": {
-        "kind": "unavailable",
-        "reason": "production-ownership-required"
+        "kind": "owner",
+        "result": {
+          "kind": "consumed"
+        }
       }
     },
     "hasCache": false,
