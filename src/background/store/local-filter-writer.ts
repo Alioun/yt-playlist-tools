@@ -1,12 +1,12 @@
 import { createKeySettingsExecution } from "./key-settings-execution"
-import { keySettingsPending, keySettingsProgressKey, readKeySettingsProgress, recoverKeySettings, keySettingsAccounts } from "./key-settings-progress"
+import { keySettingsProgressKey, readKeySettingsProgress, recoverKeySettings, keySettingsAccounts } from "./key-settings-progress"
 import { isKeySettingChange, type KeySettingChange, type KeySettingAnswer } from "../../shared/contracts/key-settings"
 import { executeFeatureSetting, type FeatureSettingWriteResult } from "./feature-settings-execution"
 import type { FeatureAccess } from "./feature-settings"
 import { isFeatureSettingChange, type FeatureSettingChange } from "../../shared/contracts/shared-settings"
-import { featureProgressPending, recoverFeatureProgress } from "./feature-settings-progress"
+import { recoverFeatureProgress } from "./feature-settings-progress"
 import { createSettingsImportExecution, type SettingsImportOwner, type SettingsImportResult, type SettingsImportHost } from "./settings-import-execution"
-import { readSettingsImport, settingsImportKey } from "./settings-import-persistence"
+import { createOwnerAccess } from "./owner-access"
 import { readSettingsFile, checkSettingsFile, settingsFileWindow, type SettingsFileOwner, type SettingsFileUnavailable } from "./settings-file-read"
 import { accountLabelState, checkedAccountLabel, labelCheckDue, planAccountLabel, sameAccountLabel, type AccountLabelsOwner, type AccountLabelSeen, type AccountLabelWrite } from "./account-label"
 import { decodeAccountCache, decodeLastAccount, emptyAccountCache, LAST_ACCOUNT_KEY, type AccountLabel } from "../../shared/model"
@@ -274,7 +274,7 @@ import {
 } from "./interim-recovery-record"
 import { readRetainedCheckpoint } from "./interim-checkpoint"
 import { executeInterimRetention, projectInterimNote, projectInterimInstallationNote, retainedCheckpointDifference, type InterimRetentionResult, type InterimNoteRead } from "./interim-retention"
-import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
+import { consentJobsKey } from "./consent-jobs"
 import { classifyConsentWork, type HeldJobSelection, type HeldWorkView } from "./consent-work"
 
 export type SettingsRead = SettingsView | { readonly kind: "unavailable"; readonly reason: "consent-held" | "startup" | "newer-layout" | "disposed" | "stale" }
@@ -674,33 +674,9 @@ export function createStartingLocalFilterWriter(deps: LocalFilterWriterDependenc
 }
 
 function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartupHost) {
-  let keyPending = false
-  let inKeyExecution = false
+  const ownerAccess = createOwnerAccess()
   let keyExecution: ReturnType<typeof createKeySettingsExecution> | undefined
-  let featurePending = false
-  let inFeatureExecution = false
-  let importPending = false
-  let resetPending = false
-  let inResetExecution = false
-  let inImportExecution = false
-  function recognizeImport(records: Readonly<Record<string, unknown>>) {
-    keyPending = keySettingsPending(records)
-    featurePending = featureProgressPending(records)
-    resetPending = Object.hasOwn(records, receivedResetKey)
-    const marker = readSettingsImport(records[settingsImportKey])
-    const ledger = parseConsentJobs(records["consent:jobs"])
-    importPending =
-      marker.kind === "valid" ||
-      marker.kind === "invalid" ||
-      marker.kind === "newer-version" ||
-      (marker.kind === "retired" &&
-        !ledger?.jobs.some(job => job.identity.operation.kind === "settings-import" && job.identity.occurrence === marker.receipt.occurrence && job.permission.kind === "done")) ||
-      !!ledger?.jobs.some(job => job.identity.operation.kind === "settings-import" && job.permission.kind !== "done")
-  }
-  let protocolHeld = false
-  let protocolClassified = false
   let agreementRevision = 0
-  let joinHeld = false
   let joinRemoteRevision = 0
   let observedJoinRemote: JsonObject | undefined
   // The status the latest flush read, so settling it costs nothing while it stays the same.
@@ -733,7 +709,6 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     readonly keys: ReadonlySet<string>
   }
   let canonical: { readonly kind: "inactive" | "lost" } | CanonicalOwner = { kind: "inactive" }
-  let inRecovery = false
   let expectedAuthorityRecord: JsonValue | undefined
   let retainedController: { readonly handoffId: string; readonly sourceEpoch: string; readonly capability: RetainedControllerCapability } | undefined
   const storage = deps.local
@@ -778,52 +753,49 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     agreementBarrier()
   }
   async function assertExternalAuthority() {
-    if (keyPending && !inKeyExecution) throw new Error("Key settings cleanup is pending")
-    if (featurePending && !inFeatureExecution) throw new Error("Feature progress cleanup is pending")
-    if (resetPending && !inResetExecution) throw new Error("Deliberate reset continuation is pending")
-    if (importPending && !inImportExecution) throw new Error("Settings import continuation is pending")
-    if (disposed() || protocolHeld) throw new Error("Owner execution is stopped")
+    ownerAccess.refuse()
+    if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
     if (canonical.kind !== "inactive" && !(await canonicalCurrent(await storage.get(null)))) throw new Error("Canonical authority is not current")
-    if (!inRecovery && canonical.kind === "active" && canonical.checkpoint.pending.kind !== "none") throw new Error("Recovery continuation is pending")
+    if (!ownerAccess.running("recovery") && canonical.kind === "active" && canonical.checkpoint.pending.kind !== "none") throw new Error("Recovery continuation is pending")
   }
   const sync: SyncStorage = {
     async get() {
       await assertExternalAuthority()
-      if (disposed() || protocolHeld) throw new Error("Owner execution is stopped")
+      if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
       const result = await deps.sync.get()
-      if (!disposed() && !protocolHeld) await assertExternalAuthority()
+      if (!disposed() && !ownerAccess.protocolHeld) await assertExternalAuthority()
       return result
     },
     async set(items) {
       await assertExternalAuthority()
-      if (disposed() || protocolHeld) throw new Error("Owner execution is stopped")
+      if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
       return deps.sync.set(items)
     },
     subscribe: listener => {
-      if (disposed() || protocolHeld) return () => {}
+      if (disposed() || ownerAccess.protocolHeld) return () => {}
       return deps.sync.subscribe(listener)
     }
   }
   const rawLocal: LocalWriteStorage = {
     async get(keys) {
-      if (protocolHeld) {
+      if (ownerAccess.protocolHeld) {
         const full = await storage.get(null)
-        recognizeImport(full)
+        ownerAccess.recognize(full)
         return keys === null ? full : Object.fromEntries(keys.filter(key => Object.hasOwn(full, key)).map(key => [key, full[key]]))
       }
       if (canonical.kind === "inactive") {
         const full = await storage.get(null)
-        recognizeImport(full)
-        if (!protocolClassified && (Object.hasOwn(full, "consent:state") || Object.hasOwn(full, "consent:jobs"))) {
-          protocolClassified = true
+        ownerAccess.recognize(full)
+        if (!ownerAccess.protocolClassified && (Object.hasOwn(full, "consent:state") || Object.hasOwn(full, "consent:jobs"))) {
+          ownerAccess.protocolClassified = true
           const read = readConsentDevice(full)
-          protocolHeld =
+          ownerAccess.protocolHeld =
             !isJsonObject(full) ||
             read.kind !== "supported" ||
             !read.control ||
             read.control.state.kind !== "agreed" ||
             classifyConsentWork(full).some(view => view.kind !== "feature-settings" && ((view.kind !== "settings-import" && view.kind !== "sync-reset") || view.resume !== "current-agreement"))
-          if (protocolHeld) {
+          if (ownerAccess.protocolHeld) {
             initialization = "consent-held"
             return keys === null ? full : Object.fromEntries(keys.filter(key => Object.hasOwn(full, key)).map(key => [key, full[key]]))
           }
@@ -839,26 +811,23 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
         return keys === null ? full : Object.fromEntries(keys.filter(key => Object.hasOwn(full, key)).map(key => [key, full[key]]))
       }
       const full = await storage.get(null)
-      recognizeImport(full)
+      ownerAccess.recognize(full)
       if (!(await canonicalCurrent(full))) return {}
-      if (!inRecovery && canonical.kind === "active" && canonical.checkpoint.pending.kind !== "none") return {}
+      if (!ownerAccess.running("recovery") && canonical.kind === "active" && canonical.checkpoint.pending.kind !== "none") return {}
       return keys === null ? full : Object.fromEntries(keys.filter(key => Object.hasOwn(full, key)).map(key => [key, full[key]]))
     },
     async set(items) {
-      if (keyPending && !inKeyExecution) throw new Error("Key settings cleanup is pending")
-      if (featurePending && !inFeatureExecution) throw new Error("Feature progress cleanup is pending")
-      if (resetPending && !inResetExecution) throw new Error("Deliberate reset continuation is pending")
-      if (importPending && !inImportExecution) throw new Error("Settings import continuation is pending")
-      if (disposed() || protocolHeld) throw new Error("Owner execution is stopped")
+      ownerAccess.refuse()
+      if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
       if (canonical.kind !== "inactive" && !(await canonicalCurrent(await storage.get(null)))) throw new Error("Canonical authority is not current")
       if (canonical.kind === "active") {
-        if (!inRecovery && canonical.checkpoint.pending.kind !== "none") throw new Error("Recovery continuation is pending")
+        if (!ownerAccess.running("recovery") && canonical.checkpoint.pending.kind !== "none") throw new Error("Recovery continuation is pending")
         if (Object.hasOwn(items, interimConversionKey)) {
-          if (!inRecovery) throw new Error("Only recovery may extend canonical evidence")
+          if (!ownerAccess.running("recovery")) throw new Error("Only recovery may extend canonical evidence")
           expectedAuthorityRecord = items[interimConversionKey]
         }
       }
-      if (disposed() || protocolHeld) throw new Error("Owner execution is stopped")
+      if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
       try {
         return await storage.set(items)
       } finally {
@@ -888,7 +857,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
       const records = snapshot(raw)
       if (keys === null || keys.includes(pendingSyncJoinKey)) {
         const checkpoint = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
-        joinHeld = checkpoint.kind !== "absent" && !(checkpoint.kind === "valid" && checkpoint.checkpoint.phase === "off")
+        ownerAccess.joinHeld = checkpoint.kind !== "absent" && !(checkpoint.kind === "valid" && checkpoint.checkpoint.phase === "off")
       }
       const names = keys === null ? new Set([...observedAgreementValues.keys(), ...Object.keys(records)]) : new Set(keys)
       for (const name of names) {
@@ -924,19 +893,19 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     return {
       async get() {
         await assertExternalAuthority()
-        if (disposed() || protocolHeld) throw new Error("Owner execution is stopped")
+        if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
         const result = await session.get()
         await assertExternalAuthority()
         return result
       },
       async set(items) {
         await assertExternalAuthority()
-        if (disposed() || protocolHeld) throw new Error("Owner execution is stopped")
+        if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
         return session.set(items)
       },
       async remove(keys) {
         await assertExternalAuthority()
-        if (disposed() || protocolHeld) throw new Error("Owner execution is stopped")
+        if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
         return session.remove(keys)
       }
     }
@@ -950,7 +919,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           session: fencedSession(removalPort.session),
           async removeLocal(keys) {
             await assertExternalAuthority()
-            if (disposed() || protocolHeld) throw new Error("Owner execution is stopped")
+            if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
             return removalPort.removeLocal(keys)
           }
         }
@@ -964,11 +933,11 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           session: fencedSession(joinPort.session),
           async removeLocal(keys) {
             await assertExternalAuthority()
-            if (disposed() || protocolHeld) throw new Error("Owner execution is stopped")
+            if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
             return joinPort.removeLocal(keys)
           }
         }
-  const joinDeps = { local, host: join, stopped: () => disposed() || protocolHeld || claimConfirmation === "unconfirmed" }
+  const joinDeps = { local, host: join, stopped: () => disposed() || ownerAccess.protocolHeld || claimConfirmation === "unconfirmed" }
   const removalLocal: LocalWriteStorage = {
     set: items => local.set(items),
     async get(keys) {
@@ -1036,7 +1005,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           local: {
             async get(keys) {
               const records = await storage.get(keys)
-              if (keys === null) recognizeImport(records)
+              if (keys === null) ownerAccess.recognize(records)
               return records
             },
             async set(items) {
@@ -1056,7 +1025,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
             return !retainedHold(records) && readConsentDevice(records).kind === "supported"
           },
           accepted(record) {
-            importPending = true
+            ownerAccess.settle("import", true)
             cancelTicket()
             cancelJoinPreparations()
             const accounts = new Set([
@@ -1066,7 +1035,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
             for (const acct of accounts) invalidateAccountSession(acct)
           },
           confirmed(record) {
-            importPending = false
+            ownerAccess.settle("import", false)
             const accounts = [
               ...new Set([...record.plan.documents.changes.flatMap(change => (change.key.kind === "settings" ? [] : [change.key.acct])), ...record.plan.cleanup.accounts.map(account => account.acct)])
             ].sort()
@@ -1077,25 +1046,25 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
             }
           },
           uncertain() {
-            importPending = true
+            ownerAccess.settle("import", true)
             cancelTicket()
             sessionRevision++
           }
         })
       : undefined
   async function importTask<T>(run: () => Promise<T>): Promise<T> {
-    inImportExecution = true
+    ownerAccess.enter("import")
     try {
       return await run()
     } finally {
-      inImportExecution = false
+      ownerAccess.leave("import")
     }
   }
   async function resumeImportInLane(): Promise<SettingsImportResult | { readonly kind: "idle" }> {
     if (disposed()) return { kind: "unavailable", reason: "disposed" }
     const records = await storage.get(null)
-    recognizeImport(records)
-    if (!importPending) return { kind: "idle" }
+    ownerAccess.recognize(records)
+    if (!ownerAccess.pending("import")) return { kind: "idle" }
     if (!importExecution) return { kind: "unavailable", reason: "cleanup-host" }
     return importTask(() => importExecution.resume())
   }
@@ -1123,11 +1092,11 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     emitView({ kind: "account-removed", source, acct })
   }
   async function completePendingRemoval(): Promise<RemovalResult> {
-    if (disposed() || protocolHeld) return { kind: "unavailable", reason: protocolHeld ? "consent-held" : "disposed" }
+    if (disposed() || ownerAccess.protocolHeld) return { kind: "unavailable", reason: ownerAccess.protocolHeld ? "consent-held" : "disposed" }
     let result: RemovalResult, removed: AccountKey | undefined
     try {
       const records = await removalLocal.get([pendingAccountRemovalKey])
-      if (importPending) {
+      if (ownerAccess.pending("import")) {
         const imported = await resumeImportInLane()
         if (imported.kind !== "idle" && imported.kind !== "committed") return { kind: "unavailable", reason: "stale" }
       }
@@ -1152,7 +1121,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     set: items => removalLocal.set(items),
     async get(keys) {
       let records = await removalLocal.get(keys)
-      if (disposed() || protocolHeld || joinHeld || importPending || (keyPending && !inKeyExecution) || (featurePending && !inFeatureExecution) || (resetPending && !inResetExecution)) return {}
+      if (disposed() || ownerAccess.protocolHeld || ownerAccess.joinHeld || ownerAccess.pending("import") || ownerAccess.blocking()) return {}
       if (removalChecked) return records
       if (keys !== null) {
         // Joined Filter edits already require a complete read before any successful outcome.
@@ -1188,14 +1157,14 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           const full = await local.get(null)
           if (disposed()) throw new StartupReadinessError({ kind: "disposed" })
           const resetArchive = classifyRetainedAuthority(full)
-          if (protocolHeld && Object.hasOwn(full, receivedResetKey) && resetArchive.kind === "canonical-archive") return await canonicalStartup(startup, full, resetArchive.checkpoint)
-          if (protocolHeld) {
+          if (ownerAccess.protocolHeld && Object.hasOwn(full, receivedResetKey) && resetArchive.kind === "canonical-archive") return await canonicalStartup(startup, full, resetArchive.checkpoint)
+          if (ownerAccess.protocolHeld) {
             initialization = "consent-held"
             throw new StartupReadinessError({ kind: "consent-held", work: isJsonObject(full) ? classifyConsentWork(full) : [] })
           }
           const archived = classifyRetainedAuthority(full)
           if (archived.kind === "canonical-archive") return await canonicalStartup(startup, full, archived.checkpoint)
-          if (featurePending || keyPending) {
+          if (ownerAccess.pending("feature", "key")) {
             initialization = "consent-held"
             throw new StartupReadinessError({ kind: "consent-held", work: isJsonObject(full) ? classifyConsentWork(full) : [] })
           }
@@ -1269,7 +1238,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           let classified = false
           const result = await executeLegacyStartup({
             local: local,
-            isStopped: () => disposed() || protocolHeld,
+            isStopped: () => disposed() || ownerAccess.protocolHeld,
             host: {
               ...startup,
               async readSnapshot() {
@@ -1412,7 +1381,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
   const consentRecovery = createConsentRecovery({
     async executeKeySettings(expected) {
       keyExecution?.revoke()
-      if (disposed() || importPending || featurePending || resetPending || retainedHold(expected) || canonical.kind === "lost") return { kind: "unavailable", reason: "stale" }
+      if (disposed() || ownerAccess.pending("import", "feature", "reset") || retainedHold(expected) || canonical.kind === "lost") return { kind: "unavailable", reason: "stale" }
       if (canonical.kind === "active" && !(await canonicalCurrent(await storage.get(null)))) return { kind: "unavailable", reason: "stale" }
       const current = await storage.get(null)
       if (!isJsonObject(current) || !sameSyncJson(current, expected)) return { kind: "unavailable", reason: "stale" }
@@ -1436,7 +1405,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           await storage.set(items)
         }
       }
-      inKeyExecution = true
+      ownerAccess.enter("key")
       try {
         const result = await recoverKeySettings({ local: exact, stopped: disposed }, expected, async record => {
           let history = record.before.sync
@@ -1466,7 +1435,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           return desired !== undefined && sameSyncJson(desired, record.effect.sync ?? record.before.sync!)
         })
         if (result.kind === "committed") {
-          keyPending = false
+          ownerAccess.settle("key", false)
           const events: (SettingsEvent | SetupEvent)[] = [
             { kind: "settings-changed", source: "local" },
             ...keySettingsAccounts(original.record).map(acct => ({ kind: "setup-changed", source: "local", acct }) satisfies SetupEvent)
@@ -1486,11 +1455,11 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
         }
         return result
       } finally {
-        inKeyExecution = false
+        ownerAccess.leave("key")
       }
     },
     async executeFeatureSettings(expected) {
-      if (disposed() || importPending || resetPending || retainedHold(expected) || canonical.kind === "lost") return { kind: "unavailable", reason: "stale" }
+      if (disposed() || ownerAccess.pending("import", "reset") || retainedHold(expected) || canonical.kind === "lost") return { kind: "unavailable", reason: "stale" }
       if (canonical.kind === "active" && !(await canonicalCurrent(await storage.get(null)))) return { kind: "unavailable", reason: "stale" }
       const current = await storage.get(null)
       if (!isJsonObject(current) || !sameSyncJson(current, expected)) return { kind: "unavailable", reason: "stale" }
@@ -1511,11 +1480,11 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           await storage.set(items)
         }
       }
-      inFeatureExecution = true
+      ownerAccess.enter("feature")
       try {
         const result = await recoverFeatureProgress({ local: exact, stopped: disposed }, expected)
         if (result.kind === "committed") {
-          featurePending = false
+          ownerAccess.settle("feature", false)
           // Recovery publishes a confirmed fact. Startup readiness remains held until reconstruction.
           for (const listener of [...viewListeners]) {
             try {
@@ -1530,17 +1499,17 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
         }
         return result
       } finally {
-        inFeatureExecution = false
+        ownerAccess.leave("feature")
       }
     },
     async executeSyncReset(input) {
-      if (disposed() || importPending || keyPending || featurePending || (canonical.kind !== "inactive" && !(await canonicalCurrent(await storage.get(null)))))
+      if (disposed() || ownerAccess.pending("import", "key", "feature") || (canonical.kind !== "inactive" && !(await canonicalCurrent(await storage.get(null)))))
         return { kind: "reset-held", reason: "authority" }
       if (classifyRetainedAuthority(input.current).kind === "canonical-archive" && canonical.kind !== "active") return { kind: "reset-held", reason: "authority" }
       const authorized = await authorizeReceivedResetRecovery({ local: storage, ...input, stopped: disposed })
       if (authorized !== "authorized") return { kind: "reset-held", reason: "authority" }
-      protocolHeld = false
-      protocolClassified = true
+      ownerAccess.protocolHeld = false
+      ownerAccess.protocolClassified = true
       return receiveResetInLane()
     },
     executeSettingsImport: permit => (importExecution ? importTask(() => importExecution.recover(permit)) : Promise.resolve({ kind: "unavailable", reason: "cleanup-host" })),
@@ -1744,10 +1713,15 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
 
   function settingsFileUnavailable(): SettingsFileUnavailable | undefined {
     if (disposed()) return { kind: "unavailable", reason: "disposed" }
-    if (importPending || featurePending || keyPending || resetPending) return { kind: "unavailable", reason: "pending-recovery" }
+    if (ownerAccess.pending()) return { kind: "unavailable", reason: "pending-recovery" }
     if (claimConfirmation === "unconfirmed" || canonical.kind === "lost") return { kind: "unavailable", reason: "stale" }
     if (initialization === "newer-layout") return { kind: "unavailable", reason: "newer-layout" }
-    if (joinHeld || initialization === "pending-join" || initialization === "interim-held" || (canonical.kind === "active" && (protocolHeld || canonical.checkpoint.pending.kind !== "none")))
+    if (
+      ownerAccess.joinHeld ||
+      initialization === "pending-join" ||
+      initialization === "interim-held" ||
+      (canonical.kind === "active" && (ownerAccess.protocolHeld || canonical.checkpoint.pending.kind !== "none"))
+    )
       return { kind: "unavailable", reason: "pending-recovery" }
     if (lifetime.kind === "stopped") return { kind: "unavailable", reason: "stale" }
     if (initialization !== "ok" && initialization !== "consent-held") return { kind: "unavailable", reason: "startup" }
@@ -1762,13 +1736,10 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
         if (!isJsonObject(records)) return { kind: "unavailable", reason: "invalid-document" }
         if (
           retainedHold(records) ||
-          importPending ||
-          featurePending ||
-          keyPending ||
-          resetPending ||
+          ownerAccess.pending() ||
           Object.hasOwn(records, receivedResetKey) ||
           Object.hasOwn(records, pendingAccountRemovalKey) ||
-          ((protocolHeld || Object.hasOwn(records, consentJobsKey)) && classifyConsentWork(records).length > 0)
+          ((ownerAccess.protocolHeld || Object.hasOwn(records, consentJobsKey)) && classifyConsentWork(records).length > 0)
         )
           return { kind: "unavailable", reason: "pending-recovery" }
         const join = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
@@ -1809,7 +1780,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
   }
   function emitView(event: ConfirmedViewChange) {
     for (const listener of [...viewListeners]) {
-      if (disposed() || protocolHeld || claimConfirmation === "unconfirmed") break
+      if (disposed() || ownerAccess.protocolHeld || claimConfirmation === "unconfirmed") break
       if (!viewListeners.has(listener)) continue
       try {
         void Promise.resolve(listener(event)).catch(() => {})
@@ -1820,7 +1791,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
   function emit(event: SettingsEvent | SetupEvent, publishView = true) {
     if (publishView) emitView(event)
     for (const listener of [...listeners]) {
-      if (disposed() || protocolHeld) break
+      if (disposed() || ownerAccess.protocolHeld) break
       if (!listeners.has(listener)) continue
       try {
         void Promise.resolve(listener(event)).catch(() => {})
@@ -1867,7 +1838,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
         const reset = await receiveResetInLane()
         if (reset.kind !== "ordinary") {
           if (reset.kind === "reset-held") deactivate("stopped")
-          if (!disposed() && !protocolHeld) deps.onSyncResult(reset)
+          if (!disposed() && !ownerAccess.protocolHeld) deps.onSyncResult(reset)
           return
         }
       }
@@ -1883,7 +1854,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     if (result.kind === "rejected") deactivate("stopped")
     else if (followup && result.kind === "deferred") arm(result.notBefore, event)
     if (result.kind !== "deferred") cancelTicket()
-    if (!disposed() && !protocolHeld) deps.onSyncResult(result)
+    if (!disposed() && !ownerAccess.protocolHeld) deps.onSyncResult(result)
   }
 
   async function receiveAttempt(key: SyncReceiveKey): Promise<SyncReceiveResult> {
@@ -1905,7 +1876,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
 
   async function receiveIncomingDocuments(): Promise<SyncAutomaticResult | undefined> {
     if (lifetime.kind !== "active") return
-    const records = await (joinHeld ? local : guardedLocal).get(null)
+    const records = await (ownerAccess.joinHeld ? local : guardedLocal).get(null)
     if (retainedHold(records)) return { kind: "unavailable" }
     const checkpoint = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
     if (checkpoint.kind === "valid" && (checkpoint.checkpoint.phase === "outbound" || checkpoint.checkpoint.phase === "choice")) {
@@ -2107,8 +2078,8 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
   }
 
   async function receiveResetInLane(): Promise<ReceivedResetResult> {
-    if (lifetime.kind === "disposed" || protocolHeld || importPending) return { kind: "reset-held", reason: "authority" }
-    inResetExecution = true
+    if (lifetime.kind === "disposed" || ownerAccess.protocolHeld || ownerAccess.pending("import")) return { kind: "reset-held", reason: "authority" }
+    ownerAccess.enter("reset")
     try {
       const host = deps.resetReceive ?? { kind: "unavailable" }
       const reset = await receiveDeliberateReset({
@@ -2125,9 +2096,9 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
               }
             : host,
         remote: () => sync.get(),
-        stopped: () => lifetime.kind === "disposed" || protocolHeld,
+        stopped: () => lifetime.kind === "disposed" || ownerAccess.protocolHeld,
         revoke(accounts) {
-          resetPending = true
+          ownerAccess.settle("reset", true)
           cancelTicket()
           agreementRevision++
           keyExecution?.revoke()
@@ -2135,12 +2106,12 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           autoAddCaptures.clear()
         }
       })
-      resetPending = Object.hasOwn(await storage.get([receivedResetKey]), receivedResetKey)
-      if (reset.kind === "reset-held" && resetPending) {
+      ownerAccess.settle("reset", Object.hasOwn(await storage.get([receivedResetKey]), receivedResetKey))
+      if (reset.kind === "reset-held" && ownerAccess.pending("reset")) {
         initialization = "consent-held"
         revokeViews()
       }
-      if (reset.kind === "reset-received" && !protocolHeld) initialization = "ok"
+      if (reset.kind === "reset-received" && !ownerAccess.protocolHeld) initialization = "ok"
       if (reset.kind === "reset-received") {
         emit({ kind: "settings-changed", source: "sync" }, false)
         emitView({ kind: "settings-changed", source: "sync" })
@@ -2148,7 +2119,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
       }
       return reset
     } finally {
-      inResetExecution = false
+      ownerAccess.leave("reset")
     }
   }
 
@@ -2690,7 +2661,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
   }
 
   async function flush(event: SyncEvent | undefined): Promise<SyncFlushResult> {
-    let records = await (joinHeld ? local : guardedLocal).get(null)
+    let records = await (ownerAccess.joinHeld ? local : guardedLocal).get(null)
     if (retainedHold(records)) return { kind: "unavailable" }
     const checkpoint = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
     if (checkpoint.kind === "valid" && checkpoint.checkpoint.phase === "choice" && isJsonObject(records)) {
@@ -3080,7 +3051,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     mutations.push({ stage: "retire", write: retired })
     observedGate = undefined
     hold = undefined
-    if (!protocolHeld && !disposed()) initialization = "ok"
+    if (!ownerAccess.protocolHeld && !disposed()) initialization = "ok"
     const checkpoint = readSyncJoinCheckpoint(confirmed[pendingSyncJoinKey])
     const observations = checkpoint.kind === "valid" && checkpoint.checkpoint.v === 2 ? { mutations } : {}
     return sent.length ? { kind: "pushed", sent, repaired: [], ...observations } : { kind: "reconciled", repaired: all, ...observations }
@@ -3088,18 +3059,18 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
 
   function noticeUnavailable(): Extract<ClaimNoticeRead, { kind: "unavailable" }> | undefined {
     if (initialization !== "ok") return { kind: "unavailable", reason: initialization === "newer-layout" ? "newer-layout" : "startup" }
-    if (disposed() || importPending || claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
+    if (disposed() || ownerAccess.pending("import") || claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
   }
 
   function setupUnavailable(): Extract<SetupDestinationResult, { kind: "unavailable" }> | undefined {
-    if (importPending) return { kind: "unavailable", reason: "stale" }
-    if (protocolHeld) return { kind: "unavailable", reason: "consent-held" }
+    if (ownerAccess.pending("import")) return { kind: "unavailable", reason: "stale" }
+    if (ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
     if (disposed()) return { kind: "unavailable", reason: "disposed" }
     if (initialization !== "ok") return { kind: "unavailable", reason: initialization === "newer-layout" ? "newer-layout" : "startup" }
     if (claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
   }
   function subscriptionsClosed() {
-    return protocolHeld || claimConfirmation === "unconfirmed" || disposed() || initialization === "interim-held" || initialization === "failed" || initialization === "newer-layout"
+    return ownerAccess.protocolHeld || claimConfirmation === "unconfirmed" || disposed() || initialization === "interim-held" || initialization === "failed" || initialization === "newer-layout"
   }
   function listen(listener: (event: SettingsEvent | SetupEvent) => void): () => void {
     if (subscriptionsClosed()) return () => {}
@@ -3111,11 +3082,11 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     }
   }
   function removalUnavailable(): Extract<RemovalResult, { kind: "unavailable" }> | undefined {
-    if (importPending) return { kind: "unavailable", reason: "stale" }
-    if (protocolHeld) return { kind: "unavailable", reason: "consent-held" }
+    if (ownerAccess.pending("import")) return { kind: "unavailable", reason: "stale" }
+    if (ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
     if (disposed()) return { kind: "unavailable", reason: "disposed" }
     if (initialization !== "ok") return { kind: "unavailable", reason: initialization === "newer-layout" ? "newer-layout" : "startup" }
-    if (claimConfirmation === "unconfirmed" || joinHeld) return { kind: "unavailable", reason: "stale" }
+    if (claimConfirmation === "unconfirmed" || ownerAccess.joinHeld) return { kind: "unavailable", reason: "stale" }
   }
   function sessionUnavailable(): { readonly kind: "unavailable"; readonly reason: SessionUnavailableReason } | undefined {
     const blocked = removalUnavailable()
@@ -3174,7 +3145,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     const stopped = projectionUnavailable()
     if (stopped) return stopped
     // A read must not resume the transaction through guardedLocal.get().
-    if (importPending) return { kind: "unavailable", reason: "stale" }
+    if (ownerAccess.pending("import")) return { kind: "unavailable", reason: "stale" }
     if (Object.hasOwn(records, pendingAccountRemovalKey)) return { kind: "unavailable", reason: "pending-removal" }
     const device = readProjectionDevice(records)
     return device.kind === "ready" ? { kind: "records", records, device } : device
@@ -3440,7 +3411,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     }
     const stopped = projectionUnavailable()
     if (stopped) return stopped
-    if (importPending) return { kind: "unavailable", reason: "stale" }
+    if (ownerAccess.pending("import")) return { kind: "unavailable", reason: "stale" }
     if (Object.hasOwn(records, pendingAccountRemovalKey)) return { kind: "unavailable", reason: "pending-removal" }
     const device = readProjectionDevice(records)
     return device.kind === "ready" ? { kind: "records", records } : device
@@ -3566,7 +3537,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
   }
   function agreementUnavailable(): AgreementUnavailable | undefined {
     if (disposed()) return { kind: "unavailable", reason: "disposed" }
-    if (protocolHeld) return { kind: "unavailable", reason: "consent-held" }
+    if (ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
     if (claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
     if (initialization === "newer-layout") return { kind: "unavailable", reason: "newer-layout" }
     if (initialization === "interim-held") {
@@ -3595,7 +3566,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     if (stopped) return stopped
     if (!isJsonObject(records)) return { kind: "invalid", field: "records" }
     if (Object.hasOwn(records, pendingAccountRemovalKey)) return { kind: "unavailable", reason: "pending-removal" }
-    if (joinHeld) return { kind: "unavailable", reason: "pending-join" }
+    if (ownerAccess.joinHeld) return { kind: "unavailable", reason: "pending-join" }
     let retained: InterimPersistenceSnapshot | undefined
     if (startup) {
       const raw = await startup.readInterimSnapshot()
@@ -3714,7 +3685,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     return { kind: "committed", consent: { ...consent }, settingsChanged: false, blocked: [], applications: [], mutations, activation: "held" }
   }
   async function readAgreement(origin: UiOrigin): Promise<AgreementRead> {
-    if (protocolHeld || featurePending || keyPending) return enqueue(() => heldAgreement(origin))
+    if (ownerAccess.protocolHeld || ownerAccess.pending("feature", "key")) return enqueue(() => heldAgreement(origin))
     const stopped = agreementUnavailable()
     if (stopped) return stopped
     if (!agreementOrigin(origin)) return { kind: "invalid", field: "records" }
@@ -3724,7 +3695,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
       if (stopped) return stopped
       try {
         const current = await observeAgreement()
-        if (protocolHeld) return heldAgreement(origin)
+        if (ownerAccess.protocolHeld) return heldAgreement(origin)
         if (current.kind !== "observation") return current
         const { records, retained } = current
         let presentation: Extract<AgreementRead, { kind: "review" }>["presentation"]
@@ -3775,7 +3746,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     })
   }
   function agree(origin: UiOrigin, input: AgreementInput): Promise<AgreementResult> {
-    if (protocolHeld || featurePending || keyPending) return heldAgree(origin, input)
+    if (ownerAccess.protocolHeld || ownerAccess.pending("feature", "key")) return heldAgree(origin, input)
     const accessDescriptor = input && typeof input === "object" ? Object.getOwnPropertyDescriptor(input, "access") : undefined
     const access = Promise.resolve(accessDescriptor && "value" in accessDescriptor ? accessDescriptor.value : undefined).then(
       value => ({ kind: "observed", value: agreementAccess(value) ? detachAgreement(value) : undefined }) as const,
@@ -4045,11 +4016,11 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
   }
   const installationReviews = new WeakMap<InterimInstallationReview, InstallationCapture>()
   function installationUnavailable(): InterimInstallationUnavailable | undefined {
-    if (protocolHeld) return { kind: "unavailable", reason: "consent-held" }
+    if (ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
     if (disposed()) return { kind: "unavailable", reason: "disposed" }
-    if (protocolHeld) return { kind: "unavailable", reason: "consent-held" }
+    if (ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
     if (claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
-    if (joinHeld || initialization === "pending-join") return { kind: "unavailable", reason: "pending-join" }
+    if (ownerAccess.joinHeld || initialization === "pending-join") return { kind: "unavailable", reason: "pending-join" }
     if (initialization === "newer-layout") return { kind: "unavailable", reason: "newer-layout" }
     if (initialization === "pending") return { kind: "unavailable", reason: "startup" }
     if (interimResult?.kind === "newer-checkpoint") return { kind: "unavailable", reason: "newer-version" }
@@ -4323,7 +4294,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     return records
   }
   function joinBlocked(allowPending = true) {
-    if (protocolHeld) return joinUnavailable("consent-held")
+    if (ownerAccess.protocolHeld) return joinUnavailable("consent-held")
     if (disposed()) return joinUnavailable("disposed")
     if (claimConfirmation === "unconfirmed") return joinUnavailable("stale")
     if (initialization === "interim-held") return joinUnavailable("retention")
@@ -4335,8 +4306,8 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     return result
   }
   function publishJoinCompletion(effect: AcceptedJoinEffect, result: Extract<SyncJoinResult, { kind: "committed" }>) {
-    if (disposed() || protocolHeld) return
-    if (!protocolHeld && !disposed()) initialization = "ok"
+    if (disposed() || ownerAccess.protocolHeld) return
+    if (!ownerAccess.protocolHeld && !disposed()) initialization = "ok"
     if (effect.kind === "cancel") return
     if (effect.documents.some(x => x.key.kind === "settings" && (x.before.kind === "absent" || !sameSyncJson(x.before.value, x.after)))) emit({ kind: "settings-changed", source: "sync" }, false)
     const setupAccounts = new Set(effect.removedAccounts)
@@ -4479,11 +4450,11 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     }
     try {
       unsubscribe = sync.subscribe(() => {
-        if (disposed() || protocolHeld) return
+        if (disposed() || ownerAccess.protocolHeld) return
         joinRemoteRevision++
         if (!done) void observe()
       })
-      if (cancelled || disposed() || protocolHeld) {
+      if (cancelled || disposed() || ownerAccess.protocolHeld) {
         unsubscribe()
         operation.cancel()
         return { result, cancel: operation.cancel }
@@ -4494,7 +4465,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
         if (reading || !empty) finish(joinUnavailable("incomplete"))
         else void enqueue(() => publish(empty!))
       })
-      if (cancelled || disposed() || protocolHeld) {
+      if (cancelled || disposed() || ownerAccess.protocolHeld) {
         cancelDeadline()
         unsubscribe()
         operation.cancel()
@@ -4643,7 +4614,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
         )
           return joinUnavailable("stale")
         const result = await finishJoinEffect(joinDeps, raw, accepted, [], waiting)
-        if ((result.kind === "committed" || result.kind === "cancelled") && !protocolHeld && !disposed()) initialization = "ok"
+        if ((result.kind === "committed" || result.kind === "cancelled") && !ownerAccess.protocolHeld && !disposed()) initialization = "ok"
         if (result.kind === "committed") publishJoinCompletion(effect, result)
         return joinOutcome(result)
       } catch (error) {
@@ -4679,7 +4650,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
         if (fixed) {
           const result = await finishJoinEffect(joinDeps, records, fixed)
           if (result.kind !== "committed") {
-            if (result.kind === "cancelled" && !protocolHeld && !disposed()) initialization = "ok"
+            if (result.kind === "cancelled" && !ownerAccess.protocolHeld && !disposed()) initialization = "ok"
             return joinOutcome(result)
           }
           if (result.replication === "pending") unfinished = result.historyId
@@ -4702,7 +4673,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
         if (write.kind !== "resolved" && write.kind !== "rejected") return joinOutcome(write)
         deactivate("inactive")
         const result = await finishJoinEffect(joinDeps, { ...records, [pendingSyncJoinKey]: record }, checkpoint, [{ stage: "accept", write }])
-        if (result.kind === "cancelled" && !protocolHeld && !disposed()) initialization = "ok"
+        if (result.kind === "cancelled" && !ownerAccess.protocolHeld && !disposed()) initialization = "ok"
         return joinOutcome(result)
       } catch (error) {
         return { kind: "failed", stage: "prepare", error }
@@ -4739,7 +4710,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
       throw new StartupReadinessError({ kind: "interim-held", result: interimResult })
     }
     if (authorityHost.kind !== "fixture") return hold("authority-host")
-    if (disposed() || (protocolHeld && !Object.hasOwn(full, receivedResetKey))) throw new StartupReadinessError({ kind: "disposed" })
+    if (disposed() || (ownerAccess.protocolHeld && !Object.hasOwn(full, receivedResetKey))) throw new StartupReadinessError({ kind: "disposed" })
     const epoch = await authorityHost.observeSource({ source: agreementJson(original.source) })
     if (disposed()) throw new StartupReadinessError({ kind: "disposed" })
     if (epoch.kind !== "source-epoch" || epoch.sourceEpoch !== handoff.sourceEpoch) return hold("authority-host")
@@ -4766,7 +4737,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
       return hold("stale", owned)
     if ((await owned.assertCurrent()) !== "current" || disposed()) return hold("controller", owned)
     canonical = { kind: "active", capability: owned, record: agreementJson(second[interimConversionKey]), checkpoint, keys: archivedKeys(checkpoint) }
-    if (protocolHeld || featurePending || keyPending) {
+    if (ownerAccess.protocolHeld || ownerAccess.pending("feature", "key")) {
       initialization = "consent-held"
       throw new StartupReadinessError({ kind: "consent-held", work: classifyConsentWork(second) })
     }
@@ -4794,7 +4765,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
       mutationPace.nextInvocation = mutationPace.lastMonotonic + 5000
       mutationPace.invalid = !Number.isFinite(mutationPace.lastMonotonic) || mutationPace.lastMonotonic < 0 || mutationPace.nextInvocation > Number.MAX_SAFE_INTEGER
     }
-    if (!protocolHeld && !disposed()) initialization = "ok"
+    if (!ownerAccess.protocolHeld && !disposed()) initialization = "ok"
     return "ok"
   }
 
@@ -4812,10 +4783,10 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
   const authorityReviews = new WeakMap<CanonicalAuthorityReview, AuthorityCapture>()
   const authorityUnavailable = (reason: CanonicalAuthorityUnavailable["reason"]): CanonicalAuthorityUnavailable => ({ kind: "unavailable", reason })
   function authorityBlocked(): CanonicalAuthorityUnavailable | undefined {
-    if (protocolHeld) return { kind: "unavailable", reason: "consent-held" }
+    if (ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
     if (disposed()) return authorityUnavailable("disposed")
     if (claimConfirmation === "unconfirmed") return authorityUnavailable("uncertain")
-    if (joinHeld || initialization === "pending-join") return authorityUnavailable("pending-join")
+    if (ownerAccess.joinHeld || initialization === "pending-join") return authorityUnavailable("pending-join")
     if (initialization === "newer-layout") return authorityUnavailable("newer-layout")
     if (!startup || initialization === "pending") return authorityUnavailable("startup")
     if (interimResult?.kind === "newer-checkpoint") return authorityUnavailable("newer-version")
@@ -4972,7 +4943,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     const revision = agreementRevision
     let write: CanonicalAuthorityWrite = { kind: "resolved" },
       retired: Awaited<ReturnType<typeof host.retire>> | undefined
-    if (disposed() || protocolHeld) return authorityUnavailable(disposed() ? "disposed" : "consent-held")
+    if (disposed() || ownerAccess.protocolHeld) return authorityUnavailable(disposed() ? "disposed" : "consent-held")
     try {
       retired = await host.retire({ handoffId, sourceEpoch })
     } catch (error) {
@@ -5140,10 +5111,10 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
       } else interimResult = { kind: checkpoint.pending.kind === "none" ? "confirmed-recovery" : "pending-recovery", checkpoint }
     },
     blocked(): RecoveryUnavailable | undefined {
-      if (protocolHeld) return { kind: "unavailable", reason: "consent-held" }
+      if (ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
       if (disposed()) return { kind: "unavailable", reason: "disposed" }
       if (claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
-      if (joinHeld || initialization === "pending-join") return { kind: "unavailable", reason: "pending-join" }
+      if (ownerAccess.joinHeld || initialization === "pending-join") return { kind: "unavailable", reason: "pending-join" }
       if (initialization === "newer-layout") return { kind: "unavailable", reason: "newer-layout" }
       if (!startup || initialization === "pending") return { kind: "unavailable", reason: "startup" }
       if (interimResult?.kind === "newer-checkpoint") return { kind: "unavailable", reason: "newer-version" }
@@ -5153,11 +5124,11 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
   })
   function recoveryTask<T>(action: () => Promise<T>): Promise<T> {
     return enqueue(async () => {
-      inRecovery = true
+      ownerAccess.enter("recovery")
       try {
         return await action()
       } finally {
-        inRecovery = false
+        ownerAccess.leave("recovery")
       }
     })
   }
@@ -5518,12 +5489,12 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
     },
     read(_view) {
       const unavailable = (): SettingsRead | undefined =>
-        featurePending
+        ownerAccess.pending("feature")
           ? { kind: "unavailable", reason: "consent-held" }
           : disposed()
             ? { kind: "unavailable", reason: "disposed" }
             : initialization !== "ok"
-              ? { kind: "unavailable", reason: protocolHeld ? "consent-held" : initialization === "newer-layout" ? "newer-layout" : "startup" }
+              ? { kind: "unavailable", reason: ownerAccess.protocolHeld ? "consent-held" : initialization === "newer-layout" ? "newer-layout" : "startup" }
               : claimConfirmation === "unconfirmed"
                 ? { kind: "unavailable", reason: "stale" }
                 : undefined
@@ -5562,7 +5533,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
         disposed()
           ? { kind: "unavailable", reason: "disposed" }
           : initialization !== "ok"
-            ? { kind: "unavailable", reason: protocolHeld ? "consent-held" : initialization === "newer-layout" ? "newer-layout" : "startup" }
+            ? { kind: "unavailable", reason: ownerAccess.protocolHeld ? "consent-held" : initialization === "newer-layout" ? "newer-layout" : "startup" }
             : claimConfirmation === "unconfirmed"
               ? { kind: "unavailable", reason: "stale" }
               : undefined
@@ -5712,18 +5683,18 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
       if (!agreementOrigin(origin) || !isKeySettingChange(change)) return { kind: "refused", reason: "invalid" }
       const requested = structuredClone(change)
       return enqueue(async () => {
-        if (disposed() || !keyExecution || initialization !== "ok" || protocolHeld || featurePending || importPending || keyPending || resetPending || claimConfirmation === "unconfirmed")
+        if (disposed() || !keyExecution || initialization !== "ok" || ownerAccess.protocolHeld || ownerAccess.pending() || claimConfirmation === "unconfirmed")
           return { kind: "refused", reason: "unavailable" }
-        inKeyExecution = true
+        ownerAccess.enter("key")
         try {
           const result = await keyExecution.change(requested, principal)
           const after = await storage.get(null)
-          recognizeImport(after)
-          if (result.uncertain || keyPending) {
+          ownerAccess.recognize(after)
+          if (result.uncertain || ownerAccess.pending("key")) {
             keyExecution.revoke()
             cancelTicket()
             revokeViews()
-            if (!keyPending) {
+            if (!ownerAccess.pending("key")) {
               claimConfirmation = "unconfirmed"
               deactivate("stopped")
             }
@@ -5742,7 +5713,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           deactivate("stopped")
           return { kind: "refused", reason: "unconfirmed" }
         } finally {
-          inKeyExecution = false
+          ownerAccess.leave("key")
         }
       })
     },
@@ -5752,10 +5723,9 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
       const requested = structuredClone(change)
       return enqueue(async () => {
         if (disposed()) return { kind: "unavailable", reason: "disposed" }
-        if (initialization !== "ok" || protocolHeld || featurePending || importPending || keyPending || resetPending)
-          return { kind: "unavailable", reason: initialization === "newer-layout" ? "newer-layout" : "startup" }
+        if (initialization !== "ok" || ownerAccess.protocolHeld || ownerAccess.pending()) return { kind: "unavailable", reason: initialization === "newer-layout" ? "newer-layout" : "startup" }
         if (claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
-        inFeatureExecution = true
+        ownerAccess.enter("feature")
         try {
           const keyRecord = readKeySettingsProgress((await guardedLocal.get([keySettingsProgressKey]))[keySettingsProgressKey])
           const retired = new Set<string>(keyRecord.kind === "valid" ? keyRecord.record.retired : [])
@@ -5782,11 +5752,11 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
             requested
           )
           const after = await storage.get(null)
-          recognizeImport(after)
+          ownerAccess.recognize(after)
           if (result.kind === "unconfirmed" || (result.kind === "failed" && result.stage === "set")) {
             cancelTicket()
             revokeViews()
-            if (!featurePending) {
+            if (!ownerAccess.pending("feature")) {
               claimConfirmation = "unconfirmed"
               deactivate("stopped")
             }
@@ -5803,7 +5773,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           deactivate("stopped")
           return { kind: "unconfirmed", cause: { kind: "read-failed", error } }
         } finally {
-          inFeatureExecution = false
+          ownerAccess.leave("feature")
         }
       })
     },
@@ -5885,7 +5855,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
         if (claimConfirmation === "unconfirmed" || lifetime.kind === "stopped" || lifetime.kind === "disposed") return
         let ready
         try {
-          const records = await (joinHeld ? local : guardedLocal).get(null)
+          const records = await (ownerAccess.joinHeld ? local : guardedLocal).get(null)
           if (disposed()) return
           const checkpoint = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
           const observingJoin = checkpoint.kind === "valid" && (checkpoint.checkpoint.phase === "outbound" || checkpoint.checkpoint.phase === "choice")
@@ -5895,7 +5865,7 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           if (ready.kind === "ready") {
             observeOff(ready.device.syncOn)
             if (retainedHold(records)) {
-              if (!disposed() && !protocolHeld) deps.onSyncResult({ kind: "unavailable" })
+              if (!disposed() && !ownerAccess.protocolHeld) deps.onSyncResult({ kind: "unavailable" })
               return
             }
             if (ready.device.syncOn && lifetime.kind === "inactive") {
@@ -5913,11 +5883,11 @@ function createOwner(deps: LocalFilterWriterDependencies, startup?: StoreStartup
           }
         } catch (error) {
           deactivate("stopped")
-          if (!disposed() && !protocolHeld) deps.onSyncResult({ kind: "rejected", error })
+          if (!disposed() && !ownerAccess.protocolHeld) deps.onSyncResult({ kind: "rejected", error })
           return
         }
         if (ready.kind !== "ready") {
-          if (!disposed() && !protocolHeld) deps.onSyncResult({ kind: "unavailable" })
+          if (!disposed() && !ownerAccess.protocolHeld) deps.onSyncResult({ kind: "unavailable" })
           return
         }
         if (ready.device.syncOn) await automatic(event)
