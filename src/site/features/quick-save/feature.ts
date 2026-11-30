@@ -94,11 +94,11 @@ function start(context: FeatureContext<"www", QuickSaveServices>): void {
   let revision = 0
   let names: ReadonlyMap<PlaylistId, string> | null = null
   const split = document.createElement("div")
-  split.style.cssText = "display: inline-flex; gap: 2px; pointer-events: auto;"
+  split.className = "split"
   const main = document.createElement("button"), more = document.createElement("button")
   main.type = more.type = "button"
-  main.className = more.className = "button"
-  more.style.width = "24px"
+  main.className = "button main"
+  more.className = "button more"
   split.append(main, more)
   lease.slot.append(split)
   let shown: Shown | null = null

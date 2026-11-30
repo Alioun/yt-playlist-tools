@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte"
   import type { Site } from "../../../shared/contracts"
-  import { errorPath, outlineErrorPath } from "../../core/notice/skin"
+  import { closePath, errorPath, outlineErrorPath } from "../../core/notice/skin"
   import type { Toaster } from "./model"
   import type { ToastView } from "./types"
 
@@ -46,12 +46,12 @@
         </g>
       </svg>
     {/if}
-    <span data-toast-text>{view.content.text}</span>
+    <span class="text" data-toast-text>{view.content.text}</span>
     {#if view.content.action}
       <button type="button" disabled={view.busy} onclick={() => { void view?.act() }}>{view.content.action.label}</button>
     {/if}
     {#if view.dismiss}
-      <button type="button" aria-label={view.dismiss.label} onclick={() => view?.dismiss?.run()}>×</button>
+      <button type="button" class="dismiss" aria-label={view.dismiss.label} onclick={() => view?.dismiss?.run()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={closePath} /></svg></button>
     {/if}
   </div>
 {/if}
