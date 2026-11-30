@@ -75,6 +75,13 @@ test("each account gets one ownership lookup per browser session, and a worker r
   try {
     expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
     expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "checked-this-session" } })
+    const context = h.context(),
+      calls = h.calls.length,
+      reads = () => h.removal.io.filter(row => row.kind === "local.get" && row.phase === "invoked").length,
+      before = reads()
+    expect(await h.claiming.onSeen(context)).toEqual({ kind: "unavailable", reason: "checked-this-session" })
+    expect(h.calls, "a looked-up account's hello pings no tab").toHaveLength(calls)
+    expect(reads() - before, "and reads only the unclaimed key").toBe(1)
     expect(await claimOf(h, h.context(b, 2))).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
     expect(looked).toEqual([a, b])
   } finally {

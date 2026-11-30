@@ -95,6 +95,8 @@ export function createClaiming(ports: ClaimingPorts): ClaimingRun {
       const unclaimed = (await ports.local.get(["unclaimed"])).unclaimed
       if (unclaimed === undefined) return { kind: "absent" }
       if (unclaimed === null) return { kind: "consumed" }
+      // An account this browser session already looked up can't look again, so its later hellos skip the lane's full read too.
+      if (context.info.signedIn && (await readLookups())?.looked.includes(context.info.acct)) return { kind: "unavailable", reason: "checked-this-session" }
       return ports.owner.claim({
         authority: {
           async read() {
