@@ -3,6 +3,7 @@ import type { I18n, SimpleMessageKey } from "../../shared/i18n"
 import type { PickerRow, Refusal, Saved, TitleProblem } from "../../shared/picker/model.svelte"
 import type { CreateFailure } from "../../shared/picker/source"
 import type { PickerPurpose } from "./types"
+import { relativeTime } from "../lib/time"
 
 const labels = {
   refresh: "picker_refresh",
@@ -154,8 +155,9 @@ export function createPickerText(i18n: I18n) {
     unchecked(count: number) {
       return i18n.message(i18n.plural(count) === "one" ? "picker_unchecked_one" : "picker_unchecked_other", { count: i18n.number(count) })
     },
-    savedList(at: number) {
-      return i18n.message("picker_savedList", { time: i18n.date(at, { dateStyle: "medium", timeStyle: "short" }) })
+    /** "Saved list from 2 hours ago" (UI-PICK-06). */
+    savedList(at: number, now = Date.now()) {
+      return i18n.message("picker_savedList", { time: relativeTime(i18n, at, now) })
     },
     duplicate: (playlist: string) => i18n.message("picker_duplicate", { playlist }),
     pickSaved(save: Saved, site: Site, playlist: string): string {

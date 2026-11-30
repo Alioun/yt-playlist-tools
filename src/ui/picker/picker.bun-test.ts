@@ -192,6 +192,11 @@ test("no-tab keeps cached rows usable, disables refresh and explains creation", 
   expect(ledger.calls("freshList")).toEqual([])
 })
 
+test("the saved list's age reads as relative time", () => {
+  expect(text.savedList(NOW - 2 * 3_600_000, NOW)).toBe("Saved list from 2 hours ago")
+  expect(text.savedList(NOW, NOW)).toBe("Saved list from this minute")
+})
+
 test("list failure is visible, and refresh never invents a successful answer", async () => {
   const { source, ledger } = chooserSource()
   const view = panel({ source, site: "www", mode: "choose" })
