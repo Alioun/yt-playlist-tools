@@ -424,8 +424,8 @@ export function createAddFlow(ports: Ports): AddFlow {
           record,
           reread: () => gatherUndo(scope, handle.id),
           authorized,
-          // A gather's record does not say whether Recent adds listed it, and a later engine can undo it.
-          listed: scope === "normal",
+          // A gather's record does not say whether Recent adds listed it, and a later engine can undo it, so the rows say.
+          listed: memory(scope).recentUndos.some(row => row.acct === record.acct && row.undo === handle.id),
           async leave(work, revision) {
             if (!authorized()) return
             const added = work.entries.map(({ video, identity }) => ({ video, setVideoId: identity.setVideoId ?? null }))

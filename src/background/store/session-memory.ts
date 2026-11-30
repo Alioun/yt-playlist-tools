@@ -100,6 +100,8 @@ export type SessionMemory = {
   readonly gather: GatherMemory
   readonly breakage: { readonly global: JsonObject; readonly accounts: ReadonlyMap<AccountKey, JsonObject> }
   readonly monitorClaims: ReadonlyMap<string, { readonly token: string; readonly until: number }>
+  // The account and Undo ID of each Recent adds row that names an Undo, so an Undo sends its "recent-add-undone" only when a row names it.
+  readonly recentUndos: readonly { readonly acct: AccountKey; readonly undo: string }[]
 }
 
 export type SessionEdit =
@@ -474,6 +476,9 @@ export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
     if (!isAccountKey(acct) || !object(value)) return
     breakageAccounts.set(acct, copy(value))
   }
+  const recentUndos = (Array.isArray(raw.recentAdds) ? raw.recentAdds : []).flatMap(row =>
+    object(row) && isAccountKey(row.acct) && typeof row.undo === "string" ? [{ acct: row.acct, undo: row.undo }] : []
+  )
   return {
     tabs,
     paused: raw.paused === true,
@@ -484,7 +489,8 @@ export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
     gathers,
     gather,
     breakage: { global: copy(breakageRaw.global), accounts: breakageAccounts },
-    monitorClaims
+    monitorClaims,
+    recentUndos
   }
 }
 
@@ -776,7 +782,8 @@ export const emptySessionMemory: SessionMemory = {
   gathers: [],
   gather: emptyGatherMemory,
   breakage: { global: {}, accounts: new Map() },
-  monitorClaims: new Map()
+  monitorClaims: new Map(),
+  recentUndos: []
 }
 
 // The canonical record for the names AddFlow owns, so private memory and pending normal edits use the same edit rules as the owner.
@@ -799,6 +806,8 @@ export function sessionRecord(memory: SessionMemory): JsonObject {
   const gather = gatherEnvelope(undefined, { ...memory.gather, last })
   if (!gather) throw new TypeError("Invalid gather memory")
   record.gather = gather
+  // Only the fields `recentUndos` reads. This record is never committed.
+  if (memory.recentUndos.length) record.recentAdds = memory.recentUndos.map(({ acct, undo }) => ({ acct, undo }))
   return record
 }
 
