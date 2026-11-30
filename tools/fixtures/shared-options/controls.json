@@ -31,14 +31,14 @@
       "id": "lost-unrelated-fields",
       "patch": "controls/lost-unrelated-fields.patch",
       "target": "src/background/store/settings-edit.ts",
-      "baseSha256": "5e3b04106770deb45e1d8972af7022b6b625226f1ea657533a35f549dd3c2176",
-      "mutatedSha256": "93ca0ae8fe8597d454657f6908038da8799bbfb1aa8f8767a7a1d67fed8a22a2",
+      "baseSha256": "380d77527b98defe0a4051f288e8a0f7703eb597a67a64a1878e8bc4b1cfdfd2",
+      "mutatedSha256": "3d79ac39770e6565d9a28508a61d0ed4d47eaf8f60c3d672cd4382d52bee92e6",
       "anchors": [
         {
-          "before": "  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
-          "after": "  Reflect.deleteProperty(settings, \"futureRoot\")\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
-          "occurrence": 2,
-          "line": 278
+          "before": "      settings.gather.auto.n = change.value\n      break\n    default: {\n      const exhaustive: never = change\n      void exhaustive\n      return { kind: \"invalid\", reason: \"invalid-option\" }\n    }\n  }\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
+          "after": "      settings.gather.auto.n = change.value\n      break\n    default: {\n      const exhaustive: never = change\n      void exhaustive\n      return { kind: \"invalid\", reason: \"invalid-option\" }\n    }\n  }\n  Reflect.deleteProperty(settings, \"futureRoot\")\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
+          "occurrence": 1,
+          "line": 248
         }
       ],
       "namedAssertion": "owner confirms autoAdd.feedback and preserves the complete independent inventory",
@@ -57,14 +57,14 @@
       "id": "implicit-enablement",
       "patch": "controls/implicit-enablement.patch",
       "target": "src/background/store/settings-edit.ts",
-      "baseSha256": "5e3b04106770deb45e1d8972af7022b6b625226f1ea657533a35f549dd3c2176",
-      "mutatedSha256": "7e28f4451f45e81bcb710c153abb66bb3bc2960a5662a3fe57bd4803ae79af84",
+      "baseSha256": "380d77527b98defe0a4051f288e8a0f7703eb597a67a64a1878e8bc4b1cfdfd2",
+      "mutatedSha256": "7ddae069e16c0f8402078679e023f07a9cab38860c8b61ea17843c64832ca3bd",
       "anchors": [
         {
-          "before": "  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
-          "after": "  settings.musicActions.on = true\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
-          "occurrence": 2,
-          "line": 278
+          "before": "      settings.gather.auto.n = change.value\n      break\n    default: {\n      const exhaustive: never = change\n      void exhaustive\n      return { kind: \"invalid\", reason: \"invalid-option\" }\n    }\n  }\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
+          "after": "      settings.gather.auto.n = change.value\n      break\n    default: {\n      const exhaustive: never = change\n      void exhaustive\n      return { kind: \"invalid\", reason: \"invalid-option\" }\n    }\n  }\n  settings.musicActions.on = true\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
+          "occurrence": 1,
+          "line": 248
         }
       ],
       "namedAssertion": "native stores hidden choices with the Music section and features off",
@@ -114,15 +114,15 @@
     {
       "id": "premature-success",
       "patch": "controls/premature-success.patch",
-      "target": "src/background/store/shared-setting-execution.ts",
-      "baseSha256": "a5ff589de91827fa2c5aa941ce40410e919d4a58cffedb14645610c71ac961b3",
-      "mutatedSha256": "6b84749f44b0cdb01deedccbfff735b4205e13d4ec5bd99fa6833616f8214719",
+      "target": "src/background/store/settings-transaction.ts",
+      "baseSha256": "364a999878c76b11675cec1c2e1c68f0654b0e14a728b0e5fa58bb866b4fcd2d",
+      "mutatedSha256": "954272213f51fbcccbc05690eb9b6e54e75252b793c8a4a308d8b9315b7f60cc",
       "anchors": [
         {
           "before": "if (!jsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items }))",
           "after": "if (!jsonObject(confirmed))",
           "occurrence": 1,
-          "line": 107
+          "line": 113
         }
       ],
       "namedAssertion": "native ignore never substitutes a write promise for a confirmed receipt",
