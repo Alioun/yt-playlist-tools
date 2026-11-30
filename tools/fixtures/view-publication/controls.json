@@ -87,8 +87,8 @@
       "observableAssertion": "expect(targetIds(h)).toEqual([1, 2, 9])",
       "edits": [
         {
-          "path": "src/background/store/local-filter-writer.ts",
-          "old": "else emitView({ kind: \"filter-changed\", source: \"sync\", acct: key.acct, playlist: key.playlist })",
+          "path": "src/background/store/owner-receive.ts",
+          "old": "else owner.emitView({ kind: \"filter-changed\", source: \"sync\", acct: key.acct, playlist: key.playlist })",
           "new": "else void key"
         }
       ],
@@ -103,14 +103,14 @@
       "observableAssertion": "expect(events).toEqual([])",
       "edits": [
         {
-          "path": "src/background/store/local-filter-writer.ts",
-          "old": "      emitView({ kind: \"filter-changed\", source: \"local\", acct: change.acct, playlist: change.playlist })\n",
+          "path": "src/background/store/owner-filters.ts",
+          "old": "      owner.emitView({ kind: \"filter-changed\", source: \"local\", acct: change.acct, playlist: change.playlist })\n",
           "new": ""
         },
         {
-          "path": "src/background/store/local-filter-writer.ts",
-          "old": "      try {\n        await guardedLocal.set(items)\n      } catch (error) {\n        uncertain({ kind: \"readback\" })",
-          "new": "      emitView({ kind: \"filter-changed\", source: \"local\", acct: change.acct, playlist: change.playlist })\n      try { await guardedLocal.set(items) } catch (error) {\n        uncertain({ kind: \"readback\" })"
+          "path": "src/background/store/owner-filters.ts",
+          "old": "      try {\n        await owner.guardedLocal.set(items)\n      } catch (error) {\n        uncertain({ kind: \"readback\" })",
+          "new": "      owner.emitView({ kind: \"filter-changed\", source: \"local\", acct: change.acct, playlist: change.playlist })\n      try {\n        await owner.guardedLocal.set(items)\n      } catch (error) {\n        uncertain({ kind: \"readback\" })"
         }
       ],
       "compilerCredit": false,
@@ -188,9 +188,9 @@
       "observableAssertion": "expect(targetIds(h)).toEqual([9])",
       "edits": [
         {
-          "path": "src/background/add-flow/add-flow.ts",
-          "old": "            if (work.auto)\n              for (const { playlist, video } of work.entries) {\n                const edits = [{ kind: \"skip\", acct: work.acct, video, playlists: [playlist] }] as const\n                if (scope === \"private\") await remember(scope, edits, authorities.get(exec))\n                else note(scope, edits, authorities.get(exec))\n              }\n",
-          "new": "        if (work.auto) for (const { playlist, video } of work.entries) {\n          const edits = [{ kind: \"skip\", acct: work.acct, video, playlists: [playlist] }] as const\n          if (scope === \"private\") {\n            const listeners = [...privateSkipListeners]\n            privateSkipListeners.clear()\n            try { await remember(scope, edits, authorities.get(exec)) }\n            finally { for (const listener of listeners) privateSkipListeners.add(listener) }\n          }\n          else note(scope, edits, authorities.get(exec))\n        }\n"
+          "path": "src/background/add-flow/session-facts.ts",
+          "old": "      publishPrivateSkips(before, edits)\n",
+          "new": ""
         }
       ],
       "compilerCredit": false,
@@ -204,7 +204,7 @@
       "observableAssertion": "expect(h.clock.pending).toBe(0)",
       "edits": [
         {
-          "path": "src/background/add-flow/add-flow.ts",
+          "path": "src/background/add-flow/session-facts.ts",
           "old": "      if (!changesSkips) privateMemory = applySessionEdits(privateMemory, edits, now)\n      const unloaded = await load()",
           "new": "      if (!changesSkips) privateMemory = applySessionEdits(privateMemory, edits, now)\n      if (changesSkips) for (const acct of new Set(edits.flatMap(edit => edit.kind === \"skip\" || edit.kind === \"unskip\" ? [edit.acct] : []))) {\n        for (const listener of privateSkipListeners) { try { listener({ acct, scope: \"private\" }) } catch {} }\n      }\n      const unloaded = await load()"
         }

@@ -1,6 +1,6 @@
 --- a/src/background/tabs/tabs.ts
 +++ b/src/background/tabs/tabs.ts
-@@ -361,7 +361,7 @@
+@@ -464,7 +464,7 @@
      if (guard() || signal?.aborted) return []
      const read = await snapshot(signal)
      if (guard() || signal?.aborted || read.kind !== "memory") return []
