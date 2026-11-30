@@ -22,7 +22,7 @@ afterEach(() => {
 const stamped = (data: object) => ({ v: 1, gen: "g", at: 1, by: "device", data }) as never
 const agreed = { schema: 1, device: { id: "device", consent: { v: 1, at: 1_700_000_000_000 }, syncOn: false } }
 
-function settings(records: JsonObject, respond: ScriptedResponders = {}, hash = "") {
+function settings(records: JsonObject, respond: ScriptedResponders = {}, hash = "", grants = { www: true, music: true, browserMenu: true }) {
   location.hash = hash
   const opened: string[] = []
   const scripted = createScriptedBackend({
@@ -30,7 +30,7 @@ function settings(records: JsonObject, respond: ScriptedResponders = {}, hash = 
     deadline: () => () => {},
     answers: [],
     records,
-    grants: { www: true, music: true, browserMenu: true },
+    grants,
     respond: {
       "ui.accountInView": () => ({ kind: "account", source: "recent", tabId: 4, signedIn: true, acct: acct as never }),
       "ui.status": () => ({ kind: "status", paused: false, tab: { kind: "other" }, health: [] }),
@@ -578,4 +578,39 @@ test("Playlist shortcuts' card is a Key / Name / Saves to table with a count (UI
   const [, row] = within(table).getAllByRole("row")
   expect(within(row!).getByRole("textbox", { name: "Name of this shortcut" })).toHaveValue("Ideas")
   expect(within(row!).getByRole("button", { name: "Remove this shortcut" })).toBeTruthy()
+}, 20_000)
+
+test("Also on YouTube Music sends its change, and a denied prompt leaves it off with the line (YM-PS-2, FT-52)", async () => {
+  const sent: unknown[] = []
+  settings(
+    { ...agreed, "doc:settings": stamped({ shortcuts: { on: true, preset: true, music: false } }) },
+    {
+      "ui.change": payload => {
+        sent.push(payload.change)
+        return { kind: "feature-setting", outcome: { kind: "refused", reason: "site-access" } }
+      }
+    }
+  )
+  const card = await featureCard("shortcuts")
+  const option = within(card).getByRole("switch", { name: "Also on YouTube Music" })
+  expect(option).toHaveAttribute("aria-checked", "false")
+  await userEvent.click(option)
+  expect(await within(card).findByText("No access to YouTube Music, so shortcuts work on YouTube only.", {}, { timeout: 5000 })).toBeTruthy()
+  expect(sent).toEqual([{ kind: "shortcuts-music", value: true }])
+  expect(option).toHaveAttribute("aria-checked", "false")
+}, 20_000)
+
+test("Also on YouTube Music without access is held with Give access, and the YouTube Music section switch off disables it (YM-PS-1, FT-47)", async () => {
+  settings({ ...agreed, "doc:settings": stamped({ shortcuts: { on: true, preset: true, music: true } }) }, {}, "", { www: true, music: false, browserMenu: true })
+  let card = await featureCard("shortcuts")
+  const held = within(card).getByRole("switch", { name: "Also on YouTube Music" })
+  expect(held).toHaveAttribute("aria-checked", "true")
+  expect(held).toHaveAccessibleDescription("Needs site access Give access")
+  expect(within(card).getByRole("button", { name: "Give access" })).toBeTruthy()
+  cleanup()
+  settings({ ...agreed, "doc:settings": stamped({ musicSection: false, shortcuts: { on: true, preset: true, music: true } }) })
+  card = await featureCard("shortcuts")
+  const off = within(card).getByRole("switch", { name: "Also on YouTube Music" })
+  expect(off).toBeDisabled()
+  expect(off).toHaveAccessibleDescription("YouTube Music is off")
 }, 20_000)

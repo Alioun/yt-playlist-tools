@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte"
   import Button from "../../components/Button.svelte"
+  import Switch from "../../components/Switch.svelte"
   import PercentField from "../../components/PercentField.svelte"
   import KeyRecorder from "../../keys/KeyRecorder.svelte"
   import { createKeySettingsClient } from "../../keys/client"
@@ -12,6 +13,7 @@
   import OptionSwitch from "../OptionSwitch.svelte"
   import CornerOption from "../CornerOption.svelte"
   import { GatherRow } from "../../lib/gather.svelte"
+  import { shortcutsMusicHeld } from "../../lib/held"
 
   // Settings › YouTube (UI-SET-10).
   let { pageState, features }: { pageState: PageState; features: ReturnType<typeof createFeatureCopy> } = $props()
@@ -35,6 +37,20 @@
     await pageState.refreshStatus()
   }
   const browser = platform.browser === "firefox" ? "Firefox" : "Chrome"
+  // Also on YouTube Music (YM-PS-1, YM-PS-2): its click asks for YouTube Music access, and a denial leaves it off (FT-52).
+  const uid = $props.id()
+  const access = $derived(pageState.access ?? { www: true, music: true, browserMenu: true })
+  const musicHeld = $derived(settings ? shortcutsMusicHeld(settings, access) : false)
+  let musicLine = $state<string | null>(null)
+  async function alsoOnMusic(value: boolean) {
+    if (!settings) return
+    const answer = await backend.changeFeatureSetting({ kind: "shortcuts-music", value }, settings)
+    await pageState.refreshAccess()
+    musicLine = answer.kind === "refused" ? i18n.message(answer.reason === "site-access" ? "access_musicShortcutsDenied" : "pop_switchFailed") : null
+  }
+  function giveMusicAccess() {
+    void backend.access.request("music").then(() => pageState.refreshAccess())
+  }
 </script>
 
 {#if settings}
@@ -58,6 +74,16 @@
         {#await keys.ready then}
           <KeyRecorder controller={keys.recorder({ kind: "picker" })} text={keyText} title={i18n.message("shortcuts_pickerKey")} showTitle targetName={() => i18n.message("shortcuts_pickerKey")} os={platform.os} {browser} />
         {/await}
+        <div class="flex items-start justify-between gap-4 py-1.5 text-[13.5px]">
+          <span>{i18n.message("shortcuts_alsoMusic")}
+            {#if !settings.musicSection}<span id="{uid}-music" class="text-muted-foreground block text-[12.5px]">{i18n.message("held_musicOff")}</span>
+            {:else if musicHeld}<span id="{uid}-music" class="text-warning block text-[12.5px]">{i18n.message("held_siteAccess")}
+              <Button size="sm" variant="link" onclick={giveMusicAccess}>{i18n.message("held_giveAccess")}</Button></span>{/if}
+            {#if musicLine}<span role="status" class="text-destructive block text-[12.5px]">{musicLine}</span>{/if}</span>
+          <Switch checked={settings.shortcuts.music} held={musicHeld} label={i18n.message("shortcuts_alsoMusic")}
+            describedby={!settings.musicSection || musicHeld ? `${uid}-music` : undefined}
+            disabled={!settings.shortcuts.on || !settings.musicSection || !pageState.editable} onchange={alsoOnMusic} />
+        </div>
         <OptionSwitch {pageState} field="shortcuts.feedback" checked={settings.shortcuts.feedback} label={i18n.message("set_feedback")} />
         <p class="text-muted-foreground text-[12.5px]">{i18n.message("shortcuts_whereKeysWork")}</p>
       </div>
