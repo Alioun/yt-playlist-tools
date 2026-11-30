@@ -62,11 +62,11 @@
 <div class="flex flex-col gap-2 text-[13px]">
   {#if variant === "settings"}<p class="text-muted-foreground text-[12px]">{i18n.message("shortcuts_count", { count: i18n.number(list.length) })}</p>{/if}
   <ul class="flex flex-col gap-2">
-    {#each list as row (row.id)}
+    {#each list as row, index (row.id)}
       {@const name = row.label || i18n.message("shortcuts_shortcut")}
       <li class="flex flex-wrap items-center gap-2" data-shortcut={row.id}>
         {#await client.ready then}
-          <KeyRecorder controller={controller(row.id as ShortcutId)} {text} title={name} showTitle={false} targetName={() => name} os={platform.os} {browser} />
+          <KeyRecorder controller={controller(row.id as ShortcutId)} {text} title={name} showTitle={false} commandsNote={index === list.length - 1} targetName={() => name} os={platform.os} {browser} />
         {/await}
         <input class="border-input bg-background h-7 min-w-0 flex-1 rounded-md border px-2" aria-label={i18n.message("shortcuts_label")} value={row.label}
           disabled={!pageState.editable} onchange={event => rename(row.id as ShortcutId, event.currentTarget.value, row.label)} />

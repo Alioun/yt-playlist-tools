@@ -6,12 +6,14 @@
   import { recorderEvents } from "./dom"
   import Button from "../components/Button.svelte"
   import Glyph from "../components/Glyph.svelte"
-  let { controller: owned, text, title, showTitle = true, targetName, os, browser }: {
+  let { controller: owned, text, title, showTitle = true, commandsNote = true, targetName, os, browser }: {
     controller: KeyRecorderController
     text: KeyRecorderText
     title: string
     /** A table row that names the shortcut in its own cell hides the recorder's title; it still labels the buttons. */
     showTitle?: boolean
+    /** A list of recorders shows the note that the browser's keys couldn't be read under its last row only. */
+    commandsNote?: boolean
     targetName: (target: ShortcutTarget) => string
     os: "macos" | "windows" | "linux"
     browser: "Chrome" | "Firefox"
@@ -69,6 +71,6 @@
     </div>
   {/if}
   {#each view.warnings as warning}<p class="text-muted-foreground basis-full text-[12px]">{text.warning(warning, view.label, browser)}</p>{/each}
-  {#if view.commands === "unavailable"}<p class="text-muted-foreground basis-full text-[12px]">{text.commandsUnavailable}</p>{/if}
+  {#if commandsNote && view.commands === "unavailable"}<p class="text-muted-foreground basis-full text-[12px]">{text.commandsUnavailable}</p>{/if}
   {#if view.answer?.kind === "refused"}<p role="status" class="text-destructive basis-full text-[12px]">{text.answer(view.answer.reason)}</p>{/if}
 </div>

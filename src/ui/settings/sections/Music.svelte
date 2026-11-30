@@ -49,9 +49,9 @@
       <FeatureSwitchCard {pageState} {features} feature="music-keys">
         {#await keys.ready then}
           <ul class="flex flex-col gap-1.5">
-            {#each actions as action (action)}
+            {#each actions as action, index (action)}
               {@const title = action === "picker" ? i18n.message("musicButton_picker") : i18n.message(musicActionName[action])}
-              <li><KeyRecorder controller={keys.recorder({ kind: "music", action })} text={keyText} {title} showTitle targetName={() => title} os={platform.os} {browser} /></li>
+              <li><KeyRecorder controller={keys.recorder({ kind: "music", action })} text={keyText} {title} showTitle commandsNote={index === actions.length - 1} targetName={() => title} os={platform.os} {browser} /></li>
             {/each}
           </ul>
         {/await}
