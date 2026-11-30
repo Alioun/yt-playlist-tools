@@ -86,7 +86,7 @@
 <section class="bg-card min-h-[86px] rounded-xl border p-3" aria-label={i18n.message("thisVideo_heading")} data-this-video>
   {#if shown}
     <p class="truncate text-[13px]"><span class="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{i18n.message("thisVideo_heading")}</span>
-      {#if shown.video.title}<span class="text-muted-foreground"> · </span><span class="font-medium">{shown.video.title}</span>{/if}</p>
+      {#if shown.video.title}<span class="text-muted-foreground">{" · "}</span><span class="font-medium">{shown.video.title}</span>{/if}</p>
     <p class="mt-1 text-[12.5px]" role="status">{line}
       {#if shown.video.state.kind === "paused"}<Button variant="link" size="sm" disabled={busy} onclick={resume}>{i18n.message("pop_resume")}</Button>{/if}
       {#if skipped}<Button variant="link" size="sm" disabled={busy} onclick={() => skip(false)}>{i18n.message("toast_action_undo")}</Button>{/if}

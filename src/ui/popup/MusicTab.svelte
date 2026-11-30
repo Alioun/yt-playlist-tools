@@ -73,10 +73,10 @@
                   {#each keys as action (action)}
                     {@const key = settings.musicKeys.keys[action]}
                     <li class="flex justify-between gap-2"><span>{action === "picker" ? i18n.message("musicButton_picker") : i18n.message(musicActionName[action])}</span>
-                      <span class="text-muted-foreground font-mono">{key ? display(key, platform.os) : i18n.message("summary_noKey")}</span></li>
+                      <span class={key ? "text-muted-foreground font-mono" : "text-muted-foreground"}>{key ? display(key, platform.os) : i18n.message("summary_noKey")}</span></li>
                   {/each}
                   <li class="flex justify-between gap-2"><span>{i18n.message("music_keysUndo")}</span>
-                    <span class="text-muted-foreground font-mono">{settings.undoKey ? display(settings.undoKey, platform.os) : i18n.message("summary_noKey")}</span></li>
+                    <span class={settings.undoKey ? "text-muted-foreground font-mono" : "text-muted-foreground"}>{settings.undoKey ? display(settings.undoKey, platform.os) : i18n.message("summary_noKey")}</span></li>
                 </ul>
                 <p class="text-muted-foreground mt-1.5 text-[12px]">{i18n.message("music_keysActsOn")}</p>
                 <Button size="sm" variant="outline" class="mt-1.5" onclick={() => pageState.page.openSettings("feature-music-keys")}>{i18n.message("music_changeKeys")}</Button>

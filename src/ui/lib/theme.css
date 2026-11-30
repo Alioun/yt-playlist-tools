@@ -139,6 +139,7 @@
   body {
     @apply bg-background text-foreground font-sans;
     caret-color: var(--primary);
+    accent-color: var(--primary);
   }
   html {
     scrollbar-color: var(--input) transparent;
