@@ -23,8 +23,9 @@ import { createTabHealthRouter } from "../router/tab-health"
 import type { SiteDiagnostics } from "../monitor/ports"
 import type { TabContext, TabLookup } from "../tabs/ports"
 import type { StartingOwner, StoreLifecycle } from "../store/store-lifecycle"
-import { createTabViewProducer, enabledTabFeatures } from "../tab-view/producer"
-import type { LastViews } from "../tab-view/last-view"
+import { createTabViewProducer, enabledTabFeatures, tabViewFacts } from "../tab-view/producer"
+import type { LastViews, ScopeSource } from "../tab-view/last-view"
+import { pageStatuses } from "../monitor/derive"
 import { decodeSettings } from "../../shared/model/decodeSettings"
 import { createViewPublication } from "../tab-view/publication"
 import { createTabs } from "../tabs/tabs"
@@ -242,8 +243,48 @@ export function composeServices(deps: {
   })
   const produced = createTabViewProducer({ owner, addFlow: actions.flow, statuses: monitor.statusProducer, notices: monitor.noticeProducer, build })
   const producer = deps.lastViews.remember(produced)
-  const forget = () => void deps.lastViews.forget()
-  const stopForgetting = [owner.subscribeView(forget), monitor.subscribeView(forget)]
+  // A scope's kept view needs no open tab. Breakage is recorded per tab, so a tab ID no row names gives a new page's
+  // statuses, and the view carries no due notice.
+  const scopeTab = Number.MAX_SAFE_INTEGER
+  const scoped = createTabViewProducer({
+    owner,
+    addFlow: actions.flow,
+    build,
+    statuses: {
+      async read(context, enabled) {
+        const read = await monitor.statuses(context, enabled)
+        return read.kind === "statuses" ? { ...read, statuses: pageStatuses(read.statuses, enabled) } : read
+      }
+    },
+    notices: {
+      async read(context) {
+        return { kind: "notices", facts: tabViewFacts(context), notices: [], current: () => true }
+      }
+    }
+  })
+  const scopes: ScopeSource = {
+    async accounts() {
+      const read = await owner.readLastAccount({ kind: "normal-window", windowId: scopeTab, incognito: false })
+      return read.kind === "account" ? [read.acct] : []
+    },
+    async produce({ site, account }) {
+      const tab = { tabId: scopeTab, windowId: scopeTab, incognito: false, site, lastAccessed: 0, active: true, discarded: false, frozen: false }
+      const result = await scoped.produce({ tab, info: { ...account, site, build } })
+      return result.kind === "view" ? result.view : null
+    }
+  }
+  // Every change a view could show blanks the kept views at once and produces them again once changes settle.
+  let cancelFill = () => {}
+  const fill = () => {
+    cancelFill()
+    cancelFill = timerDeadline(250, () => void deps.lastViews.fill(scopes))
+  }
+  const viewChanged = () => {
+    void deps.lastViews.stale()
+    fill()
+  }
+  const stopKeeping = [owner.subscribeView(viewChanged), monitor.subscribeView(viewChanged), () => cancelFill()]
+  fill()
   // A hello starts a page load, since each site core says hello once.
   // A new page load whose probe passed clears its tab's earlier breakage, but only a tab with evidence costs a write (HEALTH-12).
   async function pageLoaded(context: TabContext) {
@@ -392,7 +433,8 @@ export function composeServices(deps: {
         () => publication.dispose(),
         () => monitor.dispose(),
         unbindHello,
-        ...stopForgetting,
+        ...stopKeeping,
+        () => scoped.dispose(),
         () => produced.dispose(),
         () => tabs.dispose(),
         () => browserTabs.dispose()

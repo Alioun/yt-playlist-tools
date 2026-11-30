@@ -43,9 +43,10 @@ export function tabPingMessages() {
 }
 /**
  * A page's load can wake a suspended background, which holds the hello until its store is ready. Firefox took up to 8.2 s
- * to get there after its background slept, and a restored window sends one hello per tab, so the page waits this long.
+ * to get there after its background slept, and once didn't get there in 25 s. The page runs on its last view meanwhile,
+ * and a late answer still registers the tab for later views, so the page waits as long as a store could plausibly take.
  */
-export const helloTimeoutMs = 30_000
+export const helloTimeoutMs = 300_000
 export function tabHelloMessages<View extends TabViewScope>(isView: (value: unknown) => value is View) {
   return { "tab.hello": { payload: isTabHello, result: (v: unknown): v is View | null => v === null || isView(v), timeoutMs: helloTimeoutMs } }
 }

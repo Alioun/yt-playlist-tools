@@ -3,8 +3,9 @@ import type { TabView } from "../../shared/contracts/tab-view"
 import type { TabPing } from "../../shared/contracts/tabs"
 import type { TabContext, TabViewProducer } from "../tabs/ports"
 import { account, wireView } from "../../../tools/fixtures/tab-view/cases"
-import { build } from "../../../tools/fixtures/page-link/support"
-import { createLastViews, recallLastView, type LastViewArea } from "./last-view"
+import { build, checked } from "../../../tools/fixtures/page-link/support"
+import { isAccountKey, type AccountKey } from "../../shared/model/validation"
+import { createLastViews, recallLastView, type LastViewArea, type ScopeSource } from "./last-view"
 
 function area(seed: Record<string, unknown> = {}) {
   const items = new Map(Object.entries(seed))
@@ -79,4 +80,62 @@ test("a kept value that no longer reads as a view for this build is not recalled
     const { native } = area({ [`view:www:${account}`]: value })
     expect(await recallLastView(native, signedIn)).toBeNull()
   }
+})
+
+function scopes(accounts: readonly AccountKey[] = []) {
+  const produced: string[] = []
+  const source: ScopeSource = {
+    async accounts() {
+      return accounts
+    },
+    async produce({ site, account: scope }) {
+      produced.push(`${site}:${scope.acct ?? ""}`)
+      return { ...wireView(site, scope.signedIn), signedIn: scope.signedIn, acct: scope.acct } as TabView
+    }
+  }
+  return { source, produced }
+}
+
+test("fill keeps a view for both sites and every account without a tab, so a first page has one", async () => {
+  const { native } = area()
+  const { source, produced } = scopes([account])
+  await createLastViews(native).fill(source)
+  expect(produced.sort()).toEqual(["music:", `music:${account}`, "www:", `www:${account}`])
+  expect(await recallLastView(native, signedIn)).toMatchObject({ site: "www", acct: account })
+  expect(await recallLastView(native, { site: "music", build, signedIn: false, acct: null })).toMatchObject({ site: "music", acct: null })
+})
+
+test("stale blanks kept views at once, and fill produces them again for the accounts it kept", async () => {
+  const other = checked(isAccountKey, "CCCCCCCCCCCCCCCC")
+  const { native, items } = area({ tabs: { v: 1 } })
+  const views = createLastViews(native)
+  await views.fill(scopes([other]).source)
+  await views.stale()
+  expect(await recallLastView(native, { site: "www", build, signedIn: true, acct: other })).toBeNull()
+  expect(items.get("tabs")).toEqual({ v: 1 })
+  const { source, produced } = scopes()
+  await views.fill(source)
+  expect(produced).toContain(`www:${other}`)
+  expect(await recallLastView(native, { site: "www", build, signedIn: true, acct: other })).toMatchObject({ acct: other })
+})
+
+test("a change during fill keeps nothing from it", async () => {
+  const { native, items } = area()
+  const views = createLastViews(native)
+  let release = () => {}
+  const gate = new Promise<void>(resolve => (release = resolve))
+  const source: ScopeSource = {
+    async accounts() {
+      await gate
+      return []
+    },
+    async produce({ site }) {
+      return wireView(site, false)
+    }
+  }
+  const pending = views.fill(source)
+  await views.stale()
+  release()
+  await pending
+  expect(items.size).toBe(0)
 })
