@@ -325,20 +325,20 @@
       "name": "other-link",
       "path": "src/site/features/card-menu/card-menu.ts",
       "sourceIdentity": {
-        "bytes": 6249,
-        "sha256": "34e0f1fb2e79e1ab7e09f92faba585bd8c582dd44980fbde7f99828861405b01",
         "mode": "100644",
-        "gitBlob": "811f5ed80f49678980efaaf25c669cd8a9fafa51"
+        "bytes": 6950,
+        "sha256": "248e101506c4150e55397c58e09a36190ae62a64ea5b9ec19869b3442d498b1b",
+        "gitBlob": "76dc20ceda7013ab43a24c91fbc66a58f2b1d3e5"
       },
       "edits": [
         {
-          "before": "    if (linkedVideoId(element) !== target.identity.videoId) return keep(\"link\")",
-          "after": "    if (linkedVideoId(element) === undefined) return keep(\"link\")"
+          "before": "    if (services.items.linkedVideo(element)?.videoId !== target.identity.videoId) return keep(\"link\")",
+          "after": "    if (services.items.linkedVideo(element) === undefined) return keep(\"link\")"
         }
       ],
-      "test": "the browser menu is preserved on the link to another video",
+      "test": "a hover preview whose own link names another video than the card under it keeps the browser menu",
       "testFile": "./src/site/features/card-menu/card-menu.bun-test.ts",
-      "observableAssertion": "defaultPrevented becomes true on the other-video link.",
+      "observableAssertion": "defaultPrevented becomes true on the hover preview's link to another video.",
       "status": "unexecuted proposal; expected to compile; no compiling or sensitivity credit",
       "baselineCompiler": [
         "/usr/bin/timeout",
@@ -425,7 +425,7 @@
         "--preload",
         "./tools/fixtures/site-card-menu/preload.ts",
         "--test-name-pattern",
-        "the browser menu is preserved on the link to another video",
+        "a hover preview whose own link names another video than the card under it keeps the browser menu",
         "./src/site/features/card-menu/card-menu.bun-test.ts"
       ],
       "restore": [
@@ -645,15 +645,15 @@
       "name": "channel-part",
       "path": "src/site/features/card-menu/card-menu.ts",
       "sourceIdentity": {
-        "bytes": 6249,
-        "sha256": "34e0f1fb2e79e1ab7e09f92faba585bd8c582dd44980fbde7f99828861405b01",
         "mode": "100644",
-        "gitBlob": "811f5ed80f49678980efaaf25c669cd8a9fafa51"
+        "bytes": 6950,
+        "sha256": "248e101506c4150e55397c58e09a36190ae62a64ea5b9ec19869b3442d498b1b",
+        "gitBlob": "76dc20ceda7013ab43a24c91fbc66a58f2b1d3e5"
       },
       "edits": [
         {
-          "before": "    if (index < card && element.matches(channelParts)) return keep(\"channel\")",
-          "after": "    if (index < 0) return keep(\"channel\")"
+          "before": "  if (path.slice(0, card).some(element => element.matches(channelParts))) return keep(\"channel\")",
+          "after": "  if (card < 0) return keep(\"channel\")"
         }
       ],
       "test": "the browser menu is preserved on the bare avatar",
@@ -924,166 +924,6 @@
         ".",
         "control",
         "page-ready",
-        "restore"
-      ],
-      "restoredCompiler": [
-        "/usr/bin/timeout",
-        "-k",
-        "10",
-        "180",
-        "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3.9",
-        "-I",
-        "-B",
-        ".audit/site-card-menu/qualification/approved/launch.py",
-        "node",
-        "node_modules/@typescript/native/bin/tsc",
-        "--noEmit",
-        "-p",
-        "tools/fixtures/site-card-menu/tsconfig.json"
-      ],
-      "restoredBehavior": [
-        "/usr/bin/timeout",
-        "-k",
-        "10",
-        "240",
-        "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3.9",
-        "-I",
-        "-B",
-        ".audit/site-card-menu/qualification/approved/launch.py",
-        "bun",
-        "test",
-        "--no-env-file",
-        "--no-install",
-        "--isolate",
-        "--conditions=browser",
-        "--preload",
-        "./tools/fixtures/site-card-menu/preload.ts",
-        "./src/site/features/card-menu/card-menu.bun-test.ts"
-      ]
-    },
-    {
-      "name": "notice-once",
-      "path": "src/site/features/card-menu/card-menu.ts",
-      "sourceIdentity": {
-        "bytes": 6249,
-        "sha256": "34e0f1fb2e79e1ab7e09f92faba585bd8c582dd44980fbde7f99828861405b01",
-        "mode": "100644",
-        "gitBlob": "811f5ed80f49678980efaaf25c669cd8a9fafa51"
-      },
-      "edits": [
-        {
-          "before": "        if (due && !requested) {",
-          "after": "        if (due) {"
-        }
-      ],
-      "test": "a not-working card menu keeps the browser menu and requests the core notice once",
-      "testFile": "./src/site/features/card-menu/card-menu.bun-test.ts",
-      "observableAssertion": "The second right-click requests the notice again.",
-      "status": "unexecuted proposal; expected to compile; no compiling or sensitivity credit",
-      "baselineCompiler": [
-        "/usr/bin/timeout",
-        "-k",
-        "10",
-        "180",
-        "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3.9",
-        "-I",
-        "-B",
-        ".audit/site-card-menu/qualification/approved/launch.py",
-        "node",
-        "node_modules/@typescript/native/bin/tsc",
-        "--noEmit",
-        "-p",
-        "tools/fixtures/site-card-menu/tsconfig.json"
-      ],
-      "baselineBehavior": [
-        "/usr/bin/timeout",
-        "-k",
-        "10",
-        "240",
-        "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3.9",
-        "-I",
-        "-B",
-        ".audit/site-card-menu/qualification/approved/launch.py",
-        "bun",
-        "test",
-        "--no-env-file",
-        "--no-install",
-        "--isolate",
-        "--conditions=browser",
-        "--preload",
-        "./tools/fixtures/site-card-menu/preload.ts",
-        "./src/site/features/card-menu/card-menu.bun-test.ts"
-      ],
-      "apply": [
-        "/usr/bin/timeout",
-        "-k",
-        "10",
-        "60",
-        "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3.9",
-        "-I",
-        "-B",
-        ".audit/site-card-menu/qualification/approved/launch.py",
-        "python3",
-        "-I",
-        "-B",
-        "tools/fixtures/site-card-menu/apply-case.py",
-        ".",
-        "control",
-        "notice-once",
-        "apply"
-      ],
-      "mutantCompiler": [
-        "/usr/bin/timeout",
-        "-k",
-        "10",
-        "180",
-        "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3.9",
-        "-I",
-        "-B",
-        ".audit/site-card-menu/qualification/approved/launch.py",
-        "node",
-        "node_modules/@typescript/native/bin/tsc",
-        "--noEmit",
-        "-p",
-        "tools/fixtures/site-card-menu/tsconfig.json"
-      ],
-      "red": [
-        "/usr/bin/timeout",
-        "-k",
-        "10",
-        "240",
-        "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3.9",
-        "-I",
-        "-B",
-        ".audit/site-card-menu/qualification/approved/launch.py",
-        "bun",
-        "test",
-        "--no-env-file",
-        "--no-install",
-        "--isolate",
-        "--conditions=browser",
-        "--preload",
-        "./tools/fixtures/site-card-menu/preload.ts",
-        "--test-name-pattern",
-        "a not-working card menu keeps the browser menu and requests the core notice once",
-        "./src/site/features/card-menu/card-menu.bun-test.ts"
-      ],
-      "restore": [
-        "/usr/bin/timeout",
-        "-k",
-        "10",
-        "60",
-        "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3.9",
-        "-I",
-        "-B",
-        ".audit/site-card-menu/qualification/approved/launch.py",
-        "python3",
-        "-I",
-        "-B",
-        "tools/fixtures/site-card-menu/apply-case.py",
-        ".",
-        "control",
-        "notice-once",
         "restore"
       ],
       "restoredCompiler": [
