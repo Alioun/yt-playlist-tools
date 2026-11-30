@@ -2,6 +2,12 @@ import type { I18n } from "../../shared/i18n"
 import type { KeySettingRefusal } from "../../shared/contracts/key-settings"
 import type { Refusal, ShortcutWarning } from "../../shared/keys/types"
 import { list } from "../../shared/copy"
+import { display } from "../../shared/keys"
+import { presetKeyHolder } from "../../shared/keys/bindings"
+import type { Platform, ShortcutTarget } from "../../shared/keys/types"
+import type { Settings } from "../../shared/model/types"
+import type { Snapshot } from "../../shared/model/settings-view"
+import { musicActionName } from "../lib/summaries"
 
 export function keyRecorderText(i18n: I18n) {
   return {
@@ -69,3 +75,23 @@ export function keyRecorderText(i18n: I18n) {
   }
 }
 export type KeyRecorderText = ReturnType<typeof keyRecorderText>
+
+/** A key's target as the recorder's lines name it. */
+export function keyTargetName(i18n: I18n, settings: Snapshot<Settings>, target: ShortcutTarget): string {
+  switch (target.kind) {
+    case "playlist":
+      return settings.shortcuts.list.find(row => row.id === target.id)?.label || i18n.message("shortcuts_shortcut")
+    case "picker":
+      return i18n.message("shortcuts_pickerKey")
+    case "music":
+      return i18n.message(target.action === "picker" ? "musicButton_picker" : musicActionName[target.action])
+    case "undo":
+      return i18n.message("set_undoKey")
+  }
+}
+
+/** "No key, because {Other} uses {Key}" for a preset left without its key (FT-04), else null. */
+export function presetNoKey(i18n: I18n, settings: Snapshot<Settings>, target: ShortcutTarget, os: Platform["os"]): string | null {
+  const held = presetKeyHolder(settings, target)
+  return held ? i18n.message("shortcuts_presetNoKey", { key: display(held.key, os), other: keyTargetName(i18n, settings, held.holder) }) : null
+}

@@ -614,3 +614,18 @@ test("Also on YouTube Music without access is held with Give access, and the You
   expect(off).toBeDisabled()
   expect(off).toHaveAccessibleDescription("YouTube Music is off")
 }, 20_000)
+
+test("a preset shortcut left without Alt+W says what uses it, in its row (FT-04)", async () => {
+  settings({
+    ...agreed,
+    "doc:settings": stamped({
+      undoKey: altKey("w"),
+      shortcuts: { on: true, preset: true, list: [{ id: "wlater", key: null, label: "", watchLaterOnEveryAccount: true }, { id: "ideas1", key: null, label: "Ideas", watchLaterOnEveryAccount: false }] }
+    })
+  })
+  const table = await within(await featureCard("shortcuts")).findByRole("table", {}, { timeout: 5000 })
+  const [, preset, ideas] = within(table).getAllByRole("row")
+  expect(await within(preset!).findByText("No key, because Undo key uses Alt+W", {}, { timeout: 5000 })).toBeTruthy()
+  expect(within(preset!).getByRole("button", { name: "Record Shortcut" })).toHaveAccessibleDescription("No key No key, because Undo key uses Alt+W")
+  expect(within(ideas!).queryByText(/No key, because/)).toBeNull()
+}, 20_000)
