@@ -1,4 +1,4 @@
-import { isJsonValue } from "../../shared/contracts"
+import { isJsonObject } from "../../shared/contracts"
 import type { JsonObject, Site } from "../../shared/contracts"
 import { field } from "../read-parsers"
 import type { AttemptContext, Dispatch, HttpAnswer, RequestSpec } from "./port"
@@ -23,17 +23,14 @@ export interface WwwRequestBoundary {
 function stringValue(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : typeof value === "number" && Number.isFinite(value) ? String(value) : undefined
 }
-function object(value: unknown): value is JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
-}
 function cloneObject(value: unknown): JsonObject | undefined {
-  if (!object(value)) return undefined
+  if (!isJsonObject(value)) return undefined
   const copy: unknown = JSON.parse(JSON.stringify(value))
-  return object(copy) ? copy : undefined
+  return isJsonObject(copy) ? copy : undefined
 }
 function contextAndHeaders(port: WwwRequestBoundary, signed: boolean): { context: JsonObject; headers: Record<string, string>; session?: string } | undefined {
   const context = cloneObject(port.config("INNERTUBE_CONTEXT"))
-  if (!context || !object(context.client)) return undefined
+  if (!context || !isJsonObject(context.client)) return undefined
   const clientName = stringValue(port.config("INNERTUBE_CONTEXT_CLIENT_NAME"))
   const clientVersion = stringValue(port.config("INNERTUBE_CONTEXT_CLIENT_VERSION"))
   // YouTube stopped setting VISITOR_DATA. The visitor id now lives only in the client context.
@@ -51,7 +48,7 @@ function contextAndHeaders(port: WwwRequestBoundary, signed: boolean): { context
     ...(authUser ? { "X-Goog-AuthUser": authUser } : {})
   }
   const delegated = stringValue(port.config("DELEGATED_SESSION_ID"))
-  const user = object(context.user) ? context.user : {}
+  const user = isJsonObject(context.user) ? context.user : {}
   if (delegated) {
     if (field(port.config("EXPERIMENT_FLAGS"), "pageid_as_header_web") === true) {
       headers["X-Goog-PageId"] = delegated
@@ -59,7 +56,7 @@ function contextAndHeaders(port: WwwRequestBoundary, signed: boolean): { context
     } else user.onBehalfOfUser = delegated
   }
   context.user = user
-  const request = object(context.request) ? context.request : {}
+  const request = isJsonObject(context.request) ? context.request : {}
   if (request.internalExperimentFlags === undefined) request.internalExperimentFlags = []
   context.request = request
   const session = signed ? stringValue(port.config("USER_SESSION_ID")) : undefined

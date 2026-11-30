@@ -1,6 +1,6 @@
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
 import { detachAgreement } from "./consent-agreement"
-import { consentObject, sameConsentValue as sameValue, readConsentDevice, freezeConsentValue, type Agreement } from "./consent-withdrawal"
+import { sameConsentValue as sameValue, readConsentDevice, freezeConsentValue, type Agreement } from "./consent-withdrawal"
 import { keySettingsProgressKey, keySettingsWork, readKeySettingsProgress, type KeySettingsWorkView } from "./key-settings-progress"
 import { featureProgressKey, featureProgressWork, readFeatureProgress, type FeatureProgressView } from "./feature-settings-progress"
 import type { Snapshot } from "../../shared/model/settings-view"
@@ -52,7 +52,7 @@ import {
 import { importJson, readSettingsImport, settingsImportKey } from "./settings-import-persistence"
 
 function json(raw: unknown): JsonObject {
-  if (!consentObject(raw)) throw new TypeError("Expected complete JSON object")
+  if (!isJsonObject(raw)) throw new TypeError("Expected complete JSON object")
   return detachAgreement(raw)
 }
 
@@ -136,7 +136,7 @@ export function classifyConsentWork(records: JsonObject): readonly HeldWorkView[
   if (Object.hasOwn(records, receivedResetKey)) {
     const marker = readReceivedReset(records[receivedResetKey]),
       raw = records[receivedResetKey]
-    if (marker && consentObject(raw))
+    if (marker && isJsonObject(raw))
       work.push({
         kind: "sync-reset",
         selection: Object.freeze({ kind: "held-job-selection" }),
@@ -340,7 +340,7 @@ export function retainedSelection(records: JsonObject, ledger: ConsentJobs | und
   )
     return
   const record = active?.identity.operation.record ?? records[interimConversionKey]
-  if (!consentObject(record)) return
+  if (!isJsonObject(record)) return
   const accepted = readRetainedCheckpoint(record)
   if (
     accepted.kind !== "agreement" ||
@@ -351,7 +351,7 @@ export function retainedSelection(records: JsonObject, ledger: ConsentJobs | und
   const original = accepted.checkpoint.retained
   const effectDevice: unknown = accepted.checkpoint.agreement.effect.device,
     canonical: unknown = original.canonical
-  if (!consentObject(effectDevice) || !consentObject(canonical)) return
+  if (!isJsonObject(effectDevice) || !isJsonObject(canonical)) return
   if (
     !sameValue(read.raw, { ...effectDevice, consent: read.control.state.current }) ||
     !sameValue(original.source, Object.fromEntries(Object.entries(records).filter(([key]) => isInterimSourceKey(key)))) ||
@@ -376,7 +376,7 @@ function isConfirmedRecord(raw: JsonObject): raw is JsonObject & ConfirmedRetain
 export function confirmedRecord(record: JsonObject): (ConfirmedRetainedAgreementV2 & JsonObject) | undefined {
   const parsed = readRetainedCheckpoint(record),
     agreement = record.agreement
-  if (parsed.kind !== "agreement" || parsed.checkpoint.agreement.kind !== "accepted" || !consentObject(agreement)) return
+  if (parsed.kind !== "agreement" || parsed.checkpoint.agreement.kind !== "accepted" || !isJsonObject(agreement)) return
   const confirmed = { ...record, agreement: { ...agreement, kind: "confirmed" } }
   return isConfirmedRecord(confirmed) ? confirmed : undefined
 }
@@ -385,7 +385,7 @@ export function installedInstallation(record: AcceptedRetainedInstallationV3 & J
   const raw: JsonObject = record
   const installed = { ...raw, installation: { ...record.installation, kind: "installed" } }
   function valid(value: unknown): value is InstalledRetainedInstallationV3 & JsonObject {
-    if (!consentObject(value)) return false
+    if (!isJsonObject(value)) return false
     const read = readRetainedCheckpoint(value)
     return read.kind === "installation" && read.checkpoint.installation.kind === "installed"
   }
@@ -437,7 +437,7 @@ export function installationSelection(records: JsonObject, ledger: ConsentJobs |
   } else {
     if (!isAcceptedInstallation(raw)) return
     const derived = deriveInterimInstallationEffect(parsed.checkpoint.agreed)
-    if (derived.kind !== "effect" || !consentObject(derived.effect)) return
+    if (derived.kind !== "effect" || !isJsonObject(derived.effect)) return
     identity = { deviceId: read.device.id, occurrence: ledger.next, operation: { kind: "retained-installation", record: raw, effect: derived.effect }, original: raw.agreed.agreement.effect.consent }
     progress = "accepted"
   }
@@ -518,7 +518,7 @@ export function installationAcceptanceSelection(records: JsonObject, ledger: Con
       const candidate = readRetainedCheckpoint(accepted)
       if (candidate.kind !== "installation") return
       const derived = deriveInterimInstallationEffect(candidate.checkpoint.agreed)
-      if (derived.kind !== "effect" || !consentObject(derived.effect)) return
+      if (derived.kind !== "effect" || !isJsonObject(derived.effect)) return
       descriptor = { kind: "retained-installation", deviceId: read.device.id, accepted, effect: derived.effect }
       registration = { kind: "unregistered", expectedNext: ledger.next }
       if (saved && sameValue(saved.descriptor.accepted.agreed, raw) && !sameValue(saved.descriptor, descriptor)) return
@@ -565,7 +565,7 @@ export function installationAcceptanceSelection(records: JsonObject, ledger: Con
   return installationAcceptanceSnapshotMatches(view, { records, snapshot }) ? view : undefined
 }
 function isConfirmedRecordValue(raw: unknown): raw is ConfirmedRetainedAgreementV2 & JsonObject {
-  return consentObject(raw) && isConfirmedRecord(raw)
+  return isJsonObject(raw) && isConfirmedRecord(raw)
 }
 
 export type RetainedFilterView = {
@@ -738,7 +738,7 @@ function documentDifference(
     !sameValue(read.device.consent, view.current) ||
     !sameValue(read.control.state.current, view.current) ||
     !canonical ||
-    !consentObject(canonical.device)
+    !isJsonObject(canonical.device)
   )
     return true
   if (

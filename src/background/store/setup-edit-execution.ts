@@ -1,6 +1,6 @@
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import { DOCUMENT_VERSION, decodeDocument, decodeSetup, documentKey, type AccountKey } from "../../shared/model"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import type { ChangeResult } from "../../shared/contracts/results"
 import type { executeSharedSetting } from "./shared-setting-execution"
 import { deferSyncDocument, sameSyncJson } from "./sync-write-admission"
@@ -21,10 +21,6 @@ export type SetupDestinationResult =
 // The same owner lane ports as the shared Settings write, so Setup edits gain no second persistence path.
 export type SetupEditPorts = Parameters<typeof executeSharedSetting>[0] & {
   readonly remove: (capture: RemovalCapture, expectedRecords: JsonObject) => Promise<RemovalResult>
-}
-
-function jsonObject(value: unknown): value is JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
 }
 
 function copy(value: JsonValue): JsonValue {
@@ -50,7 +46,7 @@ export async function executeSetupEdit(deps: SetupEditPorts, acct: AccountKey, p
     if (deps.disposed()) return stopped
     const ready = deps.authority(records)
     if (ready.kind !== "ready") return { kind: "unavailable", reason: ready.reason === "account-context" ? "sync-writer-required" : ready.reason }
-    if (!jsonObject(records)) return invalid
+    if (!isJsonObject(records)) return invalid
     const before = copyObject(records)
     const plan = planEdit(before)
     switch (plan.kind) {
@@ -91,19 +87,19 @@ export async function executeSetupEdit(deps: SetupEditPorts, acct: AccountKey, p
     if (prepared.kind !== "prepared") return invalid
     const name = documentKey(plan.key),
       raw = before[name]
-    const envelope = { ...(jsonObject(raw) ? raw : {}), v: DOCUMENT_VERSION, gen: deps.generation(), at: deps.now(), by: ready.device.id, data: prepared.data }
+    const envelope = { ...(isJsonObject(raw) ? raw : {}), v: DOCUMENT_VERSION, gen: deps.generation(), at: deps.now(), by: ready.device.id, data: prepared.data }
     if ("deleted" in envelope) delete envelope.deleted
-    if (!jsonObject(envelope) || decodeDocument(envelope, decodeSetup).kind !== "value") return invalid
+    if (!isJsonObject(envelope) || decodeDocument(envelope, decodeSetup).kind !== "value") return invalid
     const items: JsonObject = { [name]: envelope }
     if (ready.device.syncOn) {
       const admission = planAccountDocumentWrite({ local: before, sync: await deps.sync.get(), allowance, intent: { kind: "changed", key: plan.key, document: envelope } })
       if (deps.disposed()) return stopped
       if (admission.kind === "unavailable") return unavailable
-      if (admission.kind === "refused" && !(admission.reason === "sync-full" && allowance === "headroom" && jsonObject(before.sync))) return { kind: "result", result: { refused: admission.reason } }
+      if (admission.kind === "refused" && !(admission.reason === "sync-full" && allowance === "headroom" && isJsonObject(before.sync))) return { kind: "result", result: { refused: admission.reason } }
       // SYNC-16: past the browsers' own limit, a mark or label refresh stays in this browser until room frees up.
-      if (admission.kind === "refused" && jsonObject(before.sync)) items.sync = deferSyncDocument(before.sync, name, envelope.gen)
+      if (admission.kind === "refused" && isJsonObject(before.sync)) items.sync = deferSyncDocument(before.sync, name, envelope.gen)
       if (admission.kind === "planned" && ready.history) {
-        if (!jsonObject(before.sync)) return unavailable
+        if (!isJsonObject(before.sync)) return unavailable
         const repaired = deps.repairHistory(before.sync, admission.repairs)
         if (repaired) items.sync = repaired
       }
@@ -115,14 +111,14 @@ export async function executeSetupEdit(deps: SetupEditPorts, acct: AccountKey, p
     if (deps.disposed()) return stopped
     const current = await deps.local.get(null)
     if (deps.disposed()) return stopped
-    if (!jsonObject(current) || !sameSyncJson(current, before)) return { kind: "unavailable", reason: "stale" }
+    if (!isJsonObject(current) || !sameSyncJson(current, before)) return { kind: "unavailable", reason: "stale" }
     const expected = copyObject({ ...before, ...items })
     try {
       await deps.local.set(items)
     } catch (error) {
       try {
         const after = await deps.local.get(null)
-        return jsonObject(after) && sameSyncJson(after, before) ? { kind: "failed", stage: "set", error } : { kind: "unconfirmed", cause: { kind: "rejected", error } }
+        return isJsonObject(after) && sameSyncJson(after, before) ? { kind: "failed", stage: "set", error } : { kind: "unconfirmed", cause: { kind: "rejected", error } }
       } catch {
         return { kind: "unconfirmed", cause: { kind: "rejected", error } }
       }
@@ -130,7 +126,7 @@ export async function executeSetupEdit(deps: SetupEditPorts, acct: AccountKey, p
     try {
       const confirmed = await deps.local.get(null)
       if (deps.disposed()) return { kind: "unconfirmed", cause: { kind: "authority" } }
-      if (!jsonObject(confirmed) || !sameSyncJson(confirmed, expected)) return { kind: "unconfirmed", cause: { kind: "readback" } }
+      if (!isJsonObject(confirmed) || !sameSyncJson(confirmed, expected)) return { kind: "unconfirmed", cause: { kind: "readback" } }
       if (deps.authority(confirmed).kind !== "ready") return { kind: "unconfirmed", cause: { kind: "authority" } }
       const read = readAccountSetup(confirmed, acct)
       if (read.kind !== "value" || read.view.kind !== "live") return { kind: "unconfirmed", cause: { kind: "readback" } }

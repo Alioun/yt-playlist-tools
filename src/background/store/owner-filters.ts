@@ -16,13 +16,13 @@ import {
   type DocumentKey
 } from "../../shared/model"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
 import { changeFilterChannel, changeFilterSetting, refreshChannelLabel, type ChannelLabel, type FilterSettingResult } from "./channel-filter-edit"
 import { deferSyncDocument, planSyncWrite, sameSyncJson } from "./sync-write-admission"
 import { prepareDocumentBody } from "./write-preparation"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { LocalFilterChange, FilterChannelChange, KeptFiltersResult, ChannelLabelRefresh, ChannelLabelResult, LocalFilterWriteResult, LocalFilterWriter } from "./local-filter-writer"
-import { type SyncEvent, authority, isJsonObject, snapshot, repairedHistory, type Owner } from "./owner-coordinator"
+import { type SyncEvent, authority, snapshot, repairedHistory, type Owner } from "./owner-coordinator"
 
 function channelLabel(raw: unknown): raw is ChannelLabel {
   return (

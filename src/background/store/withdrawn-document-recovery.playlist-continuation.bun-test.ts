@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
 import { createConsentRecovery } from "./consent-recovery"
-import { consentObject } from "./consent-withdrawal"
 import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { interimSnapshot, renewWithdrawalAgreement } from "../../../tools/fixtures/interim-conversion/run"
 import { heldReady, copy, createWithdrawnPlaylistHarness, selectPlaylist, submittedPlaylistStage } from "../../../tools/fixtures/withdrawn-document-recovery/run"
@@ -12,6 +11,7 @@ import { readRetainedRecovery } from "./interim-checkpoint"
 import { isAcceptedPlaylistRecord } from "./withdrawn-document-record"
 import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
 import type { RetainedPlaylistView } from "./consent-work"
+import { isJsonObject } from "../../shared/contracts/json"
 
 for (const stage of stages)
   for (const channel of ["explicit", "startup", "accounts", "ownership"] as const)
@@ -129,15 +129,15 @@ for (const drift of ["device-extension", "canonical-key", "parent", "history", "
   test(`playlist complete projection refuses ${drift} after capture`, async () => {
     const f = await openPlaylist()
     f.h.foreign(records => {
-      if (drift === "device-extension" && consentObject(records.device)) records.device.extensionAfterCapture = { full: [false, null] }
+      if (drift === "device-extension" && isJsonObject(records.device)) records.device.extensionAfterCapture = { full: [false, null] }
       if (drift === "canonical-key") records["cache:AAAAAAAAAAAAAAAA"] = { extra: true }
-      if (drift === "parent" && consentObject(records["doc:setup:AAAAAAAAAAAAAAAA"])) records["doc:setup:AAAAAAAAAAAAAAAA"].extension = "drift"
-      if (drift === "history" && consentObject(records.sync)) records.sync.extension = "drift"
-      if (drift === "source" && consentObject(records["account:AAAAAAAAAAAAAAAA"])) records["account:AAAAAAAAAAAAAAAA"].extension = "drift"
-      if (drift === "control-generation" && consentObject(records["consent:state"]) && typeof records["consent:state"].generation === "number") records["consent:state"].generation++
+      if (drift === "parent" && isJsonObject(records["doc:setup:AAAAAAAAAAAAAAAA"])) records["doc:setup:AAAAAAAAAAAAAAAA"].extension = "drift"
+      if (drift === "history" && isJsonObject(records.sync)) records.sync.extension = "drift"
+      if (drift === "source" && isJsonObject(records["account:AAAAAAAAAAAAAAAA"])) records["account:AAAAAAAAAAAAAAAA"].extension = "drift"
+      if (drift === "control-generation" && isJsonObject(records["consent:state"]) && typeof records["consent:state"].generation === "number") records["consent:state"].generation++
       if (drift === "effect" && isAcceptedPlaylistRecord(records.interimConversion)) {
         const next: unknown = { ...records.interimConversion, pending: { ...records.interimConversion.pending, effect: { ...records.interimConversion.pending.effect, parent: { altered: true } } } }
-        if (!consentObject(next)) throw new Error("Invalid composed negative effect")
+        if (!isJsonObject(next)) throw new Error("Invalid composed negative effect")
         records.interimConversion = next
       }
       if (drift === "join") records["pending:sync-join"] = { v: 99 }
@@ -238,14 +238,14 @@ test("playlist filter ledger rejects missing, duplicated and mismatched immutabl
   const f = await openPlaylist()
   await recoverPlaylist(f)
   const raw = copy(f.h.records()[consentJobsKey])
-  if (!consentObject(raw) || !Array.isArray(raw.retainedDocuments) || !Array.isArray(raw.jobs)) throw new Error("Missing filter ledger")
+  if (!isJsonObject(raw) || !Array.isArray(raw.retainedDocuments) || !Array.isArray(raw.jobs)) throw new Error("Missing filter ledger")
   expect(parseConsentJobs(raw)).toBeDefined()
   const missing = copy(raw)
   delete missing.retainedDocuments
   expect(parseConsentJobs(missing)).toBeUndefined()
   expect(parseConsentJobs({ ...raw, retainedDocuments: [...raw.retainedDocuments, ...raw.retainedDocuments] })).toBeUndefined()
   const witness = copy(raw.retainedDocuments[0])
-  if (!consentObject(witness) || !consentObject(witness.registration)) throw new Error("Missing witness")
+  if (!isJsonObject(witness) || !isJsonObject(witness.registration)) throw new Error("Missing witness")
   witness.registration.occurrence = 99
   expect(parseConsentJobs({ ...raw, retainedDocuments: [witness] })).toBeUndefined()
   expect(parseConsentJobs({ ...raw, jobs: [...raw.jobs, ...raw.jobs] })).toBeUndefined()

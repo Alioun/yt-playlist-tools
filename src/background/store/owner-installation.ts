@@ -13,7 +13,7 @@ import {
   type InterimInstallationEffect
 } from "./interim-installation"
 import { agreementOrigin, freezeAgreement } from "./consent-agreement"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import { coversArchivedSource } from "./interim-canonical-authority"
@@ -21,7 +21,7 @@ import { interimConversionKey, isInterimCanonicalKey, isInterimSourceKey, type I
 import { readRetainedCheckpoint } from "./interim-checkpoint"
 import { projectInterimNote, projectInterimInstallationNote, type InterimNoteRead } from "./interim-retention"
 import type { UiOrigin, LocalFilterWriter } from "./local-filter-writer"
-import { snapshot, isJsonObject, type Owner } from "./owner-coordinator"
+import { snapshot, type Owner } from "./owner-coordinator"
 
 type InstallationObservation = {
   readonly kind: "installation-observation"

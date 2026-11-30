@@ -15,7 +15,7 @@ import {
   type Device,
   type Filter
 } from "../../shared/model"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import type { ChangeResult, Origin } from "../../shared/contracts/results"
 import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
 import { planSetupRemoval } from "./accounts"
@@ -106,12 +106,9 @@ export type AccountRemovalDependencies = {
   readonly now: () => number
   readonly generation: () => string
 }
-function object(raw: unknown): raw is JsonObject {
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw) && isJsonValue(raw)
-}
 function copy(raw: JsonObject): JsonObject {
   const value: unknown = JSON.parse(JSON.stringify(raw))
-  if (!object(value)) throw new TypeError("Invalid removal snapshot")
+  if (!isJsonObject(value)) throw new TypeError("Invalid removal snapshot")
   return value
 }
 function unavailable(reason: RemovalUnavailableReason): RemovalUnavailable {
@@ -130,7 +127,7 @@ function captureJson(capture: RemovalCapture): JsonObject {
 }
 
 export function accountRemovalLocalName(key: RemovalLocalKey, acct: AccountKey): string {
-  if (!object(key) || !isAccountKey(acct)) throw new TypeError("Invalid account removal key")
+  if (!isJsonObject(key) || !isAccountKey(acct)) throw new TypeError("Invalid account removal key")
   switch (key.kind) {
     case "continuation":
       if (Object.keys(key).length !== 1) break
@@ -154,7 +151,7 @@ export function accountRemovalLocalName(key: RemovalLocalKey, acct: AccountKey):
 }
 export function removalLocalName(key: RemovalLocalKey): string {
   if (key.kind !== "continuation") return accountRemovalLocalName(key, key.kind === "document" ? key.key.acct : key.acct)
-  if (!object(key) || Object.keys(key).length !== 1) throw new TypeError("Invalid account removal key")
+  if (!isJsonObject(key) || Object.keys(key).length !== 1) throw new TypeError("Invalid account removal key")
   return pendingAccountRemovalKey
 }
 
@@ -173,7 +170,7 @@ export function captureAccountRemoval(
   acct: AccountKey,
   ready: Authority
 ): { readonly kind: "captured"; readonly capture: RemovalCapture } | { readonly kind: "unchanged" } | RemovalUnavailable | RemovalRefusal {
-  if (!object(records) || !isAccountKey(acct) || !object(ready.rawDevice.consent)) return unavailable("inventory")
+  if (!isJsonObject(records) || !isAccountKey(acct) || !isJsonObject(ready.rawDevice.consent)) return unavailable("inventory")
   if (readFirstEditProvenance(Object.hasOwn(records, "sync") ? { kind: "present", raw: records.sync } : { kind: "absent" }).kind === "invalid") return unavailable("sync-writer-required")
   if (Object.hasOwn(records, pendingAccountRemovalKey)) return unavailable("pending-removal")
   const name = documentKey({ kind: "setup", acct }),
@@ -184,7 +181,7 @@ export function captureAccountRemoval(
     const dependencies = Object.keys(records).some(key => key === `cache:${acct}` || key.startsWith(`progress:${acct}:`))
     return physicalFilters.length || dependencies || decodeLastAccount(records) === acct ? unavailable("inventory") : { kind: "unchanged" }
   }
-  if (!object(rawSetup)) return unavailable("inventory")
+  if (!isJsonObject(rawSetup)) return unavailable("inventory")
   try {
     const setup = decodeDocument(rawSetup, decodeSetup)
     if (setup.kind === "newer-version") return { kind: "result", result: { refused: "update-needed" } }
@@ -194,7 +191,7 @@ export function captureAccountRemoval(
     for (const name of physicalFilters) {
       const key = parseDocumentKey(name),
         raw = records[name]
-      if (!key || key.kind !== "filter" || key.acct !== acct || documentKey(key) !== name || !object(raw)) return unavailable("inventory")
+      if (!key || key.kind !== "filter" || key.acct !== acct || documentKey(key) !== name || !isJsonObject(raw)) return unavailable("inventory")
       const decoded = decodeDocument(raw, decodeFilter)
       if (decoded.kind === "newer-version") return { kind: "result", result: { refused: "update-needed" } }
       if (decoded.kind !== "value" && decoded.kind !== "deleted") return unavailable("inventory")
@@ -230,7 +227,7 @@ export async function prepareAccountRemovalCapture(
   try {
     if (deps.isStopped()) return unavailable("disposed")
     const input = await deps.local.get(null)
-    if (!object(input)) return unavailable("inventory")
+    if (!isJsonObject(input)) return unavailable("inventory")
     const records = copy(input),
       ready = deps.authority(records)
     if (ready.kind !== "ready") return unavailable(ready.reason === "account-context" ? "inventory" : ready.reason)
@@ -241,7 +238,7 @@ export async function prepareAccountRemovalCapture(
       plan = planAccountSessionRemoval(acct, session)
     if (plan.kind !== "supported") return unavailable("session-layout")
     const latest = await deps.local.get(null)
-    if (!object(records) || !object(latest) || !sameSyncJson(records, latest) || deps.isStopped()) return unavailable("stale")
+    if (!isJsonObject(records) || !isJsonObject(latest) || !sameSyncJson(records, latest) || deps.isStopped()) return unavailable("stale")
     if (inventory.kind === "unchanged" && plan.effects.length) return unavailable("inventory")
     return inventory
   } catch (error) {
@@ -257,8 +254,8 @@ function matchesAuthority(deps: AccountRemovalDependencies, local: JsonObject, r
     readFirstEditProvenance(Object.hasOwn(local, "sync") ? { kind: "present", raw: local.sync } : { kind: "absent" }).kind !== "invalid" &&
     ready.kind === "ready" &&
     ready.device.id === record.deviceId &&
-    object(ready.rawDevice.consent) &&
-    object(raw.consent) &&
+    isJsonObject(ready.rawDevice.consent) &&
+    isJsonObject(raw.consent) &&
     ((sameSyncJson(ready.rawDevice.consent, raw.consent) && ordinary) || permitsExactRemoval(deps.recoveryPermit, local, raw)) &&
     (record.mode === "local" ? !ready.device.syncOn : ready.device.syncOn && ready.history?.joined === record.joined)
   )
@@ -270,7 +267,7 @@ function matchesDocuments(local: JsonObject, record: PendingAccountRemoval): boo
     const name = documentKey(member.key),
       value = local[name]
     if (!Object.hasOwn(local, name)) return record.mode === "local"
-    return object(value) && (sameSyncJson(value, member.before) || (record.mode === "synced" && "after" in member && object(member.after) && sameSyncJson(value, member.after)))
+    return isJsonObject(value) && (sameSyncJson(value, member.before) || (record.mode === "synced" && "after" in member && isJsonObject(member.after) && sameSyncJson(value, member.after)))
   })
 }
 
@@ -279,7 +276,7 @@ export async function executeAccountRemoval(deps: AccountRemovalDependencies, ca
   try {
     if (deps.host.kind === "unavailable") return unavailable("removal-host")
     const input = await deps.local.get(null)
-    if (!object(input)) return unavailable("inventory")
+    if (!isJsonObject(input)) return unavailable("inventory")
     const records = copy(input),
       ready = deps.authority(records)
     if (expectedRecords && !sameSyncJson(records, expectedRecords)) return unavailable("stale")
@@ -287,10 +284,10 @@ export async function executeAccountRemoval(deps: AccountRemovalDependencies, ca
     const current = captureAccountRemoval(records, capture.acct, ready)
     if (current.kind !== "captured" || !sameSyncJson(captureJson(capture), captureJson(current.capture)) || deps.isStopped()) return unavailable("stale")
     const sessionInput = await deps.host.session.get()
-    const session = object(sessionInput) ? copy(sessionInput) : sessionInput
+    const session = isJsonObject(sessionInput) ? copy(sessionInput) : sessionInput
     const sessionPlan = planAccountSessionRemoval(capture.acct, session)
     if (sessionPlan.kind !== "supported") return unavailable("session-layout")
-    if (!object(records) || !object(session)) return unavailable("inventory")
+    if (!isJsonObject(records) || !isJsonObject(session)) return unavailable("inventory")
     const identity = { v: 1, kind: "account-remove", acct: capture.acct, deviceId: capture.deviceId, consent: capture.consent } as const
     let raw: JsonObject
     if (capture.scope.kind === "this-browser") raw = { ...identity, mode: "local", documents: capture.documents.map(member => ({ key: member.key, before: member.before })) }
@@ -326,7 +323,7 @@ export async function resumePendingAccountRemoval(deps: AccountRemovalDependenci
   try {
     if (deps.isStopped()) return unavailable("disposed")
     const localInput = await deps.local.get(null)
-    if (!object(localInput)) return unavailable("inventory")
+    if (!isJsonObject(localInput)) return unavailable("inventory")
     const local = copy(localInput)
     const terminal = selectedRetiringRemoval(deps.recoveryPermit, local)
     if (!Object.hasOwn(local, pendingAccountRemovalKey) && !terminal) return { kind: "unchanged" }
@@ -334,7 +331,7 @@ export async function resumePendingAccountRemoval(deps: AccountRemovalDependenci
     const parsed = parsePendingAccountRemoval(local[pendingAccountRemovalKey] ?? terminal)
     if (!parsed || !matchesAuthority(deps, local, parsed.record, parsed.raw) || !matchesDocuments(local, parsed.record)) return unavailable("pending-removal")
     const session = await deps.host.session.get()
-    if (!object(session) || planAccountSessionRemoval(parsed.record.acct, session).kind !== "supported") return unavailable("session-layout")
+    if (!isJsonObject(session) || planAccountSessionRemoval(parsed.record.acct, session).kind !== "supported") return unavailable("session-layout")
     return await complete(deps, parsed, copy(local), copy(session), false)
   } catch (error) {
     return { kind: "failed", stage: "prepare", error }
@@ -363,28 +360,28 @@ async function complete(
     let observedLocal, observedSession
     try {
       const localInput = await deps.local.get(null)
-      observedLocal = object(localInput) ? copy(localInput) : localInput
-      if (!object(observedLocal)) return { kind: "unconfirmed", stage, mutation, cause: { kind: "readback" } }
+      observedLocal = isJsonObject(localInput) ? copy(localInput) : localInput
+      if (!isJsonObject(observedLocal)) return { kind: "unconfirmed", stage, mutation, cause: { kind: "readback" } }
       if (
         !matchesAuthority(deps, observedLocal, record, raw, ordinaryGeneration) ||
         !matchesDocuments(observedLocal, record) ||
-        (accepted && stage !== "retire" && (!object(observedLocal[pendingAccountRemovalKey]) || !sameSyncJson(raw, observedLocal[pendingAccountRemovalKey])))
+        (accepted && stage !== "retire" && (!isJsonObject(observedLocal[pendingAccountRemovalKey]) || !sameSyncJson(raw, observedLocal[pendingAccountRemovalKey])))
       ) {
         return { kind: "unconfirmed", stage, mutation, cause: { kind: "authority" } }
       }
       if (!sameSyncJson(expectedLocal, observedLocal) && !sameSyncJson(local, observedLocal)) return { kind: "unconfirmed", stage, mutation, cause: { kind: "readback" } }
       const sessionInput = await host.session.get()
-      observedSession = object(sessionInput) ? copy(sessionInput) : sessionInput
+      observedSession = isJsonObject(sessionInput) ? copy(sessionInput) : sessionInput
       const currentLocal = await deps.local.get(null)
-      observedLocal = object(currentLocal) ? copy(currentLocal) : currentLocal
+      observedLocal = isJsonObject(currentLocal) ? copy(currentLocal) : currentLocal
     } catch (error) {
       return { kind: "unconfirmed", stage, mutation, cause: { kind: "read-failed", error } }
     }
-    if (!object(observedLocal) || !object(observedSession)) return { kind: "unconfirmed", stage, mutation, cause: { kind: "readback" } }
+    if (!isJsonObject(observedLocal) || !isJsonObject(observedSession)) return { kind: "unconfirmed", stage, mutation, cause: { kind: "readback" } }
     if (
       !matchesAuthority(deps, observedLocal, record, raw, ordinaryGeneration) ||
       !matchesDocuments(observedLocal, record) ||
-      (accepted && stage !== "retire" && (!object(observedLocal[pendingAccountRemovalKey]) || !sameSyncJson(raw, observedLocal[pendingAccountRemovalKey])))
+      (accepted && stage !== "retire" && (!isJsonObject(observedLocal[pendingAccountRemovalKey]) || !sameSyncJson(raw, observedLocal[pendingAccountRemovalKey])))
     ) {
       return { kind: "unconfirmed", stage, mutation, cause: { kind: "authority" } }
     }
@@ -469,7 +466,9 @@ async function complete(
         decodeLastAccount(local) === record.acct ||
         Object.keys(local).some(name => name === `cache:${record.acct}` || name.startsWith(`progress:${record.acct}:`)) ||
         !record.documents.every(member =>
-          record.mode === "local" ? !Object.hasOwn(local, documentKey(member.key)) : "after" in member && object(member.after) && sameSyncJson(local[documentKey(member.key)] ?? null, member.after)
+          record.mode === "local"
+            ? !Object.hasOwn(local, documentKey(member.key))
+            : "after" in member && isJsonObject(member.after) && sameSyncJson(local[documentKey(member.key)] ?? null, member.after)
         )
       )
         return unavailable("stale")
@@ -569,7 +568,7 @@ export function planAccountDocumentWrite(input: {
     | ({ readonly kind: "changed" } & AccountWrite)
     | { readonly kind: "changed-batch"; readonly documents: readonly [AccountWrite, ...AccountWrite[]] }
 }): SyncWritePlan {
-  if (!object(input.local) || !object(input.sync) || !object(input.local.sync) || !object(input.local.sync.pushed)) return { kind: "unavailable" }
+  if (!isJsonObject(input.local) || !isJsonObject(input.sync) || !isJsonObject(input.local.sync) || !isJsonObject(input.local.sync.pushed)) return { kind: "unavailable" }
   const addressed = new Set(input.intent.kind === "changed-batch" ? input.intent.documents.map(item => documentKey(item.key)) : [documentKey(input.intent.key)])
   const local = { ...input.local },
     pushed = { ...input.local.sync.pushed }

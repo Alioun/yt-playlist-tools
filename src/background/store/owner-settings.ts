@@ -17,8 +17,9 @@ import { receivedResetKey } from "./sync-reset-receive"
 import { pendingAccountRemovalKey } from "./account-removal-record"
 import { consentJobsKey } from "./consent-jobs"
 import { classifyConsentWork } from "./consent-work"
-import { isJsonObject, authority, repairedHistory, type SyncEvent, type Owner } from "./owner-coordinator"
+import { authority, repairedHistory, type SyncEvent, type Owner } from "./owner-coordinator"
 import type { SettingsRead, LocalFilterWriter } from "./local-filter-writer"
+import { isJsonObject } from "../../shared/contracts/json"
 
 // The page contract validates this too; the owner checks it again without importing the page contract's closure.
 function deviceSettingChange(raw: unknown): raw is DeviceSettingChange {

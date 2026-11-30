@@ -1,7 +1,7 @@
 import { readInterimInstallationHistory, retainedInstallationDifference, type RetainedInstallationV3 } from "./interim-installation"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
 import { agreementOrigin, detachAgreement, freezeAgreement } from "./consent-agreement"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import {
@@ -31,7 +31,7 @@ import {
 } from "./interim-recovery-record"
 import { readRetainedCheckpoint } from "./interim-checkpoint"
 import type { UiOrigin, LocalFilterWriter } from "./local-filter-writer"
-import { isJsonObject, authority, snapshot, type Owner } from "./owner-coordinator"
+import { authority, snapshot, type Owner } from "./owner-coordinator"
 
 type AuthorityObservation = {
   readonly kind: "authority-observation"

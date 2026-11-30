@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
-import { consentObject, readConsentDevice } from "./consent-withdrawal"
+import { readConsentDevice } from "./consent-withdrawal"
 import { createStoreLifecycle } from "./store-lifecycle"
 import { createLifecycleHarness, settingsOrigin } from "../../../tools/fixtures/device-lifecycle/run"
 import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
@@ -8,6 +8,7 @@ import { interimSnapshot } from "../../../tools/fixtures/interim-conversion/run"
 import { heldReady, copy, createWithdrawnPlaylistHarness, selectPlaylist, submittedPlaylistStage } from "../../../tools/fixtures/withdrawn-document-recovery/run"
 import type { JsonObject } from "../../shared/contracts/json"
 import { stages, openPlaylist, recoverPlaylist, playlistExecution, installedFixture, fixedDocuments, offersPlaylist } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
+import { isJsonObject } from "../../shared/contracts/json"
 
 for (const part of ["document", "history", "corrupt"] as const)
   for (const rejected of [false, true])
@@ -89,7 +90,7 @@ for (const stopping of ["withdrawal", "disposal"] as const)
               local: {
                 ...deps.local,
                 async set(items) {
-                  if (!consentObject(items)) throw new Error("Non-JSON batch")
+                  if (!isJsonObject(items)) throw new Error("Non-JSON batch")
                   writes.push(copy(items))
                   await deps.local.set(items)
                 }

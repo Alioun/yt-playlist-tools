@@ -1,5 +1,5 @@
 import { coversArchivedSource } from "./interim-canonical-authority"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import {
   CONSENT_VERSION,
   DOCUMENT_VERSION,
@@ -137,12 +137,8 @@ export type RecoveryPreparation =
   | RecoveryUnavailable
   | RecoveryRefusal
   | { readonly kind: "failed"; readonly stage: "prepare"; readonly error: unknown }
-
-function object(raw: unknown): raw is JsonObject {
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw) && isJsonValue(raw)
-}
 function json(raw: unknown): JsonObject {
-  if (!object(raw)) throw new TypeError("Recovery requires a JSON object")
+  if (!isJsonObject(raw)) throw new TypeError("Recovery requires a JSON object")
   return detachAgreement(raw)
 }
 function same(a: unknown, b: unknown): boolean {
@@ -205,7 +201,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     const raw = await host.authority.read()
     if (authorityObserved !== undefined && !same(authorityObserved, raw)) authorityRevision++
     authorityObserved = isJsonValue(raw) ? detachAgreement(raw) : null
-    if (!object(raw) || raw.kind !== "ready" || !object(raw.authority)) return { kind: "unavailable" }
+    if (!isJsonObject(raw) || raw.kind !== "ready" || !isJsonObject(raw.authority)) return { kind: "unavailable" }
     const a = raw.authority
     if (
       typeof a.acct !== "string" ||
@@ -228,7 +224,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     if (Array.isArray(raw))
       for (const value of raw) {
         if (
-          !object(value) ||
+          !isJsonObject(value) ||
           typeof value.acct !== "string" ||
           value.signedIn !== true ||
           value.incognito !== false ||
@@ -284,7 +280,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     if (stopped) return stopped
     if (!deps.startup || host.kind !== "fixture") return unavailable("recovery-host")
     const raw = await deps.local.get(null)
-    if (!object(raw)) return unavailable("inventory")
+    if (!isJsonObject(raw)) return unavailable("inventory")
     const records = detachAgreement(raw)
     const beforeSnapshot = blocked()
     if (beforeSnapshot) return beforeSnapshot
@@ -341,7 +337,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
       }
       checkpoint = read.checkpoint
     } else return unavailable("retention")
-    if (records.schema !== STORAGE_SCHEMA_VERSION || !object(records.device)) return unavailable("consent")
+    if (records.schema !== STORAGE_SCHEMA_VERSION || !isJsonObject(records.device)) return unavailable("consent")
     const device = decodeDevice(records.device)
     if (device.consent?.v !== CONSENT_VERSION || device.upgradeNote?.state === "pending") return unavailable("consent")
     let scope: RecoveryScope = { kind: "this-browser" }
@@ -409,7 +405,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
       else delete logical.sync
     }
     const raw = await deps.sync.get()
-    if (!object(raw)) return unavailable("sync-writer-required")
+    if (!isJsonObject(raw)) return unavailable("sync-writer-required")
     const remote = detachAgreement(raw)
     const plan = planSyncWrite({ local: logical, sync: remote, intent: { kind: "changed-batch", documents: [{ key, document: candidate }] } })
     if (plan.kind === "refused") return plan
@@ -454,7 +450,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     }
     try {
       const raw = await deps.local.get(null)
-      if (!object(raw) || host.kind !== "fixture" || !deps.startup) return unconfirmed({ kind: "readback" })
+      if (!isJsonObject(raw) || host.kind !== "fixture" || !deps.startup) return unconfirmed({ kind: "readback" })
       const observed = detachAgreement(raw),
         explicitRaw = await host.snapshot.read()
       if (!isJsonValue(explicitRaw)) return unconfirmed({ kind: "readback" })
@@ -549,7 +545,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         resolutions: [...(previous.resolutions as JsonObject[]), { kind: effect.kind === "playlist-restore" ? "playlist-restored" : "filter-replaced", effect: json(effect) }],
         pending: { kind: "none" }
       }
-      if (!object(completed) || (checkpoint.v === 5 ? readCanonicalAuthorityRecord(completed).kind !== "authority" : readRetainedRecovery(completed).kind !== "recovery"))
+      if (!isJsonObject(completed) || (checkpoint.v === 5 ? readCanonicalAuthorityRecord(completed).kind !== "authority" : readRetainedRecovery(completed).kind !== "recovery"))
         return unavailable("retention")
       const write = await set("record", current, { [interimConversionKey]: completed }, origin, auth, proof)
       if (write.kind !== "resolved" && write.kind !== "rejected") return interrupted(write)
@@ -592,7 +588,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
             activation: current.checkpoint.v === 5 ? "canonical" : "held"
           }
         const canonical = current.retained.canonical
-        if (!object(canonical)) return unavailable("inventory")
+        if (!isJsonObject(canonical)) return unavailable("inventory")
         const initial = observation(recoveryRetained(current.checkpoint), canonical, captureId),
           read = openInterimRecoveryReview(initial).read(initial)
         if (read.kind !== "review") return unavailable("retention")
@@ -637,7 +633,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
             ? { ...previous, resolutions: [...(previous.resolutions as JsonObject[]), receipt] }
             : { v: 4, kind: "retained-interim", basis: { checkpoint: previous, history: current.history }, resolutions: [receipt], pending: { kind: "none" } }
         const checked = readRetainedCheckpoint(completed)
-        if (!object(completed) || (checked.kind !== "recovery" && checked.kind !== "authority")) return unavailable("retention")
+        if (!isJsonObject(completed) || (checked.kind !== "recovery" && checked.kind !== "authority")) return unavailable("retention")
         captures.delete(input.capture)
         return set("record", current, { [interimConversionKey]: completed }, origin, auth.authority, { kind: "discard" }).then((write): RecoveryTransactionResult => {
           if (write.kind !== "resolved" && write.kind !== "rejected") return write
@@ -710,7 +706,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         const at = deps.now(),
           gen = deps.generation(),
           device = decodeDevice(current.records.device)
-        if (!Number.isSafeInteger(at) || at < 0 || typeof gen !== "string" || !gen.trim() || Object.values(current.records).some(value => object(value) && value.gen === gen))
+        if (!Number.isSafeInteger(at) || at < 0 || typeof gen !== "string" || !gen.trim() || Object.values(current.records).some(value => isJsonObject(value) && value.gen === gen))
           return { kind: "refused", reason: "invalid" }
         const after: JsonObject = { ...selected.before, v: DOCUMENT_VERSION, gen, at, by: device.id, data: selected.body }
         const admitted = await admission(current, selected.key, after)
@@ -734,7 +730,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
             ? { ...previous, pending }
             : { v: 4, kind: "retained-interim", basis: { checkpoint: previous, history: current.history }, resolutions: [], pending }
         const checked = readRetainedCheckpoint(accepted)
-        if (!object(accepted) || (checked.kind !== "recovery" && checked.kind !== "authority")) return unavailable("retention")
+        if (!isJsonObject(accepted) || (checked.kind !== "recovery" && checked.kind !== "authority")) return unavailable("retention")
         if (captured.revision !== revision()) return unavailable("stale")
         const write = await set("accept", current, { [interimConversionKey]: accepted }, origin, auth.authority, { kind: "playlist", playlist: selected.playlist })
         if (write.kind !== "resolved" && write.kind !== "rejected") return write
@@ -765,7 +761,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         if ((current.checkpoint.v === 4 || current.checkpoint.v === 5) && current.checkpoint.pending.kind !== "none") return unavailable("pending-recovery")
         const item = detachAgreement(input.item),
           locator = { sourceKey: item.sourceKey, path: item.path }
-        if (!object(current.retained.canonical)) return unavailable("inventory")
+        if (!isJsonObject(current.retained.canonical)) return unavailable("inventory")
         const original = recoveryRetained(current.checkpoint),
           row = selectedFilter(original, current.retained.canonical, locator)
         if (!row) return unavailable("unsupported-item")
@@ -806,7 +802,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         if (current.kind !== "observation") return current
         if (captured.revision !== revision() || !same(current, captured.observation)) return unavailable("stale")
         const item = { sourceKey: captured.item.sourceKey, path: captured.item.path }
-        if (!object(current.retained.canonical)) return unavailable("inventory")
+        if (!isJsonObject(current.retained.canonical)) return unavailable("inventory")
         const selected = replacement(recoveryRetained(current.checkpoint), current.retained.canonical, item)
         if (selected.kind !== "replacement") return selected
         const auth = await fresh(current, origin, selected.key.acct, selected.key.playlist, captured.authority)
@@ -814,7 +810,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         const at = deps.now(),
           gen = deps.generation(),
           device = decodeDevice(current.records.device)
-        if (!Number.isSafeInteger(at) || at < 0 || typeof gen !== "string" || !gen.trim() || Object.values(current.records).some(value => object(value) && value.gen === gen))
+        if (!Number.isSafeInteger(at) || at < 0 || typeof gen !== "string" || !gen.trim() || Object.values(current.records).some(value => isJsonObject(value) && value.gen === gen))
           return { kind: "refused", reason: "invalid" }
         const after: JsonObject = { ...selected.before, v: DOCUMENT_VERSION, gen, at, by: device.id, data: selected.body }
         const admitted = await admission(current, selected.key, after)
@@ -842,7 +838,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
             ? { ...previousRecord, pending: { kind: "filter-replacement", effect } }
             : { v: 4, kind: "retained-interim", basis: { checkpoint: previousRecord, history: current.history }, resolutions: [], pending: { kind: "filter-replacement", effect } }
         const checked = readRetainedCheckpoint(accepted)
-        if ((checked.kind !== "recovery" && checked.kind !== "authority") || !object(accepted)) return unavailable("retention")
+        if ((checked.kind !== "recovery" && checked.kind !== "authority") || !isJsonObject(accepted)) return unavailable("retention")
         if (captured.revision !== revision()) return unavailable("stale")
         const write = await set("accept", current, { [interimConversionKey]: accepted }, origin, auth.authority, { kind: "filter", playlist: selected.key.playlist })
         if (write.kind !== "resolved" && write.kind !== "rejected") return write

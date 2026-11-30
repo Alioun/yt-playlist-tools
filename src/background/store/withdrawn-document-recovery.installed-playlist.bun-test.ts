@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
-import { consentObject, readConsentDevice, sameConsentValue } from "./consent-withdrawal"
+import { readConsentDevice, sameConsentValue } from "./consent-withdrawal"
 import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { heldReady, copy, createWithdrawnPlaylistHarness, selectPlaylist, submittedPlaylistStage } from "../../../tools/fixtures/withdrawn-document-recovery/run"
 import { createInstalledPlaylistInput } from "../../../tools/fixtures/withdrawn-document-recovery/v3-playlist"
@@ -18,6 +18,7 @@ import {
 } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
 import { isAcceptedPlaylistRecord, parseRetainedPlaylistIdentity } from "./withdrawn-document-record"
 import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
+import { isJsonObject } from "../../shared/contracts/json"
 
 for (const images of [
   [false, false],
@@ -138,8 +139,8 @@ test("installed-V3 playlist ledger keeps the accepting agreement and device", as
   await recoverPlaylist(f)
   f.h.get(undefined)
   const raw = copy(f.h.records()[consentJobsKey]),
-    job = consentObject(raw) && Array.isArray(raw.jobs) ? raw.jobs[0] : undefined
-  if (!consentObject(raw) || !consentObject(job) || !consentObject(job.identity)) throw new Error("Missing registered installed-V3 job")
+    job = isJsonObject(raw) && Array.isArray(raw.jobs) ? raw.jobs[0] : undefined
+  if (!isJsonObject(raw) || !isJsonObject(job) || !isJsonObject(job.identity)) throw new Error("Missing registered installed-V3 job")
   const identity = job.identity
   expect(parseConsentJobs(raw)?.jobs[0]?.identity.original).toEqual(basis.agreed.agreement.effect.consent)
   expect(parseConsentJobs(raw)?.retainedDocuments).toHaveLength(1)
@@ -179,19 +180,19 @@ for (const drift of [
     for (const key of ["doc:settings", "doc:setup:BBBBBBBBBBBBBBBB", "schema"]) expect(Object.hasOwn(source.installed, key)).toBe(true)
     f.h.foreign(records => {
       const raw = records.interimConversion
-      const checkpoint = consentObject(raw) && consentObject(raw.basis) && consentObject(raw.basis.checkpoint) ? raw.basis.checkpoint : undefined
-      if (drift === "installed-settings" && consentObject(records["doc:settings"])) records["doc:settings"].extension = "drift"
-      if (drift === "installed-sibling-setup" && consentObject(records["doc:setup:BBBBBBBBBBBBBBBB"])) records["doc:setup:BBBBBBBBBBBBBBBB"].extension = "drift"
+      const checkpoint = isJsonObject(raw) && isJsonObject(raw.basis) && isJsonObject(raw.basis.checkpoint) ? raw.basis.checkpoint : undefined
+      if (drift === "installed-settings" && isJsonObject(records["doc:settings"])) records["doc:settings"].extension = "drift"
+      if (drift === "installed-sibling-setup" && isJsonObject(records["doc:setup:BBBBBBBBBBBBBBBB"])) records["doc:setup:BBBBBBBBBBBBBBBB"].extension = "drift"
       if (drift === "schema") records.schema = 99
       if (drift === "unrelated-canonical") records["doc:filter:BBBBBBBBBBBBBBBB:PL_TWO"] = { v: 1, gen: "foreign", at: 1, by: "foreign-device", data: { mode: "deny", on: false, channels: [] } }
       if (drift === "destination-tombstone") records[`doc:setup:${acct}`] = { v: 1, gen: "deleted", at: 201, by: "synthetic-device", deleted: true }
-      if (drift === "source" && consentObject(records["account:AAAAAAAAAAAAAAAA"])) records["account:AAAAAAAAAAAAAAAA"].extension = "drift"
-      if (drift === "basis-installation" && checkpoint && consentObject(checkpoint.installation)) checkpoint.installation.extension = "drift"
-      if (drift === "uninstalled-basis" && checkpoint && consentObject(checkpoint.installation)) checkpoint.installation.kind = "accepted"
-      if (drift === "basis-agreement" && checkpoint && consentObject(checkpoint.agreed) && consentObject(checkpoint.agreed.agreement)) checkpoint.agreed.agreement.extension = "drift"
-      if (drift === "effect" && consentObject(raw) && consentObject(raw.pending) && consentObject(raw.pending.effect) && consentObject(raw.pending.effect.after)) raw.pending.effect.after.gen = "drift"
-      if (drift === "device-extension" && consentObject(records.device)) records.device.extensionAfterCapture = { full: [false, null] }
-      if (drift === "control-generation" && consentObject(records["consent:state"]) && typeof records["consent:state"].generation === "number") records["consent:state"].generation++
+      if (drift === "source" && isJsonObject(records["account:AAAAAAAAAAAAAAAA"])) records["account:AAAAAAAAAAAAAAAA"].extension = "drift"
+      if (drift === "basis-installation" && checkpoint && isJsonObject(checkpoint.installation)) checkpoint.installation.extension = "drift"
+      if (drift === "uninstalled-basis" && checkpoint && isJsonObject(checkpoint.installation)) checkpoint.installation.kind = "accepted"
+      if (drift === "basis-agreement" && checkpoint && isJsonObject(checkpoint.agreed) && isJsonObject(checkpoint.agreed.agreement)) checkpoint.agreed.agreement.extension = "drift"
+      if (drift === "effect" && isJsonObject(raw) && isJsonObject(raw.pending) && isJsonObject(raw.pending.effect) && isJsonObject(raw.pending.effect.after)) raw.pending.effect.after.gen = "drift"
+      if (drift === "device-extension" && isJsonObject(records.device)) records.device.extensionAfterCapture = { full: [false, null] }
+      if (drift === "control-generation" && isJsonObject(records["consent:state"]) && typeof records["consent:state"].generation === "number") records["consent:state"].generation++
       if (drift === "join") records["pending:sync-join"] = { v: 99 }
       if (drift === "removal") records["pending:account-removal"] = { v: 99 }
     })

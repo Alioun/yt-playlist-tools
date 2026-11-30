@@ -21,8 +21,9 @@ import { readSettingsView } from "../../shared/model/settings-view"
 import { cleanReceivedSetupRemoval } from "./received-setup-removal"
 import { hasExpiryCandidate, planLocalTombstoneExpiry, withoutPushed } from "./tombstone-expiry"
 import { receiveDeliberateReset, receivedResetKey, type ReceivedResetResult } from "./sync-reset-receive"
-import { type SyncEvent, isJsonObject, authority, snapshot, repairedHistory, type Owner } from "./owner-coordinator"
+import { type SyncEvent, authority, snapshot, repairedHistory, type Owner } from "./owner-coordinator"
 import type { SyncAutomaticResult, SyncReceiveKey, SyncReceiveResult, LocalFilterWriter } from "./local-filter-writer"
+import { isJsonObject } from "../../shared/contracts/json"
 
 /** Sync receive: arming sync work, receiving synced documents and tombstones, and a received deliberate reset. */
 export function createOwnerReceive(owner: Owner) {

@@ -1,7 +1,7 @@
 import { decodeDocument, decodeSettings, decodeSetup, DOCUMENT_VERSION, isShortcutId, parseDocumentKey, documentKey, type ShortcutId, type AccountKey } from "../../shared/model"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { objectShape } from "../../shared/contracts/object-shape"
-import { consentObject, isAgreement, readConsentDevice, type Agreement } from "./consent-withdrawal"
+import { isAgreement, readConsentDevice, type Agreement } from "./consent-withdrawal"
 import { sameSyncJson } from "./sync-write-admission"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import type { LocalWriteStorage } from "./local-filter-writer"
@@ -32,7 +32,7 @@ const identityChecks = { v: (v: unknown) => v === 1, kind: (v: unknown) => v ===
 
 function changedEnvelope(before: JsonObject, after: unknown, data: JsonObject, device: string): boolean {
   if (
-    !consentObject(after) ||
+    !isJsonObject(after) ||
     after.v !== DOCUMENT_VERSION ||
     after.by !== device ||
     typeof after.gen !== "string" ||
@@ -55,7 +55,7 @@ function validEffect(record: AcceptedKeySettings): boolean {
   if (consent.kind !== "supported" || consent.device.id !== record.deviceId || !sameSyncJson(consent.device.consent, record.original)) return false
   const rawSettings = before["doc:settings"],
     nextSettings = effect["doc:settings"]
-  if (!consentObject(rawSettings) || !consentObject(rawSettings.data) || !consentObject(nextSettings) || !consentObject(nextSettings.data)) return false
+  if (!isJsonObject(rawSettings) || !isJsonObject(rawSettings.data) || !isJsonObject(nextSettings) || !isJsonObject(nextSettings.data)) return false
   if (decodeDocument(rawSettings, decodeSettings).kind !== "value" || decodeDocument(nextSettings, decodeSettings).kind !== "value") return false
   const old = decodeSettings(rawSettings.data),
     next = decodeSettings(nextSettings.data)
@@ -72,13 +72,13 @@ function validEffect(record: AcceptedKeySettings): boolean {
   for (const [name, raw] of Object.entries(before)) {
     if (!name.startsWith("doc:setup:")) continue
     const key = parseDocumentKey(name)
-    if (!key || key.kind !== "setup" || documentKey(key) !== name || !consentObject(raw)) return false
+    if (!key || key.kind !== "setup" || documentKey(key) !== name || !isJsonObject(raw)) return false
     const decoded = decodeDocument(raw, decodeSetup)
     if (decoded.kind === "deleted") {
       if (Object.hasOwn(effect, name)) return false
       continue
     }
-    if (decoded.kind !== "value" || !consentObject(raw.data) || !consentObject(raw.data.targets)) return false
+    if (decoded.kind !== "value" || !isJsonObject(raw.data) || !isJsonObject(raw.data.targets)) return false
     const target = raw.data.targets[shortcut],
       after = effect[name]
     if (operation === "remove" && target === undefined) {
@@ -86,7 +86,7 @@ function validEffect(record: AcceptedKeySettings): boolean {
       continue
     }
     if (operation === "restore" && after === undefined) continue
-    if ((operation === "restore" && target !== undefined) || !consentObject(after) || !consentObject(after.data) || !consentObject(after.data.targets)) return false
+    if ((operation === "restore" && target !== undefined) || !isJsonObject(after) || !isJsonObject(after.data) || !isJsonObject(after.data.targets)) return false
     const targets = { ...raw.data.targets }
     if (operation === "remove") delete targets[shortcut]
     else {
@@ -100,8 +100,8 @@ function validEffect(record: AcceptedKeySettings): boolean {
   }
   if (Object.keys(effect).length !== expectedNames.size || Object.keys(effect).some(name => !expectedNames.has(name))) return false
   if (Object.hasOwn(effect, "sync")) {
-    if (!consentObject(effect.sync)) return false
-    const oldSync = consentObject(before.sync) ? { ...before.sync } : undefined
+    if (!isJsonObject(effect.sync)) return false
+    const oldSync = isJsonObject(before.sync) ? { ...before.sync } : undefined
     if (oldSync) {
       const nextSync = { ...effect.sync }
       delete oldSync.editedSinceOff
@@ -121,17 +121,17 @@ function validEffect(record: AcceptedKeySettings): boolean {
 
 export function readKeySettingsProgress(raw: unknown): KeySettingsRead {
   if (raw === undefined) return { kind: "absent" }
-  if (consentObject(raw) && typeof raw.v === "number" && raw.v > 1) return { kind: "newer-version" }
+  if (isJsonObject(raw) && typeof raw.v === "number" && raw.v > 1) return { kind: "newer-version" }
   try {
     if (
       !objectShape(raw, { ...identityChecks, state: v => v === "terminal" }) &&
-      !objectShape(raw, { ...identityChecks, state: v => v === "accepted", operation: v => v === "remove" || v === "restore", shortcut: isShortcutId, before: consentObject, effect: consentObject })
+      !objectShape(raw, { ...identityChecks, state: v => v === "accepted", operation: v => v === "remove" || v === "restore", shortcut: isShortcutId, before: isJsonObject, effect: isJsonObject })
     )
       return { kind: "invalid" }
     if (typeof raw.id !== "string" || typeof raw.deviceId !== "string" || !isAgreement(raw.original) || !retiredIds(raw.retired)) return { kind: "invalid" }
     const identity: Identity = { v: 1, kind: "key-settings-progress", id: raw.id, deviceId: raw.deviceId, original: { ...raw.original }, retired: [...raw.retired] }
     if (raw.state === "terminal") return { kind: "valid", record: { ...identity, state: "terminal" } }
-    if (raw.state !== "accepted" || (raw.operation !== "remove" && raw.operation !== "restore") || !isShortcutId(raw.shortcut) || !consentObject(raw.before) || !consentObject(raw.effect))
+    if (raw.state !== "accepted" || (raw.operation !== "remove" && raw.operation !== "restore") || !isShortcutId(raw.shortcut) || !isJsonObject(raw.before) || !isJsonObject(raw.effect))
       return { kind: "invalid" }
     const record: AcceptedKeySettings = { ...identity, state: "accepted", operation: raw.operation, shortcut: raw.shortcut, before: structuredClone(raw.before), effect: structuredClone(raw.effect) }
     return validEffect(record) ? { kind: "valid", record } : { kind: "invalid" }
@@ -163,7 +163,7 @@ async function confirm(deps: CommitDependencies, before: JsonObject, items: Json
   try {
     if (deps.stopped()) return { kind: "unconfirmed", cause: { kind: "authority" } }
     const current = await deps.local.get(null)
-    if (!consentObject(current) || !sameSyncJson(current, before)) return { kind: "unavailable", reason: "stale" }
+    if (!isJsonObject(current) || !sameSyncJson(current, before)) return { kind: "unavailable", reason: "stale" }
     if (deps.stopped()) return { kind: "unconfirmed", cause: { kind: "authority" } }
     let rejected: { readonly error: unknown } | undefined
     try {
@@ -173,8 +173,8 @@ async function confirm(deps: CommitDependencies, before: JsonObject, items: Json
     }
     const observed = await deps.local.get(null)
     if (deps.stopped()) return { kind: "unconfirmed", cause: { kind: "authority" } }
-    if (rejected) return consentObject(observed) && sameSyncJson(observed, before) ? { kind: "failed", stage: "set", error: rejected.error } : { kind: "unconfirmed", cause: { kind: "readback" } }
-    return consentObject(observed) && sameSyncJson(observed, { ...before, ...items }) ? { kind: "committed" } : { kind: "unconfirmed", cause: { kind: "readback" } }
+    if (rejected) return isJsonObject(observed) && sameSyncJson(observed, before) ? { kind: "failed", stage: "set", error: rejected.error } : { kind: "unconfirmed", cause: { kind: "readback" } }
+    return isJsonObject(observed) && sameSyncJson(observed, { ...before, ...items }) ? { kind: "committed" } : { kind: "unconfirmed", cause: { kind: "readback" } }
   } catch (error) {
     return { kind: "unconfirmed", cause: { kind: "read-failed", error } }
   }
@@ -214,8 +214,8 @@ export async function recoverKeySettings(deps: CommitDependencies, expected: Jso
     if (Object.hasOwn(expected, name)) before[name] = expected[name]!
     else delete before[name]
   }
-  const originalDevice = consentObject(record.before.device) ? { ...record.before.device } : undefined
-  const currentDevice = consentObject(expected.device) ? { ...expected.device } : undefined
+  const originalDevice = isJsonObject(record.before.device) ? { ...record.before.device } : undefined
+  const currentDevice = isJsonObject(expected.device) ? { ...expected.device } : undefined
   if (!originalDevice || !currentDevice) return { kind: "unavailable", reason: "stale" }
   delete originalDevice.consent
   delete currentDevice.consent

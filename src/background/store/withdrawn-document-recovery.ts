@@ -1,8 +1,8 @@
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { documentKey } from "../../shared/model"
 import type { Origin } from "../../shared/contracts/results"
 import { agreementOrigin, detachAgreement, type AgreementWrite } from "./consent-agreement"
-import { consentObject, readConsentDevice, sameConsentValue as same, freezeConsentValue, type Agreement } from "./consent-withdrawal"
+import { readConsentDevice, sameConsentValue as same, freezeConsentValue, type Agreement } from "./consent-withdrawal"
 import type { RecoveryHost } from "./interim-recovery-execution"
 import { interimConversionKey, type InterimPersistenceSnapshot } from "./interim-persistence"
 import type { ClaimAuthority } from "./local-claim-writer"
@@ -93,7 +93,7 @@ const exactPlaylist = Symbol("exact-retained-playlist")
 export type ExactRetainedPlaylistPermit = { readonly [exactPlaylist]: true }
 
 function json(raw: unknown): JsonObject {
-  if (!consentObject(raw)) throw new TypeError("Expected complete JSON object")
+  if (!isJsonObject(raw)) throw new TypeError("Expected complete JSON object")
   return detachAgreement(raw)
 }
 function ledgerFor(records: JsonObject, deviceId: string): ConsentJobs {
@@ -353,7 +353,7 @@ class DocumentAttempt<D extends DocumentTypes> {
     if (effect.admission.kind === "off") return
     const remote = await this.deps.readSync(this.permit)
     this.stopped()
-    if (!consentObject(remote)) throw new ObservationError({ kind: "different" })
+    if (!isJsonObject(remote)) throw new ObservationError({ kind: "different" })
     if (this.remote && !same(this.remote, remote)) throw new ObservationError({ kind: "different" })
     this.remote = freezeConsentValue(json(remote))
     validateSyncedDocument(this.observation.records, remote, effect)

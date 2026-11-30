@@ -13,7 +13,7 @@ import {
   type CacheAbsorption
 } from "./playlist-cache"
 import { agreementOrigin } from "./consent-agreement"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 import {
   createProgressPruneClock,
@@ -52,7 +52,7 @@ import {
   type TabProjectionInvalid
 } from "./tab-projection"
 import { pendingAccountRemovalKey } from "./account-removal-record"
-import { isJsonObject, authority, repairedHistory, type SyncEvent, type Owner } from "./owner-coordinator"
+import { authority, repairedHistory, type SyncEvent, type Owner } from "./owner-coordinator"
 import type { UnclaimedDiscard, LocalFilterWriter } from "./local-filter-writer"
 
 type CacheCaptureState = { readonly acct: AccountKey; readonly revision: SessionRevision; readonly device: JsonValue; consumed: boolean }

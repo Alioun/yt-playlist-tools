@@ -1,6 +1,6 @@
-import { sameConsentValue as sameValue, consentObject, isAgreement, type Agreement } from "./consent-withdrawal"
+import { sameConsentValue as sameValue, isAgreement, type Agreement } from "./consent-withdrawal"
 import type { Snapshot } from "../../shared/model/settings-view"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 import { readRetainedInterim, retainedAgreementDevice, type RetainedInterim, type AcceptedRetainedAgreementV2 } from "./interim-persistence"
 import { deriveInterimInstallationEffect, type AcceptedRetainedInstallationV3, type InterimInstallationEffect } from "./interim-installation"
@@ -15,7 +15,7 @@ import {
   type RegisteredDocumentWitness,
   type RetainedPlaylistJobIdentity
 } from "./withdrawn-document-record"
-import { importCounter, importJson, importObject, parseAcceptedSettingsImport } from "./settings-import-persistence"
+import { importCounter, importJson, parseAcceptedSettingsImport } from "./settings-import-persistence"
 
 export const consentJobsKey = "consent:jobs"
 export type RemovalJobIdentity = {
@@ -96,7 +96,7 @@ function exact(raw: JsonObject, keys: readonly string[]): boolean {
 }
 export function parseConsentJobs(raw: unknown): ConsentJobs | undefined {
   if (
-    !consentObject(raw) ||
+    !isJsonObject(raw) ||
     !exact(raw, ["v", "kind", "deviceId", "next", "jobs", ...["retainedV1", "retainedInstallation", "retainedDocuments"].filter(key => Object.hasOwn(raw, key))]) ||
     raw.v !== 1 ||
     raw.kind !== "consent-jobs" ||
@@ -109,7 +109,7 @@ export function parseConsentJobs(raw: unknown): ConsentJobs | undefined {
   const jobs: ConsentJob[] = [],
     occurrences = new Set<number>()
   for (const entry of raw.jobs) {
-    if (!consentObject(entry) || !exact(entry, ["identity", "progress", "permission"]) || !consentObject(entry.identity) || !consentObject(entry.progress) || !consentObject(entry.permission)) return
+    if (!isJsonObject(entry) || !exact(entry, ["identity", "progress", "permission"]) || !isJsonObject(entry.identity) || !isJsonObject(entry.progress) || !isJsonObject(entry.permission)) return
     const id = entry.identity,
       progress = entry.progress,
       permission = entry.permission
@@ -119,7 +119,7 @@ export function parseConsentJobs(raw: unknown): ConsentJobs | undefined {
       !integer(id.occurrence) ||
       id.occurrence >= raw.next ||
       occurrences.has(id.occurrence) ||
-      !consentObject(id.operation) ||
+      !isJsonObject(id.operation) ||
       !exact(id.operation, id.operation.kind === "retained-installation" ? ["kind", "record", "effect"] : ["kind", "record"]) ||
       !isAgreement(id.original)
     )
@@ -137,7 +137,7 @@ export function parseConsentJobs(raw: unknown): ConsentJobs | undefined {
     } else if (id.operation.kind === "retained-agreement") {
       const parsed = readRetainedCheckpoint(id.operation.record)
       if (
-        !consentObject(id.operation.record) ||
+        !isJsonObject(id.operation.record) ||
         parsed.kind !== "agreement" ||
         parsed.checkpoint.agreement.kind !== "accepted" ||
         !sameValue(Object.getOwnPropertyDescriptor(parsed.checkpoint.agreement.effect.device, "id")?.value, id.deviceId) ||
@@ -152,7 +152,7 @@ export function parseConsentJobs(raw: unknown): ConsentJobs | undefined {
       const derived = deriveInterimInstallationEffect(accepted.agreed)
       if (
         derived.kind !== "effect" ||
-        !consentObject(derived.effect) ||
+        !isJsonObject(derived.effect) ||
         !sameValue(derived.effect, id.operation.effect) ||
         !sameValue(record.agreed.agreement.effect.device.id, id.deviceId) ||
         !sameValue(record.agreed.agreement.effect.consent, id.original)
@@ -236,7 +236,7 @@ export function installationIdentity(descriptor: RetainedInstallationDescriptor,
   }
 }
 function parseInstallationProposal(raw: unknown, ledger: ConsentJobs): ConsentRetainedInstallationProposal | undefined {
-  if (!consentObject(raw) || !consentObject(raw.descriptor) || !consentObject(raw.registration)) return
+  if (!isJsonObject(raw) || !isJsonObject(raw.descriptor) || !isJsonObject(raw.registration)) return
   const descriptor = raw.descriptor,
     registration = raw.registration
   if (!exact(descriptor, ["kind", "deviceId", "accepted", "effect"]) || descriptor.kind !== "retained-installation" || descriptor.deviceId !== ledger.deviceId) return
@@ -257,12 +257,7 @@ function parseInstallationProposal(raw: unknown, ledger: ConsentJobs): ConsentRe
   if (!isAcceptedInstallation(descriptor.accepted)) return
   const accepted = descriptor.accepted as unknown as Snapshot<AcceptedRetainedInstallationV3>
   const derived = deriveInterimInstallationEffect(accepted.agreed)
-  if (
-    derived.kind !== "effect" ||
-    !consentObject(derived.effect) ||
-    !sameValue(derived.effect, descriptor.effect) ||
-    !sameValue(descriptor.accepted.agreed.agreement.effect.device.id, ledger.deviceId)
-  )
+  if (derived.kind !== "effect" || !isJsonObject(derived.effect) || !sameValue(derived.effect, descriptor.effect) || !sameValue(descriptor.accepted.agreed.agreement.effect.device.id, ledger.deviceId))
     return
   const checked: RetainedInstallationDescriptor = { kind: "retained-installation", deviceId: ledger.deviceId, accepted: descriptor.accepted, effect: derived.effect }
   if (registration.kind === "unregistered") {
@@ -271,7 +266,7 @@ function parseInstallationProposal(raw: unknown, ledger: ConsentJobs): ConsentRe
       !exact(raw, ["descriptor", "registration", "permission"]) ||
       !exact(registration, ["kind", "expectedNext"]) ||
       !integer(registration.expectedNext) ||
-      !consentObject(permission) ||
+      !isJsonObject(permission) ||
       !exact(permission, ["kind", "generation", "current"]) ||
       (permission.kind !== "prepared" && permission.kind !== "armed") ||
       !integer(permission.generation) ||
@@ -286,15 +281,15 @@ function parseInstallationProposal(raw: unknown, ledger: ConsentJobs): ConsentRe
   }
 }
 export function isV1(raw: unknown): raw is RetainedInterim & JsonObject {
-  return consentObject(raw) && readRetainedInterim(raw).kind === "valid"
+  return isJsonObject(raw) && readRetainedInterim(raw).kind === "valid"
 }
 export function isAcceptedV2(raw: unknown): raw is AcceptedRetainedAgreementV2 & JsonObject {
-  if (!consentObject(raw)) return false
+  if (!isJsonObject(raw)) return false
   const parsed = readRetainedCheckpoint(raw)
   return parsed.kind === "agreement" && parsed.checkpoint.agreement.kind === "accepted"
 }
 function parseV1Proposal(raw: unknown, ledger: ConsentJobs): ConsentRetainedV1Proposal | undefined {
-  if (!consentObject(raw) || !consentObject(raw.descriptor) || !consentObject(raw.registration)) return
+  if (!isJsonObject(raw) || !isJsonObject(raw.descriptor) || !isJsonObject(raw.registration)) return
   const descriptor = raw.descriptor,
     registration = raw.registration,
     under = descriptor.proposedUnder
@@ -302,7 +297,7 @@ function parseV1Proposal(raw: unknown, ledger: ConsentJobs): ConsentRetainedV1Pr
     !exact(descriptor, ["kind", "deviceId", "retained", "accepted", "proposedUnder"]) ||
     descriptor.kind !== "retained-v1-acceptance" ||
     descriptor.deviceId !== ledger.deviceId ||
-    !consentObject(under) ||
+    !isJsonObject(under) ||
     !exact(under, ["generation", "current"]) ||
     !integer(under.generation) ||
     !isAgreement(under.current) ||
@@ -324,7 +319,7 @@ function parseV1Proposal(raw: unknown, ledger: ConsentJobs): ConsentRetainedV1Pr
       !exact(raw, ["descriptor", "registration", "permission"]) ||
       !exact(registration, ["kind", "expectedNext"]) ||
       !integer(registration.expectedNext) ||
-      !consentObject(permission) ||
+      !isJsonObject(permission) ||
       !exact(permission, ["kind", "generation", "current"]) ||
       (permission.kind !== "prepared" && permission.kind !== "armed") ||
       !integer(permission.generation) ||
@@ -368,7 +363,7 @@ export function retainedLedgerFor(records: JsonObject, deviceId: string): Consen
 }
 
 export function isAcceptedInstallation(raw: unknown): raw is AcceptedRetainedInstallationV3 & JsonObject {
-  if (!consentObject(raw)) return false
+  if (!isJsonObject(raw)) return false
   const parsed = readRetainedCheckpoint(raw)
   return parsed.kind === "installation" && parsed.checkpoint.installation.kind === "accepted"
 }
@@ -409,7 +404,7 @@ export function parseRegisteredDocumentWitnesses(raw: unknown, ledger: ConsentJo
   const witnesses: RegisteredDocumentWitness[] = [],
     occurrences = new Set<number>()
   for (const value of raw) {
-    if (!consentObject(value) || !exact(value, ["descriptor", "registration"]) || !consentObject(value.descriptor) || !consentObject(value.registration)) return
+    if (!isJsonObject(value) || !exact(value, ["descriptor", "registration"]) || !isJsonObject(value.descriptor) || !isJsonObject(value.registration)) return
     const d = value.descriptor,
       r = value.registration
     if (
@@ -447,11 +442,11 @@ export type ConsentSettingsImportJob = {
 
 export function parseSettingsImportIdentity(raw: unknown): SettingsImportIdentity | undefined {
   if (
-    !importObject(raw) ||
+    !isJsonObject(raw) ||
     Object.keys(raw).length !== 4 ||
     typeof raw.deviceId !== "string" ||
     !importCounter(raw.occurrence) ||
-    !importObject(raw.operation) ||
+    !isJsonObject(raw.operation) ||
     Object.keys(raw.operation).length !== 2 ||
     raw.operation.kind !== "settings-import"
   )

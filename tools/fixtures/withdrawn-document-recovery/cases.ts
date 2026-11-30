@@ -1,6 +1,5 @@
 // Shared setup for src/background/store/withdrawn-document-recovery.*.bun-test.ts.
 import { createStartingLocalFilterWriter } from "../../../src/background/store/local-filter-writer"
-import { consentObject } from "../../../src/background/store/consent-withdrawal"
 import { recoveryUi } from "../interim-recovery-review/run"
 import {
   createWithdrawnFilterInput,
@@ -16,6 +15,7 @@ import type { JsonObject } from "../../../src/shared/contracts/json"
 import type { RetainedPlaylistExecution } from "../../../src/background/store/withdrawn-document-recovery"
 import { createInstalledPlaylistInput } from "./v3-playlist"
 import type { AcceptedPlaylistRecord } from "../../../src/background/store/withdrawn-document-record"
+import { isJsonObject } from "../../../src/shared/contracts/json"
 
 export const stages = ["register", "prepare", "authorize", "documents", "retire", "record", "done"] as const
 let playlistInput: ReturnType<typeof createWithdrawnPlaylistInput> | undefined
@@ -75,7 +75,7 @@ export function installedBasis(record: AcceptedPlaylistRecord) {
 }
 export function contractCompleted(accepted: AcceptedPlaylistRecord): JsonObject {
   const value: unknown = { ...accepted, resolutions: [...accepted.resolutions, { kind: "playlist-restored", effect: accepted.pending.effect }], pending: { kind: "none" } }
-  if (!consentObject(value)) throw new Error("Completed playlist must be JSON")
+  if (!isJsonObject(value)) throw new Error("Completed playlist must be JSON")
   return value
 }
 export function fixedDocuments(accepted: AcceptedPlaylistRecord): JsonObject {

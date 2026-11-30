@@ -1,6 +1,6 @@
 import type { JsonObject } from "../../../src/shared/contracts/json"
 import { createStartingLocalFilterWriter, StartupReadinessError } from "../../../src/background/store/local-filter-writer"
-import { consentObject, sameConsentValue, readConsentDevice } from "../../../src/background/store/consent-withdrawal"
+import { sameConsentValue, readConsentDevice } from "../../../src/background/store/consent-withdrawal"
 import type { DocumentRecoveryStage } from "../../../src/background/store/withdrawn-document-recovery"
 import { createRecoveryHarness, recoveryAgree, recoveryPrepare, recoveryUi, recoveryAcceptanceFixture, recoverySyncFixture, recoveryEqual } from "../interim-recovery-review/run"
 import { renewWithdrawalAgreement } from "../interim-conversion/run"
@@ -12,6 +12,7 @@ import { globalPlaylistRestoreSelection } from "../interim-recovery-review/run"
 import type { ClaimAuthority } from "../../../src/background/store/local-claim-writer"
 import { isAcceptedFilterRecord, completedFilterRecord, isAcceptedPlaylistRecord, completedPlaylistRecord } from "../../../src/background/store/withdrawn-document-record"
 import { parseConsentJobs } from "../../../src/background/store/consent-jobs"
+import { isJsonObject } from "../../../src/shared/contracts/json"
 
 export type FilterStores = { readonly local: JsonObject; readonly session: JsonObject; readonly sync: JsonObject }
 export function copy<T>(value: T): T {
@@ -96,7 +97,7 @@ export function submittedStage(items: JsonObject): DocumentRecoveryStage {
   }
 }
 export function createWithdrawnFilterHarness(stores: FilterStores) {
-  const syncOn = consentObject(stores.local.device) && stores.local.device.syncOn === true
+  const syncOn = isJsonObject(stores.local.device) && stores.local.device.syncOn === true
   let remote = copy(stores.sync)
   const base = createRecoveryHarness(copy(stores.local), syncOn ? remote : undefined)
   const h = {
@@ -133,7 +134,7 @@ export async function createWithdrawnPlaylistInput(
   const [authorityA, authorityB] = playlistAccounts()
   if (options.siblings) {
     const setup = seed["doc:setup:AAAAAAAAAAAAAAAA"]
-    check(consentObject(setup) && consentObject(setup.data), "Initial A Setup exists")
+    check(isJsonObject(setup) && isJsonObject(setup.data), "Initial A Setup exists")
     seed["doc:setup:BBBBBBBBBBBBBBBB"] = { ...copy(setup), gen: "canonical-setup-B", data: { ...copy(setup.data), label: { name: "Synthetic account B" } } }
   }
   const remote: JsonObject = syncing ? copy(recoverySyncFixture.remoteInventory) : {}
@@ -358,7 +359,7 @@ export async function observeWithdrawnFilterV2() {
       const before = entry.before,
         after = entry.after
       check(
-        consentObject(before) && consentObject(after) && consentObject(before.local) && consentObject(before.session) && consentObject(after.local) && consentObject(after.session),
+        isJsonObject(before) && isJsonObject(after) && isJsonObject(before.local) && isJsonObject(before.session) && isJsonObject(after.local) && isJsonObject(after.session),
         "Withdrawal preserves complete stores"
       )
       event(
@@ -651,7 +652,7 @@ export async function observeWithdrawnFilterV2() {
               local: {
                 ...deps.local,
                 async set(batch) {
-                  check(consentObject(batch), "Stopping batch is complete JSON")
+                  check(isJsonObject(batch), "Stopping batch is complete JSON")
                   writes.push(copy(batch))
                   event("stop-invoked-io", { ...stores(), sync: source.stores.sync }, { label, batch })
                   await deps.local.set(batch)
@@ -765,7 +766,7 @@ export async function observeWithdrawnFilterV2() {
       h = f.h
     if (fault === "repair")
       h.remote(records => {
-        check(consentObject(records["s:settings"]), "Accepted repair exists")
+        check(isJsonObject(records["s:settings"]), "Accepted repair exists")
         records["s:settings"].extension = "composed-negative-drift"
       })
     if (fault === "newer-addressed")
@@ -886,7 +887,7 @@ export async function observeWithdrawnPlaylistV2() {
       const before = entry.before,
         after = entry.after
       check(
-        consentObject(before) && consentObject(after) && consentObject(before.local) && consentObject(before.session) && consentObject(after.local) && consentObject(after.session),
+        isJsonObject(before) && isJsonObject(after) && isJsonObject(before.local) && isJsonObject(before.session) && isJsonObject(after.local) && isJsonObject(after.session),
         "Withdrawal preserves complete stores"
       )
       event(
@@ -1228,7 +1229,7 @@ export async function observeWithdrawnPlaylistV2() {
               local: {
                 ...deps.local,
                 async set(batch) {
-                  check(consentObject(batch), "Stopping playlist batch is complete JSON")
+                  check(isJsonObject(batch), "Stopping playlist batch is complete JSON")
                   writes.push(copy(batch))
                   event("stop-invoked-io", { ...stores(), sync: source.stores.sync }, { label, batch })
                   await deps.local.set(batch)
@@ -1351,7 +1352,7 @@ export async function observeWithdrawnPlaylistV2() {
       h = f.h
     if (fault === "repair")
       h.remote(records => {
-        check(consentObject(records["s:settings"]), "Accepted repair exists")
+        check(isJsonObject(records["s:settings"]), "Accepted repair exists")
         records["s:settings"].extension = "composed-negative-drift"
       })
     if (fault === "newer-addressed")

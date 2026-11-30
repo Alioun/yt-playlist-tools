@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
-import { consentObject, readConsentDevice } from "./consent-withdrawal"
+import { readConsentDevice } from "./consent-withdrawal"
 import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { interimSnapshot } from "../../../tools/fixtures/interim-conversion/run"
 import { heldReady, copy, createWithdrawnPlaylistInput, createWithdrawnPlaylistHarness, selectPlaylist, submittedPlaylistStage } from "../../../tools/fixtures/withdrawn-document-recovery/run"
 import { stages, playlistFixture, openPlaylist, recoverPlaylist, playlistExecution } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
 import { completedPlaylistRecord } from "./withdrawn-document-record"
 import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
+import { isJsonObject } from "../../shared/contracts/json"
 
 for (const syncing of [false, true])
   for (const images of [
@@ -59,7 +60,7 @@ test("playlist equal numeric occurrences retain the actual A prefix and immutabl
 test("playlist current Device extension outside the historical consent projection refuses even before capture", async () => {
   const source = await playlistFixture(),
     stores = copy(source.stores)
-  if (!consentObject(stores.local.device)) throw new Error("Missing Device")
+  if (!isJsonObject(stores.local.device)) throw new Error("Missing Device")
   stores.local.device.addedAfterAcceptance = { nested: [false, null] }
   const f = createWithdrawnPlaylistHarness(stores),
     owner = createStartingLocalFilterWriter(f.h.deps)
@@ -134,7 +135,7 @@ for (const drift of ["repair", "newer-addressed", "quota", "new-debt", "read-fai
     if (drift === "repair")
       h.remote(records => {
         const name = "s:settings"
-        if (!consentObject(records[name])) throw new Error("Missing remote repair document")
+        if (!isJsonObject(records[name])) throw new Error("Missing remote repair document")
         records[name].extension = "remote-drift"
       })
     if (drift === "newer-addressed")

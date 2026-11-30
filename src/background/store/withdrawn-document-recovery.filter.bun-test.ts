@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
 import { createConsentRecovery } from "./consent-recovery"
-import { consentObject, readConsentDevice } from "./consent-withdrawal"
+import { readConsentDevice } from "./consent-withdrawal"
 import { executeExactRetainedFilter, readExactFilterSync, type ExactRetainedFilterPermit, type RetainedFilterExecution } from "./withdrawn-document-recovery"
 import { createStoreLifecycle } from "./store-lifecycle"
 import { createLifecycleHarness, settingsOrigin } from "../../../tools/fixtures/device-lifecycle/run"
@@ -15,6 +15,7 @@ import { readRetainedRecovery } from "./interim-checkpoint"
 import { isAcceptedFilterRecord, completedFilterRecord } from "./withdrawn-document-record"
 import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
 import type { RetainedFilterView } from "./consent-work"
+import { isJsonObject } from "../../shared/contracts/json"
 
 for (const [documentAfter, historyAfter] of [
   [false, false],
@@ -56,7 +57,7 @@ for (const [documentAfter, historyAfter] of [
 test("current Device extension outside the historical consent projection refuses even before capture", async () => {
   const source = await fixture(),
     stores = copy(source.stores)
-  if (!consentObject(stores.local.device)) throw new Error("Missing Device")
+  if (!isJsonObject(stores.local.device)) throw new Error("Missing Device")
   stores.local.device.addedAfterAcceptance = { nested: [false, null] }
   const f = createWithdrawnFilterHarness(stores),
     owner = createStartingLocalFilterWriter(f.h.deps)
@@ -131,7 +132,7 @@ for (const drift of ["repair", "newer-addressed", "quota", "new-debt", "read-fai
     if (drift === "repair")
       h.remote(records => {
         const name = "s:settings"
-        if (!consentObject(records[name])) throw new Error("Missing remote repair document")
+        if (!isJsonObject(records[name])) throw new Error("Missing remote repair document")
         records[name].extension = "remote-drift"
       })
     if (drift === "newer-addressed")
@@ -330,15 +331,15 @@ for (const drift of ["device-extension", "canonical-key", "parent", "history", "
   test(`complete projection refuses ${drift} after capture`, async () => {
     const f = await open()
     f.h.foreign(records => {
-      if (drift === "device-extension" && consentObject(records.device)) records.device.extensionAfterCapture = { full: [false, null] }
+      if (drift === "device-extension" && isJsonObject(records.device)) records.device.extensionAfterCapture = { full: [false, null] }
       if (drift === "canonical-key") records["cache:AAAAAAAAAAAAAAAA"] = { extra: true }
-      if (drift === "parent" && consentObject(records["doc:setup:AAAAAAAAAAAAAAAA"])) records["doc:setup:AAAAAAAAAAAAAAAA"].extension = "drift"
-      if (drift === "history" && consentObject(records.sync)) records.sync.extension = "drift"
-      if (drift === "source" && consentObject(records["account:AAAAAAAAAAAAAAAA"])) records["account:AAAAAAAAAAAAAAAA"].extension = "drift"
-      if (drift === "control-generation" && consentObject(records["consent:state"]) && typeof records["consent:state"].generation === "number") records["consent:state"].generation++
+      if (drift === "parent" && isJsonObject(records["doc:setup:AAAAAAAAAAAAAAAA"])) records["doc:setup:AAAAAAAAAAAAAAAA"].extension = "drift"
+      if (drift === "history" && isJsonObject(records.sync)) records.sync.extension = "drift"
+      if (drift === "source" && isJsonObject(records["account:AAAAAAAAAAAAAAAA"])) records["account:AAAAAAAAAAAAAAAA"].extension = "drift"
+      if (drift === "control-generation" && isJsonObject(records["consent:state"]) && typeof records["consent:state"].generation === "number") records["consent:state"].generation++
       if (drift === "effect" && isAcceptedFilterRecord(records.interimConversion)) {
         const next: unknown = { ...records.interimConversion, pending: { ...records.interimConversion.pending, effect: { ...records.interimConversion.pending.effect, parent: { altered: true } } } }
-        if (!consentObject(next)) throw new Error("Invalid composed negative effect")
+        if (!isJsonObject(next)) throw new Error("Invalid composed negative effect")
         records.interimConversion = next
       }
       if (drift === "join") records["pending:sync-join"] = { v: 99 }
@@ -485,14 +486,14 @@ test("filter ledger rejects missing, duplicated and mismatched immutable registr
   const f = await open()
   await recover(f)
   const raw = copy(f.h.records()[consentJobsKey])
-  if (!consentObject(raw) || !Array.isArray(raw.retainedDocuments) || !Array.isArray(raw.jobs)) throw new Error("Missing filter ledger")
+  if (!isJsonObject(raw) || !Array.isArray(raw.retainedDocuments) || !Array.isArray(raw.jobs)) throw new Error("Missing filter ledger")
   expect(parseConsentJobs(raw)).toBeDefined()
   const missing = copy(raw)
   delete missing.retainedDocuments
   expect(parseConsentJobs(missing)).toBeUndefined()
   expect(parseConsentJobs({ ...raw, retainedDocuments: [...raw.retainedDocuments, ...raw.retainedDocuments] })).toBeUndefined()
   const witness = copy(raw.retainedDocuments[0])
-  if (!consentObject(witness) || !consentObject(witness.registration)) throw new Error("Missing witness")
+  if (!isJsonObject(witness) || !isJsonObject(witness.registration)) throw new Error("Missing witness")
   witness.registration.occurrence = 99
   expect(parseConsentJobs({ ...raw, retainedDocuments: [witness] })).toBeUndefined()
   expect(parseConsentJobs({ ...raw, jobs: [...raw.jobs, ...raw.jobs] })).toBeUndefined()
@@ -658,7 +659,7 @@ test("composed stable completed sibling retains the complete old job and witness
   const previous = await open()
   await recover(previous)
   const raw = copy(previous.h.records()[consentJobsKey])
-  if (!consentObject(raw) || !Array.isArray(raw.jobs) || !Array.isArray(raw.retainedDocuments)) throw new Error("Missing actual completed ledger")
+  if (!isJsonObject(raw) || !Array.isArray(raw.jobs) || !Array.isArray(raw.retainedDocuments)) throw new Error("Missing actual completed ledger")
   const originalJob = copy(raw.jobs[0]),
     originalWitness = copy(raw.retainedDocuments[0]),
     nextInput = await createWithdrawnFilterInput(false, true)
@@ -669,7 +670,7 @@ test("composed stable completed sibling retains the complete old job and witness
   expect(f.view.identity.occurrence).toBe(1)
   expect((await recover(f)).kind).toBe("recovered")
   const final = f.h.records()[consentJobsKey]
-  if (!consentObject(final) || !Array.isArray(final.jobs) || !Array.isArray(final.retainedDocuments)) throw new Error("Missing final ledger")
+  if (!isJsonObject(final) || !Array.isArray(final.jobs) || !Array.isArray(final.retainedDocuments)) throw new Error("Missing final ledger")
   expect(final.jobs[0]).toEqual(originalJob)
   expect(final.retainedDocuments[0]).toEqual(originalWitness)
   expect(final.jobs).toHaveLength(2)
@@ -692,7 +693,7 @@ test("composed active filter occurrence sharing the selected fixed destination s
   previous.h.get(undefined)
   const ledger = copy(previous.h.records()[consentJobsKey]),
     nextInput = await createWithdrawnFilterInput(false, true)
-  if (!consentObject(ledger) || !parseConsentJobs(ledger)) throw new Error("Missing actual active registration")
+  if (!isJsonObject(ledger) || !parseConsentJobs(ledger)) throw new Error("Missing actual active registration")
   await previous.owner.dispose()
   const composed = copy(nextInput.stores)
   composed.local[consentJobsKey] = ledger
@@ -737,7 +738,7 @@ for (const stopping of ["withdrawal", "disposal"] as const)
               local: {
                 ...deps.local,
                 async set(items) {
-                  if (!consentObject(items)) throw new Error("Non-JSON batch")
+                  if (!isJsonObject(items)) throw new Error("Non-JSON batch")
                   writes.push(copy(items))
                   await deps.local.set(items)
                 }

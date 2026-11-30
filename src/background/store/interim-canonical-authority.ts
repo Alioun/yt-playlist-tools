@@ -1,4 +1,4 @@
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { decodeSyncState } from "../../shared/model"
 import type { Snapshot } from "../../shared/model/settings-view"
 import { detachAgreement } from "./consent-agreement"
@@ -81,10 +81,6 @@ export type CanonicalAuthorityResult =
       readonly write: CanonicalAuthorityWrite
       readonly cause: { readonly kind: "authority" | "readback" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown }
     }
-
-function object(raw: unknown): raw is JsonObject {
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw) && isJsonValue(raw)
-}
 function same(a: unknown, b: unknown): boolean {
   return isJsonValue(a) && isJsonValue(b) && sameSyncJson(a, b)
 }
@@ -104,7 +100,7 @@ export function selectRecords(records: Readonly<Record<string, unknown>>, keep: 
 export function classifyRetainedAuthority(records: Readonly<Record<string, unknown>>): RetainedAuthorityClass {
   if (records === null || typeof records !== "object" || Array.isArray(records)) return { kind: "held" }
   if (!Object.keys(records).some(isRetainedMarkerKey)) return { kind: "none" }
-  if (!object(records)) return { kind: "held" }
+  if (!isJsonObject(records)) return { kind: "held" }
   const read = readRetainedCheckpoint(records[interimConversionKey])
   if (read.kind !== "authority" || read.checkpoint.handoff.kind !== "canonical") return { kind: "held" }
   return coversArchivedSource(records, read.checkpoint) ? { kind: "canonical-archive", checkpoint: read.checkpoint } : { kind: "held" }
@@ -125,7 +121,7 @@ export function currentAuthorityAnchor(records: JsonObject): AuthorityAnchorV5 |
   let join: AuthorityAnchorV5["join"] = { kind: "absent" }
   if (Object.hasOwn(records, pendingSyncJoinKey)) {
     const read = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
-    if (read.kind !== "valid" || read.checkpoint.phase !== "off" || !object(records[pendingSyncJoinKey])) return
+    if (read.kind !== "valid" || read.checkpoint.phase !== "off" || !isJsonObject(records[pendingSyncJoinKey])) return
     join = { kind: "off", raw: detachAgreement(records[pendingSyncJoinKey]) }
   }
   return { canonical: selectRecords(records, isInterimCanonicalKey), history: history.history, join }

@@ -8,7 +8,7 @@ import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persiste
 import type { SyncJoinHost } from "./sync-join-execution"
 import { detachAgreement, type AgreementResult, type AgreementReview } from "./consent-agreement"
 import { readFirstEditProvenance } from "./first-edit-provenance"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
 import { sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { AutoAddChoiceChange, AutoAddLifetime } from "../../shared/contracts/auto-add-choice"
@@ -36,10 +36,6 @@ import type { createOwnerInstallation } from "./owner-installation"
 import type { createOwnerJoin } from "./owner-join"
 import type { createOwnerAuthority } from "./owner-authority"
 import type { createOwnerRecovery } from "./owner-recovery"
-
-export function isJsonObject(value: unknown): value is JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
-}
 
 export function hasInterimMarkers(records: Readonly<Record<string, unknown>>): boolean {
   return classifyRetainedAuthority(records).kind === "held"

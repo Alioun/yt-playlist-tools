@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test"
-import { consentObject } from "./consent-withdrawal"
 import { createConsentRecovery } from "./consent-recovery"
 import { executeExactRetainedInstallationAcceptance, type ExactRetainedInstallationAcceptancePermit, executeExactRetainedInstallation } from "./retained-installation-recovery"
 import type { JsonObject } from "../../shared/contracts/json"
@@ -7,6 +6,7 @@ import { renewWithdrawalAgreement, createInterimHarness, interimSnapshot, withdr
 import { interimConversionKey } from "./interim-persistence"
 import { origin, newInstallationOwner, newInstallationInput, completedNewInstallation, rawObject, confirmedInstallationSeed } from "../../../tools/fixtures/consent-recovery/cases"
 import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
+import { isJsonObject } from "../../shared/contracts/json"
 
 test("new installation draft allocates only in the exact two-key acceptance and finishes installed done held", async () => {
   const { before, view, result, states, batches, records } = await completedNewInstallation()
@@ -279,7 +279,7 @@ test("installation acceptance permits are separate one-use references and revoke
       accepted++
       if (!captured) throw Error("Missing acceptance permit")
       expect(await executeExactRetainedInstallationAcceptance(captured, acceptancePorts)).toEqual({ kind: "unavailable", reason: "stale" })
-      if (!consentObject(batch)) throw Error("Invalid batch JSON")
+      if (!isJsonObject(batch)) throw Error("Invalid batch JSON")
       await h.deps.local.set(batch)
     }
   }
@@ -310,7 +310,7 @@ test("installation acceptance permits are separate one-use references and revoke
         },
         setLedger: ledger => h.deps.local.set({ [consentJobsKey]: ledger }),
         async setInstalled(record) {
-          if (!consentObject(record)) throw Error("Invalid receipt")
+          if (!isJsonObject(record)) throw Error("Invalid receipt")
           await h.deps.local.set({ interimConversion: record })
         }
       })

@@ -1,11 +1,11 @@
 import { decodeDocument, decodeSettings, decodeSetup, DOCUMENT_VERSION, parseDocumentKey, documentKey, isShortcutId, type AccountKey, type ShortcutId, type Shortcut } from "../../shared/model"
 import { readSettingsView } from "../../shared/model/settings-view"
-import { type JsonObject } from "../../shared/contracts/json"
+import { type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { isKeySettingChange, type KeySettingChange, type KeySettingAnswer, type KeySettingRefusal } from "../../shared/contracts/key-settings"
 import { conflictObservations, planKeySetting, sameKey } from "./key-settings"
 import { planSyncWrite, sameSyncJson, type SyncWritePlanInput } from "./sync-write-admission"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
-import { consentObject, readConsentDevice } from "./consent-withdrawal"
+import { readConsentDevice } from "./consent-withdrawal"
 import { commitKeySettings, readKeySettingsProgress, keySettingsProgressKey, type AcceptedKeySettings } from "./key-settings-progress"
 import { executeSettingsTransaction, type LocalSettingsWriteResult, type SettingsTransactionDependencies } from "./settings-transaction"
 
@@ -106,7 +106,7 @@ export function createKeySettingsExecution(deps: Dependencies) {
     }
     try {
       const records = await deps.local.get(null)
-      if (deps.disposed() || !consentObject(records)) return refused("unavailable")
+      if (deps.disposed() || !isJsonObject(records)) return refused("unavailable")
       const authority = deps.authority(records),
         consent = readConsentDevice(records),
         currentAuthority = authorityOf(records)
@@ -138,12 +138,12 @@ export function createKeySettingsExecution(deps: Dependencies) {
       const documents: Extract<SyncWritePlanInput["intent"], { kind: "changed-batch" }>["documents"][number][] = []
       function envelope(name: string, data: JsonObject): JsonObject | undefined {
         const raw = records[name]
-        if (!consentObject(raw)) return
+        if (!isJsonObject(raw)) return
         const value = { ...raw, v: DOCUMENT_VERSION, gen: deps.generation(), at: deps.now(), by: authority.kind === "ready" ? authority.device.id : "", data }
         if ("deleted" in value) delete value.deleted
         return value
       }
-      if (!consentObject(settings)) return refused("invalid")
+      if (!isJsonObject(settings)) return refused("invalid")
       const settingDocument = envelope("doc:settings", settings)
       if (!settingDocument) return refused("invalid")
       effect["doc:settings"] = settingDocument
@@ -152,11 +152,11 @@ export function createKeySettingsExecution(deps: Dependencies) {
       for (const [name, raw] of Object.entries(records)) {
         if (!name.startsWith("doc:setup:")) continue
         const key = parseDocumentKey(name)
-        if (!key || key.kind !== "setup" || documentKey(key) !== name || !consentObject(raw)) return refused("invalid")
+        if (!key || key.kind !== "setup" || documentKey(key) !== name || !isJsonObject(raw)) return refused("invalid")
         const decoded = decodeDocument(raw, decodeSetup)
         if (decoded.kind === "newer-version") return refused("update-needed")
         if (decoded.kind === "deleted") continue
-        if (decoded.kind !== "value" || !consentObject(raw.data) || !consentObject(raw.data.targets)) return refused("invalid")
+        if (decoded.kind !== "value" || !isJsonObject(raw.data) || !isJsonObject(raw.data.targets)) return refused("invalid")
         seen.add(key.acct)
         const stored = raw.data.targets[shortcut],
           restore = capture?.targets.find(target => target.acct === key.acct)
@@ -189,7 +189,7 @@ export function createKeySettingsExecution(deps: Dependencies) {
         if (admission.kind === "unavailable") return refused("unavailable")
         if (admission.kind === "refused") return refused(admission.reason)
         if (admission.kind === "planned" && authority.history) {
-          if (!consentObject(records.sync)) return refused("unavailable")
+          if (!isJsonObject(records.sync)) return refused("unavailable")
           const repaired = deps.repairHistory(records.sync, admission.repairs)
           if (repaired) effect.sync = repaired
         }

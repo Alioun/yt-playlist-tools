@@ -15,8 +15,9 @@ import { planSyncWrite, sameSyncJson } from "./sync-write-admission"
 import { projectSyncWrite, readSyncDocument } from "./sync-codec"
 import { readSyncInventory } from "./sync-inventory"
 import { planSupersededChunkCleanup, planSyncTombstoneCleanup } from "./tombstone-expiry"
-import { type SyncEvent, isJsonObject, snapshot, authority, repairedHistory, type Owner } from "./owner-coordinator"
+import { type SyncEvent, snapshot, authority, repairedHistory, type Owner } from "./owner-coordinator"
 import type { SyncFlushResult, FlushSource } from "./local-filter-writer"
+import { isJsonObject } from "../../shared/contracts/json"
 
 function diagnostic(error: unknown): NonNullable<SyncOpaqueWrite["diagnostic"]> {
   if (typeof error === "string") return { name: null, message: error }

@@ -1,7 +1,7 @@
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import { DOCUMENT_VERSION, decodeDocument, decodeSettings, type Device, type Settings } from "../../shared/model"
 import { readSettingsView, type Snapshot } from "../../shared/model/settings-view"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import type { ChangeResult } from "../../shared/contracts/results"
 import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
 import { planSyncWrite, sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
@@ -40,10 +40,6 @@ type SettingsPlanner = (current: Snapshot<Settings>, records: JsonObject) => Set
 
 type SettingsCommit = (records: JsonObject, items: JsonObject) => Promise<LocalSettingsWriteResult>
 
-function jsonObject(value: unknown): value is JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
-}
-
 export async function executeSettingsTransaction(deps: SettingsTransactionDependencies, plan: SettingsPlanner, commit?: SettingsCommit): Promise<LocalSettingsWriteResult> {
   const invalid = { kind: "result", result: { refused: "invalid" } } as const
   const unavailable = { kind: "unavailable", reason: "sync-writer-required" } as const
@@ -55,14 +51,14 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
     const view = readSettingsView(records["doc:settings"])
     if (view.kind === "newer-version") return { kind: "result", result: { refused: "update-needed" } }
     if (view.kind !== "value") return invalid
-    if (!jsonObject(records)) return invalid
+    if (!isJsonObject(records)) return invalid
     const baseline = readSettingsSnapshot(records)
     const planned = plan(view.settings, records)
     if (planned.kind === "unchanged") {
       if (!ready.device.syncOn) return { kind: "unchanged" }
       const complete = await deps.local.get(null)
       if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
-      if (!jsonObject(complete) || !sameSyncJson(readSettingsSnapshot(complete), baseline)) return { kind: "unavailable", reason: "stale" }
+      if (!isJsonObject(complete) || !sameSyncJson(readSettingsSnapshot(complete), baseline)) return { kind: "unavailable", reason: "stale" }
       const admission = planSyncWrite({ local: copyObject(complete), sync: await deps.sync.get(), intent: { kind: "unchanged", key: { kind: "settings" } } })
       if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
       if (admission.kind === "unavailable") return unavailable
@@ -75,20 +71,20 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
     if (ready.device.syncOn) {
       records = await deps.local.get(null)
       if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
-      if (!jsonObject(records) || !sameSyncJson(readSettingsSnapshot(records), baseline)) return { kind: "unavailable", reason: "stale" }
+      if (!isJsonObject(records) || !sameSyncJson(readSettingsSnapshot(records), baseline)) return { kind: "unavailable", reason: "stale" }
     }
     const snapshot = copyObject(records)
     const raw = baseline["doc:settings"]
-    const envelope = { ...(jsonObject(raw) ? raw : {}), v: DOCUMENT_VERSION, gen: deps.generation(), at: deps.now(), by: ready.device.id, data: body.data }
+    const envelope = { ...(isJsonObject(raw) ? raw : {}), v: DOCUMENT_VERSION, gen: deps.generation(), at: deps.now(), by: ready.device.id, data: body.data }
     if ("deleted" in envelope) delete envelope.deleted
-    if (!jsonObject(envelope) || decodeDocument(envelope, decodeSettings).kind !== "value") return invalid
+    if (!isJsonObject(envelope) || decodeDocument(envelope, decodeSettings).kind !== "value") return invalid
     const items: JsonObject = { "doc:settings": envelope }
     if (ready.device.syncOn) {
       const admission = planSyncWrite({ local: snapshot, sync: await deps.sync.get(), intent: { kind: "changed", key: { kind: "settings" }, document: envelope } })
       if (admission.kind === "unavailable") return unavailable
       if (admission.kind === "refused") return { kind: "result", result: { refused: admission.reason } }
       if (admission.kind === "planned" && ready.history) {
-        if (!jsonObject(baseline.sync)) return unavailable
+        if (!isJsonObject(baseline.sync)) return unavailable
         const repaired = deps.repairHistory(baseline.sync, admission.repairs)
         if (repaired) items.sync = repaired
       }
@@ -99,7 +95,7 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
     if (patch.kind === "set") items.sync = patch.sync
     if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
     const before = await deps.local.get(["schema", "device", "sync", "doc:settings"])
-    if (!jsonObject(before) || !sameSyncJson(readSettingsSnapshot(before), baseline)) return { kind: "unavailable", reason: "stale" }
+    if (!isJsonObject(before) || !sameSyncJson(readSettingsSnapshot(before), baseline)) return { kind: "unavailable", reason: "stale" }
     if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
     if (commit) return await commit(copyObject(snapshot), items)
     try {
@@ -110,7 +106,7 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
     try {
       const confirmed = await deps.local.get(["schema", "device", "sync", "doc:settings"])
       if (deps.disposed()) return { kind: "unconfirmed", cause: { kind: "authority" } }
-      if (!jsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items })) return { kind: "unconfirmed", cause: { kind: "readback" } }
+      if (!isJsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items })) return { kind: "unconfirmed", cause: { kind: "readback" } }
       return { kind: "committed" }
     } catch (error) {
       return { kind: "unconfirmed", cause: { kind: "read-failed", error } }

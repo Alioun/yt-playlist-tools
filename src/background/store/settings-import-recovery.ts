@@ -3,10 +3,11 @@ import type { JsonObject } from "../../shared/contracts/json"
 import { agreementOrigin } from "./consent-agreement"
 import { readConsentDevice, type Agreement } from "./consent-withdrawal"
 import { sameSyncJson } from "./sync-write-admission"
-import { importJson, importObject, parseAcceptedSettingsImport, readSettingsImport, settingsImportKey, type AcceptedSettingsImport } from "./settings-import-persistence"
+import { importJson, parseAcceptedSettingsImport, readSettingsImport, settingsImportKey, type AcceptedSettingsImport } from "./settings-import-persistence"
 import type { SettingsImportResult } from "./settings-import-execution"
 import { parseConsentJobs, type ConsentJobs, type ConsentSettingsImportJob, type SettingsImportIdentity } from "./consent-jobs"
 import { classifyConsentWork, type SettingsImportView } from "./consent-work"
+import { isJsonObject } from "../../shared/contracts/json"
 
 export function importJob(ledger: ConsentJobs, occurrence: number): ConsentSettingsImportJob | undefined {
   const job = ledger.jobs.find(entry => entry.identity.occurrence === occurrence)
@@ -50,7 +51,7 @@ export async function recoverSettingsImport(
     const records = await deps.observe(),
       accepted = parseAcceptedSettingsImport(selected.record)
     if (deps.stopped()) return { kind: "unavailable", reason: "disposed" }
-    if (!accepted || !importObject(records) || capture.revision !== deps.revision() || !sameSyncJson(origin, capture.origin) || !sameSyncJson(records, capture.records))
+    if (!accepted || !isJsonObject(records) || capture.revision !== deps.revision() || !sameSyncJson(origin, capture.origin) || !sameSyncJson(records, capture.records))
       return { kind: "unavailable", reason: "stale" }
     const read = readConsentDevice(records)
     if (read.kind !== "supported" || !read.control || read.control.state.kind !== "agreed" || !read.device.consent) return { kind: "refused", reason: "not-agreed" }
@@ -71,15 +72,15 @@ export async function recoverSettingsImport(
       original: accepted.original
     }
     const after = await deps.observe()
-    if (result.kind === "unavailable" && importObject(after) && sameSyncJson(after, records)) return { kind: "unavailable", reason: deps.stopped() ? "disposed" : "stale" }
-    const terminal = importObject(after) && readSettingsImport(after[settingsImportKey])
-    const ledger = importObject(after) && parseConsentJobs(after["consent:jobs"])
+    if (result.kind === "unavailable" && isJsonObject(after) && sameSyncJson(after, records)) return { kind: "unavailable", reason: deps.stopped() ? "disposed" : "stale" }
+    const terminal = isJsonObject(after) && readSettingsImport(after[settingsImportKey])
+    const ledger = isJsonObject(after) && parseConsentJobs(after["consent:jobs"])
     const completed = ledger && importJob(ledger, accepted.occurrence)
     const current = readConsentDevice(after)
     if (
       !deps.stopped() &&
       result.kind === "committed" &&
-      importObject(after) &&
+      isJsonObject(after) &&
       terminal &&
       terminal.kind === "retired" &&
       terminal.receipt.occurrence === accepted.occurrence &&

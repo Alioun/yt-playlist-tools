@@ -57,6 +57,10 @@ export function isJsonValue(value: unknown): value is JsonValue {
   }
 }
 
+export function isJsonObject(value: unknown): value is JsonObject {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
+}
+
 export function parseJsonText(text: unknown): JsonParseResult {
   if (typeof text !== "string") return { ok: false }
   try {

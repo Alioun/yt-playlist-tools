@@ -19,20 +19,12 @@ import {
   type SyncMeta
 } from "../../shared/model"
 import type { JsonObject } from "../../shared/contracts/json"
-import {
-  agreementObject,
-  agreementAccess,
-  detachAgreement,
-  prepareCanonicalAgreement,
-  readCanonicalAgreement,
-  parseAgreementChoice,
-  type PageFeatureId,
-  type AgreementAccess
-} from "./consent-agreement"
+import { agreementAccess, detachAgreement, prepareCanonicalAgreement, readCanonicalAgreement, parseAgreementChoice, type PageFeatureId, type AgreementAccess } from "./consent-agreement"
 import type { MigrationContext } from "./legacy-startup"
 import { readFirstEditProvenance, prepareFirstEditHistory } from "./first-edit-provenance"
 import { sameSyncJson } from "./sync-write-admission"
 import { removalProgressShards } from "./account-removal-record"
+import { isJsonObject } from "../../shared/contracts/json"
 
 export const pendingSyncJoinKey = "pending:sync-join"
 export type SyncJoinSide = "use-synced" | "use-this-browser"
@@ -126,7 +118,7 @@ export type SyncJoinCheckpointV1 = { readonly v: 1 } & JoinCheckpointBody<JoinEf
 export type SyncJoinCheckpointV2 = { readonly v: 2 } & JoinCheckpointBody
 export type SyncJoinCheckpoint = { readonly v: 1 | 2 } & JoinCheckpointBody
 export function joinJson(raw: unknown): JsonObject {
-  if (!agreementObject(raw)) throw new TypeError("Invalid join JSON")
+  if (!isJsonObject(raw)) throw new TypeError("Invalid join JSON")
   return detachAgreement(raw)
 }
 export function joinStored(records: JsonObject, name: string): StoredJoinObject {
@@ -146,7 +138,7 @@ export function joinDocuments(records: JsonObject): JoinDocument[] {
     if (!name.startsWith("doc:")) continue
     const key = parseDocumentKey(name),
       document = records[name]
-    if (!key || documentKey(key) !== name || !agreementObject(document) || !supportedJoinDocument(key, document)) throw new TypeError("Unsupported join inventory")
+    if (!key || documentKey(key) !== name || !isJsonObject(document) || !supportedJoinDocument(key, document)) throw new TypeError("Unsupported join inventory")
     const stamp = decodeStamp(document)
     if (generations.has(stamp.gen)) throw new TypeError("Duplicate join generation")
     generations.add(stamp.gen)
@@ -366,12 +358,12 @@ function exactKeys(raw: JsonObject, keys: readonly string[]) {
   return Object.keys(raw).length === keys.length && keys.every(k => Object.hasOwn(raw, k))
 }
 function stored(raw: unknown): StoredJoinObject | undefined {
-  if (!agreementObject(raw)) return
+  if (!isJsonObject(raw)) return
   if (raw.kind === "absent" && exactKeys(raw, ["kind"])) return { kind: "absent" }
-  if (raw.kind === "present" && agreementObject(raw.value) && exactKeys(raw, ["kind", "value"])) return { kind: "present", value: joinJson(raw.value) }
+  if (raw.kind === "present" && isJsonObject(raw.value) && exactKeys(raw, ["kind", "value"])) return { kind: "present", value: joinJson(raw.value) }
 }
 function key(raw: unknown): DocumentKey | undefined {
-  if (!agreementObject(raw)) return
+  if (!isJsonObject(raw)) return
   if (raw.kind !== "settings" && raw.kind !== "setup" && raw.kind !== "filter") return
   const name = raw.kind === "settings" ? "doc:settings" : raw.kind === "setup" ? `doc:setup:${raw.acct}` : `doc:filter:${raw.acct}:${raw.playlist}`
   const parsed = parseDocumentKey(name)
@@ -382,7 +374,7 @@ function documents(raw: unknown): JoinDocument[] | undefined {
   const records: JsonObject = {},
     result: JoinDocument[] = []
   for (const member of raw) {
-    if (!agreementObject(member) || !exactKeys(member, ["key", "document"]) || !agreementObject(member.document)) return
+    if (!isJsonObject(member) || !exactKeys(member, ["key", "document"]) || !isJsonObject(member.document)) return
     const parsed = key(member.key)
     if (!parsed || Object.hasOwn(records, documentKey(parsed))) return
     records[documentKey(parsed)] = member.document
@@ -392,12 +384,7 @@ function documents(raw: unknown): JoinDocument[] | undefined {
   return result
 }
 function target(raw: unknown, version: 1 | 2): JoinTarget | undefined {
-  if (
-    !agreementObject(raw) ||
-    !exactKeys(raw, ["kind", "metadata"]) ||
-    (raw.kind !== "existing" && raw.kind !== "create" && !(version === 2 && raw.kind === "restore")) ||
-    !agreementObject(raw.metadata)
-  )
+  if (!isJsonObject(raw) || !exactKeys(raw, ["kind", "metadata"]) || (raw.kind !== "existing" && raw.kind !== "create" && !(version === 2 && raw.kind === "restore")) || !isJsonObject(raw.metadata))
     return
   const meta = decodeSyncMeta(raw.metadata)
   if (meta.v !== 1 || meta.reset === true) return
@@ -405,13 +392,7 @@ function target(raw: unknown, version: 1 | 2): JoinTarget | undefined {
   return { kind: raw.kind, metadata: joinJson(raw.metadata) }
 }
 function debt(raw: unknown, version: 1 | 2): JoinOutboundDebt | undefined {
-  if (
-    !agreementObject(raw) ||
-    !exactKeys(raw, ["target", "deviceId", "consent", "selectedDocuments", "outgoing"]) ||
-    typeof raw.deviceId !== "string" ||
-    !raw.deviceId ||
-    !agreementObject(raw.consent)
-  )
+  if (!isJsonObject(raw) || !exactKeys(raw, ["target", "deviceId", "consent", "selectedDocuments", "outgoing"]) || typeof raw.deviceId !== "string" || !raw.deviceId || !isJsonObject(raw.consent))
     return
   const device = decodeDevice({ id: raw.deviceId, consent: raw.consent, syncOn: true })
   if (device.consent?.v !== CONSENT_VERSION || !exactKeys(raw.consent, ["v", "at"])) return
@@ -422,7 +403,7 @@ function debt(raw: unknown, version: 1 | 2): JoinOutboundDebt | undefined {
     seen = new Set<string>()
   const generations = new Map(selected.map(member => [decodeStamp(member.document).gen, member]))
   for (const member of raw.outgoing) {
-    if (!agreementObject(member) || !exactKeys(member, ["key", "remoteBefore", "selected"]) || !agreementObject(member.selected)) return
+    if (!isJsonObject(member) || !exactKeys(member, ["key", "remoteBefore", "selected"]) || !isJsonObject(member.selected)) return
     const parsed = key(member.key),
       before = stored(member.remoteBefore)
     if (!parsed || !before || seen.has(documentKey(parsed)) || !selected.some(x => documentKey(x.key) === documentKey(parsed) && sameSyncJson(x.document, member.selected!))) return
@@ -442,10 +423,9 @@ function debt(raw: unknown, version: 1 | 2): JoinOutboundDebt | undefined {
   return { target: destination, deviceId: device.id, consent: device.consent, selectedDocuments: selected, outgoing }
 }
 function agreement(raw: unknown): JoinAgreementFacts | undefined {
-  if (!agreementObject(raw)) return
+  if (!isJsonObject(raw)) return
   if (raw.kind === "none" && exactKeys(raw, ["kind"])) return { kind: "none" }
-  if ((raw.kind !== "first-run" && raw.kind !== "upgrade-note") || !agreementAccess(raw.access) || !agreementObject(raw.consent) || !agreementObject(raw.context) || !Array.isArray(raw.selected))
-    return
+  if ((raw.kind !== "first-run" && raw.kind !== "upgrade-note") || !agreementAccess(raw.access) || !isJsonObject(raw.consent) || !isJsonObject(raw.context) || !Array.isArray(raw.selected)) return
   const choice = parseAgreementChoice({ kind: raw.kind, selected: raw.selected, syncOn: false, ...(raw.kind === "upgrade-note" ? { percentage: raw.percentage! } : {}) })
   if (choice.kind !== "first-run" && choice.kind !== "upgrade-note") return
   const reserved = stored(raw.reservedUnclaimed),
@@ -466,17 +446,17 @@ function agreement(raw: unknown): JoinAgreementFacts | undefined {
     context.at < 0 ||
     typeof context.shortcutId !== "string" ||
     !/^[A-Za-z0-9_-]{6}$/.test(context.shortcutId) ||
-    !agreementObject(context.platform) ||
+    !isJsonObject(context.platform) ||
     !["chrome", "firefox"].includes(String(context.platform.browser)) ||
     !["macos", "windows", "linux"].includes(String(context.platform.os)) ||
     !Array.isArray(context.commands) ||
-    !context.commands.every(x => agreementObject(x) && typeof x.command === "string" && isKey(x.key))
+    !context.commands.every(x => isJsonObject(x) && typeof x.command === "string" && isKey(x.key))
   )
     return
   const consent = decodeDevice({ id: context.deviceId, consent: raw.consent, syncOn: false }).consent
   if (consent?.v !== CONSENT_VERSION || !exactKeys(raw.consent, ["v", "at"])) return
   const platform = context.platform
-  if (!agreementObject(platform) || (platform.browser !== "chrome" && platform.browser !== "firefox") || (platform.os !== "macos" && platform.os !== "windows" && platform.os !== "linux")) return
+  if (!isJsonObject(platform) || (platform.browser !== "chrome" && platform.browser !== "firefox") || (platform.os !== "macos" && platform.os !== "windows" && platform.os !== "linux")) return
   const migration: MigrationContext = {
     deviceId: context.deviceId,
     settingsGen: context.settingsGen,
@@ -484,7 +464,7 @@ function agreement(raw: unknown): JoinAgreementFacts | undefined {
     shortcutId: context.shortcutId,
     platform: { browser: platform.browser, os: platform.os },
     commands: context.commands.map(x => {
-      if (!agreementObject(x) || typeof x.command !== "string" || !isKey(x.key)) throw new TypeError("Invalid command")
+      if (!isJsonObject(x) || typeof x.command !== "string" || !isKey(x.key)) throw new TypeError("Invalid command")
       return { command: x.command, key: detachAgreement(x.key) }
     })
   }
@@ -494,7 +474,7 @@ function agreement(raw: unknown): JoinAgreementFacts | undefined {
     : { kind: choice.kind, selected: choice.selected, percentage: choice.percentage, access: detachAgreement(raw.access), consent, context: migration, reservedUnclaimed: reserved }
 }
 function reconcileEffect(raw: JsonObject, device: StoredJoinObject, history: StoredJoinObject): ReconcileEffect | undefined {
-  if (!agreementObject(raw.basis) || !exactKeys(raw.basis, ["kind", "priorDebt", "localDocuments", "remoteDocuments", "metadataBefore"]) || raw.basis.kind !== "outbound-drift") return
+  if (!isJsonObject(raw.basis) || !exactKeys(raw.basis, ["kind", "priorDebt", "localDocuments", "remoteDocuments", "metadataBefore"]) || raw.basis.kind !== "outbound-drift") return
   const prior = debt(raw.basis.priorDebt, 2),
     local = documents(raw.basis.localDocuments),
     remote = documents(raw.basis.remoteDocuments),
@@ -503,7 +483,7 @@ function reconcileEffect(raw: JsonObject, device: StoredJoinObject, history: Sto
   const clearProgress: { acct: AccountKey; shard: ProgressShard }[] = [],
     seen = new Set<string>()
   for (const member of raw.clearProgress) {
-    if (!agreementObject(member) || !exactKeys(member, ["acct", "shard"]) || !isAccountKey(member.acct)) return
+    if (!isJsonObject(member) || !exactKeys(member, ["acct", "shard"]) || !isAccountKey(member.acct)) return
     const shard = removalProgressShards.find(x => x === member.shard),
       name = `${member.acct}:${member.shard}`
     if (shard === undefined || seen.has(name)) return
@@ -521,8 +501,8 @@ function reconcileEffect(raw: JsonObject, device: StoredJoinObject, history: Sto
     history,
     clearProgress,
     suppress(parsed, original) {
-      const fixed = fixedDocuments.find(x => agreementObject(x) && agreementObject(x.key) && sameSyncJson(x.key, joinJson(parsed)))
-      if (!agreementObject(fixed) || !agreementObject(fixed.after)) throw new TypeError("Missing reconciliation suppression")
+      const fixed = fixedDocuments.find(x => isJsonObject(x) && isJsonObject(x.key) && sameSyncJson(x.key, joinJson(parsed)))
+      if (!isJsonObject(fixed) || !isJsonObject(fixed.after)) throw new TypeError("Missing reconciliation suppression")
       const stamp = decodeStamp(fixed.after),
         expected: JsonObject = { ...original, ...stamp, v: 1, deleted: true }
       delete expected.data
@@ -536,13 +516,13 @@ function reconcileEffect(raw: JsonObject, device: StoredJoinObject, history: Sto
 }
 function effect(raw: unknown, version: 1 | 2): AcceptedJoinEffect | undefined {
   if (
-    !agreementObject(raw) ||
-    !agreementObject(raw.device) ||
-    !agreementObject(raw.history) ||
+    !isJsonObject(raw) ||
+    !isJsonObject(raw.device) ||
+    !isJsonObject(raw.history) ||
     !exactKeys(raw.device, ["before", "after"]) ||
     !exactKeys(raw.history, ["before", "after"]) ||
-    !agreementObject(raw.device.after) ||
-    !agreementObject(raw.history.after)
+    !isJsonObject(raw.device.after) ||
+    !isJsonObject(raw.history.after)
   )
     return
   const deviceBefore = stored(raw.device.before),
@@ -555,7 +535,7 @@ function effect(raw: unknown, version: 1 | 2): AcceptedJoinEffect | undefined {
   if (historyBefore.kind === "present" && readFirstEditProvenance({ kind: "present", raw: historyBefore.value }).kind === "invalid") return
   if (raw.kind === "reconcile") return version === 2 ? reconcileEffect(raw, deviceBefore, historyBefore) : undefined
   if (raw.kind === "cancel") {
-    if (!exactKeys(raw, ["kind", "unfinishedTarget", "device", "history"]) || deviceBefore.kind !== "present" || historyBefore.kind !== "present" || !agreementObject(raw.unfinishedTarget)) return
+    if (!exactKeys(raw, ["kind", "unfinishedTarget", "device", "history"]) || deviceBefore.kind !== "present" || historyBefore.kind !== "present" || !isJsonObject(raw.unfinishedTarget)) return
     const unfinished = raw.unfinishedTarget
     if (
       (unfinished.kind !== "none" && unfinished.kind !== "present") ||
@@ -574,7 +554,7 @@ function effect(raw: unknown, version: 1 | 2): AcceptedJoinEffect | undefined {
   if (
     raw.kind !== "join" ||
     !exactKeys(raw, ["kind", "selection", "agreement", "device", "history", "documents", "clearProgress", "removedAccounts", "debt"]) ||
-    !agreementObject(raw.selection) ||
+    !isJsonObject(raw.selection) ||
     !exactKeys(raw.selection, ["localDocuments", "remoteDocuments", "decision"])
   )
     return
@@ -583,7 +563,7 @@ function effect(raw: unknown, version: 1 | 2): AcceptedJoinEffect | undefined {
     decision = raw.selection.decision,
     facts = agreement(raw.agreement),
     outgoing = debt(raw.debt, version)
-  if (!local || !remote || !facts || !outgoing || !agreementObject(decision)) return
+  if (!local || !remote || !facts || !outgoing || !isJsonObject(decision)) return
   let selection: JoinSelectionFacts
   if (decision.kind === "explicit" && exactKeys(decision, ["kind", "side"]) && (decision.side === "use-synced" || decision.side === "use-this-browser"))
     selection = { localDocuments: local, remoteDocuments: remote, decision: { kind: decision.kind, side: decision.side } }
@@ -611,7 +591,7 @@ function effect(raw: unknown, version: 1 | 2): AcceptedJoinEffect | undefined {
   allGenerations.add(targetId)
   if (historyBefore.kind === "present" && typeof historyBefore.value.joined === "string") allGenerations.add(historyBefore.value.joined)
   for (const member of raw.documents) {
-    if (!agreementObject(member) || !exactKeys(member, ["key", "before", "after"]) || !agreementObject(member.after)) return
+    if (!isJsonObject(member) || !exactKeys(member, ["key", "before", "after"]) || !isJsonObject(member.after)) return
     const parsed = key(member.key),
       before = stored(member.before)
     if (!parsed || !before || names.has(documentKey(parsed)) || !supportedJoinDocument(parsed, member.after)) return
@@ -683,7 +663,7 @@ function effect(raw: unknown, version: 1 | 2): AcceptedJoinEffect | undefined {
     cleared = new Set<string>()
   for (const member of raw.clearProgress) {
     if (
-      !agreementObject(member) ||
+      !isJsonObject(member) ||
       !exactKeys(member, ["acct", "shard"]) ||
       !isAccountKey(member.acct) ||
       typeof member.shard !== "number" ||
@@ -716,7 +696,7 @@ export function readSyncJoinCheckpoint(
   | { readonly kind: "newer-version"; readonly version: number }
   | { readonly kind: "valid"; readonly checkpoint: SyncJoinCheckpoint; readonly raw: JsonObject } {
   if (raw === undefined) return { kind: "absent" }
-  if (!agreementObject(raw) || typeof raw.v !== "number" || !Number.isSafeInteger(raw.v)) return { kind: "invalid" }
+  if (!isJsonObject(raw) || typeof raw.v !== "number" || !Number.isSafeInteger(raw.v)) return { kind: "invalid" }
   if (raw.v > 2) return { kind: "newer-version", version: raw.v }
   if ((raw.v !== 1 && raw.v !== 2) || raw.kind !== "sync-join") return { kind: "invalid" }
   try {
@@ -743,7 +723,7 @@ export function readSyncJoinCheckpoint(
       const fixed = debt(raw.debt, v)
       if (fixed) checkpoint = { v, kind: "sync-join", phase: "outbound", debt: fixed }
     }
-    if (raw.phase === "choice" && (raw.lastJoined === null || (typeof raw.lastJoined === "string" && raw.lastJoined)) && agreementObject(raw.observedMetadata) && agreementObject(raw.suspended)) {
+    if (raw.phase === "choice" && (raw.lastJoined === null || (typeof raw.lastJoined === "string" && raw.lastJoined)) && isJsonObject(raw.observedMetadata) && isJsonObject(raw.suspended)) {
       const meta = decodeSyncMeta(raw.observedMetadata),
         suspended = raw.suspended
       if (meta.v !== 1 || meta.reset === true) return { kind: "invalid" }

@@ -21,7 +21,7 @@ import {
   type Setup,
   LAST_ACCOUNT_KEY
 } from "../../shared/model"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import type { ImportPlan } from "../../shared/settings-file"
 import { filterShape, settingsShape, setupShape, type project } from "../../shared/settings-file/shape"
 import { planSetupRemoval, type SetupRemoval } from "./accounts"
@@ -78,10 +78,6 @@ export type SettingsImportPlanResult =
   | SettingsImportPlan
   | { readonly kind: "refused"; readonly reason: "invalid" | "update-needed" | "sync-full" }
   | { readonly kind: "unavailable"; readonly reason: "inventory" | "device" | "history" | "session" | "sync-facts" | "stamp" }
-
-function object(raw: unknown): raw is JsonObject {
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw) && isJsonValue(raw)
-}
 function copy(value: JsonValue): JsonValue {
   if (value === null || typeof value !== "object") return value
   return Array.isArray(value) ? value.map(copy) : copyObject(value)
@@ -103,8 +99,8 @@ function replaceKnown(shape: BodyShape, before: JsonValue | undefined, incoming:
     case "dictionary":
       return incoming
     case "object": {
-      if (!object(incoming)) throw new TypeError("Import object body")
-      const previous = object(before) ? before : {},
+      if (!isJsonObject(incoming)) throw new TypeError("Import object body")
+      const previous = isJsonObject(before) ? before : {},
         result = { ...previous, ...incoming }
       for (const [key, child] of Object.entries(shape.fields)) {
         if (!Object.hasOwn(incoming, key)) {
@@ -125,8 +121,8 @@ function replaceKnown(shape: BodyShape, before: JsonValue | undefined, incoming:
         const old =
           shape.item.kind === "channel" && Array.isArray(row)
             ? previous.find(candidate => Array.isArray(candidate) && candidate[0] === row[0])
-            : identity !== null && object(row)
-              ? previous.find(candidate => object(candidate) && candidate[identity] === row[identity])
+            : identity !== null && isJsonObject(row)
+              ? previous.find(candidate => isJsonObject(candidate) && candidate[identity] === row[identity])
               : undefined
         return replaceKnown(shape.item, old, row)
       })
@@ -166,7 +162,7 @@ function prepare(input: PrepareBodyInput, previous: Presence): JsonObject | unde
 
 export function planSettingsImport(input: SettingsImportPlanInput): SettingsImportPlanResult {
   const invalid = { kind: "refused", reason: "invalid" } satisfies SettingsImportPlanResult
-  if (!object(input.local) || !object(input.session) || Object.keys(Object.prototype).length > 0) return { kind: "unavailable", reason: "inventory" }
+  if (!isJsonObject(input.local) || !isJsonObject(input.session) || Object.keys(Object.prototype).length > 0) return { kind: "unavailable", reason: "inventory" }
   if (
     input.parsed.kind !== "import-plan" ||
     input.parsed.provenance !== "fresh-edit-required" ||
@@ -181,7 +177,7 @@ export function planSettingsImport(input: SettingsImportPlanInput): SettingsImpo
   const ready = readConsentDevice(local)
   if (ready.kind !== "supported") return { kind: "unavailable", reason: "device" }
   const deviceId = ready.device.id
-  if (ready.device.syncOn !== (input.sync.kind === "on") || (input.sync.kind === "on" && !object(input.sync.records))) return { kind: "unavailable", reason: "sync-facts" }
+  if (ready.device.syncOn !== (input.sync.kind === "on") || (input.sync.kind === "on" && !isJsonObject(input.sync.records))) return { kind: "unavailable", reason: "sync-facts" }
   if (!Number.isSafeInteger(input.at) || input.at < 0) return { kind: "unavailable", reason: "stamp" }
   const sync: ImportSyncFacts = input.sync.kind === "off" ? { kind: "off" } : { kind: "on", records: copyObject(input.sync.records) }
   let joined: string | null = null
@@ -226,7 +222,7 @@ export function planSettingsImport(input: SettingsImportPlanInput): SettingsImpo
       let before: Presence = { kind: "absent" }
       if (Object.hasOwn(local, name)) {
         const raw = local[name]
-        if (!object(raw)) return { kind: "unavailable", reason: "inventory" }
+        if (!isJsonObject(raw)) return { kind: "unavailable", reason: "inventory" }
         const decoded = supported(key, raw)
         if (decoded.kind === "newer-version") return { kind: "refused", reason: "update-needed" }
         if (decoded.kind !== "value" && decoded.kind !== "deleted") return { kind: "unavailable", reason: "inventory" }
@@ -240,8 +236,8 @@ export function planSettingsImport(input: SettingsImportPlanInput): SettingsImpo
   }
 
   const generations = new Set<string>()
-  for (const [name, value] of Object.entries(local)) if (parseDocumentKey(name) && object(value) && typeof value.gen === "string") generations.add(value.gen)
-  if (sync.kind === "on") for (const [name, value] of Object.entries(sync.records)) if (name.startsWith("s:") && object(value) && typeof value.gen === "string") generations.add(value.gen)
+  for (const [name, value] of Object.entries(local)) if (parseDocumentKey(name) && isJsonObject(value) && typeof value.gen === "string") generations.add(value.gen)
+  if (sync.kind === "on") for (const [name, value] of Object.entries(sync.records)) if (name.startsWith("s:") && isJsonObject(value) && typeof value.gen === "string") generations.add(value.gen)
   function put(key: DocumentKey, before: Presence, data: JsonObject | null): Put | undefined {
     let gen: string
     try {
@@ -346,13 +342,15 @@ export function planSettingsImport(input: SettingsImportPlanInput): SettingsImpo
       if (admission.kind === "refused") return admission
       if (admission.kind !== "planned") return { kind: "unavailable", reason: "sync-facts" }
       syncPlan = { kind: "on", admission }
-      if (!object(effectiveHistory) || !object(effectiveHistory.pushed)) return { kind: "unavailable", reason: "history" }
+      if (!isJsonObject(effectiveHistory) || !isJsonObject(effectiveHistory.pushed)) return { kind: "unavailable", reason: "history" }
       effectiveHistory = { ...effectiveHistory, pushed: { ...effectiveHistory.pushed, ...Object.fromEntries(admission.repairs.map(record => [record.name, record.gen])) } }
     }
     const preparedHistory = prepareFirstEditHistory({ history: Object.hasOwn(local, "sync") ? { kind: "present", raw: effectiveHistory } : { kind: "absent" }, syncOn: sync.kind === "on" })
     if (preparedHistory.kind === "unavailable") return { kind: "unavailable", reason: "history" }
     const history: SettingsImportPlan["documents"]["history"] =
-      preparedHistory.kind === "unchanged" && syncPlan.kind === "on" && syncPlan.admission.repairs.length > 0 && object(effectiveHistory) ? { kind: "set", sync: effectiveHistory } : preparedHistory
+      preparedHistory.kind === "unchanged" && syncPlan.kind === "on" && syncPlan.admission.repairs.length > 0 && isJsonObject(effectiveHistory)
+        ? { kind: "set", sync: effectiveHistory }
+        : preparedHistory
     const expectedLocal = copyObject(local)
     for (const change of changes) {
       const name = documentKey(change.key)

@@ -1,6 +1,6 @@
 import { classifyRetainedAuthority, archivedKeys } from "./interim-canonical-authority"
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION, DecodeError, decodeDevice, type ClaimNotice } from "../../shared/model"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import type { Origin } from "../../shared/contracts/results"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { LocalWriteStorage } from "./local-filter-writer"
@@ -25,10 +25,6 @@ export type ClaimNoticeAcknowledgement =
   | { readonly kind: "unavailable"; readonly reason: "startup" | "newer-layout" | "stale" | "consent" | "upgrade-note" }
   | { readonly kind: "failed"; readonly stage: "before-set" | "set-not-observed"; readonly error: unknown }
   | { readonly kind: "unconfirmed"; readonly write: NoticeWriteObservation; readonly cause: { readonly kind: "readback" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown } }
-
-function jsonObject(value: unknown): value is JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
-}
 
 function copy(value: JsonValue): JsonValue {
   if (value === null || typeof value !== "object") return value
@@ -67,7 +63,7 @@ export function projectClaimNotice(input: { readonly records: Readonly<Record<st
     if (records.schema !== STORAGE_SCHEMA_VERSION || retained.kind === "held" || LEGACY_DELETE_KEYS.some(key => Object.hasOwn(records, key) && !exempt.has(key)))
       return { kind: "unavailable", reason: "startup" }
     if (!Object.hasOwn(records, "device")) return { kind: "held", reason: "consent" }
-    if (!jsonObject(records.device)) return { kind: "invalid", field: "device" }
+    if (!isJsonObject(records.device)) return { kind: "invalid", field: "device" }
     let device
     try {
       device = decodeDevice(copyObject(records.device))
@@ -94,7 +90,7 @@ export async function executeClaimNoticeAcknowledgement(deps: {
   const invalid = { kind: "refused", reason: "invalid" } as const
   const stale = { kind: "unavailable", reason: "stale" } as const
   try {
-    if (!jsonObject(deps.expected)) return invalid
+    if (!isJsonObject(deps.expected)) return invalid
     const expectedNotice = copyObject(deps.expected)
     try {
       decodeDevice({ id: "notice-validation", claimNotice: expectedNotice })
@@ -109,14 +105,14 @@ export async function executeClaimNoticeAcknowledgement(deps: {
     if (view.kind === "invalid") return invalid
     if (view.kind === "unavailable" || view.kind === "held") return { kind: "unavailable", reason: view.reason }
     if (view.kind === "empty") return { kind: "unchanged", reason: "empty" }
-    if (!jsonObject(loaded) || !jsonObject(loaded.device)) return invalid
+    if (!isJsonObject(loaded) || !isJsonObject(loaded.device)) return invalid
     const baseline = copyObject(loaded)
     if (!sameSyncJson(view.notice, expectedNotice)) return { kind: "unchanged", reason: "different-notice" }
     const nextRawDevice = { ...copyObject(loaded.device), claimNotice: null }
     const expected = { ...baseline, device: nextRawDevice }
     const preflight = await deps.local.get(null)
     if (deps.isStopped()) return stale
-    if (!jsonObject(preflight) || !sameSyncJson(preflight, baseline)) return stale
+    if (!isJsonObject(preflight) || !sameSyncJson(preflight, baseline)) return stale
     let write: NoticeWriteObservation
     try {
       await deps.local.set({ device: nextRawDevice })
@@ -129,8 +125,8 @@ export async function executeClaimNoticeAcknowledgement(deps: {
     try {
       const readback = await deps.local.get(null)
       if (deps.isStopped()) return unconfirmed({ kind: "stopped" })
-      if (jsonObject(readback) && sameSyncJson(readback, expected)) return { kind: "committed", write }
-      if (write.kind === "rejected" && jsonObject(readback) && sameSyncJson(readback, baseline)) return { kind: "failed", stage: "set-not-observed", error: write.error }
+      if (isJsonObject(readback) && sameSyncJson(readback, expected)) return { kind: "committed", write }
+      if (write.kind === "rejected" && isJsonObject(readback) && sameSyncJson(readback, baseline)) return { kind: "failed", stage: "set-not-observed", error: write.error }
       return unconfirmed({ kind: "readback" })
     } catch (error) {
       return unconfirmed({ kind: "read-failed", error })

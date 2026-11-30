@@ -22,7 +22,8 @@ import type { JsonObject } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 import { pendingAccountRemovalKey } from "./account-removal-record"
 import type { UiOrigin, LocalFilterWriter } from "./local-filter-writer"
-import { snapshot, isJsonObject, type Owner } from "./owner-coordinator"
+import { snapshot, type Owner } from "./owner-coordinator"
+import { isJsonObject } from "../../shared/contracts/json"
 
 type JoinCapture = {
   readonly origin: JsonObject

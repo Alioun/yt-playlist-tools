@@ -14,7 +14,7 @@ import {
   type DocumentKey,
   type Tombstone
 } from "../../shared/model"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 
 export type AccountDocumentKey = Extract<DocumentKey, { kind: "setup" | "filter" }>
@@ -32,12 +32,8 @@ type RemovalIdentity = { readonly v: 1; readonly kind: "account-remove"; readonl
 export type PendingAccountRemoval = RemovalIdentity &
   ({ readonly mode: "local"; readonly documents: BeforeDocuments } | { readonly mode: "synced"; readonly joined: string; readonly documents: AfterDocuments })
 
-function object(raw: unknown): raw is JsonObject {
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw) && isJsonValue(raw)
-}
-
 function accountDocumentKey(raw: unknown): AccountDocumentKey | undefined {
-  if (!object(raw) || !isAccountKey(raw.acct)) return
+  if (!isJsonObject(raw) || !isAccountKey(raw.acct)) return
   if (raw.kind === "setup" && Object.keys(raw).length === 2) return { kind: "setup", acct: raw.acct }
   if (raw.kind === "filter" && isPlaylistId(raw.playlist) && Object.keys(raw).length === 3) return { kind: "filter", acct: raw.acct, playlist: raw.playlist }
 }
@@ -48,13 +44,13 @@ function supported(key: AccountDocumentKey, raw: JsonObject) {
 
 export function parsePendingAccountRemoval(raw: unknown): { readonly record: PendingAccountRemoval; readonly raw: JsonObject } | undefined {
   if (
-    !object(raw) ||
+    !isJsonObject(raw) ||
     raw.v !== 1 ||
     raw.kind !== "account-remove" ||
     !isAccountKey(raw.acct) ||
     typeof raw.deviceId !== "string" ||
     raw.deviceId.length === 0 ||
-    !object(raw.consent) ||
+    !isJsonObject(raw.consent) ||
     raw.consent.v !== CONSENT_VERSION ||
     typeof raw.consent.at !== "number" ||
     !Number.isSafeInteger(raw.consent.at) ||
@@ -72,7 +68,13 @@ export function parsePendingAccountRemoval(raw: unknown): { readonly record: Pen
   let firstBefore: Before<SetupKey> | undefined, firstAfter: After<SetupKey> | undefined
   try {
     for (const [index, member] of raw.documents.entries()) {
-      if (!object(member) || !object(member.key) || !object(member.before) || Object.keys(member).some(key => !["key", "before", ...(raw.mode === "synced" ? ["after"] : [])].includes(key))) return
+      if (
+        !isJsonObject(member) ||
+        !isJsonObject(member.key) ||
+        !isJsonObject(member.before) ||
+        Object.keys(member).some(key => !["key", "before", ...(raw.mode === "synced" ? ["after"] : [])].includes(key))
+      )
+        return
       const key = accountDocumentKey(member.key)
       if (!key || key.acct !== raw.acct || !sameSyncJson(key, member.key) || (index === 0 ? key.kind !== "setup" : key.kind !== "filter")) return
       const name = documentKey(key),
@@ -82,7 +84,7 @@ export function parsePendingAccountRemoval(raw: unknown): { readonly record: Pen
       if (key.kind === "setup") firstBefore = { key, before: member.before }
       else before.push({ key, before: member.before })
       if (raw.mode === "local") continue
-      if (!object(member.after)) return
+      if (!isJsonObject(member.after)) return
       const tombstone = supported(key, member.after)
       if (
         tombstone.kind !== "deleted" ||

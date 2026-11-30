@@ -1,6 +1,6 @@
 import { documentKey, LAST_ACCOUNT_KEY, type AccountKey } from "../../shared/model"
 import type { Origin } from "../../shared/contracts/results"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { createImportPlanner, type ImportPlan } from "../../shared/settings-file"
 import { agreementOrigin } from "./consent-agreement"
 import { readConsentDevice } from "./consent-withdrawal"
@@ -10,7 +10,7 @@ import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persiste
 import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
 import { planSettingsImport, type ImportSyncFacts, type SettingsImportPlan } from "./settings-import-plan"
 import { sameSyncJson } from "./sync-write-admission"
-import { importJson, importObject, readSettingsImport, settingsImportKey, type AcceptedSettingsImport, type SettingsImportContinuation } from "./settings-import-persistence"
+import { importJson, readSettingsImport, settingsImportKey, type AcceptedSettingsImport, type SettingsImportContinuation } from "./settings-import-persistence"
 import { consumeSettingsImportPermit, importJob, type ExactSettingsImportPermit } from "./settings-import-recovery"
 import { pendingAccountRemovalKey, removalProgressShards } from "./account-removal-record"
 import { consentJobsKey, parseConsentJobs, replaceJob, type ConsentJobs, type ConsentSettingsImportJob } from "./consent-jobs"
@@ -126,7 +126,7 @@ function materialized(records: JsonObject): JsonObject {
   delete result[settingsImportKey]
   delete result[consentJobsKey]
   delete result["consent:state"]
-  if (importObject(result.device)) {
+  if (isJsonObject(result.device)) {
     const device = { ...result.device }
     delete device.consent
     result.device = device
@@ -153,7 +153,7 @@ export function createSettingsImportExecution(deps: SettingsImportDependencies) 
     const first = await deps.local.get(null),
       session = await deps.cleanup.session.get(),
       last = await deps.local.get(null)
-    if (deps.stopped() || !(await deps.authority()) || !importObject(first) || !importObject(last) || !importObject(session) || !sameSyncJson(first, last)) return
+    if (deps.stopped() || !(await deps.authority()) || !isJsonObject(first) || !isJsonObject(last) || !isJsonObject(session) || !sameSyncJson(first, last)) return
     const read = readConsentDevice(last)
     if (read.kind !== "supported") return
     const ledger = Object.hasOwn(last, consentJobsKey) ? parseConsentJobs(last[consentJobsKey]) : ({ v: 1, kind: "consent-jobs", deviceId: read.device.id, next: 0, jobs: [] } satisfies ConsentJobs)
@@ -364,7 +364,7 @@ export function createSettingsImportExecution(deps: SettingsImportDependencies) 
       let sync: ImportSyncFacts = { kind: "off" }
       if (read.device.syncOn) {
         const remote = await deps.sync.get()
-        if (!importObject(remote)) return { kind: "unavailable", reason: "inventory" }
+        if (!isJsonObject(remote)) return { kind: "unavailable", reason: "inventory" }
         sync = { kind: "on", records: remote }
       }
       const plan = planSettingsImport({ parsed, local: current.local, session: current.session, sync, at: deps.now(), generation: () => deps.generation() })

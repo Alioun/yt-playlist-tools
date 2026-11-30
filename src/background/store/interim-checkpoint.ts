@@ -1,4 +1,4 @@
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { detachAgreement, freezeAgreement } from "./consent-agreement"
 import { sameSyncJson } from "./sync-write-admission"
 import { readRetainedInterim, jsonObject, dataRecord, copy, frozen, retainedAgreementDevice, type RetainedInterimRead, type RetainedAgreementV2, type RetainedInterim } from "./interim-persistence"
@@ -32,12 +32,8 @@ import {
 } from "./interim-recovery-record"
 import { decodeDevice, decodeSyncState, documentKey } from "../../shared/model"
 import { readSyncJoinCheckpoint } from "./sync-join-persistence"
-
-function object(raw: unknown): raw is JsonObject {
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw) && isJsonValue(raw)
-}
 function json(raw: unknown): JsonObject {
-  if (!object(raw)) throw new TypeError("Recovery requires a JSON object")
+  if (!isJsonObject(raw)) throw new TypeError("Recovery requires a JSON object")
   return detachAgreement(raw)
 }
 function same(a: unknown, b: unknown): boolean {
@@ -134,15 +130,15 @@ export function readRetainedRecovery(raw: unknown): { readonly kind: "recovery";
   const invalid = { kind: "invalid" } as const
   try {
     if (
-      !object(raw) ||
+      !isJsonObject(raw) ||
       raw.v !== 4 ||
       raw.kind !== "retained-interim" ||
-      !object(raw.basis) ||
+      !isJsonObject(raw.basis) ||
       !exact(raw.basis, ["checkpoint", "history"]) ||
-      !object(raw.basis.checkpoint) ||
+      !isJsonObject(raw.basis.checkpoint) ||
       ![2, 3].includes(Number(raw.basis.checkpoint.v)) ||
       !Array.isArray(raw.resolutions) ||
-      !object(raw.pending)
+      !isJsonObject(raw.pending)
     )
       return invalid
     const read = readRetainedCheckpoint(raw.basis.checkpoint),
@@ -190,7 +186,7 @@ export function readRetainedRecovery(raw: unknown): { readonly kind: "recovery";
         resolutions.push(discard)
         continue
       }
-      if (!object(resolution) || !exact(resolution, ["kind", "effect"]) || (resolution.kind !== "filter-replaced" && resolution.kind !== "playlist-restored")) return invalid
+      if (!isJsonObject(resolution) || !exact(resolution, ["kind", "effect"]) || (resolution.kind !== "filter-replaced" && resolution.kind !== "playlist-restored")) return invalid
       const effect = validateEffect(resolution.effect, original, overlay)
       if (!effect || resolution.kind !== documentResolution(effect).kind || locators.has(recoveryLocatorIdentity(effect.item))) return invalid
       locators.add(recoveryLocatorIdentity(effect.item))
@@ -241,7 +237,7 @@ function historicalAnchor(archive: Snapshot<RetainedArchiveV5>): { readonly cano
   return { canonical, history }
 }
 function readArchive(raw: unknown): Snapshot<RetainedArchiveV5> | undefined {
-  if (!object(raw) || !exact(raw, ["kind", "checkpoint"]) || !object(raw.checkpoint)) return
+  if (!isJsonObject(raw) || !exact(raw, ["kind", "checkpoint"]) || !isJsonObject(raw.checkpoint)) return
   if (raw.kind === "installed-v3") {
     if (raw.checkpoint.v !== 3) return
     const read = readRetainedCheckpoint(raw.checkpoint)
@@ -256,20 +252,20 @@ function readArchive(raw: unknown): Snapshot<RetainedArchiveV5> | undefined {
   return { kind: "completed-v4", checkpoint: { ...read.checkpoint, basis: { ...read.checkpoint.basis, checkpoint: basis }, pending: { kind: "none" } } }
 }
 function readAnchor(raw: unknown, archive: Snapshot<RetainedArchiveV5>): AuthorityAnchorV5 | undefined {
-  if (!object(raw) || !exact(raw, ["canonical", "history", "join"]) || !object(raw.canonical) || !object(raw.history) || !object(raw.join)) return
+  if (!isJsonObject(raw) || !exact(raw, ["canonical", "history", "join"]) || !isJsonObject(raw.canonical) || !isJsonObject(raw.history) || !isJsonObject(raw.join)) return
   const historical = historicalAnchor(archive)
   if (!historical || !same(raw.canonical, historical.canonical) || !same(raw.history, historical.history)) return
   const history: JsonObject | undefined =
     raw.history.kind === "absent" && exact(raw.history, ["kind"])
       ? {}
-      : raw.history.kind === "present" && exact(raw.history, ["kind", "raw"]) && object(raw.history.raw)
+      : raw.history.kind === "present" && exact(raw.history, ["kind", "raw"]) && isJsonObject(raw.history.raw)
         ? { sync: raw.history.raw }
         : undefined
   const checked = history && readInterimInstallationHistory(history)
   if (checked?.kind !== "history") return
   let join: AuthorityAnchorV5["join"]
   if (raw.join.kind === "absent" && exact(raw.join, ["kind"])) join = { kind: "absent" }
-  else if (raw.join.kind === "off" && exact(raw.join, ["kind", "raw"]) && object(raw.join.raw)) {
+  else if (raw.join.kind === "off" && exact(raw.join, ["kind", "raw"]) && isJsonObject(raw.join.raw)) {
     const read = readSyncJoinCheckpoint(raw.join.raw)
     if (read.kind !== "valid" || read.checkpoint.phase !== "off") return
     join = { kind: "off", raw: detachAgreement(raw.join.raw) }
@@ -277,7 +273,7 @@ function readAnchor(raw: unknown, archive: Snapshot<RetainedArchiveV5>): Authori
   return { canonical: detachAgreement(raw.canonical), history: checked.history, join }
 }
 function readHandoff(raw: unknown, archive: Snapshot<RetainedArchiveV5>): AuthorityHandoffV5 | undefined {
-  if (!object(raw) || !text(raw.handoffId) || !text(raw.sourceEpoch)) return
+  if (!isJsonObject(raw) || !text(raw.handoffId) || !text(raw.sourceEpoch)) return
   const anchor = readAnchor(raw.anchor, archive)
   if (!anchor) return
   const base = { handoffId: raw.handoffId, sourceEpoch: raw.sourceEpoch, anchor }
@@ -285,7 +281,7 @@ function readHandoff(raw: unknown, archive: Snapshot<RetainedArchiveV5>): Author
   if (raw.kind !== "canonical" || !exact(raw, ["kind", "handoffId", "sourceEpoch", "anchor", "retirement"])) return
   const retirement = raw.retirement
   if (
-    !object(retirement) ||
+    !isJsonObject(retirement) ||
     !exact(retirement, ["kind", "handoffId", "sourceEpoch"]) ||
     retirement.kind !== "fixture-producers-retired" ||
     retirement.handoffId !== raw.handoffId ||
@@ -297,7 +293,7 @@ function readHandoff(raw: unknown, archive: Snapshot<RetainedArchiveV5>): Author
 export function readCanonicalAuthorityRecord(raw: unknown): CanonicalAuthorityRecordRead {
   const invalid = { kind: "invalid" } as const
   try {
-    if (!object(raw) || raw.v !== 5 || raw.kind !== "retained-interim" || !Array.isArray(raw.resolutions) || !object(raw.pending)) return invalid
+    if (!isJsonObject(raw) || raw.v !== 5 || raw.kind !== "retained-interim" || !Array.isArray(raw.resolutions) || !isJsonObject(raw.pending)) return invalid
     const archive = readArchive(raw.archive)
     const handoff = archive && readHandoff(raw.handoff, archive)
     if (!archive || !handoff) return invalid
@@ -315,7 +311,7 @@ export function readCanonicalAuthorityRecord(raw: unknown): CanonicalAuthorityRe
         resolutions.push(discard)
         continue
       }
-      if (!object(resolution) || !exact(resolution, ["kind", "effect"]) || (resolution.kind !== "filter-replaced" && resolution.kind !== "playlist-restored")) return invalid
+      if (!isJsonObject(resolution) || !exact(resolution, ["kind", "effect"]) || (resolution.kind !== "filter-replaced" && resolution.kind !== "playlist-restored")) return invalid
       const effect = resolution.kind === "playlist-restored" ? validateArchivedRestore(resolution.effect, original, anchor) : validateArchivedReplacement(resolution.effect, original, anchor)
       if (!effect || occurrences.has(recoveryLocatorIdentity(effect.item))) return invalid
       occurrences.add(recoveryLocatorIdentity(effect.item))

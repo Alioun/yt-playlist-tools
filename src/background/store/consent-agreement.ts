@@ -1,7 +1,7 @@
 import type { SyncJoinReview, SyncJoinPreparation, SyncJoinResult } from "./sync-join-execution"
 import type { Origin } from "../../shared/contracts/results"
 import type { FeatureId } from "../../shared/contracts/vocabulary"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject } from "../../shared/contracts/json"
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION, DecodeError, decodeDevice, decodeSyncState, readStoredUnclaimed, isShortcutId, type Device, type Settings, type ShortcutId } from "../../shared/model"
 import { readSettingsView, type Snapshot } from "../../shared/model/settings-view"
 import { applyPresets, type PresetConflict } from "../../shared/keys/bindings"
@@ -123,10 +123,6 @@ export type AgreementResult =
       readonly write: AgreementWrite
       readonly cause: { readonly kind: "readback" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown }
     }
-
-export function agreementObject(raw: unknown): raw is JsonObject {
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw) && isJsonValue(raw)
-}
 export function detachAgreement<T>(raw: T): T {
   if (raw === null || typeof raw !== "object") return raw
   return (Array.isArray(raw) ? raw.map(detachAgreement) : Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, detachAgreement(value)]))) as T
@@ -144,7 +140,7 @@ export function freezeAgreement<T>(raw: T): Snapshot<T> {
 }
 export function agreementOrigin(raw: unknown): raw is UiOrigin {
   return (
-    agreementObject(raw) &&
+    isJsonObject(raw) &&
     Object.keys(raw).length === 3 &&
     raw.kind === "ui" &&
     typeof raw.windowId === "number" &&
@@ -154,7 +150,7 @@ export function agreementOrigin(raw: unknown): raw is UiOrigin {
   )
 }
 export function agreementAccess(raw: unknown): raw is AgreementAccess {
-  return agreementObject(raw) && Object.keys(raw).length === 3 && typeof raw.www === "boolean" && typeof raw.music === "boolean" && typeof raw.browserMenu === "boolean"
+  return isJsonObject(raw) && Object.keys(raw).length === 3 && typeof raw.www === "boolean" && typeof raw.music === "boolean" && typeof raw.browserMenu === "boolean"
 }
 const featurePaths = {
   "auto-add": "autoAdd",
@@ -175,9 +171,9 @@ function isPageFeature(raw: unknown): raw is PageFeatureId {
 }
 export function parseAgreementChoice(raw: unknown): AgreementChoice | AgreementUnavailable | { readonly kind: "refused"; readonly reason: "invalid" } {
   const invalid = { kind: "refused", reason: "invalid" } as const
-  if (!agreementObject(raw)) return invalid
+  if (!isJsonObject(raw)) return invalid
   if (raw.syncOn === true) {
-    if ((raw.kind !== "first-run" && raw.kind !== "upgrade-note") || !agreementObject(raw.join)) return { kind: "unavailable", reason: "join-required" }
+    if ((raw.kind !== "first-run" && raw.kind !== "upgrade-note") || !isJsonObject(raw.join)) return { kind: "unavailable", reason: "join-required" }
     const base = parseAgreementChoice(
       Object.fromEntries(
         Object.entries(raw)
@@ -191,7 +187,7 @@ export function parseAgreementChoice(raw: unknown): AgreementChoice | AgreementU
     if (
       join.kind === "answer" &&
       Object.keys(join).length === 3 &&
-      agreementObject(join.review) &&
+      isJsonObject(join.review) &&
       join.review.kind === "sync-join-review" &&
       (join.choice === "use-synced" || join.choice === "use-this-browser")
     )
@@ -236,7 +232,7 @@ export function readCanonicalAgreement(records: JsonObject): CanonicalAgreementS
   let device: Device | undefined, rawDevice: JsonObject | undefined
   if (Object.hasOwn(records, "device")) {
     const raw = records.device
-    if (!agreementObject(raw) || !["id", "consent", "syncOn"].every(key => Object.hasOwn(raw, key))) return { kind: "invalid", field: "device" }
+    if (!isJsonObject(raw) || !["id", "consent", "syncOn"].every(key => Object.hasOwn(raw, key))) return { kind: "invalid", field: "device" }
     try {
       device = decodeDevice(raw)
       rawDevice = raw
@@ -325,13 +321,13 @@ export function prepareCanonicalAgreement(input: {
   }
   let rawDevice = state.rawDevice
   if (!rawDevice) {
-    if (!context || !agreementObject(context) || typeof context.deviceId !== "string" || !context.deviceId.trim()) return { kind: "unavailable", reason: "creation-context" }
+    if (!context || !isJsonObject(context) || typeof context.deviceId !== "string" || !context.deviceId.trim()) return { kind: "unavailable", reason: "creation-context" }
     rawDevice = { id: context.deviceId, consent: null, syncOn: false }
   }
   const device: JsonObject = { ...rawDevice, consent: { ...consent } }
   if (choice.kind === "upgrade-note") {
     const note = state.device?.upgradeNote
-    if (!note || note.state !== "pending" || !agreementObject(rawDevice.upgradeNote)) return { kind: "unavailable", reason: "upgrade-note" }
+    if (!note || note.state !== "pending" || !isJsonObject(rawDevice.upgradeNote)) return { kind: "unavailable", reason: "upgrade-note" }
     if (choice.percentage !== "keep" && !note.details.pct.wasUnset) return invalid
     if (choice.percentage !== "keep") settings.autoAdd = { ...settings.autoAdd, pct: choice.percentage === "half" ? 50 : 0 }
     device.upgradeNote = { ...rawDevice.upgradeNote, state: "done" }

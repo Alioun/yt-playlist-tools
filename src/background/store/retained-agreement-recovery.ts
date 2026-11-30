@@ -1,7 +1,7 @@
 import type { Origin } from "../../shared/contracts/results"
 import type { JsonObject } from "../../shared/contracts/json"
 import type { AgreementWrite } from "./consent-agreement"
-import { consentObject, readConsentDevice, freezeConsentValue, type Agreement, sameConsentValue as sameValue } from "./consent-withdrawal"
+import { readConsentDevice, freezeConsentValue, type Agreement, sameConsentValue as sameValue } from "./consent-withdrawal"
 import { sameSyncJson } from "./sync-write-admission"
 import { interimConversionKey, readRetainedInterim, isInterimSourceKey, isInterimCanonicalKey, type InterimPersistenceSnapshot, type AcceptedRetainedAgreementV2 } from "./interim-persistence"
 import type { ConfirmedRetainedAgreementV2 } from "./interim-installation"
@@ -29,6 +29,7 @@ import {
   type RetainedV1AcceptanceView,
   type RetainedObservation
 } from "./consent-work"
+import { isJsonObject } from "../../shared/contracts/json"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
 export type RetainedCapture = { readonly origin: UiOrigin; readonly records: JsonObject; readonly revision: number; readonly retained?: RetainedObservation }
@@ -147,7 +148,7 @@ export async function observeRetained(deps: RetainedObservers): Promise<Retained
     source = await deps.observeRetainedAgreement(),
     revision = deps.revision(),
     second = await deps.observe()
-  if (!consentObject(first) || !consentObject(second) || !source || !consentObject(source) || revision !== deps.revision() || !sameSyncJson(first, second)) return
+  if (!isJsonObject(first) || !isJsonObject(second) || !source || !isJsonObject(source) || revision !== deps.revision() || !sameSyncJson(first, second)) return
   if (
     !sameValue(source.source, Object.fromEntries(Object.entries(second).filter(([key]) => isInterimSourceKey(key)))) ||
     !sameValue(source.canonical, Object.fromEntries(Object.entries(second).filter(([key]) => isInterimCanonicalKey(key)))) ||

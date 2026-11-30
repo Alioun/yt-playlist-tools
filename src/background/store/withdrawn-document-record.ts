@@ -1,9 +1,10 @@
 import type { JsonObject } from "../../shared/contracts/json"
 import { parseDocumentKey, decodeDocument, decodeSetup, isPlaylistId } from "../../shared/model"
-import { consentObject, sameConsentValue as same, type Agreement } from "./consent-withdrawal"
+import { sameConsentValue as same, type Agreement } from "./consent-withdrawal"
 import type { ConfirmedRetainedAgreementV2 } from "./interim-installation"
 import { documentResolution, type RetainedRecoveryV4, type PlaylistRestoreEffect, type FilterReplacementEffect, type RecoveryStoredObject, type InstalledRetainedV3 } from "./interim-recovery-record"
 import { readRetainedRecovery } from "./interim-checkpoint"
+import { isJsonObject } from "../../shared/contracts/json"
 
 function integer(raw: unknown): raw is number {
   return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
@@ -54,12 +55,12 @@ export type RegisteredPlaylistWitness = { readonly descriptor: RetainedPlaylistD
 export type RegisteredDocumentWitness = RegisteredFilterWitness | RegisteredPlaylistWitness
 
 export function isAcceptedFilterRecord(raw: unknown): raw is AcceptedFilterRecord {
-  if (!consentObject(raw)) return false
+  if (!isJsonObject(raw)) return false
   const parsed = readRetainedRecovery(raw)
   return parsed.kind === "recovery" && parsed.checkpoint.basis.checkpoint.v === 2 && parsed.checkpoint.pending.kind === "filter-replacement" && same(raw, parsed.checkpoint)
 }
 function isCompletedFilterRecord(raw: unknown): raw is CompletedFilterRecord {
-  if (!consentObject(raw)) return false
+  if (!isJsonObject(raw)) return false
   const parsed = readRetainedRecovery(raw)
   return parsed.kind === "recovery" && parsed.checkpoint.basis.checkpoint.v === 2 && parsed.checkpoint.pending.kind === "none" && same(raw, parsed.checkpoint)
 }
@@ -78,11 +79,11 @@ export function parsedFilterKey(record: AcceptedFilterRecord) {
 }
 export function parseRetainedFilterIdentity(raw: unknown): RetainedFilterJobIdentity | undefined {
   if (
-    !consentObject(raw) ||
+    !isJsonObject(raw) ||
     !exact(raw, ["deviceId", "occurrence", "operation", "original"]) ||
     typeof raw.deviceId !== "string" ||
     !integer(raw.occurrence) ||
-    !consentObject(raw.operation) ||
+    !isJsonObject(raw.operation) ||
     !exact(raw.operation, ["kind", "record"]) ||
     raw.operation.kind !== "retained-filter-replacement" ||
     !isAcceptedFilterRecord(raw.operation.record)
@@ -94,14 +95,14 @@ export function parseRetainedFilterIdentity(raw: unknown): RetainedFilterJobIden
   return { deviceId: raw.deviceId, occurrence: raw.occurrence, operation: { kind: "retained-filter-replacement", record: accepted }, original: basis.agreement.effect.consent }
 }
 export function isAcceptedPlaylistRecord(raw: unknown): raw is AcceptedPlaylistRecord {
-  if (!consentObject(raw)) return false
+  if (!isJsonObject(raw)) return false
   const parsed = readRetainedRecovery(raw)
   if (parsed.kind !== "recovery" || parsed.checkpoint.pending.kind !== "playlist-restore" || !same(raw, parsed.checkpoint)) return false
   const effect = parsed.checkpoint.pending.effect
   return parsed.checkpoint.basis.checkpoint.v === 2 || (effect.scope.kind === "this-browser" && effect.admission.kind === "off")
 }
 function isCompletedPlaylistRecord(raw: unknown): raw is CompletedPlaylistRecord {
-  if (!consentObject(raw)) return false
+  if (!isJsonObject(raw)) return false
   const parsed = readRetainedRecovery(raw)
   return parsed.kind === "recovery" && parsed.checkpoint.pending.kind === "none" && same(raw, parsed.checkpoint)
 }
@@ -130,11 +131,11 @@ export function parsedPlaylistKey(record: AcceptedPlaylistRecord) {
 }
 export function parseRetainedPlaylistIdentity(raw: unknown): RetainedPlaylistJobIdentity | undefined {
   if (
-    !consentObject(raw) ||
+    !isJsonObject(raw) ||
     !exact(raw, ["deviceId", "occurrence", "operation", "original"]) ||
     typeof raw.deviceId !== "string" ||
     !integer(raw.occurrence) ||
-    !consentObject(raw.operation) ||
+    !isJsonObject(raw.operation) ||
     !exact(raw.operation, ["kind", "record"]) ||
     raw.operation.kind !== "retained-playlist-restore" ||
     !isAcceptedPlaylistRecord(raw.operation.record)

@@ -1,5 +1,5 @@
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION, decodeDevice, type Device } from "../../shared/model"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 
 export type Agreement = NonNullable<Device["consent"]>
@@ -23,22 +23,18 @@ export type ConsentDevicePort = {
   set(items: ConsentItems | WithdrawalIntentItems): Promise<void>
 }
 export const consentDeviceKeys = ["schema", "device", "consent:state"] as const
-
-export function consentObject(raw: unknown): raw is JsonObject {
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw) && isJsonValue(raw)
-}
 function exact(raw: JsonObject, names: readonly string[]): boolean {
   return Object.keys(raw).length === names.length && names.every(name => Object.hasOwn(raw, name))
 }
 export function isAgreement(raw: unknown): raw is Agreement {
-  return consentObject(raw) && exact(raw, ["v", "at"]) && raw.v === CONSENT_VERSION && typeof raw.at === "number" && Number.isSafeInteger(raw.at) && raw.at >= 0
+  return isJsonObject(raw) && exact(raw, ["v", "at"]) && raw.v === CONSENT_VERSION && typeof raw.at === "number" && Number.isSafeInteger(raw.at) && raw.at >= 0
 }
 function counter(raw: unknown): raw is number {
   return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
 }
 export function parseConsentState(raw: unknown): ConsentStateV1 | undefined {
   if (
-    !consentObject(raw) ||
+    !isJsonObject(raw) ||
     !exact(raw, ["v", "kind", "deviceId", "generation", "lastAgreementAt", "legacyBasis", "state"]) ||
     raw.v !== 1 ||
     raw.kind !== "consent-state" ||
@@ -46,8 +42,8 @@ export function parseConsentState(raw: unknown): ConsentStateV1 | undefined {
     !raw.deviceId ||
     !counter(raw.generation) ||
     !counter(raw.lastAgreementAt) ||
-    !consentObject(raw.legacyBasis) ||
-    !consentObject(raw.state)
+    !isJsonObject(raw.legacyBasis) ||
+    !isJsonObject(raw.state)
   )
     return
   const basis = raw.legacyBasis,
@@ -65,11 +61,11 @@ export function parseConsentState(raw: unknown): ConsentStateV1 | undefined {
   return { v: 1, kind: "consent-state", deviceId: raw.deviceId, generation: raw.generation, lastAgreementAt: raw.lastAgreementAt, legacyBasis, state: parsed }
 }
 export function readConsentDevice(records: unknown): ConsentDeviceRead {
-  if (!consentObject(records)) return { kind: "layout" }
+  if (!isJsonObject(records)) return { kind: "layout" }
   if (typeof records.schema === "number" && records.schema > STORAGE_SCHEMA_VERSION) return { kind: "newer-layout" }
   if (records.schema !== STORAGE_SCHEMA_VERSION) return { kind: "layout" }
   const raw = records.device
-  if (!consentObject(raw) || !["id", "consent", "syncOn"].every(name => Object.hasOwn(raw, name))) return { kind: "invalid-device" }
+  if (!isJsonObject(raw) || !["id", "consent", "syncOn"].every(name => Object.hasOwn(raw, name))) return { kind: "invalid-device" }
   let device: Device
   try {
     device = decodeDevice(raw)
@@ -83,7 +79,7 @@ export function readConsentDevice(records: unknown): ConsentDeviceRead {
   }
   if (!Object.hasOwn(records, consentStateKey)) return { kind: "supported", device, raw, control: null }
   const value = records[consentStateKey]
-  if (consentObject(value) && typeof value.v === "number" && value.v > 1) return { kind: "newer-control" }
+  if (isJsonObject(value) && typeof value.v === "number" && value.v > 1) return { kind: "newer-control" }
   const control = parseConsentState(value)
   if (!control) return { kind: "invalid-control" }
   if (control.deviceId !== device.id) return { kind: "mismatched" }

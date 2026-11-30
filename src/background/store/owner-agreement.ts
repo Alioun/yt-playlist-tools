@@ -20,7 +20,7 @@ import {
   type AgreementWrite
 } from "./consent-agreement"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { planSyncWrite, sameSyncJson } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import { interimConversionKey, retainedAgreementDevice, isInterimCanonicalKey, isInterimSourceKey, type RetainedAgreementV2, type InterimPersistenceSnapshot } from "./interim-persistence"
@@ -28,7 +28,7 @@ import { pendingAccountRemovalKey } from "./account-removal-record"
 import { recoveryRetained, recoveryHistory as readRecoveryHistory, retainedRecoveryDifference } from "./interim-recovery-record"
 import { readRetainedCheckpoint } from "./interim-checkpoint"
 import { retainedCheckpointDifference } from "./interim-retention"
-import { isJsonObject, snapshot, repairedHistory, type Owner } from "./owner-coordinator"
+import { snapshot, repairedHistory, type Owner } from "./owner-coordinator"
 import type { UiOrigin, LocalFilterWriter } from "./local-filter-writer"
 
 type AgreementObservation = { readonly kind: "observation"; readonly records: JsonObject; readonly retained: InterimPersistenceSnapshot | undefined }

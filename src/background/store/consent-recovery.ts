@@ -4,7 +4,7 @@ import type { LocalSettingsWriteResult } from "./settings-transaction"
 import type { Origin } from "../../shared/contracts/results"
 import type { JsonObject } from "../../shared/contracts/json"
 import { freezeAgreement, agreementOrigin, type AgreementWrite } from "./consent-agreement"
-import { consentObject, readConsentDevice, freezeConsentValue, type Agreement } from "./consent-withdrawal"
+import { readConsentDevice, freezeConsentValue, type Agreement } from "./consent-withdrawal"
 import type { RemovalResult } from "./account-removal-execution"
 import { sameSyncJson } from "./sync-write-admission"
 import { receivedResetKey, type ReceivedResetResult } from "./sync-reset-receive"
@@ -47,6 +47,7 @@ import {
   type RetainedInstallationAcceptanceExecution,
   type RetainedInstallationRecoveryOutcome
 } from "./retained-installation-recovery"
+import { isJsonObject } from "../../shared/contracts/json"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
 export type WithdrawnWorkReview = { readonly kind: "withdrawn-work-review" }
@@ -237,7 +238,7 @@ export function createConsentRecovery(deps: ConsentRecoveryDependencies) {
     if (deps.stopped()) return { kind: "unavailable", reason: "disposed" }
     try {
       const records = await deps.observe()
-      if (!consentObject(records)) return { kind: "unavailable", reason: "stale" }
+      if (!isJsonObject(records)) return { kind: "unavailable", reason: "stale" }
       if (
         !Object.hasOwn(records, "consent:state") &&
         !Object.hasOwn(records, settingsImportKey) &&
@@ -328,7 +329,7 @@ export function createConsentRecovery(deps: ConsentRecoveryDependencies) {
       if (!sameSyncJson(capture.origin, origin)) return { kind: "unavailable", reason: "stale" }
       if (!deps.executeSyncReset) return { kind: "unavailable", reason: "unsupported-recovery" }
       const current = await deps.observe()
-      if (!consentObject(current) || !sameSyncJson(current, capture.records) || !sameSyncJson(current[receivedResetKey] ?? null, selected.record)) return { kind: "unavailable", reason: "stale" }
+      if (!isJsonObject(current) || !sameSyncJson(current, capture.records) || !sameSyncJson(current[receivedResetKey] ?? null, selected.record)) return { kind: "unavailable", reason: "stale" }
       const result = await deps.executeSyncReset({ record: selected.record, current })
       if (result.kind !== "reset-received") return { kind: "sync-reset-held", result }
       const after = await deps.observe()
@@ -336,34 +337,34 @@ export function createConsentRecovery(deps: ConsentRecoveryDependencies) {
         kind: "recovered",
         job: { kind: "sync-reset", id: result.metadata.id },
         completion: { operation: "sync-reset", result },
-        remaining: consentObject(after) ? freezeConsentValue(classifyConsentWork(after)) : []
+        remaining: isJsonObject(after) ? freezeConsentValue(classifyConsentWork(after)) : []
       }
     }
     if (selected?.kind === "key-settings") {
       if (!deps.executeKeySettings) return { kind: "unavailable", reason: "unsupported-recovery" }
       const records = await deps.observe()
-      if (!consentObject(records) || !sameSyncJson(origin, capture.origin) || capture.revision !== deps.revision() || !sameSyncJson(records, capture.records))
+      if (!isJsonObject(records) || !sameSyncJson(origin, capture.origin) || capture.revision !== deps.revision() || !sameSyncJson(records, capture.records))
         return { kind: "unavailable", reason: "stale" }
       const consent = readConsentDevice(records)
       if (consent.kind !== "supported" || !consent.device.consent || (consent.control && consent.control.state.kind !== "agreed")) return { kind: "refused", reason: "not-agreed" }
       const result = await deps.executeKeySettings(records)
       const after = await deps.observe()
-      const marker = consentObject(after) && readKeySettingsProgress(after[keySettingsProgressKey])
-      return result.kind === "committed" && consentObject(after) && marker && marker.kind === "valid" && marker.record.state === "terminal" && marker.record.id === selected.id
+      const marker = isJsonObject(after) && readKeySettingsProgress(after[keySettingsProgressKey])
+      return result.kind === "committed" && isJsonObject(after) && marker && marker.kind === "valid" && marker.record.state === "terminal" && marker.record.id === selected.id
         ? { kind: "key-settings-recovered", original: selected.original, remaining: freezeConsentValue(classifyConsentWork(after)) }
         : { kind: "key-settings-pending", original: selected.original, result }
     }
     if (selected?.kind === "feature-settings") {
       if (!deps.executeFeatureSettings) return { kind: "unavailable", reason: "unsupported-recovery" }
       const records = await deps.observe()
-      if (!consentObject(records) || !sameSyncJson(origin, capture.origin) || capture.revision !== deps.revision() || !sameSyncJson(records, capture.records))
+      if (!isJsonObject(records) || !sameSyncJson(origin, capture.origin) || capture.revision !== deps.revision() || !sameSyncJson(records, capture.records))
         return { kind: "unavailable", reason: "stale" }
       const consent = readConsentDevice(records)
       if (consent.kind !== "supported" || !consent.device.consent || (consent.control && consent.control.state.kind !== "agreed")) return { kind: "refused", reason: "not-agreed" }
       const result = await deps.executeFeatureSettings(records)
       const after = await deps.observe()
-      const marker = consentObject(after) && readFeatureProgress(after[featureProgressKey])
-      return result.kind === "committed" && consentObject(after) && marker && marker.kind === "valid" && marker.record.state === "terminal" && marker.record.id === selected.id
+      const marker = isJsonObject(after) && readFeatureProgress(after[featureProgressKey])
+      return result.kind === "committed" && isJsonObject(after) && marker && marker.kind === "valid" && marker.record.state === "terminal" && marker.record.id === selected.id
         ? { kind: "feature-settings-recovered", original: selected.original, remaining: freezeConsentValue(classifyConsentWork(after)) }
         : { kind: "feature-settings-pending", original: selected.original, result }
     }
@@ -422,9 +423,9 @@ export function createConsentRecovery(deps: ConsentRecoveryDependencies) {
     try {
       const initialRecords = await deps.observe()
       let records: JsonObject
-      if (!consentObject(initialRecords)) return { kind: "unavailable", reason: "stale" }
+      if (!isJsonObject(initialRecords)) return { kind: "unavailable", reason: "stale" }
       records = initialRecords
-      if (!consentObject(records) || !sameSyncJson(origin, capture.origin) || capture.revision !== deps.revision() || !sameSyncJson(records, capture.records))
+      if (!isJsonObject(records) || !sameSyncJson(origin, capture.origin) || capture.revision !== deps.revision() || !sameSyncJson(records, capture.records))
         return { kind: "unavailable", reason: "stale" }
       const read = readConsentDevice(records)
       if (read.kind !== "supported" || !read.control) return { kind: "unavailable", reason: "newer-layout" }
@@ -470,8 +471,8 @@ export function createConsentRecovery(deps: ConsentRecoveryDependencies) {
           return { kind: "unconfirmed", stage, write, cause: "read-failed" }
         }
         if (deps.stopped()) return { kind: "unconfirmed", stage, write, cause: "stopped" }
-        if (!consentObject(observed) || !sameSyncJson(expected, observed)) {
-          if (write.kind === "rejected" && consentObject(observed) && sameSyncJson(records, observed)) return { kind: "failed", stage, error: write.error }
+        if (!isJsonObject(observed) || !sameSyncJson(expected, observed)) {
+          if (write.kind === "rejected" && isJsonObject(observed) && sameSyncJson(records, observed)) return { kind: "failed", stage, error: write.error }
           return { kind: "unconfirmed", stage, write, cause: "different" }
         }
         records = observed
@@ -487,7 +488,7 @@ export function createConsentRecovery(deps: ConsentRecoveryDependencies) {
       const after = await deps.observe()
       if (
         result.kind === "committed" &&
-        consentObject(after) &&
+        isJsonObject(after) &&
         !Object.hasOwn(after, pendingAccountRemovalKey) &&
         parseConsentJobs(after[consentJobsKey])?.jobs.some(job => job.identity.occurrence === identity.occurrence && job.permission.kind === "done")
       ) {

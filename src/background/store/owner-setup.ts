@@ -5,8 +5,9 @@ import { autoAddFact, planAutoAddChoice } from "./auto-add-choice"
 import { isAutoAddReadChange, isAutoAddChoiceChange, isAutoAddLifetime } from "../../shared/contracts/auto-add-choice"
 import { parseSetupDestinationChange, readAccountSetup } from "./setup-edit"
 import { projectClaimNotice, executeClaimNoticeAcknowledgement } from "./claim-notice"
-import { isJsonObject, snapshot, authority, repairedHistory, type SyncEvent, type Owner } from "./owner-coordinator"
+import { snapshot, authority, repairedHistory, type SyncEvent, type Owner } from "./owner-coordinator"
 import type { SetupRead, LocalFilterWriter } from "./local-filter-writer"
+import { isJsonObject } from "../../shared/contracts/json"
 
 /** Setup: the claim notice, the setup read, the auto-add choice, the setup destination and the claim. */
 export function createOwnerSetup(owner: Owner) {

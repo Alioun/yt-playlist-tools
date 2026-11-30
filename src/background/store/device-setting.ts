@@ -1,12 +1,8 @@
 import { CONSENT_VERSION, DecodeError, STORAGE_SCHEMA_VERSION, decodeDevice } from "../../shared/model"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject } from "../../shared/contracts/json"
 import type { DeviceSettingChange, DeviceSettingAnswer } from "../../shared/contracts/ui-pages"
 import type { LocalWriteStorage } from "./local-filter-writer"
 import { sameSyncJson } from "./sync-write-admission"
-
-function jsonObject(value: unknown): value is JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
-}
 
 /**
  * One of this browser's own choices in `device` (DATA-12): recent adds, the detailed console log, the picker's
@@ -18,7 +14,7 @@ export async function executeDeviceSetting(deps: { readonly local: LocalWriteSto
   if (deps.isStopped()) return unavailable
   const loaded = await deps.local.get(["schema", "device"])
   if (deps.isStopped()) return unavailable
-  if (loaded.schema !== STORAGE_SCHEMA_VERSION || !jsonObject(loaded.device)) return unavailable
+  if (loaded.schema !== STORAGE_SCHEMA_VERSION || !isJsonObject(loaded.device)) return unavailable
   const raw = structuredClone(loaded.device)
   try {
     const device = decodeDevice(raw)
@@ -30,12 +26,12 @@ export async function executeDeviceSetting(deps: { readonly local: LocalWriteSto
   if (raw[deps.change.field] === deps.change.value) return { kind: "confirmed", change: deps.change }
   const next: JsonObject = { ...raw, [deps.change.field]: deps.change.value }
   const preflight = await deps.local.get(["device"])
-  if (deps.isStopped() || !jsonObject(preflight.device) || !sameSyncJson(preflight.device, loaded.device)) return unavailable
+  if (deps.isStopped() || !isJsonObject(preflight.device) || !sameSyncJson(preflight.device, loaded.device)) return unavailable
   try {
     await deps.local.set({ device: next })
   } catch {
     return { kind: "refused", reason: "unconfirmed" }
   }
   const readback = await deps.local.get(["device"]).catch(() => ({}))
-  return jsonObject(readback) && jsonObject(readback.device) && sameSyncJson(readback.device, next) ? { kind: "confirmed", change: deps.change } : { kind: "refused", reason: "unconfirmed" }
+  return isJsonObject(readback) && isJsonObject(readback.device) && sameSyncJson(readback.device, next) ? { kind: "confirmed", change: deps.change } : { kind: "refused", reason: "unconfirmed" }
 }

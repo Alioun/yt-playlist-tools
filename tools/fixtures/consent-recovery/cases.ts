@@ -1,7 +1,6 @@
 // Shared setup for src/background/store/consent-recovery*.bun-test.ts.
 import { expect } from "bun:test"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, StartupReadinessError } from "../../../src/background/store/local-filter-writer"
-import { consentObject } from "../../../src/background/store/consent-withdrawal"
 import { createRemovalHarness, removalFixture, withdrawRemovalFixture } from "../account-removal-execution/run"
 import type { JsonObject } from "../../../src/shared/contracts/json"
 import { isAccountKey } from "../../../src/shared/model"
@@ -14,6 +13,7 @@ import {
 } from "../interim-conversion/run"
 import { pendingAccountRemovalKey } from "../../../src/background/store/account-removal-record"
 import { parseConsentJobs, consentJobsKey } from "../../../src/background/store/consent-jobs"
+import { isJsonObject } from "../../../src/shared/contracts/json"
 
 export const origin = { kind: "ui", windowId: 1, incognito: false } as const
 export function account(value: string) {
@@ -121,7 +121,7 @@ export async function v1Selection(writer: ReturnType<typeof createStartingLocalF
   return { review: read.review, job: selected.selection }
 }
 export function rawObject(raw: unknown): JsonObject {
-  if (!consentObject(raw)) throw Error("Expected complete JSON object")
+  if (!isJsonObject(raw)) throw Error("Expected complete JSON object")
   return raw
 }
 export function v1Stage(items: JsonObject) {

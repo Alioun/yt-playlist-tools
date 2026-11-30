@@ -1,4 +1,4 @@
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION } from "../../shared/model/documents"
 import { decodeDevice } from "../../shared/model/decodeDevice"
 import { decodeSyncState } from "../../shared/model/decodeSyncState"
@@ -85,9 +85,6 @@ export type InterimInstallationResult =
       readonly write: InterimInstallationWrite
       readonly cause: { readonly kind: "readback" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown }
     }
-function object(raw: unknown): raw is JsonObject {
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw) && isJsonValue(raw)
-}
 function same(a: unknown, b: unknown): boolean {
   return isJsonValue(a) && isJsonValue(b) && sameSyncJson(a, b)
 }
@@ -124,10 +121,10 @@ export function deriveInterimInstallationEffect(agreed: Snapshot<ConfirmedRetain
 export function readInterimInstallationHistory(
   records: JsonObject
 ): { readonly kind: "history"; readonly history: RetainedInstallationHistory } | { readonly kind: "unavailable"; readonly reason: "history" } {
-  if (!object(records)) return { kind: "unavailable", reason: "history" }
+  if (!isJsonObject(records)) return { kind: "unavailable", reason: "history" }
   if (!Object.hasOwn(records, "sync")) return { kind: "history", history: { kind: "absent" } }
   const raw = records.sync
-  if (!object(raw)) return { kind: "unavailable", reason: "history" }
+  if (!isJsonObject(raw)) return { kind: "unavailable", reason: "history" }
   try {
     if (decodeSyncState(raw).status !== "off" || readFirstEditProvenance({ kind: "present", raw }).kind === "invalid") return { kind: "unavailable", reason: "history" }
   } catch {
@@ -137,10 +134,10 @@ export function readInterimInstallationHistory(
 }
 function validSnapshot(raw: unknown): boolean {
   return (
-    object(raw) &&
-    object(raw.source) &&
-    object(raw.canonical) &&
-    object(raw.checkpoint) &&
+    isJsonObject(raw) &&
+    isJsonObject(raw.source) &&
+    isJsonObject(raw.canonical) &&
+    isJsonObject(raw.checkpoint) &&
     Object.keys(raw).every(k => ["source", "canonical", "checkpoint", "historicalAuthorization", "priorCredentialPresence"].includes(k))
   )
 }
@@ -162,7 +159,7 @@ export function retainedInstallationDifference(input: {
   if (derived.kind !== "effect") return "canonical"
   const canonical: unknown = original.canonical,
     device: unknown = checkpoint.agreed.agreement.effect.device
-  if (!object(canonical) || !object(device)) return "canonical"
+  if (!isJsonObject(canonical) || !isJsonObject(device)) return "canonical"
   const before: JsonObject = { ...canonical, device }
   const owned: JsonObject = Object.fromEntries([...derived.effect.documents.map(x => [x.path, x.document]), ...derived.effect.caches.map(x => [x.path, x.data])])
   if (derived.effect.schema.kind === "set") owned.schema = derived.effect.schema.value
@@ -203,7 +200,7 @@ export function recoveredRetainedInstallationDifference(input: {
   if (derived.kind !== "effect" || !same(derived.effect, effect)) return "canonical"
   const canonical: unknown = original.canonical,
     device: unknown = accepted.agreed.agreement.effect.device
-  if (!object(canonical) || !object(device) || agreement.v !== CONSENT_VERSION || !Number.isSafeInteger(agreement.at) || agreement.at < 0) return "canonical"
+  if (!isJsonObject(canonical) || !isJsonObject(device) || agreement.v !== CONSENT_VERSION || !Number.isSafeInteger(agreement.at) || agreement.at < 0) return "canonical"
   const before: JsonObject = { ...canonical, device: { ...device, consent: agreement } }
   const owned: JsonObject = Object.fromEntries([...effect.documents.map(x => [x.path, x.document]), ...effect.caches.map(x => [x.path, x.data])])
   if (effect.schema.kind === "set") owned.schema = effect.schema.value

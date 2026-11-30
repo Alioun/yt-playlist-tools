@@ -20,7 +20,7 @@ import {
 } from "../../shared/model"
 import type { Origin } from "../../shared/contracts/results"
 import type { JsonObject } from "../../shared/contracts/json"
-import { agreementObject, detachAgreement } from "./consent-agreement"
+import { detachAgreement } from "./consent-agreement"
 import { encodeSyncDocument, projectSyncWrite, type SyncItem } from "./sync-codec"
 import { readSyncInventory } from "./sync-inventory"
 import { sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
@@ -53,6 +53,7 @@ import {
   type AcceptedJoinEffect
 } from "./sync-join-persistence"
 import { removalProgressShards } from "./account-removal-record"
+import { isJsonObject } from "../../shared/contracts/json"
 export type UiOrigin = Extract<Origin, { kind: "ui" }>
 export type { SyncJoinSide } from "./sync-join-persistence"
 export type SyncJoinReview = { readonly kind: "sync-join-review" }
@@ -133,7 +134,7 @@ export function nativeSyncJoinHost(ports: { removeLocal(names: readonly string[]
   return { kind: "native", removeLocal: keys => ports.removeLocal(keys.map(syncJoinLocalName)), session: ports.session }
 }
 export function syncJoinLocalName(key: SyncJoinLocalRemoval): string {
-  if (!agreementObject(key)) throw new TypeError("Invalid join removal")
+  if (!isJsonObject(key)) throw new TypeError("Invalid join removal")
   if (key.kind === "continuation" && Object.keys(key).length === 1) return pendingSyncJoinKey
   if (key.kind === "cache" && Object.keys(key).length === 2 && isAccountKey(key.acct)) return `cache:${key.acct}`
   if (key.kind === "progress" && Object.keys(key).length === 3 && isAccountKey(key.acct) && removalProgressShards.includes(key.shard)) return `progress:${key.acct}:${key.shard}`
@@ -144,14 +145,14 @@ export function readJoinLocal(
   raw: unknown,
   agreement = false
 ): { readonly kind: "local"; readonly records: JsonObject; readonly documents: readonly JoinDocument[] } | SyncJoinUnavailable | SyncJoinRefusal {
-  if (!agreementObject(raw)) return joinUnavailable("inventory")
+  if (!isJsonObject(raw)) return joinUnavailable("inventory")
   if (typeof raw.schema === "number" && raw.schema > STORAGE_SCHEMA_VERSION) return joinUnavailable("newer-layout")
   if (raw.schema !== STORAGE_SCHEMA_VERSION) return joinUnavailable("startup")
   if (classifyRetainedAuthority(raw).kind === "held") return joinUnavailable("retention")
   if (Object.hasOwn(raw, "pending:account-removal")) return joinUnavailable("pending-removal")
   try {
     if (Object.hasOwn(raw, "device")) {
-      if (!agreementObject(raw.device) || !["id", "consent", "syncOn"].every(k => agreementObject(raw.device) && Object.hasOwn(raw.device, k))) return joinUnavailable("consent")
+      if (!isJsonObject(raw.device) || !["id", "consent", "syncOn"].every(k => isJsonObject(raw.device) && Object.hasOwn(raw.device, k))) return joinUnavailable("consent")
       const device = decodeDevice(raw.device)
       if (!agreement && (device.consent?.v !== CONSENT_VERSION || device.upgradeNote?.state === "pending")) return joinUnavailable("consent")
       if (device.consent && device.consent.v > CONSENT_VERSION) return { kind: "refused", reason: "update-needed" }
@@ -163,10 +164,10 @@ export function readJoinLocal(
       if (device?.syncOn ? history.joined === null || history.status === "off" : history.status !== "off") return joinUnavailable("history")
     } else if (Object.hasOwn(raw, "device") && decodeDevice(raw.device).syncOn) return joinUnavailable("history")
     for (const [name, value] of Object.entries(raw))
-      if (name.startsWith("doc:") && agreementObject(value) && typeof value.v === "number" && value.v > 1) return { kind: "refused", reason: "update-needed" }
+      if (name.startsWith("doc:") && isJsonObject(value) && typeof value.v === "number" && value.v > 1) return { kind: "refused", reason: "update-needed" }
     const documents = joinDocuments(raw)
     for (const [name, value] of Object.entries(raw))
-      if (name.startsWith("progress:") && (!/^progress:[A-Za-z0-9_-]{16}:(?:[0-9]|1[0-5])$/.test(name) || !agreementObject(value))) return joinUnavailable("inventory")
+      if (name.startsWith("progress:") && (!/^progress:[A-Za-z0-9_-]{16}:(?:[0-9]|1[0-5])$/.test(name) || !isJsonObject(value))) return joinUnavailable("inventory")
     return { kind: "local", records: joinJson(raw), documents }
   } catch {
     return joinUnavailable("inventory")
@@ -174,7 +175,7 @@ export function readJoinLocal(
 }
 export type JoinRemote = { readonly kind: "remote"; readonly records: JsonObject; readonly target: JoinTarget | { readonly kind: "empty" }; readonly documents: readonly JoinDocument[] }
 export function readJoinRemote(raw: unknown): JoinRemote | SyncJoinUnavailable | SyncJoinRefusal {
-  if (!agreementObject(raw)) return joinUnavailable("inventory")
+  if (!isJsonObject(raw)) return joinUnavailable("inventory")
   try {
     const inventory = readSyncInventory({ items: Object.entries(raw).map(([key, value]) => ({ key, value })) })
     if (inventory.kind !== "read") return { kind: "refused", reason: "invalid" }
@@ -183,7 +184,7 @@ export function readJoinRemote(raw: unknown): JoinRemote | SyncJoinUnavailable |
       if (Object.keys(raw).some(n => n.startsWith("s:"))) return joinUnavailable("ambiguous-history")
       target = { kind: "empty" }
     } else {
-      if (!agreementObject(raw["s:meta"])) return { kind: "refused", reason: "invalid" }
+      if (!isJsonObject(raw["s:meta"])) return { kind: "refused", reason: "invalid" }
       const metadata = decodeSyncMeta(raw["s:meta"])
       if (metadata.v > 1) return { kind: "refused", reason: "update-needed" }
       if (metadata.reset === true) return joinUnavailable("reset")
@@ -220,10 +221,10 @@ export function classifySyncJoin(
   const unfinished = checkpoint.kind === "valid" && checkpoint.checkpoint.phase === "off"
   if (
     !unfinished &&
-    agreementObject(local.device) &&
+    isJsonObject(local.device) &&
     !decodeDevice(local.device).syncOn &&
     history?.joined === decodeSyncMeta(remote.target.metadata).id &&
-    agreementObject(local.sync) &&
+    isJsonObject(local.sync) &&
     local.sync.editedSinceOff === false
   )
     return { kind: "automatic", reason: "proven-same-history-no-edit" }
@@ -248,7 +249,7 @@ export function prepareJoinEffect(input: {
     if (!Number.isSafeInteger(at) || at < 0) return { kind: "refused", reason: "invalid" }
     const selection: JoinSelectionFacts = { localDocuments: joinDocuments(local), remoteDocuments: detachAgreement(remote.documents), decision: input.decision }
     const used = new Set([...selection.localDocuments, ...selection.remoteDocuments].map(x => decodeStamp(x.document).gen))
-    if (agreementObject(local.sync) && typeof local.sync.joined === "string") used.add(local.sync.joined)
+    if (isJsonObject(local.sync) && typeof local.sync.joined === "string") used.add(local.sync.joined)
     if (remote.target.kind !== "empty") used.add(decodeSyncMeta(remote.target.metadata).id)
     const next = () => {
       const gen = input.generation()
@@ -419,7 +420,7 @@ export async function confirmJoinMutation(input: {
 }): Promise<SyncJoinWrite | Exclude<SyncJoinResult, { kind: "committed" | "cancelled" }>> {
   if (input.stopped()) return joinUnavailable("stale")
   const before = await input.read()
-  if (input.stopped() || !agreementObject(before) || !sameSyncJson(input.baseline, before)) return joinUnavailable("stale")
+  if (input.stopped() || !isJsonObject(before) || !sameSyncJson(input.baseline, before)) return joinUnavailable("stale")
   let write: SyncJoinWrite = { kind: "resolved" }
   try {
     await input.write()
@@ -433,8 +434,8 @@ export async function confirmJoinMutation(input: {
     return { kind: "unconfirmed", stage: input.stage, write, cause: { kind: "read-failed", error } }
   }
   if (input.stopped()) return { kind: "unconfirmed", stage: input.stage, write, cause: { kind: "stopped" } }
-  if (agreementObject(observed) && sameSyncJson(input.expected, observed)) return write
-  if (write.kind === "rejected" && agreementObject(observed) && sameSyncJson(input.baseline, observed)) return { kind: "failed", stage: input.stage, write }
+  if (isJsonObject(observed) && sameSyncJson(input.expected, observed)) return write
+  if (write.kind === "rejected" && isJsonObject(observed) && sameSyncJson(input.baseline, observed)) return { kind: "failed", stage: input.stage, write }
   return { kind: "unconfirmed", stage: input.stage, write, cause: { kind: "readback" } }
 }
 export function joinEffectCompatible(effect: AcceptedJoinEffect, records: JsonObject): boolean {
@@ -520,13 +521,13 @@ export async function finishJoinEffect(
       stage = "session-cleanup"
       let session = await host.session.get()
       const plan = planAccountSessionRemoval(acct, session)
-      if (plan.kind !== "supported" || !agreementObject(session)) return joinUnavailable("inventory")
+      if (plan.kind !== "supported" || !isJsonObject(session)) return joinUnavailable("inventory")
       for (const action of plan.effects) {
         const expected = joinJson(session)
         if (action.kind === "set") expected[action.key] = action.value
         else delete expected[`${action.key.kind}:${action.key.acct}`]
         const localPreflight = await deps.local.get(null)
-        if (!agreementObject(localPreflight) || !sameSyncJson(baseline, localPreflight) || deps.stopped()) return joinUnavailable("stale")
+        if (!isJsonObject(localPreflight) || !sameSyncJson(baseline, localPreflight) || deps.stopped()) return joinUnavailable("stale")
         const write = await confirmJoinMutation({
           stage: "session-cleanup",
           baseline: joinJson(session),
@@ -539,7 +540,7 @@ export async function finishJoinEffect(
         mutations.push({ stage: "session-cleanup", write })
         session = expected
         const current = await deps.local.get(null)
-        if (!agreementObject(current) || !sameSyncJson(baseline, current)) return { kind: "unconfirmed", stage: "session-cleanup", write, cause: { kind: "authority" } }
+        if (!isJsonObject(current) || !sameSyncJson(baseline, current)) return { kind: "unconfirmed", stage: "session-cleanup", write, cause: { kind: "authority" } }
       }
     }
     const debt = effect.debt

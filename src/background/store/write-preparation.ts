@@ -12,7 +12,7 @@ import {
   type Setup,
   type SetupContext
 } from "../../shared/model"
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject } from "../../shared/contracts/json"
 
 type Snapshot<T> = T extends object ? { readonly [P in keyof T]: Snapshot<T[P]> } : T
 
@@ -155,10 +155,6 @@ function materialize(kind: PrepareBodyInput["kind"], value: unknown): unknown {
     }
   }
   return body
-}
-
-function isJsonObject(value: unknown): value is JsonObject {
-  return isJsonValue(value) && value !== null && typeof value === "object" && !Array.isArray(value)
 }
 
 export function materializeDocumentBody(input: MaterializeBodyInput): PrepareBodyResult {

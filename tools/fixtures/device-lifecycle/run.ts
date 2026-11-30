@@ -1,4 +1,4 @@
-import { consentObject, readConsentDevice } from "../../../src/background/store/consent-withdrawal"
+import { readConsentDevice } from "../../../src/background/store/consent-withdrawal"
 import { sameSyncJson } from "../../../src/background/store/sync-write-admission"
 import { createStartingLocalFilterWriter } from "../../../src/background/store/local-filter-writer"
 import { isInterimSourceKey, isInterimCanonicalKey, type StoreStartupHost } from "../../../src/background/store/interim-persistence"
@@ -14,6 +14,7 @@ import {
 } from "../../../src/background/store/store-lifecycle"
 import type { JsonObject, JsonValue } from "../../../src/shared/contracts/json"
 import { pendingAccountRemovalKey } from "../../../src/background/store/account-removal-record"
+import { isJsonObject } from "../../../src/shared/contracts/json"
 
 export type LifecycleStores = { local: JsonObject; session: JsonObject; database: "present" | "absent" }
 type SupervisorPort = "local.get" | "local.set" | "local.remove" | "local.names" | "session.clear" | "session.names" | "database.delete" | "producers.quiesce"
@@ -1083,7 +1084,7 @@ export async function runConsentWithdrawalFaults() {
           if (index === 3) {
             const parsed = readConsentDevice(records),
               stored = h.stores().local
-            intentConfirmed = consentObject(records) && parsed.kind === "supported" && parsed.control?.state.kind === "withdrawing" && sameSyncJson(records, pick(stored, keys))
+            intentConfirmed = isJsonObject(records) && parsed.kind === "supported" && parsed.control?.state.kind === "withdrawing" && sameSyncJson(records, pick(stored, keys))
           }
           return records
         },

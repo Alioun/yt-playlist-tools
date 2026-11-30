@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 import { createStartingLocalFilterWriter } from "./local-filter-writer"
 import { createConsentRecovery } from "./consent-recovery"
-import { consentObject } from "./consent-withdrawal"
 import { recoveryUi } from "../../../tools/fixtures/interim-recovery-review/run"
 import { interimSnapshot } from "../../../tools/fixtures/interim-conversion/run"
 import { heldReady, submittedStage, copy, createWithdrawnPlaylistInput, createWithdrawnPlaylistHarness, selectPlaylist } from "../../../tools/fixtures/withdrawn-document-recovery/run"
@@ -11,12 +10,13 @@ import { executeExactRetainedPlaylist, readExactPlaylistSync, type RetainedPlayl
 import { playlistFixture, openPlaylist, recoverPlaylist, playlistExecution, open, recover } from "../../../tools/fixtures/withdrawn-document-recovery/cases"
 import { completedPlaylistRecord, isAcceptedPlaylistRecord } from "./withdrawn-document-record"
 import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
+import { isJsonObject } from "../../shared/contracts/json"
 
 test("playlist composed stable completed sibling retains the complete old job and witness in original order", async () => {
   const previous = await open()
   await recover(previous)
   const raw = copy(previous.h.records()[consentJobsKey])
-  if (!consentObject(raw) || !Array.isArray(raw.jobs) || !Array.isArray(raw.retainedDocuments)) throw new Error("Missing actual completed ledger")
+  if (!isJsonObject(raw) || !Array.isArray(raw.jobs) || !Array.isArray(raw.retainedDocuments)) throw new Error("Missing actual completed ledger")
   const originalJob = copy(raw.jobs[0]),
     originalWitness = copy(raw.retainedDocuments[0]),
     nextInput = await createWithdrawnPlaylistInput(false, true)
@@ -27,7 +27,7 @@ test("playlist composed stable completed sibling retains the complete old job an
   expect(f.view.identity.occurrence).toBe(1)
   expect((await recoverPlaylist(f)).kind).toBe("recovered")
   const final = f.h.records()[consentJobsKey]
-  if (!consentObject(final) || !Array.isArray(final.jobs) || !Array.isArray(final.retainedDocuments)) throw new Error("Missing final ledger")
+  if (!isJsonObject(final) || !Array.isArray(final.jobs) || !Array.isArray(final.retainedDocuments)) throw new Error("Missing final ledger")
   expect(final.jobs[0]).toEqual(originalJob)
   expect(final.retainedDocuments[0]).toEqual(originalWitness)
   expect(final.jobs).toHaveLength(2)
@@ -50,7 +50,7 @@ test("playlist composed active filter occurrence sharing the selected fixed dest
   previous.h.get(undefined)
   const ledger = copy(previous.h.records()[consentJobsKey]),
     nextInput = await createWithdrawnPlaylistInput(false, true)
-  if (!consentObject(ledger) || !parseConsentJobs(ledger)) throw new Error("Missing actual active registration")
+  if (!isJsonObject(ledger) || !parseConsentJobs(ledger)) throw new Error("Missing actual active registration")
   await previous.owner.dispose()
   const composed = copy(nextInput.stores)
   composed.local[consentJobsKey] = ledger

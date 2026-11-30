@@ -1,7 +1,7 @@
 import type { Origin } from "../../shared/contracts/results"
 import type { JsonObject } from "../../shared/contracts/json"
 import { freezeAgreement, type AgreementWrite } from "./consent-agreement"
-import { consentObject, readConsentDevice, freezeConsentValue, type Agreement, sameConsentValue as sameValue } from "./consent-withdrawal"
+import { readConsentDevice, freezeConsentValue, type Agreement, sameConsentValue as sameValue } from "./consent-withdrawal"
 import { interimConversionKey, isInterimSourceKey, isInterimCanonicalKey } from "./interim-persistence"
 import {
   readInterimInstallationHistory,
@@ -36,6 +36,7 @@ import {
   type RetainedInstallationAcceptanceView
 } from "./consent-work"
 import type { RetainedObservers, RetainedCapture, PermissionPrefix, RetainedPermissionWrites } from "./retained-agreement-recovery"
+import { isJsonObject } from "../../shared/contracts/json"
 
 type UiOrigin = Extract<Origin, { kind: "ui" }>
 type Declined = { readonly kind: "unavailable"; readonly reason: "stale" } | { readonly kind: "refused"; readonly reason: "not-agreed" }
@@ -187,7 +188,7 @@ async function installationObserve(deps: RetainedObservers, expected: RetainedOb
   const source = await deps.observeRetainedAgreement()
   if (!sameValue(source, expected.snapshot)) return
   const second = await deps.observe()
-  if (!consentObject(second) || !source || !sameValue(second, expected.records)) return
+  if (!isJsonObject(second) || !source || !sameValue(second, expected.records)) return
   const observed = { records: freezeConsentValue(second), snapshot: freezeConsentValue(source), revision: deps.revision() }
   if (deps.stopped()) return
   if (afterWrite) return installationObserve(deps, observed)
@@ -518,7 +519,7 @@ export async function executeExactRetainedInstallationAcceptance(
   }
 }
 function agreementJsonBatch(batch: RetainedInstallationAcceptanceBatch): JsonObject {
-  if (!consentObject(batch)) throw new Error("Invalid installation acceptance batch")
+  if (!isJsonObject(batch)) throw new Error("Invalid installation acceptance batch")
   return batch
 }
 export async function recoverInstallationAcceptance(

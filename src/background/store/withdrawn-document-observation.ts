@@ -1,7 +1,7 @@
-import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { documentKey, parseDocumentKey, decodeSyncState, type AccountKey, type PlaylistId } from "../../shared/model"
 import { detachAgreement } from "./consent-agreement"
-import { consentObject, sameConsentValue as same, freezeConsentValue } from "./consent-withdrawal"
+import { sameConsentValue as same, freezeConsentValue } from "./consent-withdrawal"
 import type { RecoveryHost } from "./interim-recovery-execution"
 import { interimConversionKey, isInterimSourceKey, isInterimCanonicalKey, type InterimPersistenceSnapshot } from "./interim-persistence"
 import { planSyncWrite } from "./sync-write-admission"
@@ -21,7 +21,7 @@ export type ObservationSource = {
 export type ObservationFailure = { readonly kind: "different" | "authority" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown }
 
 function json(raw: unknown): JsonObject {
-  if (!consentObject(raw)) throw new TypeError("Expected complete JSON object")
+  if (!isJsonObject(raw)) throw new TypeError("Expected complete JSON object")
   return detachAgreement(raw)
 }
 export type Observation = { readonly records: JsonObject; readonly snapshot: InterimPersistenceSnapshot; readonly revision: number; readonly epoch: number }
@@ -37,7 +37,7 @@ export async function observe(deps: ObservationSource): Promise<Observation> {
   stop(deps)
   const first = await deps.observe()
   stop(deps)
-  if (!consentObject(first) || deps.host.kind !== "fixture" || !deps.observeRetainedAgreement) throw new ObservationError({ kind: "different" })
+  if (!isJsonObject(first) || deps.host.kind !== "fixture" || !deps.observeRetainedAgreement) throw new ObservationError({ kind: "different" })
   const records = json(first),
     explicit = await deps.host.snapshot.read()
   stop(deps)
@@ -69,7 +69,7 @@ export async function authorize(deps: Pick<ObservationSource, "host" | "stopped"
     stop(deps)
     if (tracker.authority !== undefined && !same(tracker.authority, raw)) tracker.revision++
     tracker.authority = isJsonValue(raw) ? detachAgreement(raw) : null
-    if (!consentObject(raw) || raw.kind !== "ready" || !consentObject(raw.authority)) throw new ObservationError({ kind: "authority" })
+    if (!isJsonObject(raw) || raw.kind !== "ready" || !isJsonObject(raw.authority)) throw new ObservationError({ kind: "authority" })
     const a = raw.authority,
       key = typeof a.acct === "string" ? parseDocumentKey(`doc:setup:${a.acct}`) : undefined
     if (
@@ -150,7 +150,7 @@ export async function readPlaylistAccounts(deps: Pick<ObservationSource, "host" 
   if (Array.isArray(raw))
     for (const value of raw) {
       if (
-        !consentObject(value) ||
+        !isJsonObject(value) ||
         typeof value.acct !== "string" ||
         value.signedIn !== true ||
         value.incognito !== false ||

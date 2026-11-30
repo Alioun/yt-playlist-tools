@@ -1,5 +1,5 @@
 import { isPlaylistId, isVideoId } from "../model/validation"
-import { isJsonValue } from "./json"
+import { isJsonObject } from "./json"
 import type { JsonObject } from "./json"
 
 export type QueueInsertEndpoint = JsonObject & { readonly __brand: "QueueInsertEndpoint" }
@@ -10,24 +10,20 @@ export type AddToPlaylistEndpoint = JsonObject & { readonly __brand: "AddToPlayl
 export type RemoveFromQueueEndpoint = JsonObject & { readonly __brand: "RemoveFromQueueEndpoint" }
 
 const families = ["queueAddEndpoint", "likeEndpoint", "feedbackEndpoint", "watchEndpoint", "watchPlaylistEndpoint", "browseEndpoint", "addToPlaylistEndpoint", "removeFromQueueEndpoint"]
-
-function object(value: unknown): value is JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
-}
 function family(value: unknown, allowed: readonly string[], check: (key: string, body: JsonObject) => boolean): boolean {
   try {
-    if (!object(value)) return false
+    if (!isJsonObject(value)) return false
     const present = families.filter(key => Object.hasOwn(value, key))
     const key = present[0]
     if (present.length !== 1 || !key || !allowed.includes(key)) return false
     const body = value[key]
-    return object(body) && Object.keys(body).length > 0 && check(key, body)
+    return isJsonObject(body) && Object.keys(body).length > 0 && check(key, body)
   } catch {
     return false
   }
 }
 function target(value: unknown, exclusive: boolean): boolean {
-  if (!object(value)) return false
+  if (!isJsonObject(value)) return false
   const video = Object.hasOwn(value, "videoId")
   const playlist = Object.hasOwn(value, "playlistId")
   return (exclusive ? video !== playlist : video || playlist) && (!video || isVideoId(value.videoId)) && (!playlist || isPlaylistId(value.playlistId))

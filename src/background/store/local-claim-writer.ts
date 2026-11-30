@@ -20,7 +20,7 @@ import {
   type Filter,
   type PlaylistId
 } from "../../shared/model"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import type { LocalWriteStorage } from "./local-filter-writer"
 import { LEGACY_DELETE_KEYS } from "./legacy"
 import { mergeUnclaimedChoices, type AccountSnapshot, type ClaimMergeNotice } from "./accounts"
@@ -63,9 +63,6 @@ export type ClaimTransactionResult =
 
 type Refusal = Extract<ClaimTransactionResult, { kind: "unavailable" | "invalid" }>
 const unavailable = (reason: Extract<Refusal, { kind: "unavailable" }>["reason"]): Refusal => ({ kind: "unavailable", reason })
-function isJsonObject(value: unknown): value is JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
-}
 function copyJson(value: JsonValue): JsonValue {
   if (value === null || typeof value !== "object") return value
   if (Array.isArray(value)) return value.map(copyJson)

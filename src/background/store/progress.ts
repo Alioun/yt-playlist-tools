@@ -19,7 +19,7 @@ import {
   type VideoId
 } from "../../shared/model"
 import { readSettingsView } from "../../shared/model/settings-view"
-import { isJsonValue, type JsonValue } from "../../shared/contracts/json"
+import { isJsonObject, type JsonValue } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
 import type { TabProjectionInvalid, TabProjectionUnavailable } from "./tab-projection"
 
@@ -82,13 +82,10 @@ export function planProgressSave(records: Readonly<Record<string, unknown>>, req
     const key = progressKey(request.acct, shard),
       json = progressJson(value)
     const stored = records[key]
-    if (stored === undefined ? Object.keys(json).length === 0 : isStoredJson(stored) && sameSyncJson(stored, json)) continue
+    if (stored === undefined ? Object.keys(json).length === 0 : isJsonObject(stored) && sameSyncJson(stored, json)) continue
     items[key] = json
   }
   return items
-}
-function isStoredJson(value: unknown): value is JsonValue {
-  return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
 }
 
 /** The daily prune runs at the first save of a day per account, so a background start that writes nothing reads nothing. */

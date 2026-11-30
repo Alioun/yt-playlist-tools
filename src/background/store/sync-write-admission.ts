@@ -1,5 +1,5 @@
 import { DecodeError, decodeSyncMeta, decodeSyncState, documentKey, parseDocumentKey, isAccountKey, isPlaylistId, type DocumentKey, type Stamp } from "../../shared/model"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
 import { encodeSyncDocument, projectSyncWrite, readSyncDocument, type ReadSyncResult, type SyncItem } from "./sync-codec"
 
 type Candidate = Extract<SyncWritePlanInput["intent"], { kind: "changed-batch" }>["documents"][number]
@@ -36,10 +36,6 @@ export type SyncWritePlan =
   | { kind: "refused"; reason: "sync-full" | "update-needed" | "invalid" }
   | { kind: "unavailable" }
 
-function jsonObject(raw: unknown): raw is JsonObject {
-  return raw !== null && typeof raw === "object" && !Array.isArray(raw) && isJsonValue(raw)
-}
-
 export function sameSyncJson(left: JsonValue, right: JsonValue): boolean {
   const pending: [JsonValue, JsonValue][] = [[left, right]]
   while (pending.length) {
@@ -67,9 +63,9 @@ function complete(result: ReadSyncResult): result is Extract<ReadSyncResult, { k
 export function planSyncWrite(input: SyncWritePlanInput): SyncWritePlan {
   const unavailable = { kind: "unavailable" } as const
   const { local, sync, intent } = input
-  if (!jsonObject(local) || !jsonObject(sync) || Object.keys(Object.prototype).length > 0 || !Object.hasOwn(local, "sync") || !Object.hasOwn(sync, "s:meta")) return unavailable
+  if (!isJsonObject(local) || !isJsonObject(sync) || Object.keys(Object.prototype).length > 0 || !Object.hasOwn(local, "sync") || !Object.hasOwn(sync, "s:meta")) return unavailable
   const rawMeta = sync["s:meta"]
-  if (!jsonObject(rawMeta) || (Object.hasOwn(rawMeta, "reset") && rawMeta.reset === true)) return unavailable
+  if (!isJsonObject(rawMeta) || (Object.hasOwn(rawMeta, "reset") && rawMeta.reset === true)) return unavailable
   let state
   try {
     const meta = decodeSyncMeta(rawMeta)
@@ -88,7 +84,7 @@ export function planSyncWrite(input: SyncWritePlanInput): SyncWritePlan {
   const addressed = intent.kind === "flush" || intent.kind === "changed-batch" ? undefined : documentKey(intent.key)
   const remotes = new Map<string, ReadSyncResult>()
   for (const item of proposed) {
-    if (!jsonObject(item) || !jsonObject(item.key)) return invalid
+    if (!isJsonObject(item) || !isJsonObject(item.key)) return invalid
     if (item.key.kind !== "settings" && (!isAccountKey(item.key.acct) || (item.key.kind === "filter" && !isPlaylistId(item.key.playlist)))) return invalid
     if (intent.kind === "changed-batch" && Object.keys(item).some(field => field !== "key" && field !== "document")) return invalid
     const name = documentKey(item.key),
@@ -110,7 +106,7 @@ export function planSyncWrite(input: SyncWritePlanInput): SyncWritePlan {
     if (!Object.hasOwn(local, name)) continue
     const key = parseDocumentKey(name),
       raw = local[name]
-    if (!key || documentKey(key) !== name || !jsonObject(raw)) return unavailable
+    if (!key || documentKey(key) !== name || !isJsonObject(raw)) return unavailable
     const base = `s:${name.slice(4)}`
     const own = readSyncDocument({ key, items: [{ key: base, value: raw }] })
     const remote = remotes.get(name) ?? readSyncDocument({ key, items: current })
@@ -202,6 +198,6 @@ export function planSyncWrite(input: SyncWritePlanInput): SyncWritePlan {
 
 /** Saves an automatic update past the quota locally, to push once room frees up (SYNC-16). Acknowledging its push drops it. */
 export function deferSyncDocument(history: JsonObject, name: string, gen: string): JsonObject {
-  const deferred = jsonObject(history.deferred) ? history.deferred : {}
+  const deferred = isJsonObject(history.deferred) ? history.deferred : {}
   return { ...history, deferred: { ...deferred, [name]: gen } }
 }

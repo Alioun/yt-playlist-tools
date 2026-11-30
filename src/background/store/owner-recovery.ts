@@ -1,9 +1,9 @@
 import { parseDocumentKey } from "../../shared/model"
 import { createInterimRecoveryExecution } from "./interim-recovery-execution"
 import { agreementOrigin, detachAgreement } from "./consent-agreement"
-import { isJsonValue } from "../../shared/contracts/json"
+import { isJsonValue, isJsonObject } from "../../shared/contracts/json"
 import type { RecoveryUnavailable } from "./interim-recovery-record"
-import { repairedHistory, isJsonObject, type Owner } from "./owner-coordinator"
+import { repairedHistory, type Owner } from "./owner-coordinator"
 import type { LocalFilterWriter } from "./local-filter-writer"
 
 /** Interim recovery: reading held interim items, restoring playlists and replacing filters from them. */

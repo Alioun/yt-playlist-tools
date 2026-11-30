@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { createLocalFilterWriter, createStartingLocalFilterWriter, StartupReadinessError } from "./local-filter-writer"
-import { consentObject, readConsentDevice, sameConsentValue } from "./consent-withdrawal"
+import { readConsentDevice, sameConsentValue } from "./consent-withdrawal"
 import { acceptedRemovalLedger, createConsentRecovery } from "./consent-recovery"
 import { executeExactRetainedInstallation, type ExactRetainedInstallationPermit } from "./retained-installation-recovery"
 import { executeExactRetainedV1Acceptance, executeExactRetainedAgreement, type ExactRetainedV1AcceptancePermit } from "./retained-agreement-recovery"
@@ -28,6 +28,7 @@ import {
 } from "../../../tools/fixtures/consent-recovery/cases"
 import { pendingAccountRemovalKey } from "./account-removal-record"
 import { parseConsentJobs, consentJobsKey } from "./consent-jobs"
+import { isJsonObject } from "../../shared/contracts/json"
 
 for (const synced of [false, true])
   test(`held agreement and exact removal preserve current consent, ${synced ? "synced" : "local"}`, async () => {
@@ -760,7 +761,7 @@ test("V1 acceptance permits are one-use references and remain separate from rece
       executeExactRetainedAgreement(value, {
         setLedger: ledger => h.deps.local.set({ [consentJobsKey]: ledger }),
         setConfirmed: async record => {
-          if (!consentObject(record)) throw Error("Invalid confirmed JSON")
+          if (!isJsonObject(record)) throw Error("Invalid confirmed JSON")
           await h.deps.local.set({ interimConversion: record })
         }
       }),
@@ -796,7 +797,7 @@ test("V1 acceptance permits are one-use references and remain separate from rece
               }
             })
           ).toEqual({ kind: "unavailable", reason: "stale" })
-          if (!consentObject(batch)) throw Error("Invalid acceptance JSON")
+          if (!isJsonObject(batch)) throw Error("Invalid acceptance JSON")
           await h.deps.local.set(batch)
         }
       })
@@ -1057,7 +1058,7 @@ test("installation permit is distinct, one use, and unavailable after its attemp
           await h.deps.local.set({ [consentJobsKey]: ledger })
         },
         async setInstalled(record) {
-          if (!consentObject(record)) throw Error("Non-JSON receipt")
+          if (!isJsonObject(record)) throw Error("Non-JSON receipt")
           await h.deps.local.set({ interimConversion: record })
         }
       })

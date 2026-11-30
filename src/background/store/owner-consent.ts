@@ -18,8 +18,9 @@ import { authorizeReceivedResetRecovery } from "./sync-reset-receive"
 import { interimConversionKey } from "./interim-persistence"
 import { consentJobsKey } from "./consent-jobs"
 import { classifyConsentWork } from "./consent-work"
-import { isJsonObject, snapshot, repairedHistory, authority, type Owner } from "./owner-coordinator"
+import { snapshot, repairedHistory, authority, type Owner } from "./owner-coordinator"
 import type { UiOrigin, LocalWriteStorage, SettingsEvent, LocalFilterWriter } from "./local-filter-writer"
+import { isJsonObject } from "../../shared/contracts/json"
 
 /** Consent recovery: reviewing and recovering withdrawn work, and the held agreement it confirms first. */
 export function createOwnerConsent(owner: Owner) {

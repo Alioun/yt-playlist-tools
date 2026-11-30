@@ -1,6 +1,6 @@
 import { isAccountKey, isPlaylistId, isVideoId, type AccountKey, type PlaylistId, type VideoId } from "../../shared/model"
 import { isSetVideoId, type SetVideoId } from "../../shared/contracts"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import type { RemovalSessionCollection, RemovalSessionKey } from "./account-removal-session"
 import type { AccountRemovalHost } from "./account-removal-execution"
 import { isTabId, isTabRecord, parseTabRecords, replaceTab, sameTabRecord, tabRecordsJson, type TabRecord } from "../tabs/records"
@@ -180,23 +180,26 @@ export type SessionPort = {
   read(): Promise<SessionRead>
   change(change: SessionChange): Promise<SessionWrite>
 }
-
-function object(value: unknown): value is JsonObject {
-  return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
-}
 function natural(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 }
 function copy(raw: JsonObject): JsonObject {
   const value: unknown = JSON.parse(JSON.stringify(raw))
-  if (!object(value)) throw new TypeError("Invalid session snapshot")
+  if (!isJsonObject(value)) throw new TypeError("Invalid session snapshot")
   return value
 }
 const ONCE_PER_ACCOUNT = /^(missing|full):/
 
 function envelope(raw: JsonValue | undefined): ({ v: 1; global: JsonObject; accounts: JsonObject } & JsonObject) | undefined {
   if (raw === undefined) return { v: 1, global: {}, accounts: {} }
-  if (!object(raw) || raw.v !== 1 || !object(raw.global) || !object(raw.accounts) || !Object.entries(raw.accounts).every(([acct, bucket]) => isAccountKey(acct) && object(bucket))) return
+  if (
+    !isJsonObject(raw) ||
+    raw.v !== 1 ||
+    !isJsonObject(raw.global) ||
+    !isJsonObject(raw.accounts) ||
+    !Object.entries(raw.accounts).every(([acct, bucket]) => isAccountKey(acct) && isJsonObject(bucket))
+  )
+    return
   return { ...raw, v: 1, global: raw.global, accounts: raw.accounts }
 }
 function strings(raw: JsonValue | undefined): readonly string[] | undefined {
@@ -206,17 +209,17 @@ function strings(raw: JsonValue | undefined): readonly string[] | undefined {
   return found.length === raw.length ? found : undefined
 }
 function entry(raw: JsonValue): GatherEntry | undefined {
-  if (!object(raw) || !isVideoId(raw.video)) return
+  if (!isJsonObject(raw) || !isVideoId(raw.video)) return
   if (raw.setVideoId === null) return { video: raw.video, setVideoId: null }
   if (isSetVideoId(raw.setVideoId)) return { video: raw.video, setVideoId: raw.setVideoId }
 }
 function closedTab(raw: JsonValue): GatherClosedTab | undefined {
-  if (!object(raw) || typeof raw.url !== "string" || !raw.url.startsWith("https://") || !natural(raw.index) || typeof raw.title !== "string") return
+  if (!isJsonObject(raw) || typeof raw.url !== "string" || !raw.url.startsWith("https://") || !natural(raw.index) || typeof raw.title !== "string") return
   return { url: raw.url, index: raw.index, title: raw.title }
 }
 function gatherRecord(raw: JsonValue, acct: AccountKey): GatherUndo | undefined {
   if (
-    !object(raw) ||
+    !isJsonObject(raw) ||
     typeof raw.id !== "string" ||
     !natural(raw.seq) ||
     !natural(raw.at) ||
@@ -253,8 +256,8 @@ function closingTabs(raw: JsonValue | undefined): readonly GatherClosing[] | und
   if (raw === undefined) return
   if (!Array.isArray(raw)) return null
   const rows = raw.flatMap(row => {
-    const tab = object(row) ? closedTab(row.tab ?? null) : undefined
-    return object(row) && isTabId(row.tabId) && isVideoId(row.video) && tab ? [{ tabId: row.tabId, video: row.video, tab }] : []
+    const tab = isJsonObject(row) ? closedTab(row.tab ?? null) : undefined
+    return isJsonObject(row) && isTabId(row.tabId) && isVideoId(row.video) && tab ? [{ tabId: row.tabId, video: row.video, tab }] : []
   })
   return rows.length === raw.length && new Set(rows.map(row => row.tabId)).size === rows.length ? rows : null
 }
@@ -266,7 +269,7 @@ function closedTabs(raw: JsonValue | undefined): readonly GatherClosedTab[] | un
 }
 function reopenRecord(raw: JsonValue, acct: AccountKey): GatherReopen | undefined {
   if (
-    !object(raw) ||
+    !isJsonObject(raw) ||
     typeof raw.id !== "string" ||
     !natural(raw.seq) ||
     !natural(raw.at) ||
@@ -287,7 +290,7 @@ function reopenRecord(raw: JsonValue, acct: AccountKey): GatherReopen | undefine
 }
 function sentRecord(raw: JsonValue): GatherSent | undefined {
   if (
-    !object(raw) ||
+    !isJsonObject(raw) ||
     typeof raw.id !== "string" ||
     !natural(raw.seq) ||
     !natural(raw.at) ||
@@ -318,7 +321,7 @@ function gatherMemory(outer: { global: JsonObject; accounts: JsonObject }): Gath
   }
   const paced = new Map<number, number>()
   if (global.paced !== undefined) {
-    if (!object(global.paced)) return
+    if (!isJsonObject(global.paced)) return
     for (const [windowId, at] of Object.entries(global.paced)) {
       const id = Number(windowId)
       if (String(id) !== windowId || !isTabId(id) || !natural(at)) return
@@ -332,7 +335,7 @@ function gatherMemory(outer: { global: JsonObject; accounts: JsonObject }): Gath
   }
   const refused = new Map<AccountKey, ReadonlySet<VideoId>>()
   for (const [acct, bucket] of Object.entries(outer.accounts)) {
-    if (!object(bucket) || !isAccountKey(acct)) return
+    if (!isJsonObject(bucket) || !isAccountKey(acct)) return
     if (bucket.refused !== undefined) {
       if (!Array.isArray(bucket.refused) || !bucket.refused.every(isVideoId)) return
       refused.set(acct, new Set(bucket.refused.filter(isVideoId)))
@@ -410,19 +413,19 @@ function gatherEnvelope(raw: JsonValue | undefined, memory: GatherMemory): JsonO
   const named = new Set([...Object.keys(accounts), ...last.flatMap(record => recordAccount(record) ?? []), ...memory.refused.keys()])
   for (const acct of named) {
     const inner = accounts[acct]
-    const bucket: JsonObject = object(inner) ? { ...inner } : {}
+    const bucket: JsonObject = isJsonObject(inner) ? { ...inner } : {}
     const rows = last.filter(record => recordAccount(record) === acct).map(gatherRecordJson)
     if (rows.length || Object.hasOwn(bucket, "last")) bucket.last = rows
     const refused = isAccountKey(acct) ? [...(memory.refused.get(acct) ?? [])] : []
     if (refused.length || Object.hasOwn(bucket, "refused")) bucket.refused = refused
-    if (Object.keys(bucket).length || object(inner)) accounts[acct] = bucket
+    if (Object.keys(bucket).length || isJsonObject(inner)) accounts[acct] = bucket
   }
   return { ...outer, global, accounts }
 }
 
 // Parses the names AddFlow owns. Unknown names and unknown fields stay untouched in the raw record.
 export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
-  if (!object(raw)) return
+  if (!isJsonObject(raw)) return
   const tabs = parseTabRecords(raw.tabs)
   if (!tabs) return
   if (raw.paused !== undefined && typeof raw.paused !== "boolean") return
@@ -430,7 +433,7 @@ export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
   if (raw.recent !== undefined) {
     if (!Array.isArray(raw.recent)) return
     for (const row of raw.recent) {
-      if (!object(row) || !isAccountKey(row.acct) || !isPlaylistId(row.playlist) || !isVideoId(row.video) || !natural(row.at)) return
+      if (!isJsonObject(row) || !isAccountKey(row.acct) || !isPlaylistId(row.playlist) || !isVideoId(row.video) || !natural(row.at)) return
       recent.push({ acct: row.acct, playlist: row.playlist, video: row.video, at: row.at })
     }
   }
@@ -445,7 +448,7 @@ export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
       cooldowns.set(acct, value)
       continue
     }
-    if (!object(value)) return
+    if (!isJsonObject(value)) return
     const videos = new Map<VideoId, Skip>()
     for (const [video, playlists] of Object.entries(value)) {
       if (!isVideoId(video)) return
@@ -464,7 +467,7 @@ export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
   if (!globalShown || !monitorClaims) return
   const accountsShown = new Map<AccountKey, ReadonlySet<string>>()
   for (const [acct, bucket] of Object.entries(shownRaw.accounts)) {
-    const once = object(bucket) && isAccountKey(acct) ? strings(bucket.once) : undefined
+    const once = isJsonObject(bucket) && isAccountKey(acct) ? strings(bucket.once) : undefined
     if (!once || !isAccountKey(acct)) return
     accountsShown.set(acct, new Set(once))
   }
@@ -473,11 +476,11 @@ export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
   const gathers = gather.last.flatMap(record => (record.kind === "undo" ? [record.record] : []))
   const breakageAccounts = new Map<AccountKey, JsonObject>()
   for (const [acct, value] of Object.entries(breakageRaw.accounts)) {
-    if (!isAccountKey(acct) || !object(value)) return
+    if (!isAccountKey(acct) || !isJsonObject(value)) return
     breakageAccounts.set(acct, copy(value))
   }
   const recentUndos = (Array.isArray(raw.recentAdds) ? raw.recentAdds : []).flatMap(row =>
-    object(row) && isAccountKey(row.acct) && typeof row.undo === "string" ? [{ acct: row.acct, undo: row.undo }] : []
+    isJsonObject(row) && isAccountKey(row.acct) && typeof row.undo === "string" ? [{ acct: row.acct, undo: row.undo }] : []
   )
   return {
     tabs,
@@ -537,7 +540,7 @@ function singleAddJson(acct: AccountKey, entry: RecentAdd): JsonObject {
 // Applies edits to a fresh raw record and names only the touched keys, so a commit never rewrites unrelated names or other accounts' fields.
 export function planSessionChange(raw: unknown, change: Omit<SessionChange, "revision">): SessionPlan | undefined {
   const memory = parseSessionMemory(raw)
-  if (!memory || !object(raw)) return
+  if (!memory || !isJsonObject(raw)) return
   const next = copy(raw),
     touched = new Set<RemovalSessionCollection>(),
     removed = new Map<string, RemovalSessionKey>()
@@ -555,7 +558,7 @@ export function planSessionChange(raw: unknown, change: Omit<SessionChange, "rev
   const bucket = (name: "shown" | "gather", acct: AccountKey) => {
     const outer = envelope(next[name])
     if (!outer) throw new TypeError("Parsed session envelope changed")
-    const inner = object(outer.accounts[acct]) ? outer.accounts[acct] : {}
+    const inner = isJsonObject(outer.accounts[acct]) ? outer.accounts[acct] : {}
     return { outer, inner }
   }
   for (const edit of change.edits) {
@@ -588,7 +591,7 @@ export function planSessionChange(raw: unknown, change: Omit<SessionChange, "rev
       case "forget": {
         const match = edit.kind === "recent" ? edit.tuple : edit
         const kept = (Array.isArray(next.recent) ? next.recent : []).filter(
-          row => object(row) && natural(row.at) && live(row.at, RECENT_MS, change.now) && !(row.acct === match.acct && row.playlist === match.playlist && row.video === match.video)
+          row => isJsonObject(row) && natural(row.at) && live(row.at, RECENT_MS, change.now) && !(row.acct === match.acct && row.playlist === match.playlist && row.video === match.video)
         )
         set("recent", edit.kind === "recent" ? [...kept, { acct: match.acct, playlist: match.playlist, video: match.video, at: edit.tuple.at }] : kept)
         break
@@ -602,7 +605,7 @@ export function planSessionChange(raw: unknown, change: Omit<SessionChange, "rev
       case "skip":
       case "unskip": {
         const name: RemovalSessionCollection = `skips:${edit.acct}`
-        const current = object(next[name]) ? { ...next[name] } : {}
+        const current = isJsonObject(next[name]) ? { ...next[name] } : {}
         if (edit.kind === "unskip") delete current[edit.video]
         else {
           const before = current[edit.video]
@@ -627,7 +630,7 @@ export function planSessionChange(raw: unknown, change: Omit<SessionChange, "rev
       }
       case "recent-add-undone": {
         const rows = Array.isArray(next.recentAdds) ? next.recentAdds : []
-        const kept = rows.filter(row => !(object(row) && row.acct === edit.acct && row.undo === edit.undo))
+        const kept = rows.filter(row => !(isJsonObject(row) && row.acct === edit.acct && row.undo === edit.undo))
         if (kept.length !== rows.length) set("recentAdds", kept)
         break
       }
@@ -661,7 +664,7 @@ export function planSessionChange(raw: unknown, change: Omit<SessionChange, "rev
         const last = outer.global.monitorWrittenAt
         if (!isMonitorWriteTime(last) || (last !== undefined && (change.now < last || change.now - last < MONITOR_WRITE_MS))) return
         const accountBucket = edit.acct === null ? undefined : outer.accounts[edit.acct]
-        const inner: JsonObject = edit.acct === null ? outer.global : object(accountBucket) ? accountBucket : {}
+        const inner: JsonObject = edit.acct === null ? outer.global : isJsonObject(accountBucket) ? accountBucket : {}
         let journal = readMonitorBucket(inner, edit.vocabulary)
         if (!journal) return
         for (const operation of edit.operations) {
@@ -672,7 +675,7 @@ export function planSessionChange(raw: unknown, change: Omit<SessionChange, "rev
         const accounts: JsonObject = { ...outer.accounts }
         if (edit.acct === null) global.monitor = monitorJson(journal)
         else accounts[edit.acct] = { ...inner, monitor: monitorJson(journal) }
-        const buckets: JsonObject[] = [global, ...Object.values(accounts).filter(object)]
+        const buckets: JsonObject[] = [global, ...Object.values(accounts).filter(isJsonObject)]
         const rows: { bucket: JsonObject; journal: NonNullable<ReturnType<typeof readMonitorBucket>> }[] = []
         for (const current of buckets) {
           const parsed = readMonitorBucket(current, edit.vocabulary)
