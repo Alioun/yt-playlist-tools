@@ -150,6 +150,13 @@
         <Button size="sm" class="self-start" onclick={() => { void backend.access.request("www").then(() => pageState.refreshAccess()) }}>{i18n.message("firstRun_finish_giveAccess")}</Button>
       </section>
     {/if}
+    {#if pageState.ready?.leftBehind}
+      <!-- Settings › Privacy & data's "Waiting for your review" holds an earlier version's choices (UI-ONB-11, R181). -->
+      <section class="bg-card flex flex-col gap-2 rounded-xl border p-4 text-[14px]">
+        <p>{i18n.message("note_recoveryWaiting")}</p>
+        <Button variant="outline" size="sm" class="self-start" onclick={() => pageState.page.openSettings("privacy")}>{i18n.message("note_reviewInSettings")}</Button>
+      </section>
+    {/if}
     {#if phase === "done"}
       <section class="bg-card flex flex-col gap-3 rounded-2xl border p-6" role="status">
         <h2 class="text-xl font-semibold">✓ {i18n.message("note_done")}</h2>

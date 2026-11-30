@@ -100,3 +100,22 @@ test("New in 2.0 ends with Settings sync, named for this browser, and a ticked s
   expect(await screen.findByText(/You're all set\./, {}, { timeout: 5000 })).toBeTruthy()
   expect(sent[1]).toEqual({ displayedVersion: 1, attempt: 1, selected: ["auto-add", "shortcuts"], syncOn: true, percentage: "immediate" })
 })
+
+test("an earlier version's choices waiting for review put a Review in Settings link on the note, before and after Agree (UI-ONB-11)", async () => {
+  const opened: string[] = []
+  note([], { records: { interimConversion: { v: 1 } }, opened })
+  expect(await screen.findByText("Some choices from an earlier version wait for your review.", {}, { timeout: 5000 })).toBeTruthy()
+  await userEvent.click(screen.getByRole("button", { name: "Review in Settings" }))
+  expect(opened).toEqual(["settings#privacy"])
+  await userEvent.click(screen.getByRole("button", { name: "Agree and turn on 2 features" }))
+  expect(await screen.findByText(/You're all set\./, {}, { timeout: 5000 })).toBeTruthy()
+  expect(screen.getByText("Some choices from an earlier version wait for your review.")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Review in Settings" })).toBeTruthy()
+})
+
+test("with nothing waiting for review the note has no Review in Settings link", async () => {
+  note([])
+  expect(await screen.findByRole("heading", { name: "New in 2.0" }, { timeout: 5000 })).toBeTruthy()
+  expect(screen.queryByText("Some choices from an earlier version wait for your review.")).toBeNull()
+  expect(screen.queryByRole("button", { name: "Review in Settings" })).toBeNull()
+})
