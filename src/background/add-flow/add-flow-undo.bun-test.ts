@@ -159,7 +159,30 @@ describe("what each Undo writes to the session", () => {
     const before = session.changes.length
     expect(await yt.flow.undo(gathered, normal)).toEqual({ kind: "undone", reopen: { windowId: 7, closed: [], closing } })
     await yt.flow.pause(false)
-    expect(sorted(session.changes.slice(before))).toEqual(["forget", "forget", "gather-left", "pause", "recent-add-undone"])
+    expect(sorted(session.changes.slice(before))).toEqual(["forget", "forget", "gather-left", "pause"])
+  })
+
+  test("with Recent adds off, a gather's Undo sends no Recent adds change", async () => {
+    const { session, yt } = world()
+    const recent = { playlist: { id: lists.later, title: "Later" }, videos: [{ id: videoAt(1), title: "one" }] } as const
+    const gathered = handle(await yt.flow.batch({ playlist: lists.later, videos: [videoAt(1)], auto: false, record: async () => ({ windowId: 7, closed: [tab], recent }) }, normal))
+    const before = session.changes.length
+    expect(await yt.flow.undo(gathered, normal)).toEqual({ kind: "undone", reopen: { windowId: 7, closed: [tab] } })
+    await yt.flow.pause(false)
+    expect(sorted(session.changes.slice(before))).toEqual(["forget", "gather-left", "pause"])
+  })
+
+  test("a gather listed in Recent adds and cleared from it before its Undo sends no Recent adds change", async () => {
+    const { session, yt } = world({ recentAdds: true })
+    const recent = { playlist: { id: lists.later, title: "Later" }, videos: [{ id: videoAt(1), title: "one" }] } as const
+    const gathered = handle(await yt.flow.batch({ playlist: lists.later, videos: [videoAt(1)], auto: false, record: async () => ({ windowId: 7, closed: [tab], recent }) }, normal))
+    const read = await session.port.read()
+    if (read.kind !== "memory") throw Error("Expected session memory")
+    expect(await session.port.change({ revision: read.revision, now: 0, edits: [{ kind: "recent-adds-clear" }] })).toMatchObject({ kind: "committed" })
+    const before = session.changes.length
+    expect(await yt.flow.undo(gathered, normal)).toEqual({ kind: "undone", reopen: { windowId: 7, closed: [tab] } })
+    await yt.flow.pause(false)
+    expect(sorted(session.changes.slice(before))).toEqual(["forget", "gather-left", "pause"])
   })
 
   test("a gather that added nothing reopens its tabs once", async () => {
