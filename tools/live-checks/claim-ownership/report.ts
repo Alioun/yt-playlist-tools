@@ -42,14 +42,16 @@ for (const [at, value] of entries(capture.menu.body)) {
   if (at.endsWith("channelHandle")) handle = textOf(value) ?? handle
   if (at.endsWith("accountName")) name = textOf(value) ?? name
 }
-function classOf(value: Json): string | undefined {
+// Keys whose values are YouTube enums. Titles sit under text keys and IDs under ID keys, so neither prints.
+const enumKey = /(type|style|status|state|kind|permission|role|privacy|level|icon)$/i
+function classOf(value: Json, key: string): string | undefined {
   if (typeof value === "boolean" || typeof value === "number") return String(value)
   if (typeof value !== "string") return undefined
   if (/^UC[\w-]{22}$/.test(value)) return channels.has(value) ? "CHANNEL:account" : "CHANNEL:other"
   if (/^\/?@/.test(value)) return handle && value.replace(/^\//, "") === handle ? "HANDLE:account" : "HANDLE:other"
   if (name && value.includes(name)) return "NAME:account"
   if (/collab/i.test(value)) return "TEXT:collab"
-  if (/^[A-Z][A-Z0-9_]{2,}$/.test(value)) return value
+  if (enumKey.test(key) && /^[A-Z][A-Z0-9_]{2,}$/.test(value)) return value
   return "text"
 }
 // The outermost object whose playlistId or contentId is this ID, so the entry keeps its byline.
@@ -60,7 +62,13 @@ function shape(node: Json | undefined): Map<string, string> {
   const result = new Map<string, string>()
   if (node === undefined) return result
   for (const [at, value] of entries(node)) {
-    const kind = classOf(value)
+    const kind = classOf(
+      value,
+      at
+        .replace(/\[\d+\]$/, "")
+        .split(".")
+        .at(-1) ?? ""
+    )
     if (kind !== undefined) result.set(at.replace(/\[\d+\]/g, "[]"), kind)
   }
   return result
