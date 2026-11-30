@@ -60,6 +60,9 @@ test("a pending note shows what carried over, paused, and asks the 1.4.5 questio
   const sent: unknown[] = []
   note(sent)
   expect(await screen.findByRole("heading", { name: "YouTube Playlist Tools is now Perchling" }, { timeout: 5000 })).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Remove 1.x's access from your Google account ↗" }).closest("p")).toHaveTextContent(
+    "If you made a Google Cloud project just for 1.x, you can delete that too."
+  )
   expect(screen.getByText("Adds to the 3 playlists you chose in 1.x.")).toBeTruthy()
   expect(screen.getByText("Alt+W saves the video you're watching, or pointing at, to the playlist you chose in 1.x.")).toBeTruthy()
   expect((screen.getByRole("radio", { name: "As soon as a video starts playing, like 1.4.5 did" }) as HTMLInputElement).checked).toBe(true)

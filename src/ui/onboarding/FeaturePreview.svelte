@@ -25,7 +25,7 @@
     {:else if id === "gather"}
       <span class="tab-stack"><span>▶</span><span>▶</span><span>▶</span></span><Glyph name="arrow-right" class="arrow" /><span class="action-pill"><Glyph name="list-plus" class="icon" />{text.playlist}</span>
     {:else if id === "music-actions"}
-      <span class="album"><Glyph name="music" class="play" /></span><span class="scene-copy">{text.video}<span class="music-actions"><span><Glyph name="list-plus" class="icon" />{text.playNext}</span><span><Glyph name="bookmark" class="icon" /></span><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z" /></svg></span></span></span>
+      <span class="album"><Glyph name="music" class="play" /></span><span class="scene-copy">{text.song}<span class="music-actions"><span><Glyph name="list-plus" class="icon" />{text.playNext}</span><span><Glyph name="bookmark" class="icon" /></span><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z" /></svg></span></span></span>
     {:else}
       <span class="key"><Glyph name="keyboard" class="icon" />{id === "shortcuts" ? "Alt + W" : text.yourKey}</span><Glyph name="arrow-right" class="arrow" /><span class="action-pill"><Glyph name={id === "music-keys" ? "list-plus" : "bookmark"} class="icon" />{id === "music-keys" ? text.playNext : id === "shortcuts" ? text.playlist : text.save}</span>
     {/if}

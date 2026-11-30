@@ -91,16 +91,17 @@
     </div>
   {/each}
 
-  <div aria-live="polite">
-    {#if flow.asksMusicAccess}
-      <p class="bg-muted/70 text-muted-foreground mt-4 flex items-center gap-2 rounded-lg px-3 py-2.5 text-[13px]"><Glyph name="info" class="size-4 shrink-0" />{copy.musicAccess[browser]}</p>
-    {/if}
-  </div>
-
   <div class="sticky bottom-0 z-10 -mx-6 mt-8 px-6 pt-3 pb-5">
-    <div class="bg-card/90 shadow-float flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl border py-3 pr-3 pl-5 backdrop-blur-md">
-      <p class="text-muted-foreground max-w-[330px] text-[13px] leading-[1.45]">{copy.footer}</p>
-      <Button size="lg" onclick={() => flow.continue()}>{copy.continue(n)}<Glyph name="arrow-right" /></Button>
+    <div class="bg-card/90 shadow-float rounded-2xl border py-3 pr-3 pl-5 backdrop-blur-md">
+      <div aria-live="polite">
+        {#if flow.asksMusicAccess}
+          <p class="text-muted-foreground mb-3 flex items-start gap-2 border-b pr-2 pb-3 text-[13px] leading-[1.45]"><Glyph name="info" class="mt-px size-4 shrink-0" />{copy.musicAccess[browser]}</p>
+        {/if}
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <p class="text-muted-foreground max-w-[330px] text-[13px] leading-[1.45]">{copy.footer}</p>
+        <Button size="lg" onclick={() => flow.continue()}>{copy.continue(n)}<Glyph name="arrow-right" /></Button>
+      </div>
     </div>
   </div>
 </section>

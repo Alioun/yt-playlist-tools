@@ -1,8 +1,10 @@
 <script lang="ts">
-  import { onDestroy, untrack } from "svelte"
+  import { onDestroy, untrack, type Snippet } from "svelte"
   import Button from "../components/Button.svelte"
   import Disclosure from "../components/Disclosure.svelte"
   import FeatureChoice from "../components/FeatureChoice.svelte"
+  import FootprintTag from "../components/FootprintTag.svelte"
+  import Glyph from "../components/Glyph.svelte"
   import Mark from "../components/Mark.svelte"
   import RichText from "../components/RichText.svelte"
   import { display } from "../../shared/keys/policy"
@@ -73,13 +75,70 @@
     : i18n.message(i18n.plural(count) === "one" ? "firstRun_agree_one" : "firstRun_agree_other", { count: i18n.number(count) }))
 </script>
 
+{#snippet kept(feature: "auto-add" | "shortcuts", id: string, lines: Snippet)}
+  {@const choice = text.features.featureOf(feature)}
+  <div class="bg-card flex items-start gap-3 rounded-xl border p-4">
+    {#if feature === "auto-add"}
+      <input {id} type="checkbox" class="accent-primary mt-1 size-4 shrink-0" bind:checked={autoAdd} />
+    {:else}
+      <input {id} type="checkbox" class="accent-primary mt-1 size-4 shrink-0" bind:checked={shortcuts} disabled={!keyConverts} />
+    {/if}
+    <div class="min-w-0 flex-1">
+      <label for={id} class="text-[15px] leading-6 font-semibold">{choice.name}</label>
+      <span class="mt-1.5 block"><FootprintTag footprint={choice.footprint} label={text.features.footprintText[choice.footprint]} /></span>
+      <div class="mt-3 grid gap-1.5 text-[14px] leading-[1.5]">{@render lines()}</div>
+    </div>
+  </div>
+{/snippet}
+
+{#snippet autoAddLines()}
+  <p>{i18n.message(found.pct.authorised ? i18n.plural(found.autoAdd.kept) === "one" ? "note_autoAdd_playlists_one" : "note_autoAdd_playlists_other"
+    : i18n.plural(found.autoAdd.kept) === "one" ? "note_autoAdd_neverAuthorised_one" : "note_autoAdd_neverAuthorised_other", { count: i18n.number(found.autoAdd.kept) })}</p>
+  {#if found.autoAdd.dropped > 0}<p class="text-muted-foreground">{i18n.message(i18n.plural(found.autoAdd.dropped) === "one" ? "note_autoAdd_dropped_one" : "note_autoAdd_dropped_other", { count: i18n.number(found.autoAdd.dropped) })}</p>{/if}
+  {#if found.pct.wasUnset}
+    <fieldset class="bg-muted/60 my-1 grid gap-2 rounded-lg p-3">
+      <legend class="float-left mb-1 font-medium">{i18n.message(found.pct.authorised ? "note_question_unset" : "note_question_neverAuthorised")}</legend>
+      {#each questions as [value, label] (value)}
+        <label class="flex items-center gap-2.5"><input type="radio" name="note-question" class="accent-primary size-4 shrink-0" checked={answer === value} onchange={() => { answer = value }} />{i18n.message(label)}</label>
+      {/each}
+    </fieldset>
+  {:else}
+    <p>{i18n.message("note_autoAdd_percent", { percent: i18n.number(found.pct.value) })}</p>
+  {/if}
+  <ul class="text-muted-foreground grid gap-1.5">
+    <li>{i18n.message("note_autoAdd_counts")}</li>
+    <li>{i18n.message("note_autoAdd_once")}</li>
+    <li>{i18n.message(found.feedback ? "note_autoAdd_feedbackOn" : "note_autoAdd_feedbackOff")}</li>
+    <li>{i18n.message("note_autoAdd_shorts")}</li>
+  </ul>
+{/snippet}
+
+{#snippet shortcutLines()}
+  {#if found.shortcut.note === "unconvertible"}<p>{i18n.message("note_shortcuts_unconvertible", { raw: found.shortcut.raw })}</p>
+  {:else if found.shortcut.note === "no-key"}<p>{i18n.message("note_shortcuts_noKey")}</p>
+  {:else if found.shortcut.note === "no-playlist"}<p>{i18n.message("note_shortcuts_noPlaylist", { key })}</p>
+  {:else}
+    <p>{i18n.message("note_shortcuts_saves", { key })}</p>
+    {#if found.shortcut.note === "ctrl-never-fired"}<p>{i18n.message("note_shortcuts_ctrlFixed", { key })}</p>{/if}
+    <ul class="text-muted-foreground grid gap-1.5">
+      <li>{i18n.message("note_shortcuts_bareKey")}</li>
+      <li>{i18n.message("note_shortcuts_alsoNew")}</li>
+    </ul>
+  {/if}
+{/snippet}
+
 <div class="bg-brand-wash min-h-screen">
   <div class="mx-auto flex max-w-[700px] flex-col gap-6 px-6 pt-12 pb-10" data-upgrade-note>
     <header class="flex flex-col gap-4">
       <Mark src={markSrc} size={56} />
       <h1 class="text-[30px] leading-tight font-semibold tracking-[-0.022em]">{i18n.message("note_title")}</h1>
-      <p class="text-[14.5px] leading-relaxed"><RichText parts={i18n.rich(found.credentialsDeleted ? "note_credentials" : "note_credentials_unknown")} /></p>
-      <a class="text-primary text-[14px] hover:underline" href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">{i18n.message("googleAccess_link")}</a>
+      <div class="text-[14.5px] leading-relaxed">
+        <p><RichText parts={i18n.rich(found.credentialsDeleted ? "note_credentials" : "note_credentials_unknown")} /></p>
+        <p class="text-muted-foreground mt-1.5 text-[14px]">
+          <a class="text-primary focus-visible:ring-ring/40 rounded-sm font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-3" href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">{i18n.message("googleAccess_link")}</a>
+          · {i18n.message("googleAccess_cloudProject")}
+        </p>
+      </div>
       <p class="text-[14.5px] leading-relaxed"><RichText parts={i18n.rich("note_pin")} /></p>
       <p class="text-[14.5px] leading-relaxed"><RichText parts={i18n.rich("note_whyName")} /></p>
     </header>
@@ -93,50 +152,20 @@
       <section class="bg-card flex flex-col gap-3 rounded-2xl border p-6" role="status">
         <h2 class="text-xl font-semibold">✓ {i18n.message("note_done")}</h2>
         <p class="text-[14.5px]">{outcome}</p>
-        <div class="flex gap-2"><Button variant="brand" onclick={() => pageState.page.open("https://www.youtube.com/")}>{i18n.message("firstRun_finish_openYouTube")}</Button>
-          <Button variant="outline" onclick={() => pageState.page.openSettings()}>{i18n.message("firstRun_finish_openSettings")}</Button></div>
+        <div class="mt-2 flex flex-wrap gap-3">
+          <Button size="lg" onclick={() => pageState.page.open("https://www.youtube.com/")}>{i18n.message("firstRun_finish_openYouTube")}<Glyph name="external-link" /></Button>
+          <Button variant="outline" size="lg" onclick={() => pageState.page.openSettings()}><Glyph name="settings" />{i18n.message("firstRun_finish_openSettings")}</Button>
+        </div>
       </section>
     {:else}
       {#if keptAutoAdd || keptShortcut}
         <section class="flex flex-col gap-3" aria-labelledby="kept-heading">
           <h2 id="kept-heading" class="text-xl font-semibold">{i18n.message("note_kept_heading")} · <em class="text-muted-foreground font-normal">{i18n.message("note_kept_paused")}</em></h2>
           {#if keptAutoAdd}
-            <div class="bg-card flex gap-3 rounded-xl border p-4 text-[14px]">
-              <input id="kept-auto-add" type="checkbox" class="mt-1" bind:checked={autoAdd} />
-              <span class="flex flex-col gap-1">
-                <label for="kept-auto-add" class="font-semibold">{text.features.featureOf("auto-add").name}</label>
-                <span>{i18n.message(found.pct.authorised ? i18n.plural(found.autoAdd.kept) === "one" ? "note_autoAdd_playlists_one" : "note_autoAdd_playlists_other"
-                  : i18n.plural(found.autoAdd.kept) === "one" ? "note_autoAdd_neverAuthorised_one" : "note_autoAdd_neverAuthorised_other", { count: i18n.number(found.autoAdd.kept) })}</span>
-                {#if found.autoAdd.dropped > 0}<span class="text-muted-foreground">{i18n.message(i18n.plural(found.autoAdd.dropped) === "one" ? "note_autoAdd_dropped_one" : "note_autoAdd_dropped_other", { count: i18n.number(found.autoAdd.dropped) })}</span>{/if}
-                {#if found.pct.wasUnset}
-                  <fieldset class="mt-1 flex flex-col gap-1">
-                    <legend>{i18n.message(found.pct.authorised ? "note_question_unset" : "note_question_neverAuthorised")}</legend>
-                    {#each questions as [value, label] (value)}
-                      <label class="flex items-center gap-2"><input type="radio" name="note-question" checked={answer === value} onchange={() => { answer = value }} />{i18n.message(label)}</label>
-                    {/each}
-                  </fieldset>
-                {:else}
-                  <span>{i18n.message("note_autoAdd_percent", { percent: i18n.number(found.pct.value) })}</span>
-                {/if}
-                <span class="text-muted-foreground">{i18n.message("note_autoAdd_counts")} {i18n.message("note_autoAdd_once")} {i18n.message(found.feedback ? "note_autoAdd_feedbackOn" : "note_autoAdd_feedbackOff")} {i18n.message("note_autoAdd_shorts")}</span>
-              </span>
-            </div>
+            {@render kept("auto-add", "kept-auto-add", autoAddLines)}
           {/if}
           {#if keptShortcut}
-            <div class="bg-card flex gap-3 rounded-xl border p-4 text-[14px]">
-              <input id="kept-shortcuts" type="checkbox" class="mt-1" bind:checked={shortcuts} disabled={!keyConverts} />
-              <span class="flex flex-col gap-1">
-                <label for="kept-shortcuts" class="font-semibold">{text.features.featureOf("shortcuts").name}</label>
-                {#if found.shortcut.note === "unconvertible"}<span>{i18n.message("note_shortcuts_unconvertible", { raw: found.shortcut.raw })}</span>
-                {:else if found.shortcut.note === "no-key"}<span>{i18n.message("note_shortcuts_noKey")}</span>
-                {:else if found.shortcut.note === "no-playlist"}<span>{i18n.message("note_shortcuts_noPlaylist", { key })}</span>
-                {:else}
-                  <span>{i18n.message("note_shortcuts_saves", { key })}</span>
-                  {#if found.shortcut.note === "ctrl-never-fired"}<span>{i18n.message("note_shortcuts_ctrlFixed", { key })}</span>{/if}
-                  <span class="text-muted-foreground">{i18n.message("note_shortcuts_bareKey")} {i18n.message("note_shortcuts_alsoNew")}</span>
-                {/if}
-              </span>
-            </div>
+            {@render kept("shortcuts", "kept-shortcuts", shortcutLines)}
           {/if}
         </section>
       {/if}
@@ -150,9 +179,15 @@
       </section>
       <section class="flex flex-col gap-4">
         <Disclosure context="upgrade-note" text={text.disclosure} browser={platform.browser} level={2} />
-        {#if failure}<p role="alert" class="text-destructive text-[14px]">{failure}</p>{/if}
+        {#if failure}
+          <p role="alert" class="border-warning-border bg-warning-soft flex items-start gap-2 rounded-xl border p-4 text-[13.5px] leading-[1.5]">
+            <Glyph name="circle-alert" class="text-warning mt-0.5 size-4 shrink-0" />{failure}
+          </p>
+        {/if}
         {#if phase === "not-now"}
-          <p role="status" class="text-[14px]">{i18n.message("note_notNow")}</p>
+          <p role="status" class="bg-muted/70 flex items-start gap-2 rounded-lg px-3 py-2.5 text-[14px] leading-[1.5]">
+            <Glyph name="moon" class="text-muted-foreground mt-0.5 size-4 shrink-0" />{i18n.message("note_notNow")}
+          </p>
         {/if}
         <div class="flex flex-wrap gap-2">
           <Button variant="brand" size="lg" pending={phase === "agreeing"} onclick={agree}>{agreeLabel}</Button>

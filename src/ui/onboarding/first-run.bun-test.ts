@@ -157,7 +157,7 @@ describe("step 1, feature choice", () => {
   test("feature cards carry exact names, descriptions and footprint tags, Gather tabs included", async () => {
     show(scriptedOwner().owner)
     await settle()
-    expect(choice("Gather tabs")).toHaveAccessibleDescription(/Gathers the YouTube videos open in a window.*Doesn't change the page Example: Have several YouTube tabs open\?/)
+    expect(choice("Gather tabs")).toHaveAccessibleDescription(/Gathers the YouTube videos open in a window.*Doesn't change the page Example: Have several videos open in tabs\?/)
     expect(choice("Right-click for the video menu")).toHaveAccessibleDescription(/Right-clicking a video opens YouTube's own ⋮ menu.*Changes right-click on the page Example:/)
     expect(choice("Keys from any tab")).toHaveAccessibleDescription(/Keys only, doesn't change the page Example:/)
     expect(choice("Quick-save on thumbnails")).toHaveAccessibleDescription(/Adds buttons to the page Example:/)
@@ -508,6 +508,7 @@ describe("step 3, Finish setting up", () => {
     script.setups[0]!.resolve(readyAccount([{ feature: "gather" }]))
     await settle()
     expect(screen.getByText("Ready. Choose where it gathers in the popup or Settings.")).toBeVisible()
+    expect(screen.getByText("Your features are on.")).toBeVisible()
   })
 
   test("a playlist choice shows only after the owner confirms it", async () => {
