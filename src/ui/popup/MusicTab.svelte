@@ -54,6 +54,7 @@
     </section>
     {#if line}<p role="status" class="text-destructive text-[12px]">{line}</p>{/if}
     {#if settings.musicSection}
+      {@const psHeld = settings.shortcuts.on && settings.shortcuts.music && !access.music}
       {#if pageState.agreed && access.music}<PlayingNow {pageState} {onsave} />{/if}
       <ul class="bg-card rounded-xl border" aria-label={i18n.message("site_music")}>
         {#each ["music-actions", "music-keys"] as const as feature (feature)}
@@ -61,8 +62,8 @@
           <FeatureRow {feature} name={features.featureOf(feature).name} summary={summary(i18n, feature, facts)} on={isOn(settings, feature)}
             held={reason ? i18n.message(heldMessage[reason]) : null} line={lines[feature]?.text ?? null} lineTone={lines[feature]?.tone}
             disabled={!pageState.editable} unfoldable={pageState.agreed} onswitch={next => ontoggle(feature, next)}>
-            {#snippet action()}
-              {#if reason === "site-access"}<Button size="sm" variant="outline" onclick={() => ongiveaccess(feature)}>{i18n.message("held_giveAccess")}</Button>{/if}
+            {#snippet heldAction()}
+              {#if reason === "site-access"}<Button size="sm" variant="link" onclick={() => ongiveaccess(feature)}>{i18n.message("held_giveAccess")}</Button>{/if}
             {/snippet}
             {#snippet details()}
               {#if feature === "music-actions"}
@@ -72,10 +73,10 @@
                   {#each keys as action (action)}
                     {@const key = settings.musicKeys.keys[action]}
                     <li class="flex justify-between gap-2"><span>{action === "picker" ? i18n.message("musicButton_picker") : i18n.message(musicActionName[action])}</span>
-                      <span class="text-muted-foreground font-mono">{key ? display(key, platform.os) : i18n.message("summary_noKey")}</span></li>
+                      <span class={key ? "text-muted-foreground font-mono" : "text-muted-foreground"}>{key ? display(key, platform.os) : i18n.message("summary_noKey")}</span></li>
                   {/each}
                   <li class="flex justify-between gap-2"><span>{i18n.message("music_keysUndo")}</span>
-                    <span class="text-muted-foreground font-mono">{settings.undoKey ? display(settings.undoKey, platform.os) : i18n.message("summary_noKey")}</span></li>
+                    <span class={settings.undoKey ? "text-muted-foreground font-mono" : "text-muted-foreground"}>{settings.undoKey ? display(settings.undoKey, platform.os) : i18n.message("summary_noKey")}</span></li>
                 </ul>
                 <p class="text-muted-foreground mt-1.5 text-[12px]">{i18n.message("music_keysActsOn")}</p>
                 <Button size="sm" variant="outline" class="mt-1.5" onclick={() => pageState.page.openSettings("feature-music-keys")}>{i18n.message("music_changeKeys")}</Button>
@@ -83,16 +84,14 @@
             {/snippet}
           </FeatureRow>
         {/each}
-        <li class="flex min-h-[54px] items-center gap-3 px-3 py-2">
+        <li class="border-border/70 flex min-h-[54px] items-center gap-3 border-b px-3 py-2 last:border-b-0">
           <div class="min-w-0 flex-1 pl-11">
             <p class="text-[13.5px] font-medium">{i18n.message("music_psName")}</p>
             <p class="text-muted-foreground text-[12px]">{i18n.message(settings.shortcuts.on ? "music_psOn" : "music_psOff")}</p>
-            {#if settings.shortcuts.on && settings.shortcuts.music && !access.music}<p class="text-warning text-[12px]">{i18n.message("held_siteAccess")}</p>{/if}
+            {#if psHeld}<p class="text-warning text-[12px]">{i18n.message("held_siteAccess")}
+              <Button size="sm" variant="link" onclick={() => ongiveaccess("music-actions")}>{i18n.message("held_giveAccess")}</Button></p>{/if}
           </div>
-          {#if settings.shortcuts.on && settings.shortcuts.music && !access.music}
-            <Button size="sm" variant="outline" onclick={() => ongiveaccess("music-actions")}>{i18n.message("held_giveAccess")}</Button>
-          {/if}
-          <Switch checked={settings.shortcuts.music} held={settings.shortcuts.on && settings.shortcuts.music && !access.music} label={i18n.message("music_psName")}
+          <Switch checked={settings.shortcuts.music} held={psHeld} label={i18n.message("music_psName")}
             disabled={!settings.shortcuts.on || !pageState.editable} onchange={alsoOnMusic} />
         </li>
         {#if (isOn(settings, "music-actions") || isOn(settings, "music-keys")) && pageState.agreed}

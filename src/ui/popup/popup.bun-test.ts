@@ -151,7 +151,8 @@ test("after consent the YouTube tab lists the eight rows in order, with summarie
     "Save from the browser's menu",
     "Gather tabs"
   ])
-  expect(screen.getByText("One click saves to Later")).toBeTruthy()
+  // A summary is cut to one line, so its tooltip carries it whole (UI-RULE-43).
+  expect(screen.getByText("One click saves to Later")).toHaveAttribute("title", "One click saves to Later")
   expect(screen.getByText("Ann")).toBeTruthy()
   await userEvent.click(screen.getByRole("switch", { name: "Watch-page button" }))
   expect(sent).toEqual([{ kind: "feature", feature: "watch-button", value: true }])
@@ -164,6 +165,18 @@ test("a feature on without site access is held with its reason and Give access",
   expect(row).toHaveAttribute("data-held")
   expect(screen.getAllByRole("button", { name: "Give access" }).length).toBeGreaterThan(0)
   expect(await screen.findByText("Perchling doesn't have access to YouTube.")).toBeTruthy()
+})
+
+test("Playlist shortcuts says it works on YouTube only while YouTube access is given and YouTube Music access isn't (YM-PS-2)", async () => {
+  const shortcuts = stamped({ shortcuts: { on: true, feedback: true, music: true, preset: false, picker: null, list: [] } })
+  const musicOnly = "Also on YouTube Music needs site access. Shortcuts work on YouTube now."
+  popup({ ...agreed, "doc:settings": shortcuts }, {}, { www: true, music: false, browserMenu: false })
+  expect(await screen.findByText(musicOnly)).toBeTruthy()
+  cleanup()
+  popup({ ...agreed, "doc:settings": shortcuts }, {}, { www: false, music: false, browserMenu: false })
+  const row = await screen.findByRole("switch", { name: "Playlist shortcuts" })
+  await waitFor(() => expect(row).toHaveAttribute("data-held"))
+  expect(screen.queryByText(musicOnly)).toBeNull()
 })
 
 test("a feature that isn't working shows the strip with Details, and Pause asks the background", async () => {

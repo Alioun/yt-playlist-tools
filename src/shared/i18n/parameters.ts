@@ -808,8 +808,6 @@ export type MessageParameters = {
   "sync_updateNeeded": readonly []
   "googleAccess_link": readonly []
   "googleAccess_cloudProject": readonly []
-  "shell_settingsHeading": readonly []
-  "shell_settings": readonly []
   "shell_waiting": readonly []
   "shell_review": readonly []
   "shell_noFeatures": readonly []
@@ -859,7 +857,6 @@ export type MessageParameters = {
   "autoAddList_shortsToo": readonly []
   "autoAddList_shortsOnly": readonly []
   "autoAddList_percent": readonly ["percent"]
-  "autoAddList_new": readonly []
   "autoAddList_nothingSaved": readonly ["account"]
   "autoAddList_syncOnly_one": readonly ["account", "count"]
   "autoAddList_syncOnly_other": readonly ["account", "count"]
@@ -887,8 +884,6 @@ export type MessageParameters = {
   "pop_showSetupFor": readonly []
   "pop_setupMenuNote": readonly []
   "pop_manageSetups": readonly []
-  "pop_sitesLabel": readonly []
-  "pop_unfold": readonly ["feature"]
   "pop_pause": readonly []
   "pop_resume": readonly []
   "pop_pauseFailed": readonly []
@@ -1011,7 +1006,6 @@ export type MessageParameters = {
   "recent_source_watchButton": readonly []
   "recent_source_musicActions": readonly []
   "recent_source_other": readonly []
-  "sheet_close": readonly []
   "musicButton_next": readonly []
   "musicButton_queue": readonly []
   "musicButton_save": readonly []
@@ -1242,7 +1236,6 @@ export type MessageParameters = {
   "playing_tabClosed": readonly []
   "playing_oneClick": readonly ["playlist"]
   "playing_firstPick": readonly []
-  "playing_artist": readonly ["artist", "title"]
   "feature_preview_label": readonly []
   "feature_preview_video": readonly []
   "feature_preview_song": readonly []
@@ -1639,7 +1632,6 @@ export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: Me
   "autoAddList_nothingSaved": ["account"],
   "autoAddList_syncOnly_one": ["account", "count"],
   "autoAddList_syncOnly_other": ["account", "count"],
-  "pop_unfold": ["feature"],
   "strip_one_www": ["feature"],
   "strip_one_music": ["feature"],
   "strip_many": ["count"],
@@ -1694,6 +1686,5 @@ export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: Me
   "badge_notWorking_one": ["feature"],
   "badge_notWorking_other": ["count"],
   "playing_saveTo": ["playlist", "song"],
-  "playing_oneClick": ["playlist"],
-  "playing_artist": ["artist", "title"]
+  "playing_oneClick": ["playlist"]
 }

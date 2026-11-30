@@ -4840,12 +4840,6 @@
   "googleAccess_cloudProject": {
     "message": "If you made a Google Cloud project just for 1.x, you can delete that too."
   },
-  "shell_settingsHeading": {
-    "message": "Perchling settings"
-  },
-  "shell_settings": {
-    "message": "Settings"
-  },
   "shell_waiting": {
     "message": "Waiting for your OK"
   },
@@ -5053,9 +5047,6 @@
       }
     }
   },
-  "autoAddList_new": {
-    "message": "New"
-  },
   "autoAddList_nothingSaved": {
     "message": "Nothing is saved for $ACCOUNT$ until you tick one.",
     "placeholders": {
@@ -5087,7 +5078,7 @@
     }
   },
   "autoAddList_readOnly": {
-    "message": "Account setups can be changed only in a normal window."
+    "message": "You can change account setups only in a normal window."
   },
   "held_siteAccess": {
     "message": "Needs site access"
@@ -5158,17 +5149,6 @@
   "pop_manageSetups": {
     "message": "Manage account setups"
   },
-  "pop_sitesLabel": {
-    "message": "Sites"
-  },
-  "pop_unfold": {
-    "message": "Show $FEATURE$ options",
-    "placeholders": {
-      "feature": {
-        "content": "$1"
-      }
-    }
-  },
   "pop_pause": {
     "message": "Pause"
   },
@@ -5176,7 +5156,7 @@
     "message": "Resume"
   },
   "pop_pauseFailed": {
-    "message": "Couldn't change Pause. Try again."
+    "message": "Couldn't pause or resume auto-add. Try again."
   },
   "pop_switchFailed": {
     "message": "Couldn't change this. Nothing changed."
@@ -5686,9 +5666,6 @@
   },
   "recent_source_other": {
     "message": "Perchling"
-  },
-  "sheet_close": {
-    "message": "Close"
   },
   "musicButton_next": {
     "message": "Play next"
@@ -6532,17 +6509,6 @@
   },
   "playing_firstPick": {
     "message": "Your first pick becomes the quick-save playlist."
-  },
-  "playing_artist": {
-    "message": "$TITLE$ · $ARTIST$",
-    "placeholders": {
-      "title": {
-        "content": "$2"
-      },
-      "artist": {
-        "content": "$1"
-      }
-    }
   },
   "feature_preview_label": {
     "message": "Example:"
