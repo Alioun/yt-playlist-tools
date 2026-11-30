@@ -25,14 +25,8 @@ import {
 } from "./playlist-cache"
 import { executeExactRetainedPlaylist, readExactPlaylistSync } from "./withdrawn-document-recovery"
 import { readConsentDevice, agreementItems, freezeConsentValue, sameConsentValue } from "./consent-withdrawal"
-import {
-  createConsentRecovery,
-  executeExactRetainedInstallation,
-  executeExactRetainedInstallationAcceptance,
-  type HeldWorkRead,
-  type WithdrawnWorkReview,
-  type ExactRecoveryResult
-} from "./consent-recovery"
+import { createConsentRecovery, type HeldWorkRead, type WithdrawnWorkReview, type ExactRecoveryResult } from "./consent-recovery"
+import { executeExactRetainedInstallation, executeExactRetainedInstallationAcceptance } from "./retained-installation-recovery"
 import { executeExactRetainedAgreement, executeExactRetainedV1Acceptance, type ExactRetainedAgreementPermit, type RetainedAgreementRecoveryExecution } from "./retained-agreement-recovery"
 import {
   deriveInterimInstallationEffect,

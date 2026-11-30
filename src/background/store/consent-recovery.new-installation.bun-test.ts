@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { consentObject } from "./consent-withdrawal"
-import { createConsentRecovery, executeExactRetainedInstallationAcceptance, type ExactRetainedInstallationAcceptancePermit, executeExactRetainedInstallation } from "./consent-recovery"
+import { createConsentRecovery } from "./consent-recovery"
+import { executeExactRetainedInstallationAcceptance, type ExactRetainedInstallationAcceptancePermit, executeExactRetainedInstallation } from "./retained-installation-recovery"
 import type { JsonObject } from "../../shared/contracts/json"
 import { renewWithdrawalAgreement, createInterimHarness, interimSnapshot, withdrawalConfirmedInstallationFixture, newInstallationStage } from "../../../tools/fixtures/interim-conversion/run"
 import { interimConversionKey } from "./interim-persistence"
@@ -274,7 +275,7 @@ test("installation acceptance permits are separate one-use references and revoke
   let captured: ExactRetainedInstallationAcceptancePermit | undefined,
     accepted = 0
   const acceptancePorts = {
-    async setAccepted(batch: import("./consent-recovery").RetainedInstallationAcceptanceBatch) {
+    async setAccepted(batch: import("./retained-installation-recovery").RetainedInstallationAcceptanceBatch) {
       accepted++
       if (!captured) throw Error("Missing acceptance permit")
       expect(await executeExactRetainedInstallationAcceptance(captured, acceptancePorts)).toEqual({ kind: "unavailable", reason: "stale" })

@@ -16,11 +16,10 @@ import { executeExactRetainedAgreement, executeExactRetainedV1Acceptance, type E
 import {
   executeExactRetainedInstallation,
   executeExactRetainedInstallationAcceptance,
-  type ExactRemovalPermit,
   type ExactRetainedInstallationPermit,
-  type ExactRetainedInstallationAcceptancePermit,
-  type ExactRecoveryResult
-} from "./consent-recovery"
+  type ExactRetainedInstallationAcceptancePermit
+} from "./retained-installation-recovery"
+import type { ExactRemovalPermit, ExactRecoveryResult } from "./consent-recovery"
 import type { createLocalFilterWriter } from "./local-filter-writer"
 import type { JsonObject } from "../../shared/contracts/json"
 import type { InstalledRetainedInstallationV3, AcceptedRetainedInstallationV3 } from "./interim-installation"

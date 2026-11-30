@@ -189,7 +189,7 @@ function v1Negative(
 }
 void [v1Positive, v1Negative]
 
-import { executeExactRetainedInstallation, type ExactRetainedInstallationPermit, type RetainedInstallationPorts, type RetainedInstallationExecution } from "./consent-recovery"
+import { executeExactRetainedInstallation, type ExactRetainedInstallationPermit, type RetainedInstallationPorts, type RetainedInstallationExecution } from "./retained-installation-recovery"
 import type { ConfirmedRetainedAgreementV2, InstalledRetainedInstallationV3, InterimInstallationReview } from "./interim-installation"
 function installationPositive(
   permit: ExactRetainedInstallationPermit,
@@ -288,7 +288,7 @@ import {
   type RetainedInstallationAcceptancePorts,
   type RetainedInstallationAcceptanceBatch,
   type RetainedInstallationAcceptanceJob
-} from "./consent-recovery"
+} from "./retained-installation-recovery"
 import type {
   RemovalJobIdentity,
   RetainedAgreementJobIdentity,
