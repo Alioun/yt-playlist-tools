@@ -5,7 +5,7 @@
   import PercentField from "../../components/PercentField.svelte"
   import KeyRecorder from "../../keys/KeyRecorder.svelte"
   import { createKeySettingsClient } from "../../keys/client"
-  import { keyRecorderText, presetNoKey } from "../../keys/text"
+  import { keyRecorderText, keyTargetName, presetNoKey } from "../../keys/text"
   import FeatureDetails from "../../features/FeatureDetails.svelte"
   import type { createFeatureCopy } from "../../onboarding/features"
   import type { PageState } from "../../lib/page-state.svelte"
@@ -73,7 +73,7 @@
       <div class="mt-3 flex flex-col gap-1">
         {#await keys.ready then}
           <KeyRecorder controller={keys.recorder({ kind: "picker" })} text={keyText} title={i18n.message("shortcuts_pickerKey")} showTitle
-            note={presetNoKey(i18n, settings, { kind: "picker" }, platform.os)} targetName={() => i18n.message("shortcuts_pickerKey")} os={platform.os} {browser} />
+            note={presetNoKey(i18n, settings, { kind: "picker" }, platform.os)} targetName={target => keyTargetName(i18n, keys.settings(), target)} os={platform.os} {browser} />
         {/await}
         <div class="flex items-start justify-between gap-4 py-1.5 text-[13.5px]">
           <span>{i18n.message("shortcuts_alsoMusic")}

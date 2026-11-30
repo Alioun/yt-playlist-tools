@@ -4,7 +4,7 @@
   import Glyph from "../components/Glyph.svelte"
   import KeyRecorder from "../keys/KeyRecorder.svelte"
   import { createKeySettingsClient } from "../keys/client"
-  import { keyRecorderText, presetNoKey } from "../keys/text"
+  import { keyRecorderText, keyTargetName, presetNoKey } from "../keys/text"
   import type { KeyRecorderController } from "../keys/controller"
   import type { ShortcutId } from "../../shared/model/validation"
   import type { PageState } from "../lib/page-state.svelte"
@@ -64,7 +64,7 @@
 {#snippet keyField(row: Row, index: number, name: string)}
   {#await client.ready then}
     <KeyRecorder controller={controller(row.id as ShortcutId)} {text} title={name} showTitle={false} commandsNote={index === list.length - 1}
-      note={pageState.settings && presetNoKey(i18n, pageState.settings, { kind: "playlist", id: row.id }, platform.os)} targetName={() => name} os={platform.os} {browser} />
+      note={pageState.settings && presetNoKey(i18n, pageState.settings, { kind: "playlist", id: row.id }, platform.os)} targetName={target => keyTargetName(i18n, client.settings(), target)} os={platform.os} {browser} />
   {/await}
 {/snippet}
 {#snippet nameField(row: Row)}

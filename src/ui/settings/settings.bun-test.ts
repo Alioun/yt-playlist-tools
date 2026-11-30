@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, render, screen, waitFor, within } from "@testing-library/svelte"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte"
 import userEvent from "@testing-library/user-event"
 import catalogue from "../../public/_locales/en/messages.json"
 import { englishI18n, scriptedMessages } from "../../../tools/fixtures/localization/scripted"
@@ -628,4 +628,19 @@ test("a preset shortcut left without Alt+W says what uses it, in its row (FT-04)
   expect(await within(preset!).findByText("No key, because Undo key uses Alt+W", {}, { timeout: 5000 })).toBeTruthy()
   expect(within(preset!).getByRole("button", { name: "Record Shortcut" })).toHaveAccessibleDescription("No key No key, because Undo key uses Alt+W")
   expect(within(ideas!).queryByText(/No key, because/)).toBeNull()
+}, 20_000)
+
+test("recording a shortcut's key that another key uses names that other key (UI-PICK-23)", async () => {
+  settings({
+    ...agreed,
+    "doc:settings": stamped({ undoKey: altKey("w"), shortcuts: { on: true, preset: true, list: [{ id: "ideas1", key: null, label: "Ideas", watchLaterOnEveryAccount: false }] } })
+  })
+  const card = await featureCard("shortcuts")
+  await userEvent.click(await within(card).findByRole("button", { name: "Record Ideas" }, { timeout: 5000 }))
+  for (const type of ["keydown", "keyup"]) {
+    const event = new KeyboardEvent(type, { key: "w", code: "KeyW", altKey: true, bubbles: true })
+    Object.defineProperty(event, "getModifierState", { value: (state: string) => state === "Alt" })
+    await fireEvent(window, event)
+  }
+  expect(await within(card).findByText("Undo key already uses Alt+W.", {}, { timeout: 5000 })).toBeTruthy()
 }, 20_000)

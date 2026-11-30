@@ -3,7 +3,7 @@
   import Button from "../../components/Button.svelte"
   import KeyRecorder from "../../keys/KeyRecorder.svelte"
   import { createKeySettingsClient } from "../../keys/client"
-  import { keyRecorderText } from "../../keys/text"
+  import { keyRecorderText, keyTargetName } from "../../keys/text"
   import { display } from "../../../shared/keys"
   import type { Key } from "../../../shared/model/types"
   import type { createFeatureCopy, PageFeatureId } from "../../onboarding/features"
@@ -38,7 +38,7 @@
         <p class="text-muted-foreground mt-1 text-[13.5px] leading-relaxed">{i18n.message("set_undoKeyLine")}</p>
         {#await keys.ready then}
           <div class="mt-3">
-            <KeyRecorder controller={keys.recorder({ kind: "undo" })} text={keyText} title={i18n.message("set_undoKey")} showTitle={false} targetName={() => i18n.message("set_undoKey")} os={platform.os} {browser} />
+            <KeyRecorder controller={keys.recorder({ kind: "undo" })} text={keyText} title={i18n.message("set_undoKey")} showTitle={false} targetName={target => keyTargetName(i18n, keys.settings(), target)} os={platform.os} {browser} />
           </div>
         {/await}
       </section>

@@ -3,7 +3,7 @@
   import Switch from "../../components/Switch.svelte"
   import KeyRecorder from "../../keys/KeyRecorder.svelte"
   import { createKeySettingsClient } from "../../keys/client"
-  import { keyRecorderText, presetNoKey } from "../../keys/text"
+  import { keyRecorderText, keyTargetName, presetNoKey } from "../../keys/text"
   import FeatureDetails from "../../features/FeatureDetails.svelte"
   import MusicButtons from "../../features/MusicButtons.svelte"
   import type { createFeatureCopy } from "../../onboarding/features"
@@ -52,7 +52,7 @@
             {#each actions as action, index (action)}
               {@const title = action === "picker" ? i18n.message("musicButton_picker") : i18n.message(musicActionName[action])}
               <li><KeyRecorder controller={keys.recorder({ kind: "music", action })} text={keyText} {title} showTitle commandsNote={index === actions.length - 1}
-                note={presetNoKey(i18n, settings, { kind: "music", action }, platform.os)} targetName={() => title} os={platform.os} {browser} /></li>
+                note={presetNoKey(i18n, settings, { kind: "music", action }, platform.os)} targetName={target => keyTargetName(i18n, keys.settings(), target)} os={platform.os} {browser} /></li>
             {/each}
           </ul>
         {/await}
