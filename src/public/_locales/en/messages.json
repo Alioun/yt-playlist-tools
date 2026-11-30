@@ -5974,7 +5974,7 @@
     "message": "Show on the toolbar icon while auto-add is paused"
   },
   "set_pausedMarkNote": {
-    "message": "The ! for something that needs you always comes first."
+    "message": "When something needs you, the icon shows ! instead."
   },
   "set_thisAccount": {
     "message": "Playlists for $ACCOUNT$",
