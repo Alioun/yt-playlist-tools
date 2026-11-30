@@ -1,6 +1,6 @@
 --- a/src/background/store/store-lifecycle.ts
 +++ b/src/background/store/store-lifecycle.ts
-@@ -434,7 +434,7 @@
+@@ -535,7 +535,7 @@
      let confirmation: MarkerReadback
      try {
        const records = await deps.local.get([clearMarkerKey])
