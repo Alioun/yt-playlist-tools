@@ -529,3 +529,28 @@ test("with no YouTube tab open, Check now gives way to Open YouTube (HEALTH-23)"
   await userEvent.click(await screen.findByText("Open YouTube"))
   expect(opened).toEqual(["https://www.youtube.com/"])
 }, 20_000)
+
+test("Settings sync is a feature card whose join question opens inside it and applies the synced choice", async () => {
+  const sent: unknown[] = []
+  settings(
+    agreed,
+    {
+      "ui.sync": payload => {
+        sent.push(payload)
+        return payload.action === "join" ? { kind: "choose", token: "join-token" } : { kind: "on" }
+      }
+    },
+    "#everywhere"
+  )
+  const switchControl = await screen.findByRole("switch", { name: "Settings sync" })
+  const card = switchControl.closest("[data-feature-card='sync']")
+  if (!(card instanceof HTMLElement)) throw Error("sync card")
+  expect(within(card).getByRole("heading", { name: "Settings sync" })).toBeInTheDocument()
+  expect(within(card).getByText("Doesn't change the page")).toBeInTheDocument()
+  await userEvent.click(switchControl)
+  const question = await within(card).findByRole("dialog", { name: "Choose which settings to keep" })
+  expect(switchControl).toBeDisabled()
+  await userEvent.click(within(question).getByRole("button", { name: /Use synced settings/ }))
+  await waitFor(() => expect(sent).toContainEqual({ action: "choose", token: "join-token", choice: "use-synced" }))
+  await waitFor(() => expect(within(card).queryByRole("dialog")).toBeNull())
+})

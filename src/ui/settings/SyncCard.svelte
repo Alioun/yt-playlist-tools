@@ -1,8 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte"
   import Button from "../components/Button.svelte"
-  import Switch from "../components/Switch.svelte"
-  import type { createFeatureCopy } from "../onboarding/features"
+    import type { createFeatureCopy } from "../onboarding/features"
+  import FeatureCard from "./FeatureCard.svelte"
   import type { PageState } from "../lib/page-state.svelte"
   import type { UiSync } from "../../shared/contracts/ui-pages"
 
@@ -62,44 +62,42 @@
     : status === "full" ? i18n.message("sync_full") : status === "update-needed" ? i18n.message("sync_updateNeeded") : i18n.message("set_sync_ok"))
 </script>
 
-<section id="feature-sync" data-feature-card="sync" class="bg-card rounded-2xl border p-5">
-  <div class="flex items-start gap-3">
-    <div class="min-w-0 flex-1">
-      <h3 class="text-[15px] font-semibold">{features.syncFeature.name}</h3>
-      <p class="text-muted-foreground mt-1 text-[13.5px]">{i18n.message(platform.browser === "firefox" ? "set_syncHelp_firefox" : "set_syncHelp_chrome")}</p>
-      {#if device?.syncOn && status === "waiting" && !question}
-        <!-- R153: a later history's question waits here until the user opens it. -->
-        <Button size="sm" variant="link" class="mt-1 -ml-2.5" pending={busy === "looking"} onclick={join}>{i18n.message("banner_sync_waiting")}</Button>
-      {:else}
-        <p class="mt-2 text-[13.5px]" role="status">{syncLine}</p>
-      {/if}
-      {#if device?.syncOn && status === "full" && keptFilters > 0}
-        <div class="mt-2 flex flex-col items-start gap-1">
-          <Button size="sm" variant="outline" pending={removing} onclick={removeKept}>{i18n.message("sync_removeKeptFilters")}</Button>
-          <p class="text-muted-foreground text-[12.5px]">{i18n.message("sync_removeKeptFilters_hint")}</p>
-          {#if removeFailed}<p role="status" class="text-destructive text-[12.5px]">{i18n.message("filter_failed")}</p>{/if}
-        </div>
-      {/if}
-      {#if line}<p role="status" class="text-destructive mt-1 text-[12.5px]">{line}</p>{/if}
-    </div>
-    <Switch checked={device?.syncOn ?? false} label={features.syncFeature.name} disabled={!pageState.agreed || busy !== null || question !== null} onchange={flip} />
-  </div>
-  {#if question}
-    {@const token = question}
-    <div role="dialog" aria-labelledby="sync-join-title" aria-describedby="sync-join-lead" class="bg-muted/40 mt-4 flex flex-col gap-3 rounded-xl border p-4">
-      <div>
-        <h4 id="sync-join-title" class="text-[14.5px] font-semibold">{i18n.message("set_syncJoin_title")}</h4>
-        <p id="sync-join-lead" class="text-muted-foreground mt-1 text-[13px]">{i18n.message("set_syncJoin_lead")}</p>
-      </div>
-      {#each choices as [choice, name, detail] (choice)}
-        <Button variant={choice === "use-synced" ? "default" : "outline"} size="lg" class="w-full" pending={busy === choice} disabled={busy !== null && busy !== choice}
-          onclick={() => send(choice, { action: "choose", token, choice })}>
-          <span class="flex w-full flex-col items-start gap-0.5 text-left"><span>{i18n.message(name)}</span>
-            <span class="text-[12.5px] font-normal opacity-80">{i18n.message(detail)}</span></span>
-        </Button>
-      {/each}
-      <Button size="sm" variant="ghost" class="self-start" pending={busy === "cancel"} disabled={busy !== null && busy !== "cancel"}
-        onclick={() => send("cancel", { action: "cancel", token })}>{i18n.message("set_cancel")}</Button>
+{#snippet syncStatus()}
+  {#if device?.syncOn && status === "waiting" && !question}
+    <!-- R153: a later history's question waits here until the user opens it. -->
+    <Button size="sm" variant="link" class="mt-1 -ml-2.5" pending={busy === "looking"} onclick={join}>{i18n.message("banner_sync_waiting")}</Button>
+  {:else}
+    <p class="mt-1.5 text-[13px]" role="status">{syncLine}</p>
+  {/if}
+  {#if device?.syncOn && status === "full" && keptFilters > 0}
+    <div class="mt-2 flex flex-col items-start gap-1">
+      <Button size="sm" variant="outline" pending={removing} onclick={removeKept}>{i18n.message("sync_removeKeptFilters")}</Button>
+      <p class="text-muted-foreground text-[12.5px]">{i18n.message("sync_removeKeptFilters_hint")}</p>
+      {#if removeFailed}<p role="status" class="text-destructive text-[12.5px]">{i18n.message("filter_failed")}</p>{/if}
     </div>
   {/if}
-</section>
+  {#if line}<p role="status" class="text-destructive mt-1 text-[12.5px]">{line}</p>{/if}
+{/snippet}
+{#snippet joinQuestion()}
+  {@const token = question ?? ""}
+  <div role="dialog" aria-labelledby="sync-join-title" aria-describedby="sync-join-lead" class="bg-muted/40 flex flex-col gap-3 rounded-xl border p-4">
+    <div>
+      <h4 id="sync-join-title" class="text-[14.5px] font-semibold">{i18n.message("set_syncJoin_title")}</h4>
+      <p id="sync-join-lead" class="text-muted-foreground mt-1 text-[13px]">{i18n.message("set_syncJoin_lead")}</p>
+    </div>
+    {#each choices as [choice, name, detail] (choice)}
+      <Button variant={choice === "use-synced" ? "default" : "outline"} size="lg" class="w-full" pending={busy === choice} disabled={busy !== null && busy !== choice}
+        onclick={() => send(choice, { action: "choose", token, choice })}>
+        <span class="flex w-full flex-col items-start gap-0.5 text-left"><span>{i18n.message(name)}</span>
+          <span class="text-[12.5px] font-normal opacity-80">{i18n.message(detail)}</span></span>
+      </Button>
+    {/each}
+    <Button size="sm" variant="ghost" class="self-start" pending={busy === "cancel"} disabled={busy !== null && busy !== "cancel"}
+      onclick={() => send("cancel", { action: "cancel", token })}>{i18n.message("set_cancel")}</Button>
+  </div>
+{/snippet}
+
+<!-- The same card as every other feature (UI-SET-07): glyph, name, footprint tag and switch. -->
+<FeatureCard feature="sync" name={features.syncFeature.name} description={i18n.message(platform.browser === "firefox" ? "set_syncHelp_firefox" : "set_syncHelp_chrome")}
+  footprint={features.syncFeature.footprint} footprintLabel={features.footprintText[features.syncFeature.footprint]} on={device?.syncOn ?? false}
+  disabled={!pageState.agreed || busy !== null || question !== null} onswitch={flip} status={syncStatus} after={question ? joinQuestion : undefined} />

@@ -10,8 +10,9 @@
   import type { Footprint } from "../onboarding/features"
 
   // A Settings feature card (UI-SET-07): glyph, name, footprint tag, description, switch, and a held or health
-  // line. Its options show only while it's on.
-  let { feature, name, description, footprint, footprintLabel, on, held = null, line = null, action = null, disabled = false, onswitch, children }: {
+  // line. Its options show only while it's on; `status` shows under the description and `after` under the card's
+  // header whether it's on or off.
+  let { feature, name, description, footprint, footprintLabel, on, held = null, line = null, action = null, disabled = false, onswitch, status, after, children }: {
     feature: FeatureId
     name: string
     description: string
@@ -23,6 +24,8 @@
     action?: { readonly label: string; readonly run: () => void } | null
     disabled?: boolean
     onswitch: (next: boolean) => void
+    status?: Snippet
+    after?: Snippet
     children?: Snippet
   } = $props()
   const uid = $props.id()
@@ -42,8 +45,10 @@
       {#if held}<p id="{uid}-held" class="text-warning mt-1.5 text-[13px]">{held}</p>{/if}
       {#if line}<p class="text-warning mt-1.5 text-[13px]" role="status">{line}</p>{/if}
       {#if action}<Button size="sm" variant="outline" class="mt-2" onclick={action.run}>{action.label}</Button>{/if}
+      {@render status?.()}
     </div>
     <Switch checked={on} held={held !== null} label={name} describedby={held ? `${uid}-held` : undefined} {disabled} onchange={onswitch} />
   </div>
+  {#if after}<div class="mt-4 sm:pl-[50px]">{@render after()}</div>{/if}
   {#if on && children}<div class="mt-4 border-t pt-4 sm:pl-[50px]">{@render children()}</div>{/if}
 </section>
