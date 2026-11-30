@@ -14,9 +14,9 @@
    "id": "N01",
    "category": "identity-list-mismatch",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 193,
-   "original": "        if (before && after.listId !== before.listId) return false",
-   "mutant": "        if (false) return false",
+   "line": 315,
+   "original": "        if (!after || (before && after.listId !== before.listId)) return false",
+   "mutant": "        if (!after) return false",
    "expectedRed": {
     "file": "tools/fixtures/gateway-www-queue/gateway.bun-test.ts",
     "test": "an entry in a replaced queue list never confirms the add"
@@ -26,7 +26,7 @@
    "id": "N02",
    "category": "duplicate-collapse",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 194,
+   "line": 316,
    "original": "        const fresh = after.entries.filter(entry => entry.videoId === card.videoId && !known.has(entry.setVideoId))",
    "mutant": "        const fresh = after.entries.filter(entry => entry.videoId === card.videoId)",
    "expectedRed": {
@@ -38,8 +38,8 @@
    "id": "N03",
    "category": "callback-only-success",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 197,
-   "original": "        if (fresh.length === 0 || returned !== undefined && !entry) return false",
+   "line": 319,
+   "original": "        if (fresh.length === 0 || (returned !== undefined && !entry)) return false",
    "mutant": "        if (returned !== undefined && !entry) return false",
    "expectedRed": {
     "file": "tools/fixtures/gateway-www-queue/gateway.bun-test.ts",
@@ -47,22 +47,10 @@
    }
   },
   {
-   "id": "N04",
-   "category": "miniplayer-fallback-scope",
-   "file": "src/page/gateway/www-queue.ts",
-   "line": 190,
-   "original": "          confirmed = !before && miniplayerBefore === false && miniplayer() === true",
-   "mutant": "          confirmed = miniplayer() === true",
-   "expectedRed": {
-    "file": "tools/fixtures/gateway-www-queue/gateway.bun-test.ts",
-    "test": "the miniplayer fallback confirms only a first add whose miniplayer turns active"
-   }
-  },
-  {
    "id": "N05",
    "category": "noisy-signal",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 210,
+   "line": 337,
    "original": "      if (noisy && before) notice(\"quiet-route-noisy\", route)",
    "mutant": "      if (false) notice(\"quiet-route-noisy\", route)",
    "expectedRed": {
@@ -74,7 +62,7 @@
    "id": "N06",
    "category": "undo-retry-missing",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 230,
+   "line": 362,
    "original": "      for (let round = 0; round < 2; round++) {",
    "mutant": "      for (let round = 0; round < 1; round++) {",
    "expectedRed": {
@@ -86,7 +74,7 @@
    "id": "N07",
    "category": "excessive-undo",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 230,
+   "line": 362,
    "original": "      for (let round = 0; round < 2; round++) {",
    "mutant": "      for (let round = 0; round < 3; round++) {",
    "expectedRed": {
@@ -98,7 +86,7 @@
    "id": "N08",
    "category": "wrong-undo-removal",
    "file": "src/page/gateway/requests.ts",
-   "line": 40,
+   "line": 55,
    "original": "  return { endpoint: edit(listId, [{ action: \"ACTION_REMOVE_VIDEO\", setVideoId }]).endpoint }",
    "mutant": "  return { endpoint: edit(listId, [{ action: \"ACTION_REMOVE_VIDEO\", removedVideoId: setVideoId }]).endpoint }",
    "expectedRed": {
@@ -110,9 +98,9 @@
    "id": "N09",
    "category": "account-exemption",
    "file": "src/page/gateway/requests.ts",
-   "line": 69,
-   "original": "  return ![\"channelOf\", \"resolveChannel\", \"queueAdd\", \"queueUndo\", \"queueAddList\", \"openCardMenu\"].includes(job.kind)",
-   "mutant": "  return ![\"channelOf\", \"resolveChannel\", \"queueUndo\", \"queueAddList\", \"openCardMenu\"].includes(job.kind)",
+   "line": 113,
+   "original": "    \"queueAdd\",",
+   "mutant": "<delete line>",
    "expectedRed": {
     "file": "tools/fixtures/gateway-www-queue/gateway.bun-test.ts",
     "test": "signed-out first add resolves the card's own queue command and confirms a new panel entry"
@@ -122,7 +110,7 @@
    "id": "N10",
    "category": "occurrence-count",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 286,
+   "line": 482,
    "original": "        for (const [id, times] of wanted) matched += Math.min(times, found.get(id) ?? 0)",
    "mutant": "        for (const [id, times] of wanted) matched += Math.min(1, found.get(id) ?? 0)",
    "expectedRed": {
@@ -134,7 +122,7 @@
    "id": "N11",
    "category": "set-membership-count",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 286,
+   "line": 482,
    "original": "        for (const [id, times] of wanted) matched += Math.min(times, found.get(id) ?? 0)",
    "mutant": "        for (const [id, times] of wanted) matched += found.has(id) ? times : 0",
    "expectedRed": {
@@ -146,7 +134,7 @@
    "id": "N12",
    "category": "pre-existing-entries",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 269,
+   "line": 465,
    "original": "    const known = new Set(before?.entries.map(entry => entry.setVideoId))",
    "mutant": "    const known = new Set<string>()",
    "expectedRed": {
@@ -155,36 +143,12 @@
    }
   },
   {
-   "id": "N13",
-   "category": "late-callback-leak",
-   "file": "src/page/gateway/www-queue.ts",
-   "line": 213,
-   "original": "      if (sent.kind === \"sent\") sent.stop()",
-   "mutant": "<delete line>",
-   "expectedRed": {
-    "file": "tools/fixtures/gateway-www-queue/gateway.bun-test.ts",
-    "test": "a late callback after confirmation is cancelled and changes nothing"
-   }
-  },
-  {
-   "id": "N14",
-   "category": "listener-leak",
-   "file": "src/page/gateway/www-queue.ts",
-   "line": 214,
-   "original": "      stopActions()",
-   "mutant": "<delete line>",
-   "expectedRed": {
-    "file": "tools/fixtures/gateway-www-queue/gateway.bun-test.ts",
-    "test": "signed-out first add resolves the card's own queue command and confirms a new panel entry"
-   }
-  },
-  {
    "id": "N15",
    "category": "stale-target",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 166,
-   "original": "    if (!target || !connected(target)) return unavailable",
-   "mutant": "    if (!target) return unavailable",
+   "line": 266,
+   "original": "    if (!connected(target)) return unavailable",
+   "mutant": "    if (false) return unavailable",
    "expectedRed": {
     "file": "tools/fixtures/gateway-www-queue/gateway.bun-test.ts",
     "test": "stale targets and unrecognised cards send nothing"
@@ -194,7 +158,7 @@
    "id": "N16",
    "category": "panel-entry-identity",
    "file": "src/page/parsers/www-queue.ts",
-   "line": 36,
+   "line": 44,
    "original": "      if (!entry || seen.has(entry.setVideoId)) return undefined",
    "mutant": "      if (!entry) return undefined",
    "expectedRed": {
@@ -206,7 +170,7 @@
    "id": "N17",
    "category": "overlapping-edits",
    "file": "src/page/gateway/lanes.ts",
-   "line": 26,
+   "line": 29,
    "original": "    if (disposed || running[lane]) return",
    "mutant": "    if (disposed) return",
    "expectedRed": {
@@ -218,7 +182,7 @@
    "id": "N18",
    "category": "noisy-success-retry",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 210,
+   "line": 337,
    "original": "      if (noisy && before) notice(\"quiet-route-noisy\", route)",
    "mutant": "      if (noisy && before) { notice(\"quiet-route-noisy\", route); void send(queueAddEdit(before.listId, card.videoId), scope, route) }",
    "expectedRed": {
@@ -233,9 +197,9 @@
    "of": "N01",
    "category": "identity-list-mismatch",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 193,
-   "original": "        if (before && after.listId !== before.listId) return false",
-   "mutant": "        if (false) return false",
+   "line": 315,
+   "original": "        if (!after || (before && after.listId !== before.listId)) return false",
+   "mutant": "        if (!after) return false",
    "expectedRed": {
     "file": "tools/fixtures/gateway-www-queue/gateway.bun-test.ts",
     "test": "an entry in a replaced queue list never confirms the add"
@@ -246,8 +210,8 @@
    "of": "N03",
    "category": "callback-only-success",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 197,
-   "original": "        if (fresh.length === 0 || returned !== undefined && !entry) return false",
+   "line": 319,
+   "original": "        if (fresh.length === 0 || (returned !== undefined && !entry)) return false",
    "mutant": "        if (returned !== undefined && !entry) return false",
    "expectedRed": {
     "file": "tools/fixtures/gateway-www-queue/gateway.bun-test.ts",
@@ -259,7 +223,7 @@
    "of": "N07",
    "category": "excessive-undo",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 230,
+   "line": 362,
    "original": "      for (let round = 0; round < 2; round++) {",
    "mutant": "      for (let round = 0; round < 3; round++) {",
    "expectedRed": {
@@ -272,7 +236,7 @@
    "of": "N08",
    "category": "wrong-undo-removal",
    "file": "src/page/gateway/requests.ts",
-   "line": 40,
+   "line": 55,
    "original": "  return { endpoint: edit(listId, [{ action: \"ACTION_REMOVE_VIDEO\", setVideoId }]).endpoint }",
    "mutant": "  return { endpoint: edit(listId, [{ action: \"ACTION_REMOVE_VIDEO\", removedVideoId: setVideoId }]).endpoint }",
    "expectedRed": {
@@ -285,9 +249,9 @@
    "of": "N09",
    "category": "account-exemption",
    "file": "src/page/gateway/requests.ts",
-   "line": 69,
-   "original": "  return ![\"channelOf\", \"resolveChannel\", \"queueAdd\", \"queueUndo\", \"queueAddList\", \"openCardMenu\"].includes(job.kind)",
-   "mutant": "  return ![\"channelOf\", \"resolveChannel\", \"queueUndo\", \"queueAddList\", \"openCardMenu\"].includes(job.kind)",
+   "line": 113,
+   "original": "    \"queueAdd\",",
+   "mutant": "<delete line>",
    "expectedRed": {
     "file": "tools/fixtures/gateway-www-queue/gateway.bun-test.ts",
     "test": "signed-out first add resolves the card's own queue command and confirms a new panel entry"
@@ -298,7 +262,7 @@
    "of": "N11",
    "category": "set-membership-count",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 286,
+   "line": 482,
    "original": "        for (const [id, times] of wanted) matched += Math.min(times, found.get(id) ?? 0)",
    "mutant": "        for (const [id, times] of wanted) matched += found.has(id) ? times : 0",
    "expectedRed": {
@@ -307,24 +271,11 @@
    }
   },
   {
-   "id": "C07",
-   "of": "N14",
-   "category": "listener-leak",
-   "file": "src/page/gateway/www-queue.ts",
-   "line": 214,
-   "original": "      stopActions()",
-   "mutant": "<delete line>",
-   "expectedRed": {
-    "file": "tools/fixtures/gateway-www-queue/gateway.bun-test.ts",
-    "test": "signed-out first add resolves the card's own queue command and confirms a new panel entry"
-   }
-  },
-  {
    "id": "C08",
    "of": "N17",
    "category": "overlapping-edits",
    "file": "src/page/gateway/lanes.ts",
-   "line": 26,
+   "line": 29,
    "original": "    if (disposed || running[lane]) return",
    "mutant": "    if (disposed) return",
    "expectedRed": {
@@ -337,7 +288,7 @@
    "of": "N18",
    "category": "noisy-success-retry",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 210,
+   "line": 337,
    "original": "      if (noisy && before) notice(\"quiet-route-noisy\", route)",
    "mutant": "      if (noisy && before) { notice(\"quiet-route-noisy\", route); void send(queueAddEdit(before.listId, card.videoId), scope, route) }",
    "expectedRed": {
