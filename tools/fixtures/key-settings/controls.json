@@ -55,8 +55,8 @@
       "testFile": "tools/fixtures/key-settings/owner.bun-test.ts",
       "namedAssertion": "owner private=true removal and real Undo preserve all unrelated records",
       "patch": "controls/missed-second-account.patch",
-      "baseSha256": "7e55b00a03737fb7ca340f4bb4f5bf3df23bd21b917a23970ee1a15657b79289",
-      "mutatedSha256": "5d990305215fd1b78c1ded8e764a3b6ebf600b9b3b0d35bc18c7d4d8c2bc8bd4",
+      "baseSha256": "7e4d6eb19fb4e4c2949ca4028a2b8ec3a60115cd35306e40699eca9630a81313",
+      "mutatedSha256": "d20680460f8848c2a938e12f3b25720e4551acf084454be801265bd53c708805",
       "mode": "100644",
       "state": "compiling-mutation-proposal-unexecuted",
       "compilerCredit": false
@@ -86,7 +86,7 @@
       "target": "src/background/store/key-settings-progress.ts",
       "anchors": [
         {
-          "before": "return consentObject(observed) && sameSyncJson(observed, { ...before, ...items }) ? { kind: \"committed\" } : { kind: \"unconfirmed\", cause: { kind: \"readback\" } }",
+          "before": "return isJsonObject(observed) && sameSyncJson(observed, { ...before, ...items }) ? { kind: \"committed\" } : { kind: \"unconfirmed\", cause: { kind: \"readback\" } }",
           "after": "return { kind: \"committed\" }",
           "occurrence": 1,
           "line": 177
@@ -95,8 +95,8 @@
       "testFile": "tools/fixtures/key-settings/owner.bun-test.ts",
       "namedAssertion": "owner removal phase 3 ignore never issues a successful receipt or event",
       "patch": "controls/premature-key-success.patch",
-      "baseSha256": "2d9c66944ac95e3f9d95f871f862b9007b8e8eb351dfc0269741a90f7db5a5af",
-      "mutatedSha256": "172071dafc9ff50d6490727cd519f2f04695893f28ac650c1f7d666e0221ae89",
+      "baseSha256": "b092df12f59ef5348f038dba8aae497246765d7e53a398e2060e893e15c4fde7",
+      "mutatedSha256": "e25601c526a539bb01a04040bcc6a695d7504c3ba1a3ca88efaf42f77a1dbfb2",
       "mode": "100644",
       "state": "compiling-mutation-proposal-unexecuted",
       "compilerCredit": false

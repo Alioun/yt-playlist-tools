@@ -1,6 +1,6 @@
 --- a/src/background/store/consent-work.ts
 +++ b/src/background/store/consent-work.ts
-@@ -133,7 +133,7 @@
+@@ -127,7 +127,7 @@
  export function classifyConsentWork(records: JsonObject): readonly HeldWorkView[] {
    const work: HeldWorkView[] = [...keySettingsWork(records), ...featureProgressWork(records)],
      read = readConsentDevice(records)
@@ -8,4 +8,4 @@
 +  if (false && Object.hasOwn(records, receivedResetKey)) {
      const marker = readReceivedReset(records[receivedResetKey]),
        raw = records[receivedResetKey]
-     if (marker && consentObject(raw))
+     if (marker && isJsonObject(raw))

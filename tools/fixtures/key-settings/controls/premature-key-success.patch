@@ -3,8 +3,8 @@
 @@ -174,7 +174,7 @@
      const observed = await deps.local.get(null)
      if (deps.stopped()) return { kind: "unconfirmed", cause: { kind: "authority" } }
-     if (rejected) return consentObject(observed) && sameSyncJson(observed, before) ? { kind: "failed", stage: "set", error: rejected.error } : { kind: "unconfirmed", cause: { kind: "readback" } }
--    return consentObject(observed) && sameSyncJson(observed, { ...before, ...items }) ? { kind: "committed" } : { kind: "unconfirmed", cause: { kind: "readback" } }
+     if (rejected) return isJsonObject(observed) && sameSyncJson(observed, before) ? { kind: "failed", stage: "set", error: rejected.error } : { kind: "unconfirmed", cause: { kind: "readback" } }
+-    return isJsonObject(observed) && sameSyncJson(observed, { ...before, ...items }) ? { kind: "committed" } : { kind: "unconfirmed", cause: { kind: "readback" } }
 +    return { kind: "committed" }
    } catch (error) {
      return { kind: "unconfirmed", cause: { kind: "read-failed", error } }

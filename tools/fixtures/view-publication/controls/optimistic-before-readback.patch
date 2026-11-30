@@ -14,5 +14,5 @@
        }
 -      owner.emitView({ kind: "filter-changed", source: "local", acct: change.acct, playlist: change.playlist })
        if (device.syncOn) {
-         owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
+         owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
          const gate = history && decodeSyncState(history.raw).opaqueWrite?.gate

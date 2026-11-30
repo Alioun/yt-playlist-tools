@@ -10,9 +10,9 @@
       "anchorOccurrences": 1,
       "observableAssertion": "whole-batch quota refusal precedes acceptance",
       "test": "tools/fixtures/settings-import-execution/owner.bun-test.ts",
-      "baselineSha256": "c03185999016b64fe696594e553d48431223016a0a7d2d9f86f93d5344cdc986",
-      "mutatedSha256": "e854748483f7a10442d493802eb2da2ec877a2a7dd0c3034b5d3d0df22d1d82a",
-      "patchSha256": "d2775df3f5597852dc5b7867cc38eb0103cee0a4ee2fc8733ed956627b13426e",
+      "baselineSha256": "8e36f9b57dab7028fb827642db64a5f0cf4e8f3dcdec12642df061c82a762cac",
+      "mutatedSha256": "41a220d3aadc059711a6bafe6d3a1b977c1bbb497d65ee1e289aeea0e179d372",
+      "patchSha256": "4fbcee15afe898afbc53a65c0391c9a4be186a755c4adada5a8aa240290bc4e7",
       "staticReplay": {
         "state": "passed",
         "zeroFuzz": true,

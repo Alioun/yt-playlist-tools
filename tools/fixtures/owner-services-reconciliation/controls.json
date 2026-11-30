@@ -6,9 +6,9 @@
       "state": "unexecuted-proposed-compiling-control",
       "patch": "tools/fixtures/owner-services-reconciliation/controls/omitted-read-freshness.patch",
       "identity": {
-        "sha256": "696314c50d136235d2c28b2d83be1479b94370944c1e0571f3b010a1aab59586",
-        "gitBlob": "58919d8f7688aaf72498620693bdb6d01b50a8d9",
-        "bytes": 631,
+        "sha256": "ed2fc97295ac8e62cfdeef3608ed069faab6fe47f71b19114bf927858ee0b963",
+        "gitBlob": "bb08eb51697c6f942afafa16112ea1f1e6183477",
+        "bytes": 636,
         "mode": "100644"
       },
       "source": "src/background/store/owner-settings.ts",
@@ -30,9 +30,9 @@
       "state": "unexecuted-proposed-compiling-control",
       "patch": "tools/fixtures/owner-services-reconciliation/controls/checking-writes.patch",
       "identity": {
-        "sha256": "167385098d1ea75ea7cbe1eae0c9d9a392ef590cdeff55c5f4ec13a558927394",
-        "gitBlob": "877fdfb29a431e33156d2f9b11fc12310502cab3",
-        "bytes": 484,
+        "sha256": "929fbeba56f184300c1bcb77aab5745f254fbf8923234f4ece45a137c4950425",
+        "gitBlob": "e566bafb4c3e1a7b5bdd1e08a5c45acb88b5367e",
+        "bytes": 489,
         "mode": "100644"
       },
       "source": "src/background/store/owner-settings.ts",
@@ -54,9 +54,9 @@
       "state": "unexecuted-proposed-compiling-control",
       "patch": "tools/fixtures/owner-services-reconciliation/controls/lost-label-event.patch",
       "identity": {
-        "sha256": "45229f2ab03ddf15f70cb9fb1743e43633a13da3f78b1b3a89530faa8661f83c",
-        "gitBlob": "3c7d15d20bfe0b6104e924723972e820243cdc34",
-        "bytes": 478,
+        "sha256": "b83d7d0c65133439e9f04cbcebe402d8f3024d5c2e56261f6d5069b4da35a6fc",
+        "gitBlob": "491c913b6924d14766b61b2775964368ee74daf3",
+        "bytes": 504,
         "mode": "100644"
       },
       "source": "src/background/store/owner-accounts.ts",
@@ -78,9 +78,9 @@
       "state": "unexecuted-proposed-compiling-control",
       "patch": "tools/fixtures/owner-services-reconciliation/controls/bookkeeping-event-noise.patch",
       "identity": {
-        "sha256": "f2eca5a458f0b8149b990fbcbef2c07fd33701e6316ec878e3907985be6f0e40",
-        "gitBlob": "fb47203be99c479cf6195be791edfad3ddbbf2ab",
-        "bytes": 427,
+        "sha256": "a29e467d47b70b86cadbbfd12e00ae58a8762a2fe7d68a195eff5856793f33b1",
+        "gitBlob": "6545fd656dc95a70897dfec2b99f7b50a029935b",
+        "bytes": 432,
         "mode": "100644"
       },
       "source": "src/background/store/owner-accounts.ts",

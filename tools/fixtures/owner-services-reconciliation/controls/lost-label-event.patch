@@ -1,11 +1,11 @@
 --- a/src/background/store/owner-accounts.ts
 +++ b/src/background/store/owner-accounts.ts
-@@ -296,7 +296,7 @@
+@@ -298,7 +298,7 @@
        owner.deactivate("stopped")
      }
      if (result.kind === "committed") {
--      owner.emit({ kind: "setup-changed", source: "local", acct: input.acct })
+-      owner.ownerEmit({ kind: "setup-changed", source: "local", acct: input.acct })
 +      void input.acct
-       owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
-       if (owner.ownerState.lifetime.kind === "active") {
-         const arrival = owner.commands.flush.clock()
+       owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
+       if (owner.ownerState.writerLifetime.kind === "active") {
+         const arrival = owner.ownerCommands.flush.flushClock()

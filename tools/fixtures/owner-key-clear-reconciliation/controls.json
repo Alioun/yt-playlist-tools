@@ -63,18 +63,18 @@
   "target": "src/background/store/consent-work.ts",
   "targetIdentity": {
    "mode": "100644",
-   "bytes": 47340,
-   "sha256": "19bd857197634ddb0e13da905991316a2e777f68233af53900b1c5115fdbaec2",
-   "gitBlob": "4a93c2d8210242ad515292336a544fa8703e812f"
+   "bytes": 47156,
+   "sha256": "7c5fca4f93192d50319b65f39e5726182363549d3ac5a9423c403bd02c297f0b",
+   "gitBlob": "59024c46fced8dde17adb0b6817db236689b06d5"
   },
-  "anchorLine": 136,
+  "anchorLine": 130,
   "anchorText": "  if (Object.hasOwn(records, receivedResetKey)) {\n    const marker = readReceivedReset(",
   "patch": "tools/fixtures/owner-key-clear-reconciliation/controls/lost-reset-recognition.patch",
   "patchIdentity": {
    "mode": "100644",
-   "bytes": 581,
-   "sha256": "db3dbf6b230e540363efd877b8f547b0270be4989a87a64c2658985703ac2344",
-   "gitBlob": "9ff3d8b7f7c771af329f6cd31392bd02139cb214"
+   "bytes": 580,
+   "sha256": "abeb045c6ef17c8e7cad207fe1a56103597c1bbac1d69e54204406f74626a631",
+   "gitBlob": "49a2260f05c08515fbd08e85dd23af86776b2f2b"
   },
   "namedTestFile": "tools/fixtures/owner-key-clear-reconciliation/owner.bun-test.ts",
   "namedTest": "an unreadable reset marker remains recognized held work",

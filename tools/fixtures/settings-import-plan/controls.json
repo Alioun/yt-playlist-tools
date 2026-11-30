@@ -208,8 +208,8 @@
     "id": "changed-absent-account",
     "path": "src/background/store/settings-import-plan.ts",
     "mutation": {
-      "before": "const expectedLocal = copyObject(local)",
-      "after": "const expectedLocal = copyObject(local)\n    for (const [name, value] of Object.entries(expectedLocal)) {\n      const key = parseDocumentKey(name)\n      if (key && key.kind !== \"settings\" && !accountKeys.has(key.acct) && object(value)) expectedLocal[name] = { ...value, at: input.at }\n    }",
+      "before": "const expectedLocal = copyJson(local)",
+      "after": "const expectedLocal = copyJson(local)\n    for (const [name, value] of Object.entries(expectedLocal)) {\n      const key = parseDocumentKey(name)\n      if (key && key.kind !== \"settings\" && !accountKeys.has(key.acct) && isJsonObject(value)) expectedLocal[name] = { ...value, at: input.at }\n    }",
       "requiredOccurrences": 1
     },
     "compilerGate": {

@@ -1,7 +1,7 @@
 --- a/src/background/store/owner-settings.ts
 +++ b/src/background/store/owner-settings.ts
-@@ -116,6 +116,7 @@
-       return owner.enqueue(async () => {
+@@ -117,6 +117,7 @@
+       return owner.ownerEnqueue(async () => {
          const plan = checkSettingsFile(window, text, settingsFileUnavailable())
          if (plan.kind !== "import-plan") return plan
 +        await owner.removalLocal.set({ "reconciliation-check": true })

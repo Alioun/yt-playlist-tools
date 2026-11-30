@@ -115,14 +115,14 @@
       "id": "premature-success",
       "patch": "controls/premature-success.patch",
       "target": "src/background/store/settings-transaction.ts",
-      "baseSha256": "364a999878c76b11675cec1c2e1c68f0654b0e14a728b0e5fa58bb866b4fcd2d",
-      "mutatedSha256": "954272213f51fbcccbc05690eb9b6e54e75252b793c8a4a308d8b9315b7f60cc",
+      "baseSha256": "ba40a5bd66cf3161d9406e95bb4759e60229e244b984ca0a55efdc32ccdb5cc0",
+      "mutatedSha256": "4ffc164c470a8d2251cd084defe4454f6026e157a89204437ecffe2a73864e78",
       "anchors": [
         {
-          "before": "if (!jsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items }))",
-          "after": "if (!jsonObject(confirmed))",
+          "before": "if (!isJsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items }))",
+          "after": "if (!isJsonObject(confirmed))",
           "occurrence": 1,
-          "line": 113
+          "line": 109
         }
       ],
       "namedAssertion": "native ignore never substitutes a write promise for a confirmed receipt",

@@ -65,13 +65,13 @@
     {
       "id": "optimistic-confirmation",
       "path": "src/background/store/owner-accounts.ts",
-      "find": "!owner.agreementSame(after.records[key], value)",
+      "find": "!sameJson(after.records[key], value)",
       "replace": "false",
       "test": "src/background/store/playlist-cache.bun-test.ts",
       "name": "cache readback is truthful for resolved-unchanged",
       "assertion": "A resolved write with unchanged readback is unconfirmed, never committed.",
       "count": 1,
-      "sourceSha256": "ce87a8300b93f7abf7e797dfe98eff06353a3e318256e05781659acfc65146e3",
+      "sourceSha256": "a73035c51c0a716362bdad270d5d8e9993d60fc185992b0967f2038c9452ea3c",
       "mode": "100644"
     },
     {

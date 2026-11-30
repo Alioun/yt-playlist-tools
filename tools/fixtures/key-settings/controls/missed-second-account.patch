@@ -3,7 +3,7 @@
 @@ -157,6 +157,7 @@
          if (decoded.kind === "newer-version") return refused("update-needed")
          if (decoded.kind === "deleted") continue
-         if (decoded.kind !== "value" || !consentObject(raw.data) || !consentObject(raw.data.targets)) return refused("invalid")
+         if (decoded.kind !== "value" || !isJsonObject(raw.data) || !isJsonObject(raw.data.targets)) return refused("invalid")
 +        if (key.acct === "BBBBBBBBBBBBBBBB") continue
          seen.add(key.acct)
          const stored = raw.data.targets[shortcut],

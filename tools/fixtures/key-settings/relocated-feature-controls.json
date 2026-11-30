@@ -105,15 +105,15 @@
       "id": "premature-success",
       "target": "src/background/store/settings-transaction.ts",
       "patch": "relocated/feature-controls/premature-success.patch",
-      "baseSha256": "364a999878c76b11675cec1c2e1c68f0654b0e14a728b0e5fa58bb866b4fcd2d",
-      "mutatedSha256": "97998cddb23e40f5bb86ec965b8816a96e42f8fe5c0b9c142c46454b15cf8a72",
+      "baseSha256": "ba40a5bd66cf3161d9406e95bb4759e60229e244b984ca0a55efdc32ccdb5cc0",
+      "mutatedSha256": "3cd460d9ced2794733e3171c082a23aa1a6f9b14fde9204a21216bf3a6cbcbf2",
       "mode": "100644",
       "anchors": [
         {
-          "before": "      return { kind: \"failed\", stage: \"set\", error }\n    }\n    try {\n      const confirmed = await deps.local.get([\"schema\", \"device\", \"sync\", \"doc:settings\"])\n      if (deps.disposed()) return { kind: \"unconfirmed\", cause: { kind: \"authority\" } }\n      if (!jsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items })) return { kind: \"unconfirmed\", cause: { kind: \"readback\" } }\n      return { kind: \"committed\" }\n",
-          "after": "      return { kind: \"failed\", stage: \"set\", error }\n    }\n    try {\n      const confirmed = { ...baseline, ...items }\n      if (deps.disposed()) return { kind: \"unconfirmed\", cause: { kind: \"authority\" } }\n      if (!jsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items })) return { kind: \"unconfirmed\", cause: { kind: \"readback\" } }\n      return { kind: \"committed\" }\n",
+          "before": "      return { kind: \"failed\", stage: \"set\", error }\n    }\n    try {\n      const confirmed = await deps.local.get([\"schema\", \"device\", \"sync\", \"doc:settings\"])\n      if (deps.disposed()) return { kind: \"unconfirmed\", cause: { kind: \"authority\" } }\n      if (!isJsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items })) return { kind: \"unconfirmed\", cause: { kind: \"readback\" } }\n      return { kind: \"committed\" }\n",
+          "after": "      return { kind: \"failed\", stage: \"set\", error }\n    }\n    try {\n      const confirmed = { ...baseline, ...items }\n      if (deps.disposed()) return { kind: \"unconfirmed\", cause: { kind: \"authority\" } }\n      if (!isJsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items })) return { kind: \"unconfirmed\", cause: { kind: \"readback\" } }\n      return { kind: \"committed\" }\n",
           "occurrence": 1,
-          "line": 108
+          "line": 104
         }
       ],
       "testFile": "tools/fixtures/feature-switches/boundaries.bun-test.ts",
