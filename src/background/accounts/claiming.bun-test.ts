@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { defaultDevice, isPlaylistId, type AccountKey, type PlaylistId } from "../../shared/model"
 import type { ClaimAuthority } from "../store/local-claim-writer"
 import { claimLookupsKey, readOwnedPlaylists, type OwnedPlaylistsRead } from "./claiming"
+import { seeOpenTabs } from "./open-tabs"
 import { a, b, object, seed, signedIn, world } from "../../../tools/fixtures/accounts-label/harness"
 
 type World = ReturnType<typeof world>
@@ -183,6 +184,33 @@ test("a hello with no 1.x setup, or one already claimed, never reaches the tab o
     expect(await h.claiming.onSeen(context)).toEqual({ kind: "consumed" })
     expect(h.calls).toHaveLength(calls)
     expect(h.removal.state().session).not.toHaveProperty(claimLookupsKey)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("after Agree, the most recently used open tab's account claims without a reload, through Accounts", async () => {
+  const h = world(claimable())
+  h.ownership(ownsClaimed)
+  try {
+    h.context(a, 1)
+    h.context(b, 2)
+    const shown: AccountKey[] = []
+    await seeOpenTabs(
+      {
+        native: h.native,
+        ensureCore: async () => false,
+        async seen(context) {
+          if (context.info.signedIn) shown.push(context.info.acct)
+          return h.accounts.onSeen(context)
+        }
+      },
+      new AbortController().signal
+    )
+    expect(shown).toEqual([b, a])
+    expect(h.stored().unclaimed).toBeNull()
+    expect(object(h.stored().device).claimNotice).toMatchObject({ acct: b })
+    expect(h.removal.state().session[claimLookupsKey]).toEqual({ session: "browser-session-1", looked: [b] })
   } finally {
     await h.dispose()
   }

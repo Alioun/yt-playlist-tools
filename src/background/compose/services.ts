@@ -1,5 +1,6 @@
 import { createAccounts } from "../accounts/accounts"
 import { createClaiming, readOwnedPlaylists } from "../accounts/claiming"
+import { seeOpenTabs } from "../accounts/open-tabs"
 import { composeAccountLabel } from "./account-label"
 import { composeActions, type Actions, type ActingTab, type MusicChecks } from "./actions"
 import { composeAnyTab } from "./any-tab"
@@ -235,6 +236,23 @@ export function composeServices(deps: {
     newSession: () => crypto.randomUUID()
   })
   const accounts = createAccounts({ owner, tabs, claim: claiming, now: () => Date.now() })
+  const tabClaims = new AbortController()
+  const claimOpenTabs = () =>
+    seeOpenTabs(
+      {
+        native: browserTabs.port,
+        async ensureCore(tabId) {
+          try {
+            await registrar.ensure(tabId, { core: true })
+            return true
+          } catch {
+            return false
+          }
+        },
+        seen: context => accounts.onSeen(context)
+      },
+      tabClaims.signal
+    )
   const gather = composeGather({
     native: { ...native, runtime },
     senders: { ...native, runtime },
@@ -402,6 +420,7 @@ export function composeServices(deps: {
       withdraw: (origin, expected) => deps.lifecycle.withdrawConsent(origin, expected),
       activate: () => activate(deps.lifecycle),
       readAccess: () => readAccess(native),
+      claimOpenTabs,
       version: () => native.runtime.getManifest().version,
       now: () => Date.now()
     }
@@ -432,6 +451,7 @@ export function composeServices(deps: {
         () => autoAddRoutes.dispose(),
         () => healthRoutes.dispose(),
         () => accounts.dispose(),
+        () => tabClaims.abort(),
         () => claiming.dispose(),
         () => gather.dispose(),
         stopMenuSettings,
@@ -485,6 +505,8 @@ export function composeHeldRoutes(deps: {
       withdraw: (origin, expected) => deps.lifecycle.withdrawConsent(origin, expected),
       activate: () => activate(deps.lifecycle),
       readAccess: () => readAccess(native),
+      // Held routes run no Accounts or Tabs. The services that start after activation claim from each tab's hello.
+      claimOpenTabs: async () => {},
       version: () => native.runtime.getManifest().version,
       now: () => Date.now()
     }

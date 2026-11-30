@@ -28,11 +28,12 @@ function receiver(overrides: Partial<PageReceiverPorts> = {}) {
     { kind: "unsupported", operation: "legacy", reason: "invalid" }
   ]
   let paused = false
-  const agreement: { presentation: unknown; result: unknown; features: "on" | "held"; activations: number } = {
+  const agreement: { presentation: unknown; result: unknown; features: "on" | "held"; activations: number; tabClaims: number } = {
     presentation: { kind: "canonical", note: { state: "pending" } },
     result: { kind: "agreed" },
     features: "on",
-    activations: 0
+    activations: 0,
+    tabClaims: 0
   }
   const sync = {
     preparation: { kind: "automatic", review: { kind: "sync-join-review" }, reason: "empty-copy" } as SyncJoinPreparation,
@@ -122,6 +123,9 @@ function receiver(overrides: Partial<PageReceiverPorts> = {}) {
       }
     },
     readAccess: async () => ({ www: true, music: false, browserMenu: false }),
+    async claimOpenTabs() {
+      agreement.tabClaims++
+    },
     withdraw: async () => ({ kind: "withdrawn" }) as never,
     async activate() {
       agreement.activations++
@@ -368,4 +372,29 @@ test("only the first-run page marks the note seen, and its Agree carries the que
   expect(marked).toEqual(["seen"])
   await handlers["ui.noteAgree"]({ change: { displayedVersion: 1, attempt: 1, selected: ["auto-add"], syncOn: false, percentage: "half" } }, context(false, "onboarding"))
   expect(agreements).toEqual([{ kind: "upgrade-note", selected: ["auto-add"], syncOn: false, percentage: "half" }])
+})
+
+test("only a note Agree that commits locally on ordinary gates shows the open tabs to claiming (ACC-30)", async () => {
+  const committed = { kind: "committed", activation: "ordinary-gates", consent: { v: 1, at: 1 }, applications: [] }
+  const agree = (handlers: ReturnType<typeof receiver>["handlers"], context: ReturnType<typeof receiver>["context"], page = "onboarding") =>
+    handlers["ui.noteAgree"]({ change: { displayedVersion: 1, attempt: 1, selected: [], syncOn: false, percentage: "half" } }, context(false, page))
+  const { handlers, agreement, context } = receiver()
+  agreement.result = committed
+  expect(await agree(handlers, context)).toEqual({ kind: "agreed", attempt: 1, applications: [] })
+  expect(agreement.tabClaims).toBe(1)
+  for (const result of [
+    { ...committed, activation: "held" },
+    { ...committed, kind: "joined" },
+    { kind: "unchanged", reason: "already-agreed", consent: { v: 1, at: 1 }, activation: "ordinary-gates" },
+    { kind: "unconfirmed", stage: "consent-only" }
+  ]) {
+    agreement.result = result
+    await agree(handlers, context)
+  }
+  agreement.result = committed
+  await agree(handlers, context, "popup")
+  expect(agreement.tabClaims, "a held, synced, repeated, unconfirmed or off-page Agree claims nothing").toBe(1)
+  const failing = receiver({ claimOpenTabs: () => Promise.reject(Error("Synthetic tab claim failure")) })
+  failing.agreement.result = committed
+  expect(await agree(failing.handlers, failing.context), "the claim runs apart from the Agree answer").toEqual({ kind: "agreed", attempt: 1, applications: [] })
 })

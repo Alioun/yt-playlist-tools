@@ -158,6 +158,7 @@ export function world(initial = seed(), claim?: Claiming) {
     engine,
     accounts,
     claiming,
+    native,
     removal,
     calls,
     tabs,

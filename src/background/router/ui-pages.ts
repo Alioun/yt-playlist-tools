@@ -114,6 +114,8 @@ export type PageReceiverPorts = {
     startSync(): Promise<void>
   }
   readonly readAccess: () => Promise<AgreementAccess | undefined>
+  /** Shows each open YouTube tab's account to claiming after the upgrade note's Agree, so the 1.x setup is claimed without a reload (ACC-30). */
+  readonly claimOpenTabs: () => Promise<void>
   readonly withdraw: (origin: SettingsPageOrigin, expected: { readonly v: number; readonly at: number }) => Promise<WithdrawalResult>
   /** Replaces a held owner in the running background, and says whether the features run again or work still holds them (R167). */
   readonly activate: () => Promise<"on" | "held">
@@ -340,6 +342,8 @@ export function createPageReceiver(ports: PageReceiverPorts): RpcHandlers<PageMe
             : { kind: "upgrade-note", selected: change.selected, syncOn: false, percentage: change.percentage }
         })
         if (result.kind === "joined") void ports.owner.startSync().catch(() => {})
+        // A claim refuses while sync is on, so only a local Agree looks at the open tabs.
+        if (result.kind === "committed" && result.activation === "ordinary-gates") void ports.claimOpenTabs().catch(() => {})
         return projectAgreement({ kind: "first-run-agree", displayedVersion: change.displayedVersion, attempt: change.attempt, selected: change.selected, syncOn: change.syncOn }, result, access)
       } catch {
         return refusal("rejected")
