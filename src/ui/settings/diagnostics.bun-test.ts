@@ -158,7 +158,7 @@ test("an open Diagnostics page updates when a YouTube tab opens, without a reloa
   open = true
   scripted.replace({ tabs: [[4, { site: "www", signedIn: false, acct: null }]] }, "session")
   await waitFor(() => expect(rows()).toEqual(["Quick-save on thumbnails · YouTube Working"]), { timeout: 5000 })
-  expect(await screen.findByRole("button", { name: "Check now" })).toBeTruthy()
+  await waitFor(() => expect(screen.getByRole("button", { name: "Check now" })).toBeEnabled())
   expect(screen.queryByText("No YouTube tab is open. Open one and its statuses show here.")).toBeNull()
 }, 20_000)
 

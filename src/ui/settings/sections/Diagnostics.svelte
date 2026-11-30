@@ -91,11 +91,15 @@
       <p class="text-muted-foreground mt-2 text-[12.5px]">{i18n.message(site === "www" ? "diag_noTabLine_www" : "diag_noTabLine_music")}</p>
     {/each}
     <div class="mt-3 flex flex-col items-start gap-1.5 border-t pt-3 text-[13.5px]">
+      <!-- With no YouTube tab, Check now stays in place, disabled, beside Open YouTube (UI-SET-17, R15). -->
+      <div class="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" pending={checking} disabled={!pageState.agreed || evidence === null || noTab}
+          aria-describedby={noTab ? "diag-check-no-tab" : undefined} onclick={checkNow}>{i18n.message("diag_checkNow")}</Button>
+        {#if noTab}<Button size="sm" variant="outline" onclick={() => pageState.page.open("https://www.youtube.com/")}>{i18n.message("diag_openYouTube")}</Button>{/if}
+      </div>
       {#if noTab}
-        <p class="text-muted-foreground">{i18n.message("diag_checkNoTab")}</p>
-        <Button size="sm" variant="outline" onclick={() => pageState.page.open("https://www.youtube.com/")}>{i18n.message("diag_openYouTube")}</Button>
+        <p id="diag-check-no-tab" class="text-muted-foreground text-[12.5px]">{i18n.message("diag_checkNoTab")}</p>
       {:else}
-        <Button size="sm" variant="outline" pending={checking} disabled={!pageState.agreed || evidence === null} onclick={checkNow}>{i18n.message("diag_checkNow")}</Button>
         <p class="text-muted-foreground text-[12.5px]">{i18n.message("diag_checkLine")}</p>
       {/if}
       <!-- Each check's lines are new nodes, so a screen reader hears a repeat check with the same counts too. -->

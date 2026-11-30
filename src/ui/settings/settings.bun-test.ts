@@ -525,7 +525,9 @@ test("with no YouTube tab open, Check now gives way to Open YouTube (HEALTH-23)"
     "#diagnostics"
   )
   expect(await screen.findByText("Open YouTube to check", {}, { timeout: 5000 })).toBeTruthy()
-  expect(screen.queryByRole("button", { name: "Check now" })).toBeNull()
+  const check = screen.getByRole("button", { name: "Check now" })
+  expect(check).toBeDisabled()
+  expect(check.getAttribute("aria-describedby")).toBe(screen.getByText("Open YouTube to check").id)
   await userEvent.click(await screen.findByText("Open YouTube"))
   expect(opened).toEqual(["https://www.youtube.com/"])
 }, 20_000)
