@@ -5,7 +5,7 @@ import type { Origin } from "../../shared/contracts/results"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { LocalWriteStorage } from "./local-filter-writer"
 import { LEGACY_DELETE_KEYS } from "./legacy"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameJson, sameSyncJson } from "./sync-write-admission"
 
 export type ClaimNoticeRead =
   | { readonly kind: "empty" }
@@ -98,7 +98,7 @@ export async function executeClaimNoticeAcknowledgement(deps: {
     if (view.kind === "empty") return { kind: "unchanged", reason: "empty" }
     if (!isJsonObject(loaded) || !isJsonObject(loaded.device)) return invalid
     const baseline = copyJson(loaded)
-    if (!sameSyncJson(view.notice, expectedNotice)) return { kind: "unchanged", reason: "different-notice" }
+    if (!sameJson(view.notice, expectedNotice)) return { kind: "unchanged", reason: "different-notice" }
     const nextRawDevice = { ...copyJson(loaded.device), claimNotice: null }
     const expected = { ...baseline, device: nextRawDevice }
     const preflight = await deps.local.get(null)

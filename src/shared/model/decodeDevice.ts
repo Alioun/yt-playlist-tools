@@ -1,8 +1,8 @@
-import { boolean, checked, DecodeError, isRecord, natural, nonempty, nullable, object, oneOf, optional, positive, text } from "./codec"
+import { boolean, checked, DecodeError, isRecord, list, natural, nonempty, nullable, object, oneOf, optional, positive, text } from "./codec"
 import { defaultDevice } from "./defaults"
 import { decodeKey } from "./keys"
 import type { ClaimShortcutOutcome, Device, UpgradeDetails } from "./types"
-import { isAccountKey, isPercent, isShortcutId } from "./validation"
+import { isAccountKey, isPercent, isPlaylistId, isShortcutId } from "./validation"
 
 function decodeClaimShortcut(raw: unknown, path = "claim.shortcut"): ClaimShortcutOutcome {
   if (!isRecord(raw)) throw new DecodeError(path, "a shortcut outcome")
@@ -60,7 +60,9 @@ export function decodeDevice(raw?: unknown, fallbackId?: string): Device {
         object({
           acct: checked(isAccountKey, "a 16-character account key"),
           dropped: natural,
-          claim: optional(object({ autoAddAdded: natural, filtersAdded: natural, shortcut: decodeClaimShortcut }))
+          claim: optional(
+            object({ autoAddAdded: natural, filtersAdded: natural, shortcut: decodeClaimShortcut, playlists: optional(list(checked(isPlaylistId, "a playlist ID"))) })
+          )
         })
       ),
       newPlaylistVisibility: nullable(oneOf("PRIVATE", "UNLISTED", "PUBLIC")),

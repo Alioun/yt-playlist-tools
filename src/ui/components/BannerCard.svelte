@@ -1,6 +1,7 @@
 <script lang="ts">
   import clsx from "clsx"
   import type { I18n } from "../../shared/i18n"
+  import { claimLeftOut } from "../lib/claim-outcome"
   import { bannerTone, type Banner } from "../lib/notices"
   import Button from "./Button.svelte"
   import Glyph from "./Glyph.svelte"
@@ -17,14 +18,9 @@
     onaction: (action: BannerAction, banner: Banner) => void
   } = $props()
   const tone = $derived(bannerTone[banner.kind])
-  // A skipped shortcut is named on its own and never counted as set up; only ownership drops count as left out (REL-MIG-37).
   function claimed(notice: Extract<Banner, { kind: "claimed" }>["notice"]) {
     const m = i18n.message, named = accountOf(notice.acct)
-    const shortcut = notice.claim?.shortcut
-    const skipped = shortcut?.kind === "skipped" ? shortcut.reason : null
-    const reason = skipped === "deleted-original" ? m("note_outcome_shortcutDeleted") : skipped === "missing-provenance" ? m("note_outcome_shortcutUnknown") : null
-    const dropped = notice.dropped > 0 ? m(i18n.plural(notice.dropped) === "one" ? "note_outcome_dropped_one" : "note_outcome_dropped_other", { count: i18n.number(notice.dropped) }) : null
-    const text = [reason, dropped].filter((part): part is string => part !== null).join(" ")
+    const { skipped, text } = claimLeftOut(i18n, notice)
     return { title: skipped ? m("note_outcome_checked", { account: named }) : m("banner_claimed", { account: named }),
       ...(text ? { text } : {}), actions: [["ok", m("banner_ok")]] as [BannerAction, string][] }
   }

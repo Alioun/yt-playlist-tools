@@ -48,7 +48,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
     Q = `doc:filter:${acct}:PL_Q`
   const active: ClaimAuthority = { acct, lease: "fixture", browserSession: "session", consentGeneration: "consent", signedIn: true, incognito: false }
   const stamp = { v: 1, gen: "old", at: 1, by: "fixture", extension: { keep: true } }
-  const notice = { acct, dropped: 0, claim: { autoAddAdded: 1, filtersAdded: 1, shortcut: { kind: "not-carried" } } }
+  const notice = { acct, dropped: 0, claim: { autoAddAdded: 1, filtersAdded: 1, shortcut: { kind: "not-carried" }, playlists: [playlist] } }
   function seed(): Record<string, unknown> {
     return {
       schema: 1,

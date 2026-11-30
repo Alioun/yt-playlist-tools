@@ -20,7 +20,7 @@ const source: Unclaimed = {
   filters: { [owned]: { mode: "allow", on: false, channels: [] } },
   at: 1
 }
-const notice = { acct, dropped: 1, claim: { autoAddAdded: 1, filtersAdded: 1, shortcut: { kind: "filled" as const, shortcut: "orig01" } } }
+const notice = { acct, dropped: 1, claim: { autoAddAdded: 1, filtersAdded: 1, shortcut: { kind: "filled" as const, shortcut: "orig01" }, playlists: [owned] } }
 const envelope = (data: unknown) => ({ v: 1, gen: "old", at: 1, by: "fixture", extension: "keep", data })
 function host() {
   const settings = defaultSettings()

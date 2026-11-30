@@ -78,8 +78,14 @@ const stamp = (data: object) => {
 }
 // Upgrade-note scenarios for ?view=onboarding-host: what 1.4.5 left behind, in the shapes the note branches on.
 const legacyKey = { code: "KeyW", char: "w", ctrl: false, alt: true, shift: false, meta: false }
+const keptSetup = { autoAdd: { kept: 3, dropped: 1 }, pct: { value: 75, wasUnset: false, authorised: true }, feedback: false, shortcut: { raw: "Alt+W", key: legacyKey, playlist: true, note: "ok" } }
 const upgradeDetails = {
-  note: { autoAdd: { kept: 3, dropped: 1 }, pct: { value: 75, wasUnset: false, authorised: true }, feedback: false, shortcut: { raw: "Alt+W", key: legacyKey, playlist: true, note: "ok" } },
+  note: keptSetup,
+  // An earlier version's choices wait in Settings for review; Agree then shows the claim the background wrote, or a
+  // 1.x setup another account owns.
+  "note-recovery": keptSetup,
+  "note-claimed": keptSetup,
+  "note-other-account": keptSetup,
   "note-question": { autoAdd: { kept: 1, dropped: 0 }, pct: { value: 50, wasUnset: true, authorised: true }, feedback: true, shortcut: { raw: "", key: null, playlist: true, note: "no-key" } },
   "note-never": {
     autoAdd: { kept: 2, dropped: 0 },
@@ -103,7 +109,9 @@ const scripted = createScriptedBackend({
     device: { id: "review-device", consent: scenario === "fresh" || upgradeNote ? null : { v: 1, at: 1_700_000_000_000 }, syncOn: false, upgradeNote },
     "doc:settings": stamp(settings),
     [`doc:setup:${acct}`]: stamp(setup),
-    [`cache:${acct}`]: { listAt: Date.now(), playlists: reviewPlaylists, order: {}, created: [], labelAt: null }
+    [`cache:${acct}`]: { listAt: Date.now(), playlists: reviewPlaylists, order: {}, created: [], labelAt: null },
+    ...(scenario === "note-recovery" ? { interimConversion: {} } : {}),
+    ...(scenario === "note-other-account" ? { unclaimed: { from: "1.4.5", autoAdd: ["PLelsewhere"], shortcutPlaylist: null, filters: {}, at: 1 } } : {})
   },
   grants: { www: scenario !== "held" && scenario !== "note-question", music: scenario !== "held", browserMenu: scenario !== "held" },
   answers: [],
@@ -217,7 +225,14 @@ const scripted = createScriptedBackend({
     "ui.recentAdds": () => ({ kind: "recent", entries: [] }),
     "ui.heldAgree": payload => (scenario !== "held-agreement" ? { kind: "not-held" } : payload.action === "read" ? { kind: "held", paused: 2 } : { kind: "agreed", paused: 2, features: true }),
     "ui.noteSeen": () => ({ kind: "noted" }),
-    "ui.noteAgree": payload => ({ kind: "agreed", attempt: payload.change.attempt, applications: [] }),
+    "ui.noteAgree": payload => {
+      if (scenario === "note-claimed") {
+        const claimNotice = { acct, dropped: 1, claim: { autoAddAdded: 1, filtersAdded: 0, shortcut: { kind: "filled", shortcut: "orig01" }, playlists: [playlist] } }
+        setTimeout(() => scripted.replace({ device: { id: "review-device", consent: { v: 1, at: Date.now() }, syncOn: false, upgradeNote: { ...upgradeNote, state: "done" }, claimNotice } }), 400)
+      }
+      return { kind: "agreed", attempt: payload.change.attempt, applications: [] }
+    },
+    "ui.claimSeen": () => ({ kind: "noted" }),
     "ui.syncedChoices": () => ({ kind: "not-found" }),
     "ui.gathers": () => ({ kind: "gathers", running: false, line: null }),
     "ui.playingNow": () => ({ kind: "no-tab" }),

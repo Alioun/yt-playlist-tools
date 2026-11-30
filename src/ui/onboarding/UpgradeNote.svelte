@@ -9,8 +9,10 @@
   import RichText from "../components/RichText.svelte"
   import { display } from "../../shared/keys/policy"
   import type { NotePercentage } from "../../shared/contracts/ui-pages"
-  import type { UpgradeDetails } from "../../shared/model/types"
+  import type { ClaimNotice, UpgradeDetails } from "../../shared/model/types"
   import type { Snapshot } from "../../shared/model/settings-view"
+  import type { AccountKey, PlaylistId } from "../../shared/model/validation"
+  import { claimLeftOut } from "../lib/claim-outcome"
   import { featurePermissionNeeds } from "../backend/shared-settings"
   import { FIRST_RUN_DISCLOSURE_VERSION, matchesRenderedDisclosure } from "../backend/rendered-disclosure"
   import type { PageState } from "../lib/page-state.svelte"
@@ -69,10 +71,37 @@
       failure = result.kind === "answered" && result.result.kind === "not-agreed" ? text.copy.consent.refused[result.result.reason] : text.copy.consent.refused.unavailable
     })()
   }
-  const outcome = $derived(!keptAutoAdd && !keptShortcut ? i18n.message("note_outcome_nothing")
-    : pageState.account?.kind === "account" && pageState.account.source !== "last-account"
-      ? pageState.account.signedIn ? i18n.message("note_outcome_checked", { account: pageState.accountName(pageState.account.acct) }) : i18n.message("note_outcome_signedOut")
-      : i18n.message("note_outcome_noTab"))
+  // The claim result shows once, here while the note is open, else in the popup (ACC-32). The note keeps the notice it
+  // shows and marks it seen, so the popup doesn't repeat it.
+  let claim = $state.raw<Snapshot<ClaimNotice> | null>(null)
+  $effect(() => {
+    const device = pageState.ready?.device
+    const notice = device?.kind === "current" ? device.device.claimNotice : null
+    if (phase !== "done" || claim || !notice || pageState.private) return
+    claim = notice
+    void backend.call("ui.claimSeen", { acct: notice.acct as AccountKey })
+  })
+  function claimed(notice: Snapshot<ClaimNotice>): string {
+    const account = pageState.accountName(notice.acct as AccountKey)
+    const { skipped, text } = claimLeftOut(i18n, notice)
+    // Only choices actually claimed are named, by the titles this browser knows (REL-CON-10).
+    const titles = (notice.claim?.playlists ?? []).flatMap(id => pageState.title(id as PlaylistId, notice.acct as AccountKey) ?? [])
+    const lead = skipped ? i18n.message("note_outcome_checked", { account })
+      : titles.length ? i18n.message("note_outcome_claimed", { account, titles: titles.join(", ") })
+        : i18n.message("note_outcome_claimedUntitled", { account })
+    return text ? `${lead} ${text}` : lead
+  }
+  // REL-CON-10's outcomes after Agree. Claiming leaves the 1.x setup unclaimed while the signed-in account doesn't own
+  // its playlists, so a pending unclaimed setup with no claim result means another account (ACC-33).
+  const outcome = $derived.by((): { readonly text: string; readonly switchAccount?: true } => {
+    if (!keptAutoAdd && !keptShortcut) return { text: i18n.message("note_outcome_nothing") }
+    if (claim) return { text: claimed(claim) }
+    const account = pageState.account
+    if (account?.kind !== "account" || account.source === "last-account") return { text: i18n.message("note_outcome_noTab") }
+    if (!account.signedIn) return { text: i18n.message("note_outcome_signedOut") }
+    if (pageState.ready?.unclaimed) return { text: i18n.message("note_outcome_otherAccount"), switchAccount: true }
+    return { text: i18n.message("note_outcome_nothing") }
+  })
   const agreeLabel = $derived(count === 0 ? i18n.message("firstRun_agree_none")
     : i18n.message(i18n.plural(count) === "one" ? "firstRun_agree_one" : "firstRun_agree_other", { count: i18n.number(count) }))
 </script>
@@ -160,7 +189,10 @@
     {#if phase === "done"}
       <section class="bg-card flex flex-col gap-3 rounded-2xl border p-6" role="status">
         <h2 class="text-xl font-semibold">✓ {i18n.message("note_done")}</h2>
-        <p class="text-[14.5px]">{outcome}</p>
+        <p class="text-[14.5px]">{outcome.text}</p>
+        {#if outcome.switchAccount}
+          <Button variant="outline" size="sm" class="self-start" onclick={() => pageState.page.open("https://www.youtube.com/channel_switcher")}>{i18n.message("note_switchAccount")}</Button>
+        {/if}
         <div class="mt-2 flex flex-wrap gap-3">
           <Button size="lg" onclick={() => pageState.page.open("https://www.youtube.com/")}>{i18n.message("firstRun_finish_openYouTube")}<Glyph name="external-link" /></Button>
           <Button variant="outline" size="lg" onclick={() => pageState.page.openSettings()}><Glyph name="settings" />{i18n.message("firstRun_finish_openSettings")}</Button>

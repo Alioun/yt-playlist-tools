@@ -3,6 +3,8 @@ import { cleanup, render, screen } from "@testing-library/svelte"
 import userEvent from "@testing-library/user-event"
 import { englishFirstRunText, englishI18n } from "../../../tools/fixtures/localization/scripted"
 import { isBuildId } from "../../shared/contracts/vocabulary"
+import { defaultSetup } from "../../shared/model/defaults"
+import type { AccountKey } from "../../shared/model/validation"
 import { createScriptedBackend, type ScriptedResponders } from "../backend/scripted"
 import { PageState } from "../lib/page-state.svelte"
 import OnboardingPage from "./OnboardingPage.svelte"
@@ -118,4 +120,84 @@ test("with nothing waiting for review the note has no Review in Settings link", 
   expect(await screen.findByRole("heading", { name: "New in 2.0" }, { timeout: 5000 })).toBeTruthy()
   expect(screen.queryByText("Some choices from an earlier version wait for your review.")).toBeNull()
   expect(screen.queryByRole("button", { name: "Review in Settings" })).toBeNull()
+})
+
+const acct = "AAAAAAAAAAAAAAAA"
+const stamp = (data: object) => ({ v: 1, gen: "note", at: 1, by: "d", data })
+const signedIn = { kind: "account", source: "active", tabId: 4, signedIn: true, acct: acct as AccountKey } as const
+const agreedDevice = { id: "d", consent: { v: 1, at: 2 }, syncOn: false, upgradeNote: { state: "done", details, opened: true, seen: true, reopened: false } }
+// The account's setup and playlist cache, as claiming leaves them, so the note can name the claimed titles.
+const claimedRecords = {
+  [`doc:setup:${acct}`]: stamp({ ...defaultSetup(), label: { name: "Alex Morgan", handle: "@alexmorgan" }, autoAdd: [{ pl: "PLideas", takes: "videos" }] }),
+  [`cache:${acct}`]: { listAt: 1, playlists: [{ id: "PLideas", title: "Ideas to return to", count: 3 }, { id: "PLtrips", title: "Road trips", count: 9 }], order: {}, created: [], labelAt: null }
+}
+
+async function agreeThen(sent: unknown[], options: NoteOptions & { readonly after?: Record<string, unknown> }) {
+  const scripted = note(sent, { ...options, respond: { "ui.accountInView": () => signedIn, ...options.respond } })
+  await userEvent.click(await screen.findByRole("button", { name: "Agree and turn on 2 features" }, { timeout: 5000 }))
+  expect(await screen.findByText(/You're all set\./, {}, { timeout: 5000 })).toBeTruthy()
+  if (options.after) scripted.replace(options.after as never)
+  return scripted
+}
+
+test("after Agree the note names the playlists the claim set up, says what was left out, and marks the claim result seen (REL-CON-10, ACC-32)", async () => {
+  const sent: unknown[] = []
+  await agreeThen(sent, {
+    records: claimedRecords,
+    respond: { "ui.claimSeen": payload => (sent.push({ claimSeen: payload.acct }), { kind: "noted" }) },
+    after: {
+      device: { ...agreedDevice, claimNotice: { acct, dropped: 2, claim: { autoAddAdded: 1, filtersAdded: 0, shortcut: { kind: "filled", shortcut: "orig01" }, playlists: ["PLideas", "PLtrips"] } } },
+      unclaimed: null
+    }
+  })
+  expect(
+    await screen.findByText(
+      "Your auto-add playlists and shortcut from 1.x are now set up for Alex Morgan: Ideas to return to, Road trips. Perchling left out 2 of them, because they weren't on this account.",
+      {},
+      { timeout: 5000 }
+    )
+  ).toBeTruthy()
+  expect(sent).toContainEqual({ claimSeen: acct })
+  expect(screen.queryByRole("button", { name: "Switch account" })).toBeNull()
+})
+
+test("a claim that skipped the deleted 1.x shortcut says it checked the choices and why the shortcut is out, and names no titles (REL-MIG-37)", async () => {
+  await agreeThen([], {
+    records: claimedRecords,
+    respond: { "ui.claimSeen": () => ({ kind: "noted" }) },
+    after: { device: { ...agreedDevice, claimNotice: { acct, dropped: 0, claim: { autoAddAdded: 1, filtersAdded: 0, shortcut: { kind: "skipped", reason: "deleted-original" }, playlists: ["PLideas"] } } } }
+  })
+  expect(
+    await screen.findByText("Perchling checked your choices from 1.x for Alex Morgan. Your 1.x shortcut was deleted, so Perchling left it out.", {}, { timeout: 5000 })
+  ).toBeTruthy()
+})
+
+test("a claim notice from before the note named playlists still says the choices are set up, without titles", async () => {
+  await agreeThen([], {
+    records: claimedRecords,
+    respond: { "ui.claimSeen": () => ({ kind: "noted" }) },
+    after: { device: { ...agreedDevice, claimNotice: { acct, dropped: 0, claim: { autoAddAdded: 1, filtersAdded: 0, shortcut: { kind: "not-carried" } } } } }
+  })
+  expect(await screen.findByText("Your auto-add playlists and shortcut from 1.x are now set up for Alex Morgan.", {}, { timeout: 5000 })).toBeTruthy()
+})
+
+test("when the signed-in account doesn't own the 1.x playlists, the note says so and offers Switch account (REL-CON-10, ACC-33)", async () => {
+  const opened: string[] = []
+  await agreeThen([], {
+    opened,
+    records: { unclaimed: { from: "1.4.5", autoAdd: ["PLideas"], shortcutPlaylist: null, filters: {}, at: 1 } }
+  })
+  expect(
+    await screen.findByText("Your playlists from 1.x belong to another YouTube account. Switch to it on YouTube to use them.", {}, { timeout: 5000 })
+  ).toBeTruthy()
+  await userEvent.click(screen.getByRole("button", { name: "Switch account" }))
+  expect(opened).toEqual(["https://www.youtube.com/channel_switcher"])
+})
+
+test("after Agree the note asks a signed-out reader to sign in, and a reader with no YouTube tab to open one (ACC-34)", async () => {
+  await agreeThen([], { respond: { "ui.accountInView": () => ({ kind: "account", source: "active", tabId: 4, signedIn: false, acct: null }) } })
+  expect(await screen.findByText("Sign in to YouTube, and Perchling picks up your 1.x playlists.", {}, { timeout: 5000 })).toBeTruthy()
+  cleanup()
+  await agreeThen([], { respond: { "ui.accountInView": () => ({ kind: "none" }) } })
+  expect(await screen.findByText("Open YouTube, and Perchling picks up your 1.x playlists.", {}, { timeout: 5000 })).toBeTruthy()
 })
