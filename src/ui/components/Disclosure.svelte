@@ -40,7 +40,9 @@
     id={titleId}
     tabindex="-1"
     data-step-heading={headingLevel === 1 || undefined}
-    class={size === "md" ? "text-[30px] leading-tight font-semibold tracking-[-0.022em] outline-none" : "text-[15px] leading-6 font-semibold outline-none"}
+    class={size === "sm" ? "text-[15px] leading-6 font-semibold outline-none"
+      : headingLevel === 1 ? "text-[30px] leading-tight font-semibold tracking-[-0.022em] outline-none"
+      : "text-xl font-semibold outline-none"}
   >
     {disclosure.headings[context]}
   </svelte:element>

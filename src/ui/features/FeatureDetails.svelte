@@ -20,8 +20,10 @@
 {:else if feature === "shortcuts"}
   <ShortcutsDetails {pageState} {variant} />
 {:else if feature === "quick-save"}
+  {#if variant === "settings"}<p class="mb-1.5 text-[13.5px]" aria-hidden="true">{i18n.message("chooser_quickSave")}</p>{/if}
   <DestinationChooser {pageState} destination={{ kind: "quick-save" }} label={i18n.message("chooser_quickSave")} purpose={{ kind: "quickSave" }} />
 {:else if feature === "music-actions" || feature === "music-keys"}
+  {#if variant === "settings"}<p class="mb-1.5 text-[13.5px]" aria-hidden="true">{i18n.message("music_saveName")}</p>{/if}
   <DestinationChooser {pageState} site="music" destination={{ kind: "music-save" }} label={i18n.message("music_saveName")}
     purpose={{ kind: "named", title: i18n.message("music_saveName"), subtitle: i18n.message("music_saveSubtitle") }} />
 {:else if feature === "gather"}
