@@ -81,7 +81,7 @@ export function createKeySettingsExecution(deps: Dependencies) {
       const plan = planKeySetting({ current, records, change, retired: read.kind === "valid" ? read.record.retired : [], allocate: deps.allocate })
       planning.value = plan
       if (plan.kind === "answer") return plan.answer.kind === "confirmed" ? { kind: "unchanged" } : { kind: "invalid" }
-      return consentObject(plan.settings) ? { kind: "changed", body: plan.settings } : { kind: "invalid" }
+      return { kind: "changed", settings: plan.settings }
     })
     const plan = planning.value
     if (plan?.kind === "answer" && ((write.kind === "result" && write.result.refused === "invalid") || write.kind === "unchanged")) return result(plan.answer)

@@ -5,6 +5,7 @@ import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contr
 import type { ChangeResult } from "../../shared/contracts/results"
 import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
 import { planSyncWrite, sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
+import { prepareDocumentBody } from "./write-preparation"
 
 export type LocalSettingsWriteResult =
   | { readonly kind: "committed" }
@@ -33,7 +34,7 @@ export type SettingsTransactionDependencies = {
   readonly generation: () => string
 }
 
-type SettingsPlan = { readonly kind: "unchanged" } | { readonly kind: "invalid" } | { readonly kind: "changed"; readonly body: JsonObject }
+type SettingsPlan = { readonly kind: "unchanged" } | { readonly kind: "invalid" } | { readonly kind: "changed"; readonly settings: Settings }
 
 type SettingsPlanner = (current: Snapshot<Settings>, records: JsonObject) => SettingsPlan
 
@@ -69,6 +70,8 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
       return { kind: "unchanged" }
     }
     if (planned.kind === "invalid") return invalid
+    const body = prepareDocumentBody({ kind: "settings", data: planned.settings })
+    if (body.kind !== "prepared") return invalid
     if (ready.device.syncOn) {
       records = await deps.local.get(null)
       if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
@@ -76,7 +79,7 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
     }
     const snapshot = copyObject(records)
     const raw = baseline["doc:settings"]
-    const envelope = { ...(jsonObject(raw) ? raw : {}), v: DOCUMENT_VERSION, gen: deps.generation(), at: deps.now(), by: ready.device.id, data: planned.body }
+    const envelope = { ...(jsonObject(raw) ? raw : {}), v: DOCUMENT_VERSION, gen: deps.generation(), at: deps.now(), by: ready.device.id, data: body.data }
     if ("deleted" in envelope) delete envelope.deleted
     if (!jsonObject(envelope) || decodeDocument(envelope, decodeSettings).kind !== "value") return invalid
     const items: JsonObject = { "doc:settings": envelope }

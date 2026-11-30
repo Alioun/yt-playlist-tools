@@ -1,6 +1,6 @@
 import { keyAt, sameKey, conflictObservations } from "../../shared/contracts/key-settings-fields"
 export { keyAt, sameKey, conflictObservations } from "../../shared/contracts/key-settings-fields"
-import { decodeSettings, isShortcutId, readStoredUnclaimed, type Settings, type ShortcutId } from "../../shared/model"
+import { decodeSettings, isShortcutId, readStoredUnclaimed, shortcutLabel, type Settings, type ShortcutId } from "../../shared/model"
 import { assignKey } from "../../shared/keys"
 import { sameTarget } from "../../shared/keys/match"
 import type { ConflictObservation, KeySettingChange, KeySettingAnswer } from "../../shared/contracts/key-settings"
@@ -71,7 +71,7 @@ export function planKeySetting(input: {
     if (!row) return refused("missing-target")
     if (change.kind === "shortcut-label") {
       if (row.label !== change.expected) return refused("stale")
-      row.label = Array.from(change.value.trim()).slice(0, 40).join("").trim()
+      row.label = shortcutLabel(change.value)
     } else {
       if (row.watchLaterOnEveryAccount !== change.expected) return refused("stale")
       row.watchLaterOnEveryAccount = change.value

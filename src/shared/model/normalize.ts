@@ -7,11 +7,16 @@ function cut(value: string, max: number): string {
   return Array.from(value).slice(0, max).join("")
 }
 
+// YT-KEY-14 and DATA-13: a saved shortcut label is trimmed and at most 40 characters.
+export function shortcutLabel(value: string): string {
+  return cut(value.trim(), 40).trim()
+}
+
 export function normalizeSettingsForWrite(settings: Settings): Settings {
   const value = decodeSettings(settings)
   return {
     ...value,
-    shortcuts: { ...value.shortcuts, list: value.shortcuts.list.map(shortcut => ({ ...shortcut, label: cut(shortcut.label.trim(), 40).trim() })) }
+    shortcuts: { ...value.shortcuts, list: value.shortcuts.list.map(shortcut => ({ ...shortcut, label: shortcutLabel(shortcut.label) })) }
   }
 }
 

@@ -6,7 +6,6 @@ import { executeSettingsTransaction, type LocalSettingsWriteResult, type Setting
 import { planFeatureSetting, type FeatureAccess, type FeaturePlan } from "./feature-settings"
 import { commitFeatureProgress } from "./feature-settings-progress"
 import { sameSyncJson } from "./sync-write-admission"
-import { prepareDocumentBody } from "./write-preparation"
 
 export type FeatureSettingWriteResult =
   | Exclude<LocalSettingsWriteResult, { readonly kind: "committed" | "unchanged" }>
@@ -39,8 +38,7 @@ export async function executeFeatureSetting(
       planning.value = plan
       if (plan.kind === "refused") return { kind: "invalid" }
       if (isJsonValue(current) && isJsonValue(plan.settings) && sameSyncJson(current, plan.settings)) return { kind: "unchanged" }
-      const prepared = prepareDocumentBody({ kind: "settings", data: plan.settings })
-      return prepared.kind === "prepared" ? { kind: "changed", body: prepared.data } : { kind: "invalid" }
+      return { kind: "changed", settings: plan.settings }
     },
     change.kind === "feature" && change.feature === "auto-add" && !change.value
       ? (baseline, items) => commitFeatureProgress({ local: deps.local, stopped: deps.disposed, id: deps.generation }, baseline, items)
