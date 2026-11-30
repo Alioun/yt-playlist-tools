@@ -51,7 +51,7 @@
       <Glyph name="circle-alert" class="text-warning mt-0.5 size-4 shrink-0" />{copy.unavailable}
     </p>
   {:else}
-    <p class="text-muted-foreground mt-2 text-[15px]">{view.rows.length ? copy.leadOn : copy.leadOff}</p>
+    <p class="text-muted-foreground mt-2 text-[15px]">{!view.rows.length ? copy.leadOff : view.rows.some(row => row.target) ? copy.leadOn : copy.leadReady}</p>
 
     <div class="mt-7 grid gap-3">
       {#if view.youtube.kind === "no-access"}

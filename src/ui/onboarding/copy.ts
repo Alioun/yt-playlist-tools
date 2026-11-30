@@ -94,6 +94,7 @@ export function createFirstRunCopy(i18n: I18n) {
     finish: {
       heading: i18n.message("firstRun_finish_heading"),
       leadOn: i18n.message("firstRun_finish_leadOn"),
+      leadReady: i18n.message("firstRun_finish_leadReady"),
       leadOff: i18n.message("firstRun_finish_leadOff"),
       loading: i18n.message("firstRun_finish_loading"),
       unavailable: i18n.message("firstRun_finish_unavailable"),

@@ -78,8 +78,13 @@
     <header class="flex flex-col gap-4">
       <Mark src={markSrc} size={56} />
       <h1 class="text-[30px] leading-tight font-semibold tracking-[-0.022em]">{i18n.message("note_title")}</h1>
-      <p class="text-[14.5px] leading-relaxed"><RichText parts={i18n.rich(found.credentialsDeleted ? "note_credentials" : "note_credentials_unknown")} /></p>
-      <a class="text-primary text-[14px] hover:underline" href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">{i18n.message("googleAccess_link")}</a>
+      <div class="text-[14.5px] leading-relaxed">
+        <p><RichText parts={i18n.rich(found.credentialsDeleted ? "note_credentials" : "note_credentials_unknown")} /></p>
+        <p class="text-muted-foreground mt-1.5 text-[14px]">
+          <a class="text-primary focus-visible:ring-ring/40 rounded-sm font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-3" href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">{i18n.message("googleAccess_link")}</a>
+          · {i18n.message("googleAccess_cloudProject")}
+        </p>
+      </div>
       <p class="text-[14.5px] leading-relaxed"><RichText parts={i18n.rich("note_pin")} /></p>
       <p class="text-[14.5px] leading-relaxed"><RichText parts={i18n.rich("note_whyName")} /></p>
     </header>

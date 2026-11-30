@@ -3,7 +3,7 @@
     "message": "Welcome to Perchling"
   },
   "firstRun_intro": {
-    "message": "Files the YouTube videos you watch into your own playlists, and puts YouTube Music's queue, save and like one click away. Every part is a feature you switch on yourself."
+    "message": "Files the YouTube videos you watch into your own playlists, and puts YouTube Music's queue, save and like one click away."
   },
   "firstRun_step_1": {
     "message": "Pick features"
@@ -98,6 +98,9 @@
   "firstRun_finish_leadOn": {
     "message": "Your features are on. Some of them need a playlist for your YouTube account."
   },
+  "firstRun_finish_leadReady": {
+    "message": "Your features are on."
+  },
   "firstRun_finish_leadOff": {
     "message": "Nothing is on yet. Switch features on any time from the toolbar icon or Settings."
   },
@@ -132,7 +135,7 @@
     "message": "Open YouTube to finish"
   },
   "firstRun_finish_noTabRest": {
-    "message": "Your playlists are read from a YouTube tab, so choosing them needs one."
+    "message": "Perchling reads your playlists through a YouTube tab, so choosing them needs one open."
   },
   "firstRun_finish_signedOut": {
     "message": "You're not signed in to YouTube."
@@ -6547,6 +6550,9 @@
   "feature_preview_video": {
     "message": "A video you want to keep"
   },
+  "feature_preview_song": {
+    "message": "A song you want to hear"
+  },
   "feature_preview_playlist": {
     "message": "Watch later"
   },
@@ -6557,31 +6563,31 @@
     "message": "Your shortcut"
   },
   "feature_example_auto_add": {
-    "message": "Watch a video. Once it reaches your chosen watch threshold, Perchling saves it to your playlists automatically."
+    "message": "Watch a video up to the percentage you chose, and Perchling adds it to your auto-add playlists."
   },
   "feature_example_shortcuts": {
     "message": "Point at a video and press Alt+W to save it to Watch later. You can set more keys for other playlists."
   },
   "feature_example_quick_save": {
-    "message": "Hover a thumbnail and click the bookmark to save. The arrow opens your playlists so you can choose another."
+    "message": "Point at a thumbnail and click the bookmark to save the video to your quick-save playlist. The arrow opens the playlist picker."
   },
   "feature_example_queue_button": {
-    "message": "Hover a thumbnail and add it to the end of your queue without opening the video. Hides when YouTube already provides this button."
+    "message": "Point at a thumbnail and add the video to the end of the queue without opening it. The button steps aside when YouTube shows its own."
   },
   "feature_example_watch_button": {
-    "message": "Under the video you are watching, open Perchling to save it or change whether it is added automatically."
+    "message": "Under the video you're watching, click the button to save the video to a playlist, or to keep auto-add from adding it."
   },
   "feature_example_card_menu": {
-    "message": "Right-click a thumbnail to open YouTube’s video menu, including Add to queue and Save to playlist."
+    "message": "Right-click a thumbnail to open YouTube's own video menu, with Add to queue and Save to playlist."
   },
   "feature_example_browser_menu": {
-    "message": "Right-click a video link, then choose Save to and a playlist in your browser’s menu."
+    "message": "Right-click a video link, then choose Save to ▸ and a playlist in your browser's menu."
   },
   "feature_example_gather": {
-    "message": "Have several YouTube tabs open? Gather their videos into one queue or playlist from the Perchling popup."
+    "message": "Have several videos open in tabs? Gather them from the Perchling popup into the queue or a playlist."
   },
   "feature_example_music_actions": {
-    "message": "Hover a song on YouTube Music to play it next, save it or like it using the buttons beside the row."
+    "message": "Point at a song on YouTube Music and use the buttons beside it to play it next, save it or like it."
   },
   "feature_example_music_keys": {
     "message": "Set a key for Play next, point at a song and press it. With no song pointed at, the key acts on the playing song."

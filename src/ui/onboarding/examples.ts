@@ -19,6 +19,7 @@ export function createFeatureExamples(i18n: I18n) {
     text: {
       label: i18n.message("feature_preview_label"),
       video: i18n.message("feature_preview_video"),
+      song: i18n.message("feature_preview_song"),
       playlist: i18n.message("feature_preview_playlist"),
       save: i18n.message("quickSave_more"),
       queue: i18n.message("queueButton_idle"),
