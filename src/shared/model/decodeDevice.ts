@@ -60,9 +60,7 @@ export function decodeDevice(raw?: unknown, fallbackId?: string): Device {
         object({
           acct: checked(isAccountKey, "a 16-character account key"),
           dropped: natural,
-          claim: optional(
-            object({ autoAddAdded: natural, filtersAdded: natural, shortcut: decodeClaimShortcut, playlists: optional(list(checked(isPlaylistId, "a playlist ID"))) })
-          )
+          claim: optional(object({ autoAddAdded: natural, filtersAdded: natural, shortcut: decodeClaimShortcut, playlists: optional(list(checked(isPlaylistId, "a playlist ID"))) }))
         })
       ),
       newPlaylistVisibility: nullable(oneOf("PRIVATE", "UNLISTED", "PUBLIC")),
