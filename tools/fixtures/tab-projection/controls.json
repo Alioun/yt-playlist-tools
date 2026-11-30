@@ -7,7 +7,7 @@
       "file": "src/background/store/tab-projection.bun-test.ts",
       "edits": [
         {
-          "path": "src/background/store/local-filter-writer.ts",
+          "path": "src/background/store/owner-accounts.ts",
           "before": "const session = await readSessionSnapshotInLane()",
           "after": "const session = await writer.readSession()"
         }
@@ -19,7 +19,7 @@
       "file": "src/background/store/tab-projection.bun-test.ts",
       "edits": [
         {
-          "path": "src/background/store/local-filter-writer.ts",
+          "path": "src/background/store/owner-accounts.ts",
           "before": "return { kind: \"projection\", projection: current }",
           "after": "return { kind: \"projection\", projection: Object.assign(current, { session: session.memory }) }"
         }
