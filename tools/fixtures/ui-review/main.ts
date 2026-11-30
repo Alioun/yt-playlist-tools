@@ -94,7 +94,12 @@ const scripted = createScriptedBackend({
   respond: {
     "ui.accountInView": () =>
       scenario === "signed-out" ? { kind: "account", source: "active", tabId: 4, signedIn: false, acct: null } : { kind: "account", source: "active", tabId: 4, signedIn: true, acct },
-    "ui.status": () => ({ kind: "status", paused, tab: { kind: "site", site, tabId: 4, signedIn: true, acct }, health: [] }),
+    "ui.status": () => ({
+      kind: "status",
+      paused,
+      tab: scenario === "signed-out" ? { kind: "site", site, tabId: 4, signedIn: false, acct: null } : { kind: "site", site, tabId: 4, signedIn: true, acct },
+      health: []
+    }),
     "ui.change": ({ change }) => {
       if (view === "onboarding-host" && change.kind === "first-run-agree") {
         for (const [feature, key] of Object.entries(featureSettings)) settings[key].on = change.selected.some(selected => selected === feature)
