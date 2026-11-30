@@ -8,7 +8,7 @@
 
   // A popup feature row (UI-POP-19, UI-POP-20): the glyph tile, name, summary, a health or held line and the
   // switch. Only a row that's on unfolds, and its content is the caller's lazy part.
-  let { feature, name, summary, on, held = null, line = null, lineTone = "muted", unfoldable = false, disabled = false, onswitch, action, lineAction, details }: {
+  let { feature, name, summary, on, held = null, line = null, lineTone = "muted", unfoldable = false, disabled = false, onswitch, action, heldAction, lineAction, details }: {
     feature: FeatureId
     name: string
     summary: string
@@ -20,6 +20,8 @@
     disabled?: boolean
     onswitch: (next: boolean) => void
     action?: Snippet
+    /** The held line's own button, such as Give access (UI-POP-21). */
+    heldAction?: Snippet
     /** The line's own button, such as a gather's Undo (UI-POP-37). */
     lineAction?: Snippet
     details?: Snippet
@@ -39,10 +41,10 @@
         <button type="button" aria-expanded={open} aria-controls="{uid}-details" class="focus-visible:ring-ring/40 flex items-center gap-1 rounded text-left text-[13.5px] font-medium outline-none focus-visible:ring-3"
           onclick={() => { open = !open }}>{name}<Glyph name={open ? "chevron-down" : "chevron-right"} class="text-muted-foreground size-3.5" /></button>
       {:else}
-        <span id="{uid}-name" class="text-[13.5px] font-medium">{name}</span>
+        <span class="block text-[13.5px] font-medium">{name}</span>
       {/if}
       {#if summary}<p class="text-muted-foreground truncate text-[12px]">{summary}</p>{/if}
-      {#if held}<p id="{uid}-held" class="text-warning text-[12px]">{held}</p>{/if}
+      {#if held}<p class="text-warning text-[12px]"><span id="{uid}-held">{held}</span>{#if heldAction} {@render heldAction()}{/if}</p>{/if}
       {#if line}<p class={clsx("text-[12px]", lineTone === "warning" ? "text-warning" : lineTone === "destructive" ? "text-destructive" : "text-muted-foreground")} role="status">{line}{#if lineAction} {@render lineAction()}{/if}</p>{/if}
     </div>
     {#if action}{@render action()}{/if}

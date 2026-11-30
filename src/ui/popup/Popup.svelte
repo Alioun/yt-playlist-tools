@@ -142,7 +142,7 @@
     const health = pageState.status?.kind === "status" ? pageState.status.health.find(row => row.feature === feature && row.site === site) : undefined
     const text = healthLine(i18n, health)
     if (text) return { text, tone: "warning" as const }
-    if (feature === "shortcuts" && settings && site === "www" && shortcutsMusicHeld(settings, access)) return { text: i18n.message("firstRun_finish_alsoOnMusicHeld"), tone: "muted" as const }
+    if (feature === "shortcuts" && settings && site === "www" && held(feature) === null && shortcutsMusicHeld(settings, access)) return { text: i18n.message("firstRun_finish_alsoOnMusicHeld"), tone: "muted" as const }
     return null
   }
   const summaryFacts = $derived(settings ? { settings, setup: pageState.setup, account: pageState.accountName(), signedIn: pageState.signedIn,
@@ -227,10 +227,13 @@
                   held={reason ? i18n.message(heldMessage[reason]) : null} line={shownLine?.text ?? null} lineTone={shownLine?.tone}
                   disabled={!pageState.editable} unfoldable={pageState.agreed && ["auto-add", "shortcuts", "quick-save", "gather"].includes(feature)}
                   lineAction={feature === "gather" ? gatherAction : undefined} onswitch={next => toggle(feature, next)}>
-                  {#snippet action()}
+                  {#snippet heldAction()}
                     {#if reason === "site-access" || reason === "browser-menu"}
-                      <Button size="sm" variant="outline" onclick={() => giveAccess(feature)}>{i18n.message(reason === "browser-menu" ? "held_allow" : "held_giveAccess")}</Button>
-                    {:else if feature === "auto-add" && isOn(settings, feature) && pageState.agreed && !pageState.private}
+                      <Button size="sm" variant="link" onclick={() => giveAccess(feature)}>{i18n.message(reason === "browser-menu" ? "held_allow" : "held_giveAccess")}</Button>
+                    {/if}
+                  {/snippet}
+                  {#snippet action()}
+                    {#if reason === null && feature === "auto-add" && isOn(settings, feature) && pageState.agreed && !pageState.private}
                       <Button size="sm" variant="outline" pending={pausing} onclick={pause}>{i18n.message(pageState.paused ? "pop_resume" : "pop_pause")}</Button>
                     {:else if feature === "gather" && gatherReady}
                       <Button size="sm" variant="outline" pending={gatherRow.running} disabled={!pageState.editable} onclick={() => gather()}>{i18n.message("gather_button")}</Button>

@@ -166,6 +166,18 @@ test("a feature on without site access is held with its reason and Give access",
   expect(await screen.findByText("Perchling doesn't have access to YouTube.")).toBeTruthy()
 })
 
+test("Playlist shortcuts says it works on YouTube only while YouTube access is given and YouTube Music access isn't (YM-PS-2)", async () => {
+  const shortcuts = stamped({ shortcuts: { on: true, feedback: true, music: true, preset: false, picker: null, list: [] } })
+  const musicOnly = "Also on YouTube Music needs site access. Shortcuts work on YouTube now."
+  popup({ ...agreed, "doc:settings": shortcuts }, {}, { www: true, music: false, browserMenu: false })
+  expect(await screen.findByText(musicOnly)).toBeTruthy()
+  cleanup()
+  popup({ ...agreed, "doc:settings": shortcuts }, {}, { www: false, music: false, browserMenu: false })
+  const row = await screen.findByRole("switch", { name: "Playlist shortcuts" })
+  await waitFor(() => expect(row).toHaveAttribute("data-held"))
+  expect(screen.queryByText(musicOnly)).toBeNull()
+})
+
 test("a feature that isn't working shows the strip with Details, and Pause asks the background", async () => {
   let paused = false
   const { opened } = popup(
