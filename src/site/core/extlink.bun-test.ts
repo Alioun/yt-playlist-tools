@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { CONTRACT_VERSION } from "../../shared/contracts/protocol"
 import { isJobInvocation, type AccountData, type JobInvocation, type JobOf } from "../../shared/contracts/jobs"
 import { isPlaylistId, isVideoId } from "../../shared/model/validation"
-import { tabJobMessages, tabJobReceiverMessages } from "../../shared/contracts/tabs"
+import { helloTimeoutMs, tabJobMessages, tabJobReceiverMessages } from "../../shared/contracts/tabs"
 import { build, checked, extlinkHarness, fixtureView, isFixtureView, otherAccount, settle, type FixtureView } from "../../../tools/fixtures/extlink/harness"
 import { deferred, expectedKey, nextBuild, rawIdentity, route, snapshot } from "../../../tools/fixtures/page-link/support"
 import { inspect } from "../../../tests/guards/checker"
@@ -118,6 +118,21 @@ test("a valid pushed view wins over an older pending hello answer", async () => 
   } finally { h.dispose() }
 })
 
+test("a hello answered after a suspended background wakes still gives the page its view", async () => {
+  const answer = deferred<FixtureView | null>()
+  const h = extlinkHarness({ hello: () => answer.promise })
+  try {
+    await h.page.link.hello
+    await settle()
+    h.page.clock.advance(9_000)
+    const view = fixtureView({ signedIn: true, acct: expectedKey(rawIdentity) }, 3)
+    answer.resolve(view)
+    await settle()
+    expect(h.ext.view).toEqual(view)
+    expect(h.hellos).toHaveLength(1)
+  } finally { h.dispose() }
+})
+
 test("a hello timeout and disposal never retry or publish a later answer", async () => {
   for (const mode of ["timeout", "dispose"] as const) {
     const answer = deferred<FixtureView | null>()
@@ -125,7 +140,7 @@ test("a hello timeout and disposal never retry or publish a later answer", async
     try {
       await h.page.link.hello
       await settle()
-      if (mode === "timeout") h.page.clock.advance(2_000)
+      if (mode === "timeout") h.page.clock.advance(helloTimeoutMs)
       else h.ext.dispose()
       await settle()
       answer.resolve(fixtureView({ signedIn: true, acct: expectedKey(rawIdentity) }, 4))

@@ -6,7 +6,7 @@
 
 The native binding is `createNativeExtLink(options, browser.runtime, document)` in `adapters/extlink-runtime.ts`. It reads `visibilityState` once when the core starts. It supplies actual runtime identity and native sender IDs through the shared callback bridge. No browser API is read by the pure endpoint.
 
-After PageLink's real hello succeeds, ExtLink sends one `tab.hello`. `hidden` is the conjunction of the gateway's captured `startedHidden` and the core's captured startup visibility. `fresh` means the captured navigation type is `navigate`. No visibility or navigation listener exists. A failed hello is not retried.
+After PageLink's real hello succeeds, ExtLink sends one `tab.hello`. `hidden` is the conjunction of the gateway's captured `startedHidden` and the core's captured startup visibility. `fresh` means the captured navigation type is `navigate`. No visibility or navigation listener exists. The hello waits up to 30 s, since a page's load can wake a suspended background that answers only once its store is ready. A failed hello is not retried.
 
 `bg.ping` answers with the trusted PageLink account, site, and build. `bg.job` forwards the validated pinned invocation to that PageLink. PageLink owns account checks and the exact job result. ExtLink never retries a mutation or converts `unconfirmed` into evidence that the mutation was unsent.
 
