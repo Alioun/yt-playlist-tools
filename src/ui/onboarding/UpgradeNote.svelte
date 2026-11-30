@@ -28,6 +28,7 @@
   let autoAdd = $state(keptAutoAdd)
   let shortcuts = $state(keyConverts)
   let picked = $state<PageFeatureId[]>([])
+  let syncOn = $state(false)
   let answer = $state<"immediate" | "half">(!found.pct.authorised ? "half" : "immediate")
   const questions = found.pct.authorised
     ? ([["immediate", "note_question_unset_start"], ["half", "note_question_unset_half"]] as const)
@@ -37,7 +38,8 @@
   let attempt = 1
   const others = untrack(() => text).features.firstRunFeatures.filter(feature => feature.id !== "auto-add" && (feature.id !== "shortcuts" || !keptShortcut))
   const selected = $derived([...autoAdd && keptAutoAdd ? ["auto-add" as const] : [], ...shortcuts && keyConverts ? ["shortcuts" as const] : [], ...picked])
-  const count = $derived(selected.length)
+  // N counts every ticked row, Settings sync's included (REL-CON-04).
+  const count = $derived(selected.length + (syncOn ? 1 : 0))
   const key = found.shortcut.key ? display(found.shortcut.key, platform.os) : ""
   const percentage = (): NotePercentage => found.pct.wasUnset ? answer : "keep"
 
@@ -60,7 +62,7 @@
     void (async () => {
       await grant
       if (!matchesRenderedDisclosure(platform.browser, text.disclosure)) { phase = "review"; failure = text.copy.consent.refused.unavailable; return }
-      const result = await backend.call("ui.noteAgree", { change: { displayedVersion: FIRST_RUN_DISCLOSURE_VERSION, attempt: attempt++, selected, syncOn: false, percentage: percentage() } })
+      const result = await backend.call("ui.noteAgree", { change: { displayedVersion: FIRST_RUN_DISCLOSURE_VERSION, attempt: attempt++, selected, syncOn, percentage: percentage() } })
       await pageState.refreshAccess()
       if (result.kind === "answered" && result.result.kind === "agreed") { phase = "done"; void pageState.refreshAccount(); return }
       phase = "review"
@@ -176,6 +178,8 @@
           <FeatureChoice name={feature.name} description={feature.description} footprint={feature.footprint} footprintLabel={text.features.footprintText[feature.footprint]}
             checked={picked.includes(feature.id)} onchange={next => { picked = next ? [...picked, feature.id] : picked.filter(id => id !== feature.id) }} />
         {/each}
+        <FeatureChoice name={text.features.syncFeature.name} description={text.features.syncFeature.description(platform.browser)} footprint={text.features.syncFeature.footprint}
+          footprintLabel={text.features.footprintText[text.features.syncFeature.footprint]} checked={syncOn} onchange={next => { syncOn = next }} />
       </section>
       <section class="flex flex-col gap-4">
         <Disclosure context="upgrade-note" text={text.disclosure} browser={platform.browser} level={2} />

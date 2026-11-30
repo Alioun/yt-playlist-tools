@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/svelte"
 import userEvent from "@testing-library/user-event"
 import { englishFirstRunText, englishI18n } from "../../../tools/fixtures/localization/scripted"
 import { isBuildId } from "../../shared/contracts/vocabulary"
-import { createScriptedBackend } from "../backend/scripted"
+import { createScriptedBackend, type ScriptedResponders } from "../backend/scripted"
 import { PageState } from "../lib/page-state.svelte"
 import OnboardingPage from "./OnboardingPage.svelte"
 
@@ -22,12 +22,14 @@ const details = {
   credentialsDeleted: true
 }
 
-function note(sent: unknown[]) {
+type NoteOptions = { readonly browser?: "chrome" | "firefox"; readonly records?: Record<string, unknown>; readonly respond?: ScriptedResponders; readonly opened?: string[] }
+
+function note(sent: unknown[], options: NoteOptions = {}) {
   const scripted = createScriptedBackend({
     build,
     deadline: () => () => {},
     answers: [],
-    records: { schema: 1, device: { id: "d", consent: null, syncOn: false, upgradeNote: { state: "pending", details, opened: true, seen: false, reopened: false } } } as never,
+    records: { schema: 1, device: { id: "d", consent: null, syncOn: false, upgradeNote: { state: "pending", details, opened: true, seen: false, reopened: false } }, ...options.records } as never,
     respond: {
       "ui.noteSeen": () => {
         sent.push("seen")
@@ -36,24 +38,30 @@ function note(sent: unknown[]) {
       "ui.noteAgree": payload => {
         sent.push(payload.change)
         return { kind: "agreed", attempt: payload.change.attempt, applications: [] }
-      }
+      },
+      ...options.respond
     }
   })
   const page = {
     backend: scripted.backend,
     i18n: englishI18n(),
-    platform: { browser: "chrome", os: "windows" },
+    platform: { browser: options.browser ?? "chrome", os: "windows" },
     private: false,
     version: "2.0.0",
     beta: false,
-    open() {},
-    openSettings() {},
+    open(url: string) {
+      options.opened?.push(url)
+    },
+    openSettings(hash?: string) {
+      options.opened?.push(`settings#${hash ?? ""}`)
+    },
     openFirstRun() {},
     applyTheme() {},
     commands: { read: async () => ({ kind: "unavailable" }), named: async () => null }
   }
   const pageState = new PageState(page as never)
   render(OnboardingPage, { pageState, owner: {} as never, text: englishFirstRunText(), markSrc: "m" })
+  return scripted
 }
 
 test("a pending note shows what carried over, paused, and asks the 1.4.5 question with starting-to-play first", async () => {
@@ -76,4 +84,19 @@ test("Agree turns on the kept features with the question's answer, then shows th
   await userEvent.click(screen.getByRole("button", { name: "Agree and turn on 2 features" }))
   expect(await screen.findByText(/You're all set\./, {}, { timeout: 5000 })).toBeTruthy()
   expect(sent[1]).toEqual({ displayedVersion: 1, attempt: 1, selected: ["auto-add", "shortcuts"], syncOn: false, percentage: "half" })
+})
+
+test("New in 2.0 ends with Settings sync, named for this browser, and a ticked sync row counts toward Agree and reaches the note's Agree (REL-CON-04)", async () => {
+  const sent: unknown[] = []
+  note(sent, { browser: "firefox" })
+  const sync = await screen.findByRole("checkbox", { name: /Settings sync/ }, { timeout: 5000 })
+  const list = screen.getByRole("heading", { name: "New in 2.0" }).closest("section")
+  expect(list?.contains(sync)).toBe(true)
+  expect(list?.lastElementChild?.contains(sync), "Settings sync is the list's last row").toBe(true)
+  expect(screen.getByText("Brings your settings to your other browsers through Firefox's own sync.")).toBeTruthy()
+  expect(sync).toHaveAttribute("aria-checked", "false")
+  await userEvent.click(sync)
+  await userEvent.click(screen.getByRole("button", { name: "Agree and turn on 3 features" }))
+  expect(await screen.findByText(/You're all set\./, {}, { timeout: 5000 })).toBeTruthy()
+  expect(sent[1]).toEqual({ displayedVersion: 1, attempt: 1, selected: ["auto-add", "shortcuts"], syncOn: true, percentage: "immediate" })
 })
