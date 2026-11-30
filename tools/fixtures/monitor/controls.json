@@ -93,8 +93,8 @@
       "edits": [
         {
           "path": "src/background/monitor/monitor.ts",
-          "before": "if (result.kind !== \"statuses\") return unavailable\n    return { ...result, statuses: pageStatuses(result.statuses, enabled) }",
-          "after": "if (result.kind !== \"statuses\") return { kind: \"statuses\" as const, facts: tabViewFacts(context), statuses: enabled.map(feature => ({ feature: feature.id, state: \"working\" as const, jobs: [], anchors: [], actions: [], kinds: [] })), current: () => true }\n    return { ...result, statuses: pageStatuses(result.statuses, enabled) }"
+          "before": "if (result.kind !== \"statuses\") return unavailable\n      observeView(context, enabled)",
+          "after": "if (result.kind !== \"statuses\") return { kind: \"statuses\" as const, facts: tabViewFacts(context), statuses: enabled.map(feature => ({ feature: feature.id, state: \"working\" as const, jobs: [], anchors: [], actions: [], kinds: [] })), current: () => true }\n      observeView(context, enabled)"
         }
       ],
       "compiling": "intended, unexecuted"
