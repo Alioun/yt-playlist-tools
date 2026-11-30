@@ -2,6 +2,7 @@
   import { untrack } from "svelte"
   import Button from "../components/Button.svelte"
   import Disclosure from "../components/Disclosure.svelte"
+  import Glyph from "../components/Glyph.svelte"
   import Mark from "../components/Mark.svelte"
   import { FIRST_RUN_DISCLOSURE_VERSION, matchesRenderedDisclosure } from "../backend/rendered-disclosure"
   import type { PageState } from "../lib/page-state.svelte"
@@ -49,7 +50,11 @@
           {#if pausedLine}<p class="mt-2 text-[14.5px]">{pausedLine}</p>{/if}
         {/snippet}
       </Disclosure>
-      {#if failure}<p role="alert" class="text-destructive text-[14px]">{failure}</p>{/if}
+      {#if failure}
+        <p role="alert" class="border-warning-border bg-warning-soft flex items-start gap-2 rounded-xl border p-4 text-[13.5px] leading-[1.5]">
+          <Glyph name="circle-alert" class="text-warning mt-0.5 size-4 shrink-0" />{failure}
+        </p>
+      {/if}
       <div class="flex flex-wrap gap-2">
         <Button variant="brand" size="lg" pending={phase === "agreeing"} onclick={() => void agree()}>{i18n.message("firstRun_agree_none")}</Button>
       </div>
