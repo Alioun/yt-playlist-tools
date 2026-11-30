@@ -130,7 +130,7 @@ export function createOwnerFilters(owner: Owner) {
     if (!first) return { kind: "removed", filters: 0 }
     const writes: Record<string, JsonValue> = Object.fromEntries(documents.map(row => [documentKey(row.key), row.document]))
     if (ready.device.syncOn) {
-      const admission = planSyncWrite({ local: before, sync: await owner.sync.get(), intent: { kind: "changed-batch", documents: [first, ...rest] } })
+      const admission = planSyncWrite({ local: before, sync: await owner.ownerSync.get(), intent: { kind: "changed-batch", documents: [first, ...rest] } })
       if (admission.kind === "unavailable") return { kind: "unavailable", reason: "sync-writer-required" }
       if (admission.kind === "refused") return { kind: "result", result: { refused: admission.reason } }
       if (admission.kind === "planned" && ready.history) {
@@ -167,7 +167,7 @@ export function createOwnerFilters(owner: Owner) {
     for (const row of documents) owner.emitView({ kind: "filter-changed", source: "local", acct: row.key.acct, playlist: row.key.playlist })
     if (ready.device.syncOn) {
       owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
-      owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+      owner.ownerCommands.receive.armReceive(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
     }
     return { kind: "removed", filters: documents.length }
   }
@@ -256,7 +256,7 @@ export function createOwnerFilters(owner: Owner) {
         if (!device.syncOn) return ok
         const admission = planSyncWrite({
           local: records,
-          sync: await owner.sync.get(),
+          sync: await owner.ownerSync.get(),
           allowance: change.allowance,
           intent: { kind: "unchanged", key: { kind: "filter", acct: change.acct, playlist: change.playlist } }
         })
@@ -290,7 +290,7 @@ export function createOwnerFilters(owner: Owner) {
       if (device.syncOn) {
         const admission = planSyncWrite({
           local: records,
-          sync: await owner.sync.get(),
+          sync: await owner.ownerSync.get(),
           allowance: change.allowance,
           intent: {
             kind: "changed",
@@ -337,7 +337,7 @@ export function createOwnerFilters(owner: Owner) {
       if (device.syncOn) {
         owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
         const gate = history && decodeSyncState(history.raw).opaqueWrite?.gate
-        if (!gate || owner.ownerState.observedGate !== undefined) owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+        if (!gate || owner.ownerState.observedGate !== undefined) owner.ownerCommands.receive.armReceive(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
       }
       return ok
     }
@@ -353,7 +353,7 @@ export function createOwnerFilters(owner: Owner) {
       const at = owner.ownerDeps.now()
       const event = owner.ownerCommands.flush.ingress("edit")
       const requested: LocalFilterChange = { ...change, desired: { ...change.desired } }
-      return owner.enqueue(() => execute(settingEdit(requested), at, event))
+      return owner.ownerEnqueue(() => execute(settingEdit(requested), at, event))
     },
     async changeFilterChannel(origin, change) {
       if (owner.ownerState.writerLifetime.kind === "disposed") throw new Error("Writer disposed")
@@ -366,7 +366,7 @@ export function createOwnerFilters(owner: Owner) {
       const at = owner.ownerDeps.now()
       const event = owner.ownerCommands.flush.ingress("edit")
       const requested = structuredClone(change)
-      return owner.enqueue(() => execute(channelEdit(requested), at, event))
+      return owner.ownerEnqueue(() => execute(channelEdit(requested), at, event))
     },
     async removeKeptFilters(origin) {
       if (owner.ownerState.writerLifetime.kind === "disposed") throw new Error("Writer disposed")
@@ -376,7 +376,7 @@ export function createOwnerFilters(owner: Owner) {
         return { kind: "result", result: { refused: "private" } }
       }
       const event = owner.ownerCommands.flush.ingress("edit")
-      return owner.enqueue(() => removeKeptFiltersInLane(event))
+      return owner.ownerEnqueue(() => removeKeptFiltersInLane(event))
     },
     async refreshChannelLabels(request) {
       if (owner.ownerState.writerLifetime.kind === "disposed") throw new Error("Writer disposed")
@@ -386,7 +386,7 @@ export function createOwnerFilters(owner: Owner) {
       if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
       const event = owner.ownerCommands.flush.ingress("edit")
       const requested = structuredClone(request)
-      return owner.enqueue(() => refreshLabelsInLane(requested, event))
+      return owner.ownerEnqueue(() => refreshLabelsInLane(requested, event))
     }
   }
   return { writer }

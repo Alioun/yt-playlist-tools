@@ -71,11 +71,11 @@ export function createOwnerFlush(owner: Owner) {
 
   function ingress(kind: SyncEvent["kind"]): SyncEvent | undefined {
     const time = clock()
-    return time ? { kind, ...time, epoch: owner.ownerState.epoch } : undefined
+    return time ? { kind, ...time, epoch: owner.ownerState.ownerEpoch } : undefined
   }
 
   function admitted(event: SyncEvent | undefined, time: { mono: number; wall: number }) {
-    return event !== undefined && event.epoch === owner.ownerState.epoch && (!hold || (event.mono >= hold.mono && event.wall >= hold.wall && time.mono >= hold.mono && time.wall >= hold.wall))
+    return event !== undefined && event.epoch === owner.ownerState.ownerEpoch && (!hold || (event.mono >= hold.mono && event.wall >= hold.wall && time.mono >= hold.mono && time.wall >= hold.wall))
   }
 
   function recoveryDeferral(time: { mono: number; wall: number }): SyncFlushResult {
@@ -90,7 +90,7 @@ export function createOwnerFlush(owner: Owner) {
     if (!gate || (owner.ownerState.observedGate !== undefined && sameSyncJson(gate, owner.ownerState.observedGate))) return records
     const time = clock()
     if (!time) return
-    owner.ownerState.epoch++
+    owner.ownerState.ownerEpoch++
     owner.cancelTicket()
     const floor = Math.max(time.mono + 60000, time.mono + Math.max(0, gate.notBefore - time.wall))
     if (!Number.isFinite(floor) || floor > Number.MAX_SAFE_INTEGER) {
@@ -101,8 +101,8 @@ export function createOwnerFlush(owner: Owner) {
     if (gate.kind === "pending") {
       const next = recoveryHistory(raw, { kind: "held", notBefore: Math.max(gate.notBefore, time.wall + 60000) })
       const expected = { ...snapshot(records), sync: next }
-      await owner.local.set({ sync: next })
-      const confirmed = await owner.local.get(null)
+      await owner.ownerLocal.set({ sync: next })
+      const confirmed = await owner.ownerLocal.get(null)
       if (owner.ownerDisposed() || !isJsonObject(confirmed) || !sameSyncJson(expected, confirmed)) return
       hold.wall = Math.max(hold.wall, time.wall + 60000)
       owner.ownerState.observedGate = isJsonObject(next.opaqueWrite) ? next.opaqueWrite.gate : undefined
@@ -126,7 +126,7 @@ export function createOwnerFlush(owner: Owner) {
     const notBefore = Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation)
     if (time.mono < notBefore) return { kind: "deferred", notBefore }
     const current = await owner.guardedLocal.get(null),
-      latest = await owner.sync.get()
+      latest = await owner.ownerSync.get()
     if (owner.ownerDisposed() || !isJsonObject(current) || !sameSyncJson(records, current) || !isJsonObject(latest) || !sameSyncJson(remote, latest)) return { kind: "unavailable" }
     const invoked = clock()
     if (!invoked || !admitted(event, invoked)) return { kind: "unavailable" }
@@ -135,7 +135,7 @@ export function createOwnerFlush(owner: Owner) {
     owner.mutationPace.nextInvocation = invoked.mono + 5000
     await owner.assertExternalAuthority()
     await port.remove(keys)
-    const after = await owner.sync.get()
+    const after = await owner.ownerSync.get()
     if (owner.ownerDisposed() || !isJsonObject(after) || keys.some(key => Object.hasOwn(after, key))) return { kind: "unavailable" }
     return { kind: "cleaned", removed: keys }
   }
@@ -197,7 +197,7 @@ export function createOwnerFlush(owner: Owner) {
   }
 
   async function flush(event: SyncEvent | undefined): Promise<SyncFlushResult> {
-    let records = await (owner.ownerAccess.joinHeld ? owner.local : owner.guardedLocal).get(null)
+    let records = await (owner.ownerAccess.joinHeld ? owner.ownerLocal : owner.guardedLocal).get(null)
     if (owner.retainedHold(records)) return { kind: "unavailable" }
     const checkpoint = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
     if (checkpoint.kind === "valid" && checkpoint.checkpoint.phase === "choice" && isJsonObject(records)) {
@@ -262,7 +262,7 @@ export function createOwnerFlush(owner: Owner) {
       const confirmed = await owner.guardedLocal.get(null)
       if (owner.ownerDisposed() || !isJsonObject(confirmed) || !sameSyncJson(prearmed, confirmed)) return { kind: "unavailable" }
       owner.ownerState.observedGate = isJsonObject(pending.opaqueWrite) ? pending.opaqueWrite.gate : undefined
-      const remote = await owner.sync.get()
+      const remote = await owner.ownerSync.get()
       const latest = await owner.guardedLocal.get(null)
       if (owner.ownerDisposed() || !isJsonObject(latest) || !sameSyncJson(prearmed, latest)) return { kind: "unavailable" }
       const currentReady = authority(latest)
@@ -297,7 +297,7 @@ export function createOwnerFlush(owner: Owner) {
         } catch (error) {
           clockError = { error }
         }
-        owner.ownerState.epoch++
+        owner.ownerState.ownerEpoch++
         owner.cancelTicket()
         hold = rejected ? { mono: rejected.mono + 60000, wall: rejected.wall + 60000 } : { mono: Infinity, wall: Number.MAX_SAFE_INTEGER }
         try {
@@ -330,7 +330,7 @@ export function createOwnerFlush(owner: Owner) {
       if (current.kind !== "ready" || !current.device.syncOn || !current.history || current.history.joined !== ready.history?.joined || !sameSyncJson(current.rawDevice, ready.rawDevice)) {
         return source.kind === "set" ? { kind: "unconfirmed", sent: plan.sent, cause: { kind: "authority" } } : { kind: "unavailable" }
       }
-      remoteSnapshot = await owner.sync.get()
+      remoteSnapshot = await owner.ownerSync.get()
       postflight = planSyncWrite({ local: latest, sync: remoteSnapshot, intent: { kind: "flush" } })
     } catch (error) {
       if (source.kind === "set") return { kind: "unconfirmed", sent: plan.sent, cause: { kind: "read-failed", error } }
@@ -439,11 +439,11 @@ export function createOwnerFlush(owner: Owner) {
     if (plan.kind === "unavailable" && (plan.reason === "changed-generation" || plan.reason === "history")) {
       const observed = readJoinRemote(remote)
       if (observed.kind !== "remote") return { kind: "unavailable" }
-      const current = await owner.local.get(null)
+      const current = await owner.ownerLocal.get(null)
       if (!isJsonObject(current) || !sameSyncJson(current, baseline) || !valid(current) || owner.ownerDisposed()) return { kind: "unavailable" }
       const prepared = prepareReconcileEffect({ local: current, remote: observed, debt, at: owner.ownerDeps.now(), generation: owner.ownerDeps.generation })
       if (prepared.kind !== "prepared") return prepared.kind === "refused" && prepared.reason === "sync-full" ? { kind: "blocked" } : { kind: "unavailable", reason: "changed-generation" }
-      const recheckedLocal = await owner.local.get(null),
+      const recheckedLocal = await owner.ownerLocal.get(null),
         recheckedRemote = await readJoinSync()
       if (!isJsonObject(recheckedLocal) || !sameSyncJson(recheckedLocal, current) || !isJsonObject(recheckedRemote) || !sameSyncJson(recheckedRemote, remote) || owner.ownerDisposed())
         return { kind: "unavailable" }
@@ -459,7 +459,7 @@ export function createOwnerFlush(owner: Owner) {
       debt = prepared.effect.debt
       if (completed.replication === "confirmed")
         return { kind: "reconciled", repaired: debt.selectedDocuments.map(x => ({ key: x.key, name: documentKey(x.key), gen: String(x.document.gen), document: x.document })) }
-      const completedLocal = await owner.local.get(null)
+      const completedLocal = await owner.ownerLocal.get(null)
       if (!isJsonObject(completedLocal) || !valid(completedLocal) || owner.ownerDisposed()) {
         owner.agreementBarrier()
         return { kind: "unavailable" }
@@ -492,7 +492,7 @@ export function createOwnerFlush(owner: Owner) {
       baseline = { ...baseline, sync: pending }
       owner.ownerState.observedGate = isJsonObject(pending.opaqueWrite) ? pending.opaqueWrite.gate : undefined
       remote = await readJoinSync()
-      const current = await owner.local.get(null)
+      const current = await owner.ownerLocal.get(null)
       if (owner.ownerDisposed() || !isJsonObject(current) || !sameSyncJson(current, baseline) || !valid(current) || !isJsonObject(remote)) {
         owner.agreementBarrier()
         return { kind: "unavailable" }
@@ -516,7 +516,7 @@ export function createOwnerFlush(owner: Owner) {
       owner.mutationPace.nextInvocation = invoked.mono + 5000
       owner.cancelTicket()
       try {
-        await owner.sync.set(Object.fromEntries(plan.items.map(x => [x.key, x.value])))
+        await owner.ownerSync.set(Object.fromEntries(plan.items.map(x => [x.key, x.value])))
       } catch (error) {
         let rejected: ReturnType<typeof clock>
         let clockError: { error: unknown } | undefined
@@ -525,7 +525,7 @@ export function createOwnerFlush(owner: Owner) {
         } catch (error) {
           clockError = { error }
         }
-        owner.ownerState.epoch++
+        owner.ownerState.ownerEpoch++
         owner.cancelTicket()
         hold = rejected ? { mono: rejected.mono + 60000, wall: rejected.wall + 60000 } : { mono: Infinity, wall: Number.MAX_SAFE_INTEGER }
         try {
@@ -550,7 +550,7 @@ export function createOwnerFlush(owner: Owner) {
     }
     let confirmed: JsonObject, observed: JsonObject
     try {
-      const current = await owner.local.get(null),
+      const current = await owner.ownerLocal.get(null),
         raw = await readJoinSync()
       if (!isJsonObject(current) || !sameSyncJson(baseline, current) || !valid(current) || owner.ownerDisposed()) return { kind: "unconfirmed", sent, cause: { kind: "authority" } }
       if (!isJsonObject(raw)) return { kind: "unconfirmed", sent, cause: { kind: "readback" } }
@@ -593,7 +593,7 @@ export function createOwnerFlush(owner: Owner) {
     return sent.length ? { kind: "pushed", sent, repaired: [], ...observations } : { kind: "reconciled", repaired: all, ...observations }
   }
   async function readJoinSync() {
-    const raw = await owner.sync.get()
+    const raw = await owner.ownerSync.get()
     if (!isJsonObject(raw)) {
       owner.ownerState.joinRemoteRevision++
       return raw
@@ -611,7 +611,8 @@ export function createOwnerFlush(owner: Owner) {
     if (owner.ownerDisposed() || owner.ownerAccess.protocolHeld) return
     if (!owner.ownerAccess.protocolHeld && !owner.ownerDisposed()) owner.ownerState.initialization = "ok"
     if (effect.kind === "cancel") return
-    if (effect.documents.some(x => x.key.kind === "settings" && (x.before.kind === "absent" || !sameSyncJson(x.before.value, x.after)))) owner.emit({ kind: "settings-changed", source: "sync" }, false)
+    if (effect.documents.some(x => x.key.kind === "settings" && (x.before.kind === "absent" || !sameSyncJson(x.before.value, x.after))))
+      owner.ownerEmit({ kind: "settings-changed", source: "sync" }, false)
     const setupAccounts = new Set(effect.removedAccounts)
     for (const acct of effect.removedAccounts) {
       owner.invalidateAccountSession(acct)
@@ -626,7 +627,7 @@ export function createOwnerFlush(owner: Owner) {
         if (!effect.removedAccounts.includes(member.key.acct)) owner.emitView({ kind: "setup-changed", source: "sync", acct: member.key.acct })
       } else if (!effect.removedAccounts.includes(member.key.acct)) owner.emitView({ kind: "filter-changed", source: "sync", acct: member.key.acct, playlist: member.key.playlist })
     }
-    for (const acct of setupAccounts) owner.emit({ kind: "setup-changed", source: "sync", acct }, false)
+    for (const acct of setupAccounts) owner.ownerEmit({ kind: "setup-changed", source: "sync", acct }, false)
     if (effect.kind !== "reconcile") return
     const changed = effect.documents.filter(x => x.before.kind === "absent" || !sameSyncJson(x.before.value, x.after))
     const adopted = changed
@@ -640,5 +641,5 @@ export function createOwnerFlush(owner: Owner) {
       mutations: result.mutations
     })
   }
-  return { clock, ingress, admitted, attempt, signalJoinHistory, readJoinSync, joinOutcome, publishJoinCompletion }
+  return { flushClock: clock, ingress, flushAdmitted: admitted, flushAttempt: attempt, signalJoinHistory, readJoinSync, joinOutcome, publishJoinCompletion }
 }

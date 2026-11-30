@@ -295,9 +295,9 @@ function startReadiness(owner: Owner) {
   const { ownerStartup: startup } = owner
 
   const readiness: Promise<"ok" | "newer-layout"> = startup
-    ? owner.enqueue(async () => {
+    ? owner.ownerEnqueue(async () => {
         try {
-          const full = await owner.local.get(null)
+          const full = await owner.ownerLocal.get(null)
           if (owner.ownerDisposed()) throw new StartupReadinessError({ kind: "disposed" })
           const resetArchive = classifyRetainedAuthority(full)
           if (owner.ownerAccess.protocolHeld && Object.hasOwn(full, receivedResetKey) && resetArchive.kind === "canonical-archive")
@@ -337,7 +337,7 @@ function startReadiness(owner: Owner) {
             }
           }
           const retained = await executeInterimRetention({
-            local: owner.local,
+            local: owner.ownerLocal,
             snapshot: () => startup.readInterimSnapshot(),
             isStopped: owner.ownerDisposed,
             context: initial => {
@@ -375,13 +375,13 @@ function startReadiness(owner: Owner) {
             owner.ownerState.interimResult = retained
             owner.ownerState.initialization = "interim-held"
             owner.deactivate("stopped")
-            owner.listeners.clear()
+            owner.settingsListeners.clear()
             owner.revokeViews()
             throw new StartupReadinessError({ kind: "interim-held", result: retained })
           }
           let classified = false
           const result = await executeLegacyStartup({
-            local: owner.local,
+            local: owner.ownerLocal,
             isStopped: () => owner.ownerDisposed() || owner.ownerAccess.protocolHeld,
             host: {
               ...startup,
@@ -441,7 +441,7 @@ function startReadiness(owner: Owner) {
       owner.ownerState.interimResult = { kind: "canonical-authority", checkpoint, owner: holder }
       owner.ownerState.initialization = "interim-held"
       owner.deactivate("stopped")
-      owner.listeners.clear()
+      owner.settingsListeners.clear()
       owner.revokeViews()
       throw new StartupReadinessError({ kind: "interim-held", result: owner.ownerState.interimResult })
     }
@@ -455,7 +455,7 @@ function startReadiness(owner: Owner) {
     const owned = acquired.capability
     owner.ownerCommands.authority.ownedCapabilities.push(owned)
     if (owner.ownerDisposed()) throw new StartupReadinessError({ kind: "disposed" })
-    const second = await owner.local.get(null),
+    const second = await owner.ownerLocal.get(null),
       raw = await host.readInterimSnapshot()
     if (owner.ownerDisposed()) throw new StartupReadinessError({ kind: "disposed" })
     const selected = (keep: (key: string) => boolean) => Object.fromEntries(Object.entries(second).filter(([key]) => keep(key)))

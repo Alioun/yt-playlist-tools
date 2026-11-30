@@ -157,9 +157,9 @@ type OwnerState = {
   // Recovery resets all authority. Ordinary removals revoke only their captured account.
   sessionRevision: number
   writerLifetime: { kind: "inactive" | "stopped" | "disposed" } | { kind: "active"; unsubscribe: () => void }
-  ticket: { event: SyncEvent; cancel: () => void } | undefined
+  syncTicket: { event: SyncEvent; cancel: () => void } | undefined
   quietUntil: number
-  epoch: number
+  ownerEpoch: number
   observedGate: JsonValue | undefined
 }
 
@@ -201,9 +201,9 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
     removalChecked: false,
     sessionRevision: 0,
     writerLifetime: { kind: "inactive" },
-    ticket: undefined,
+    syncTicket: undefined,
     quietUntil: 0,
-    epoch: 0,
+    ownerEpoch: 0,
     observedGate: undefined
   }
   const ownerAccess = createOwnerAccess()
@@ -649,8 +649,8 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
   }
 
   function cancelTicket() {
-    ownerState.ticket?.cancel()
-    ownerState.ticket = undefined
+    ownerState.syncTicket?.cancel()
+    ownerState.syncTicket = undefined
   }
 
   function deactivate(kind: "inactive" | "stopped" | "disposed") {
@@ -730,7 +730,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
       ownerCommands.join.cancelJoinPreparations()
       autoAddCaptures.clear()
       ownerState.agreementRevision++
-      ownerState.epoch++
+      ownerState.ownerEpoch++
       listeners.clear()
       revokeViews()
       deactivate("disposed")
@@ -743,20 +743,20 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
     ownerState,
     ownerCommands,
     ownerAccess,
-    storage,
+    ownerStorage: storage,
     canonicalCurrent,
     assertExternalAuthority,
-    sync,
+    ownerSync: sync,
     rawLocal,
     retainedHold,
-    local,
+    ownerLocal: local,
     agreementCreation,
     agreementReviews,
     fencedSession,
     removalPort,
-    removal,
-    session,
-    join,
+    ownerRemoval: removal,
+    ownerSession: session,
+    ownerJoin: join,
     joinDeps,
     removalLocal,
     sessionAccounts,
@@ -764,8 +764,8 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
     autoAddCaptures,
     autoAddCurrent,
     invalidateAccountSession,
-    listeners,
-    viewListeners,
+    settingsListeners: listeners,
+    ownerViewListeners: viewListeners,
     mutationPace,
     removalDependencies,
     importExecution,
@@ -773,12 +773,12 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
     resumeImportInLane,
     publishRemoval,
     guardedLocal,
-    enqueue,
+    ownerEnqueue: enqueue,
     emitSettings,
     revokeViews,
     sameViewValue,
     emitView,
-    emit,
+    ownerEmit: emit,
     cancelTicket,
     deactivate,
     observeOff,

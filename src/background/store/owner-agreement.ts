@@ -53,7 +53,7 @@ export function createOwnerAgreement(owner: Owner) {
     } else if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: "startup" }
   }
   async function observeAgreement(): Promise<AgreementObservation | Extract<AgreementRead, { kind: "invalid" }> | AgreementUnavailable> {
-    const records = await owner.local.get(null)
+    const records = await owner.ownerLocal.get(null)
     const stopped = agreementUnavailable()
     if (stopped) return stopped
     if (!isJsonObject(records)) return { kind: "invalid", field: "records" }
@@ -111,13 +111,13 @@ export function createOwnerAgreement(owner: Owner) {
     if (stopped) return stopped
     let write: AgreementWrite = { kind: "resolved" }
     try {
-      await owner.local.set(snapshot(items))
+      await owner.ownerLocal.set(snapshot(items))
     } catch (error) {
       write = { kind: "rejected", error }
     }
     let observed: Readonly<Record<string, unknown>>
     try {
-      observed = await owner.local.get(null)
+      observed = await owner.ownerLocal.get(null)
       if (startup) {
         const host = await startup.readInterimSnapshot()
         if (
@@ -177,12 +177,12 @@ export function createOwnerAgreement(owner: Owner) {
     return { kind: "committed", consent: { ...consent }, settingsChanged: false, blocked: [], applications: [], mutations, activation: "held" }
   }
   async function readAgreement(origin: UiOrigin): Promise<AgreementRead> {
-    if (owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("feature", "key")) return owner.enqueue(() => owner.ownerCommands.consent.heldAgreement(origin))
+    if (owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("feature", "key")) return owner.ownerEnqueue(() => owner.ownerCommands.consent.heldAgreement(origin))
     const stopped = agreementUnavailable()
     if (stopped) return stopped
     if (!agreementOrigin(origin)) return { kind: "invalid", field: "records" }
     const caller = snapshot(origin)
-    return owner.enqueue(async () => {
+    return owner.ownerEnqueue(async () => {
       const stopped = agreementUnavailable()
       if (stopped) return stopped
       try {
@@ -286,7 +286,7 @@ export function createOwnerAgreement(owner: Owner) {
       return Promise.resolve({ kind: "unavailable", reason: "consent-held" })
     const joining = (choice.kind === "first-run" || choice.kind === "upgrade-note") && choice.syncOn && choice.join.kind === "prepare" ? owner.ownerCommands.join.beginJoin(origin, true) : undefined
     return (joining ? joining.result : Promise.resolve(undefined)).then(joinPreparation =>
-      owner.enqueue(async () => {
+      owner.ownerEnqueue(async () => {
         const stopped = agreementUnavailable()
         if (stopped) return stopped
         const permission = await access
@@ -407,7 +407,7 @@ export function createOwnerAgreement(owner: Owner) {
               if (state.device?.syncOn) {
                 const admission = planSyncWrite({
                   local: current.records,
-                  sync: await owner.sync.get(),
+                  sync: await owner.ownerSync.get(),
                   intent: { kind: "changed-batch", documents: [{ key: { kind: "settings" }, document: envelope }] }
                 })
                 if (admission.kind === "refused") return admission
@@ -422,7 +422,7 @@ export function createOwnerAgreement(owner: Owner) {
               if (history.kind === "unavailable") return { kind: "unavailable", reason: "sync-writer-required" }
               if (history.kind === "set") items.sync = history.sync
             } else if (choice.kind !== "disclosure" && state.device?.syncOn) {
-              const admission = planSyncWrite({ local: current.records, sync: await owner.sync.get(), intent: { kind: "unchanged", key: { kind: "settings" } } })
+              const admission = planSyncWrite({ local: current.records, sync: await owner.ownerSync.get(), intent: { kind: "unchanged", key: { kind: "settings" } } })
               if (admission.kind === "refused") return admission
               if (admission.kind === "unavailable") return { kind: "unavailable", reason: "sync-writer-required" }
             }
@@ -476,7 +476,7 @@ export function createOwnerAgreement(owner: Owner) {
     if (blocked) return Promise.resolve(blocked)
     if (!agreementOrigin(origin)) return Promise.resolve({ kind: "refused", reason: "invalid" })
     if (!startup || owner.ownerState.initialization !== "interim-held") return Promise.resolve({ kind: "unavailable", reason: "retention" })
-    return owner.enqueue(async () => {
+    return owner.ownerEnqueue(async () => {
       const blocked = agreementUnavailable()
       if (blocked) return blocked
       try {

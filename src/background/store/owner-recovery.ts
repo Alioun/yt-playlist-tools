@@ -11,8 +11,8 @@ export function createOwnerRecovery(owner: Owner) {
   const { ownerStartup: startup } = owner
 
   const retainedRecovery = createInterimRecoveryExecution({
-    local: owner.local,
-    sync: owner.sync,
+    local: owner.ownerLocal,
+    sync: owner.ownerSync,
     startup,
     host: owner.ownerDeps.recovery ?? { kind: "unavailable" },
     now: owner.ownerDeps.now,
@@ -45,7 +45,7 @@ export function createOwnerRecovery(owner: Owner) {
     }
   })
   function recoveryTask<T>(action: () => Promise<T>): Promise<T> {
-    return owner.enqueue(async () => {
+    return owner.ownerEnqueue(async () => {
       owner.ownerAccess.enter("recovery")
       try {
         return await action()

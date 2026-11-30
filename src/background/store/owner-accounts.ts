@@ -97,12 +97,12 @@ export function createOwnerAccounts(owner: Owner) {
         kind: "unavailable",
         reason: blocked.reason === "newer-layout" || blocked.reason === "startup" || blocked.reason === "disposed" || blocked.reason === "consent-held" ? blocked.reason : "stale"
       }
-    if (!owner.session) return { kind: "unavailable", reason: "session-host" }
+    if (!owner.ownerSession) return { kind: "unavailable", reason: "session-host" }
   }
   // Session work shares the owner lane, so removal, Setup and AddFlow never interleave their session reads and writes.
   async function readSessionInLane(): Promise<SessionRead> {
     const blocked = sessionUnavailable()
-    if (blocked || !owner.session) return blocked ?? { kind: "unavailable", reason: "session-host" }
+    if (blocked || !owner.ownerSession) return blocked ?? { kind: "unavailable", reason: "session-host" }
     await owner.guardedLocal.get([pendingAccountRemovalKey])
     const stopped = sessionUnavailable()
     if (stopped) return stopped
@@ -110,10 +110,10 @@ export function createOwnerAccounts(owner: Owner) {
   }
   async function readSessionSnapshotInLane(): Promise<SessionRead> {
     const blocked = sessionUnavailable()
-    if (blocked || !owner.session) return blocked ?? { kind: "unavailable", reason: "session-host" }
+    if (blocked || !owner.ownerSession) return blocked ?? { kind: "unavailable", reason: "session-host" }
     let raw
     try {
-      raw = await owner.session.get()
+      raw = await owner.ownerSession.get()
     } catch {
       return sessionUnavailable() ?? { kind: "unavailable", reason: "stale" }
     }
@@ -226,11 +226,11 @@ export function createOwnerAccounts(owner: Owner) {
   async function markPlaylistsInLane(acct: AccountKey, marks: readonly SetupMark[]): Promise<SetupDestinationResult> {
     const blocked = setupUnavailable()
     if (blocked) return blocked
-    const arrival = owner.ownerState.writerLifetime.kind === "active" ? owner.ownerCommands.flush.clock() : undefined
+    const arrival = owner.ownerState.writerLifetime.kind === "active" ? owner.ownerCommands.flush.flushClock() : undefined
     const result = await executeSetupEdit(
       {
         local: owner.guardedLocal,
-        sync: owner.sync,
+        sync: owner.ownerSync,
         authority: records => (owner.retainedHold(records) ? { kind: "unavailable", reason: "startup" } : authority(records)),
         repairHistory: repairedHistory,
         disposed: owner.ownerDisposed,
@@ -247,10 +247,13 @@ export function createOwnerAccounts(owner: Owner) {
       owner.deactivate("stopped")
     }
     if (result.kind === "committed") {
-      owner.emit({ kind: "setup-changed", source: "local", acct })
+      owner.ownerEmit({ kind: "setup-changed", source: "local", acct })
       owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
       if (owner.ownerState.writerLifetime.kind === "active")
-        owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), arrival ? { kind: "edit", ...arrival, epoch: owner.ownerState.epoch } : undefined)
+        owner.ownerCommands.receive.armReceive(
+          Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation),
+          arrival ? { kind: "edit", ...arrival, epoch: owner.ownerState.ownerEpoch } : undefined
+        )
     }
     return result
   }
@@ -274,7 +277,7 @@ export function createOwnerAccounts(owner: Owner) {
     const result = await executeSetupEdit(
       {
         local: owner.guardedLocal,
-        sync: owner.sync,
+        sync: owner.ownerSync,
         authority: records => (owner.retainedHold(records) ? { kind: "unavailable", reason: "startup" } : authority(records)),
         repairHistory: repairedHistory,
         disposed: owner.ownerDisposed,
@@ -296,12 +299,12 @@ export function createOwnerAccounts(owner: Owner) {
       owner.deactivate("stopped")
     }
     if (result.kind === "committed") {
-      owner.emit({ kind: "setup-changed", source: "local", acct: input.acct })
+      owner.ownerEmit({ kind: "setup-changed", source: "local", acct: input.acct })
       owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
       if (owner.ownerState.writerLifetime.kind === "active") {
-        const arrival = owner.ownerCommands.flush.clock()
-        const event: SyncEvent | undefined = arrival ? { kind: "edit", ...arrival, epoch: owner.ownerState.epoch } : undefined
-        owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+        const arrival = owner.ownerCommands.flush.flushClock()
+        const event: SyncEvent | undefined = arrival ? { kind: "edit", ...arrival, epoch: owner.ownerState.ownerEpoch } : undefined
+        owner.ownerCommands.receive.armReceive(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
       }
       return { kind: "committed", label, checkedAt: lookup.checkedAt }
     }
@@ -469,7 +472,7 @@ export function createOwnerAccounts(owner: Owner) {
   }
   async function changeSessionInLane(change: SessionChange): Promise<SessionWrite> {
     const blocked = sessionUnavailable()
-    if (blocked || !owner.session) return blocked ?? { kind: "unavailable", reason: "session-host" }
+    if (blocked || !owner.ownerSession) return blocked ?? { kind: "unavailable", reason: "session-host" }
     await owner.guardedLocal.get([pendingAccountRemovalKey])
     const stopped = sessionUnavailable()
     if (stopped) return stopped
@@ -477,7 +480,7 @@ export function createOwnerAccounts(owner: Owner) {
     if (!change.edits.every(edit => sessionAccountCurrent(change.revision, revision, sessionEditAccount(edit)))) return { kind: "unavailable", reason: "revision" }
     let before
     try {
-      before = await owner.session.get()
+      before = await owner.ownerSession.get()
     } catch {
       return sessionUnavailable() ?? { kind: "unavailable", reason: "stale" }
     }
@@ -485,14 +488,14 @@ export function createOwnerAccounts(owner: Owner) {
     if (!plan) return { kind: "unavailable", reason: "session-layout" }
     let rejected: { error: unknown } | undefined
     try {
-      if (Object.keys(plan.items).length) await owner.session.set(plan.items)
-      if (plan.remove.length) await owner.session.remove(plan.remove)
+      if (Object.keys(plan.items).length) await owner.ownerSession.set(plan.items)
+      if (plan.remove.length) await owner.ownerSession.remove(plan.remove)
     } catch (error) {
       rejected = { error }
     }
     let after
     try {
-      after = await owner.session.get()
+      after = await owner.ownerSession.get()
     } catch (error) {
       halt()
       return { kind: "unconfirmed", cause: { kind: "read-failed", error } }
@@ -545,20 +548,20 @@ export function createOwnerAccounts(owner: Owner) {
       if (request.private !== false) return Promise.resolve({ kind: "refused", reason: "private" })
       if (!isAccountKey(request.acct) || !Number.isSafeInteger(request.at) || request.at < 0) return Promise.resolve({ kind: "refused", reason: "invalid" })
       const captured = { ...request }
-      return owner.enqueue(() => seeAccountLabelInLane(captured))
+      return owner.ownerEnqueue(() => seeAccountLabelInLane(captured))
     },
     completeAccountLabel(capture, input) {
       const captured = { acct: input.acct, label: structuredClone(input.label) }
-      return owner.enqueue(() => completeAccountLabelInLane(capture, captured))
+      return owner.ownerEnqueue(() => completeAccountLabelInLane(capture, captured))
     },
     readPlaylistCache(request) {
       if (!isAccountKey(request.acct) || typeof request.private !== "boolean") return Promise.resolve({ kind: "invalid", part: "request" })
       const captured = { acct: request.acct, private: request.private }
-      return owner.enqueue(() => readPlaylistCacheInLane(captured))
+      return owner.ownerEnqueue(() => readPlaylistCacheInLane(captured))
     },
     absorbPlaylistCache(capture, input) {
       const requested = structuredClone(input)
-      return owner.enqueue(async () => {
+      return owner.ownerEnqueue(async () => {
         const write = await absorbPlaylistCacheInLane(capture, requested)
         try {
           await clearListedMissing(requested, write)
@@ -568,7 +571,7 @@ export function createOwnerAccounts(owner: Owner) {
     },
     discardUnclaimed(origin) {
       if (!agreementOrigin(origin)) return Promise.resolve({ kind: "refused", reason: "invalid" })
-      return owner.enqueue(async (): Promise<UnclaimedDiscard> => {
+      return owner.ownerEnqueue(async (): Promise<UnclaimedDiscard> => {
         const read = await readProgressRecordsInLane(["unclaimed"])
         if (read.kind !== "records") return read
         let stored
@@ -590,7 +593,7 @@ export function createOwnerAccounts(owner: Owner) {
       const captured = progressRequest(request)
       if (!captured) return Promise.resolve({ kind: "refused", reason: "invalid" })
       if (captured.private) return Promise.resolve({ kind: "refused", reason: "private" })
-      return owner.enqueue(() => loadProgressInLane(captured))
+      return owner.ownerEnqueue(() => loadProgressInLane(captured))
     },
     saveProgress(request) {
       const captured = progressRequest(request)
@@ -598,40 +601,40 @@ export function createOwnerAccounts(owner: Owner) {
         parts = progressParts(request.parts)
       if (!captured || typeof len !== "number" || !Number.isFinite(len) || len <= 0 || !parts) return Promise.resolve({ kind: "refused", reason: "invalid" })
       if (captured.private) return Promise.resolve({ kind: "refused", reason: "private" })
-      return owner.enqueue(() => saveProgressInLane({ ...captured, len, parts }))
+      return owner.ownerEnqueue(() => saveProgressInLane({ ...captured, len, parts }))
     },
     readTabProjection(request) {
       const blocked = projectionUnavailable()
       if (blocked) return Promise.resolve(blocked)
       if (!isTabProjectionRequest(request)) return Promise.resolve({ kind: "invalid", part: "request" })
       const captured: TabProjectionRequest = { private: request.private, account: { ...request.account } }
-      return owner.enqueue(() => readTabProjectionInLane(captured))
+      return owner.ownerEnqueue(() => readTabProjectionInLane(captured))
     },
     readLastAccount(scope) {
       const blocked = projectionUnavailable()
       if (blocked) return Promise.resolve(blocked)
       if (!isNormalWindowRouting(scope)) return Promise.resolve({ kind: "invalid", part: "request" })
-      return owner.enqueue(async () => {
+      return owner.ownerEnqueue(async () => {
         const read = await readProjectionRecordsInLane()
         return read.kind === "records" ? projectLastAccount(read.records, read.device.lastAccount) : read
       })
     },
     readSession() {
       const blocked = sessionUnavailable()
-      return blocked ? Promise.resolve(blocked) : owner.enqueue(readSessionInLane)
+      return blocked ? Promise.resolve(blocked) : owner.ownerEnqueue(readSessionInLane)
     },
     changeSession(change) {
       const blocked = sessionUnavailable()
       if (blocked) return Promise.resolve(blocked)
       const requested: SessionChange = { revision: { reset: change.revision.reset, accounts: new Map(change.revision.accounts) }, now: change.now, edits: [change.edits[0], ...change.edits.slice(1)] }
-      return owner.enqueue(() => changeSessionInLane(requested))
+      return owner.ownerEnqueue(() => changeSessionInLane(requested))
     },
     markPlaylists(request) {
       if (owner.ownerDisposed()) return Promise.resolve({ kind: "unavailable", reason: "disposed" })
       const requested = parseSetupMarkRequest(request)
       if (!requested) return Promise.resolve({ kind: "result", result: { refused: "invalid" } })
       if (requested.private) return Promise.resolve({ kind: "result", result: { refused: "private" } })
-      return owner.enqueue(() => markPlaylistsInLane(requested.acct, requested.marks))
+      return owner.ownerEnqueue(() => markPlaylistsInLane(requested.acct, requested.marks))
     }
   }
   return { noticeUnavailable, setupUnavailable, writer }

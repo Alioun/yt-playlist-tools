@@ -112,7 +112,7 @@ export function createOwnerInstallation(owner: Owner) {
     const blocked = installationUnavailable() ?? installationOrigin(origin)
     if (blocked) return blocked
     const caller = snapshot(origin)
-    return owner.enqueue(async () => {
+    return owner.ownerEnqueue(async () => {
       const blocked = installationUnavailable()
       if (blocked) return blocked
       try {
@@ -153,13 +153,13 @@ export function createOwnerInstallation(owner: Owner) {
     if (stopped) return stopped
     let write: InterimInstallationWrite = { kind: "resolved" }
     try {
-      await owner.local.set(snapshot(items))
+      await owner.ownerLocal.set(snapshot(items))
     } catch (error) {
       write = { kind: "rejected", error }
     }
     let observed: Readonly<Record<string, unknown>>
     try {
-      observed = await owner.local.get(null)
+      observed = await owner.ownerLocal.get(null)
       if (!startup) throw new TypeError("Installation requires retained startup")
       const host = await startup.readInterimSnapshot()
       const original = preflight.agreed.retained
@@ -230,7 +230,7 @@ export function createOwnerInstallation(owner: Owner) {
     const caller = snapshot(origin),
       captured = installationReviews.get(review)
     if (!captured || !sameSyncJson(caller, captured.origin)) return Promise.resolve({ kind: "unavailable", reason: "stale" })
-    return owner.enqueue(async () => {
+    return owner.ownerEnqueue(async () => {
       const blocked = installationUnavailable()
       if (blocked) return blocked
       try {
@@ -282,7 +282,7 @@ export function createOwnerInstallation(owner: Owner) {
   function resumeInterimInstallation(origin: UiOrigin): Promise<InterimInstallationResult> {
     const blocked = installationUnavailable() ?? installationOrigin(origin)
     if (blocked) return Promise.resolve(blocked)
-    return owner.enqueue(async () => {
+    return owner.ownerEnqueue(async () => {
       const blocked = installationUnavailable()
       if (blocked) return blocked
       try {
@@ -300,8 +300,8 @@ export function createOwnerInstallation(owner: Owner) {
     resumeInterimInstallation,
     readInterimNote() {
       if (owner.ownerState.canonicalOwner.kind === "active" && owner.ownerState.initialization === "ok")
-        return owner.enqueue(async () => {
-          const full = await owner.local.get(null)
+        return owner.ownerEnqueue(async () => {
+          const full = await owner.ownerLocal.get(null)
           if (
             owner.ownerState.canonicalOwner.kind !== "active" ||
             owner.ownerDisposed() ||
@@ -311,7 +311,7 @@ export function createOwnerInstallation(owner: Owner) {
           )
             return { kind: "unavailable", reason: owner.ownerDisposed() ? "disposed" : "stale" }
           const current = await startup.readInterimSnapshot()
-          if (!(await owner.canonicalCurrent(await owner.storage.get(null)))) return { kind: "unavailable", reason: "stale" }
+          if (!(await owner.canonicalCurrent(await owner.ownerStorage.get(null)))) return { kind: "unavailable", reason: "stale" }
           return projectInterimNote({ checkpoint: owner.ownerState.canonicalOwner.checkpoint, current })
         })
       const unavailable = (): InterimNoteRead | undefined =>
@@ -329,7 +329,7 @@ export function createOwnerInstallation(owner: Owner) {
               : undefined
       const blocked = unavailable()
       if (blocked) return Promise.resolve(blocked)
-      return owner.enqueue(async () => {
+      return owner.ownerEnqueue(async () => {
         const blocked = unavailable()
         if (blocked) return blocked
         if (!startup || !owner.ownerState.interimResult) return { kind: "unavailable", reason: "stale" }
@@ -359,12 +359,12 @@ export function createOwnerInstallation(owner: Owner) {
           return { kind: "unavailable", reason: "stale" }
         const checkpoint = owner.ownerState.interimResult.checkpoint
         try {
-          await owner.local.get(null)
+          await owner.ownerLocal.get(null)
           const first = projectInterimNote({ checkpoint, current: await startup.readInterimSnapshot() })
           const stopped = unavailable()
           if (stopped) return stopped
           if (first.kind === "held") return first
-          await owner.local.get(null)
+          await owner.ownerLocal.get(null)
           const current = await startup.readInterimSnapshot()
           return unavailable() ?? projectInterimNote({ checkpoint, current })
         } catch {

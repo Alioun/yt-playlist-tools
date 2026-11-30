@@ -88,7 +88,7 @@ export function createOwnerSettings(owner: Owner) {
     prepareSettingsImport(origin, text) {
       if (!agreementOrigin(origin) || origin.incognito) return Promise.resolve({ kind: "refused", reason: origin?.incognito ? "private" : "origin" })
       const caller = structuredClone(origin)
-      return owner.enqueue(async () => {
+      return owner.ownerEnqueue(async () => {
         if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: "startup" }
         return importExecution ? owner.importTask(() => importExecution.prepare(caller, text)) : { kind: "unavailable", reason: "cleanup-host" }
       })
@@ -97,23 +97,23 @@ export function createOwnerSettings(owner: Owner) {
       if (!agreementOrigin(origin) || origin.incognito) return Promise.resolve({ kind: "refused", reason: origin?.incognito ? "private" : "origin" })
       const caller = structuredClone(origin),
         requested = input && { confirmation: input.confirmation, replace: input.replace }
-      return owner.enqueue(async () => {
+      return owner.ownerEnqueue(async () => {
         if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: "startup" }
         return importExecution ? owner.importTask(() => importExecution.confirm(caller, requested)) : { kind: "unavailable", reason: "cleanup-host" }
       })
     },
     resumeSettingsImport(origin) {
       if (!agreementOrigin(origin) || origin.incognito) return Promise.resolve({ kind: "refused", reason: origin?.incognito ? "private" : "origin" })
-      return owner.enqueue(owner.resumeImportInLane)
+      return owner.ownerEnqueue(owner.resumeImportInLane)
     },
     exportSettings(origin) {
       if (settingsFileWindow(origin) === "unavailable") return Promise.resolve({ kind: "unavailable", reason: "origin" })
-      return owner.enqueue(readSettingsFileInLane)
+      return owner.ownerEnqueue(readSettingsFileInLane)
     },
     importCheck(origin, text) {
       const window = settingsFileWindow(origin)
       if (window !== "normal") return Promise.resolve(checkSettingsFile(window, undefined))
-      return owner.enqueue(async () => {
+      return owner.ownerEnqueue(async () => {
         const plan = checkSettingsFile(window, text, settingsFileUnavailable())
         if (plan.kind !== "import-plan") return plan
         const current = await readSettingsFileInLane()
@@ -122,7 +122,7 @@ export function createOwnerSettings(owner: Owner) {
     },
     markUpgradeNote(flag) {
       if (flag !== "opened" && flag !== "seen" && flag !== "reopened") return Promise.resolve("unavailable")
-      return owner.enqueue(async () =>
+      return owner.ownerEnqueue(async () =>
         owner.ownerState.initialization !== "ok" || owner.ownerState.claimConfirmation === "unconfirmed"
           ? "unavailable"
           : executeUpgradeNoteFlag({ local: owner.guardedLocal, flag, isStopped: owner.ownerDisposed })
@@ -133,7 +133,7 @@ export function createOwnerSettings(owner: Owner) {
       // The last visibility belongs to a normal window, as the picker's private rule says (UI-PICK-10).
       if (origin.incognito && change.field === "newPlaylistVisibility") return Promise.resolve({ kind: "refused", reason: "private" })
       const requested = structuredClone(change)
-      return owner.enqueue(async () =>
+      return owner.ownerEnqueue(async () =>
         owner.ownerState.initialization !== "ok" || owner.ownerState.claimConfirmation === "unconfirmed"
           ? { kind: "refused", reason: "unavailable" }
           : executeDeviceSetting({ local: owner.guardedLocal, change: requested, isStopped: owner.ownerDisposed })
@@ -152,7 +152,7 @@ export function createOwnerSettings(owner: Owner) {
                 : undefined
       const blocked = unavailable()
       if (blocked) return Promise.resolve(blocked)
-      return owner.enqueue(async () => {
+      return owner.ownerEnqueue(async () => {
         const blocked = unavailable()
         if (blocked) return blocked
         const records = await owner.guardedLocal.get(["schema", "doc:settings"])
@@ -166,7 +166,7 @@ export function createOwnerSettings(owner: Owner) {
     async changeKeySetting(origin, change, principal) {
       if (!agreementOrigin(origin) || !isKeySettingChange(change)) return { kind: "refused", reason: "invalid" }
       const requested = structuredClone(change)
-      return owner.enqueue(async () => {
+      return owner.ownerEnqueue(async () => {
         if (
           owner.ownerDisposed() ||
           !owner.ownerState.keyExecution ||
@@ -179,7 +179,7 @@ export function createOwnerSettings(owner: Owner) {
         owner.ownerAccess.enter("key")
         try {
           const result = await owner.ownerState.keyExecution.change(requested, principal)
-          const after = await owner.storage.get(null)
+          const after = await owner.ownerStorage.get(null)
           owner.ownerAccess.recognize(after)
           if (result.uncertain || owner.ownerAccess.pending("key")) {
             owner.ownerState.keyExecution.revoke()
@@ -192,10 +192,10 @@ export function createOwnerSettings(owner: Owner) {
           }
           if (result.settingsChanged) {
             owner.emitSettings("local")
-            for (const acct of result.accounts) owner.emit({ kind: "setup-changed", source: "local", acct })
+            for (const acct of result.accounts) owner.ownerEmit({ kind: "setup-changed", source: "local", acct })
             owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
             const event = owner.ownerCommands.flush.ingress("edit")
-            if (owner.ownerState.writerLifetime.kind === "active") owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+            if (owner.ownerState.writerLifetime.kind === "active") owner.ownerCommands.receive.armReceive(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
           }
           return result.answer
         } catch {
@@ -212,7 +212,7 @@ export function createOwnerSettings(owner: Owner) {
       if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
       if (!agreementOrigin(origin) || !isFeatureSettingChange(change)) return { kind: "refused", reason: "invalid" }
       const requested = structuredClone(change)
-      return owner.enqueue(async () => {
+      return owner.ownerEnqueue(async () => {
         if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
         if (owner.ownerState.initialization !== "ok" || owner.ownerAccess.protocolHeld || owner.ownerAccess.pending())
           return { kind: "unavailable", reason: owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
@@ -232,7 +232,7 @@ export function createOwnerSettings(owner: Owner) {
           const result = await executeFeatureSetting(
             {
               local: owner.guardedLocal,
-              sync: owner.sync,
+              sync: owner.ownerSync,
               authority: records => (owner.retainedHold(records) ? { kind: "unavailable", reason: "startup" } : authority(records)),
               repairHistory: repairedHistory,
               disposed: owner.ownerDisposed,
@@ -243,7 +243,7 @@ export function createOwnerSettings(owner: Owner) {
             },
             requested
           )
-          const after = await owner.storage.get(null)
+          const after = await owner.ownerStorage.get(null)
           owner.ownerAccess.recognize(after)
           if (result.kind === "unconfirmed" || (result.kind === "failed" && result.stage === "set")) {
             owner.cancelTicket()
@@ -257,7 +257,7 @@ export function createOwnerSettings(owner: Owner) {
             owner.emitSettings("local")
             owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
             const event = owner.ownerCommands.flush.ingress("edit")
-            if (owner.ownerState.writerLifetime.kind === "active") owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+            if (owner.ownerState.writerLifetime.kind === "active") owner.ownerCommands.receive.armReceive(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
           }
           return result
         } catch (error) {
@@ -275,14 +275,14 @@ export function createOwnerSettings(owner: Owner) {
       if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
       if (origin.kind !== "ui" || !Number.isInteger(origin.windowId) || origin.windowId < 0 || typeof origin.incognito !== "boolean") return { kind: "result", result: { refused: "invalid" } }
       const requested = { ...change }
-      const arrivalEpoch = owner.ownerState.epoch
-      const arrival = owner.ownerState.writerLifetime.kind === "active" ? owner.ownerCommands.flush.clock() : undefined
-      return owner.enqueue(async () => {
+      const arrivalEpoch = owner.ownerState.ownerEpoch
+      const arrival = owner.ownerState.writerLifetime.kind === "active" ? owner.ownerCommands.flush.flushClock() : undefined
+      return owner.ownerEnqueue(async () => {
         if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
         const result = await executeSharedSetting(
           {
             local: owner.guardedLocal,
-            sync: owner.sync,
+            sync: owner.ownerSync,
             authority: records => (owner.retainedHold(records) ? { kind: "unavailable", reason: "startup" } : authority(records)),
             repairHistory: repairedHistory,
             disposed: owner.ownerDisposed,
@@ -300,7 +300,7 @@ export function createOwnerSettings(owner: Owner) {
           owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
           if (owner.ownerState.writerLifetime.kind === "active") {
             const event: SyncEvent | undefined = arrival ? { kind: "edit", ...arrival, epoch: arrivalEpoch } : undefined
-            owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+            owner.ownerCommands.receive.armReceive(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
           }
         }
         return result

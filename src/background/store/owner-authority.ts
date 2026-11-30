@@ -82,7 +82,7 @@ export function createOwnerAuthority(owner: Owner) {
     const stopped = authorityBlocked()
     if (stopped) return stopped
     if (!startup) return authorityUnavailable("startup")
-    const records = await owner.local.get(null),
+    const records = await owner.ownerLocal.get(null),
       raw = await startup.readInterimSnapshot()
     const after = authorityBlocked()
     if (after) return after
@@ -163,7 +163,7 @@ export function createOwnerAuthority(owner: Owner) {
     if (stopped) return stopped
     let write: CanonicalAuthorityWrite = { kind: "resolved" }
     try {
-      await owner.local.set(snapshot(items))
+      await owner.ownerLocal.set(snapshot(items))
     } catch (error) {
       write = { kind: "rejected", error }
     }
@@ -173,7 +173,7 @@ export function createOwnerAuthority(owner: Owner) {
     }
     let observed: Readonly<Record<string, unknown>>
     try {
-      observed = await owner.local.get(null)
+      observed = await owner.ownerLocal.get(null)
       if (!startup) throw new TypeError("Authority handoff requires retained startup")
       const host = await startup.readInterimSnapshot(),
         original = retainedOriginal(
@@ -200,7 +200,7 @@ export function createOwnerAuthority(owner: Owner) {
     if (owner.ownerState.retainedController !== controller || (await controller.capability.assertCurrent()) !== "current") return unconfirmed({ kind: "authority" })
     if (owner.ownerDisposed()) return unconfirmed({ kind: "stopped" })
     try {
-      if (!owner.agreementSame(observed, await owner.storage.get(null))) return unconfirmed({ kind: "readback" })
+      if (!owner.agreementSame(observed, await owner.ownerStorage.get(null))) return unconfirmed({ kind: "readback" })
     } catch (error) {
       return unconfirmed({ kind: "read-failed", error })
     }
@@ -264,9 +264,9 @@ export function createOwnerAuthority(owner: Owner) {
     const refused = authorityOrigin(origin)
     if (refused) return Promise.resolve(refused)
     const caller = snapshot(origin)
-    return owner.enqueue<CanonicalAuthorityRead>(async (): Promise<CanonicalAuthorityRead> => {
+    return owner.ownerEnqueue<CanonicalAuthorityRead>(async (): Promise<CanonicalAuthorityRead> => {
       if (owner.ownerState.canonicalOwner.kind === "active" && !owner.ownerDisposed() && owner.ownerState.claimConfirmation !== "unconfirmed") {
-        if (!(await owner.canonicalCurrent(await owner.storage.get(null)))) return authorityUnavailable("stale")
+        if (!(await owner.canonicalCurrent(await owner.ownerStorage.get(null)))) return authorityUnavailable("stale")
         return { kind: "canonical", recovery: "retained-inactive" }
       }
       try {
@@ -299,7 +299,7 @@ export function createOwnerAuthority(owner: Owner) {
     const caller = snapshot(origin),
       captured = authorityReviews.get(review)
     if (!captured || !sameSyncJson(caller, captured.origin)) return Promise.resolve(authorityUnavailable("stale"))
-    return owner.enqueue(async () => {
+    return owner.ownerEnqueue(async () => {
       try {
         const blocked = authorityBlocked()
         if (blocked) return blocked
@@ -356,7 +356,7 @@ export function createOwnerAuthority(owner: Owner) {
   function resumeRetainedAuthority(origin: UiOrigin): Promise<CanonicalAuthorityResult> {
     const refused = authorityOrigin(origin)
     if (refused) return Promise.resolve(refused)
-    return owner.enqueue(async () => {
+    return owner.ownerEnqueue(async () => {
       try {
         const current = await stableAuthority()
         if (current.kind !== "authority-observation") return current

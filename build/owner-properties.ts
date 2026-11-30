@@ -48,6 +48,16 @@ export const ownerProperties = [
   "ownerStartup",
   "ownerCommands",
   "ownerDisposed",
+  "ownerStorage",
+  "ownerSync",
+  "ownerLocal",
+  "ownerRemoval",
+  "ownerSession",
+  "ownerJoin",
+  "settingsListeners",
+  "ownerViewListeners",
+  "ownerEnqueue",
+  "ownerEmit",
   // ownerState fields
   "keyExecution",
   "agreementRevision",
@@ -64,6 +74,8 @@ export const ownerProperties = [
   "observedGate",
   "writerLifetime",
   "canonicalOwner",
+  "syncTicket",
+  "ownerEpoch",
   // module commands
   "noticeUnavailable",
   "setupUnavailable",
@@ -85,7 +97,11 @@ export const ownerProperties = [
   "sameDocumentValue",
   "runAccountRemoval",
   "completePendingRemoval",
-  "removalUnavailable"
+  "removalUnavailable",
+  "flushClock",
+  "flushAdmitted",
+  "flushAttempt",
+  "armReceive"
 ]
 
 export const ownerModule = /(?:^|\/)src\/background\/store\/(?:owner-[a-z-]+|local-filter-writer)\.ts(?:\?|$)/

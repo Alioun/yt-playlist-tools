@@ -66,7 +66,7 @@ export function createOwnerRemoval(owner: Owner) {
       const blocked = removalUnavailable() ?? owner.removalOrigin(origin)
       if (blocked) return Promise.resolve(blocked)
       const caller = snapshot(origin)
-      return owner.enqueue(async () => {
+      return owner.ownerEnqueue(async () => {
         const blocked = removalUnavailable()
         if (blocked) return blocked
         const pending = await completePendingRemoval()
@@ -85,9 +85,9 @@ export function createOwnerRemoval(owner: Owner) {
       const saved = confirmations.get(confirmation)
       if (!saved || !sameSyncJson(saved.origin, origin)) return Promise.resolve({ kind: "unavailable", reason: "stale" })
       confirmations.delete(confirmation)
-      const arrivalEpoch = owner.ownerState.epoch
-      const arrival = owner.ownerState.writerLifetime.kind === "active" ? owner.ownerCommands.flush.clock() : undefined
-      return owner.enqueue(async () => {
+      const arrivalEpoch = owner.ownerState.ownerEpoch
+      const arrival = owner.ownerState.writerLifetime.kind === "active" ? owner.ownerCommands.flush.flushClock() : undefined
+      return owner.ownerEnqueue(async () => {
         const blocked = removalUnavailable()
         if (blocked) return blocked
         const result = await runAccountRemoval(saved.capture)
@@ -95,7 +95,7 @@ export function createOwnerRemoval(owner: Owner) {
           owner.publishRemoval(saved.capture.acct, "local")
           owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
           if (owner.ownerState.writerLifetime.kind === "active")
-            owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), arrival ? { kind: "edit", ...arrival, epoch: arrivalEpoch } : undefined)
+            owner.ownerCommands.receive.armReceive(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), arrival ? { kind: "edit", ...arrival, epoch: arrivalEpoch } : undefined)
         }
         return result
       })
