@@ -5,15 +5,15 @@
       "id": "wrong-gate-scope",
       "target": "src/background/store/feature-settings.ts",
       "patch": "relocated/feature-controls/wrong-gate-scope.patch",
-      "baseSha256": "0b7e817acec48345ecb87e1d266e29167f8b63d48d7f87e027113925f4b01851",
-      "mutatedSha256": "e8b9ff800c115bc6202290f0f6d93a9a69a08618e25974aee1cc6ecbb2471e49",
+      "baseSha256": "2bbe5179006e30d311c15ff6b87d0960219214f97709f2d472d23456ae9eb656",
+      "mutatedSha256": "34ce3e09d8c9409c32a3a2b9745028268f8e2615fd2ba55666bd8ad86405843b",
       "mode": "100644",
       "anchors": [
         {
-          "before": "    settings.musicSection = change.value",
-          "after": "    settings.musicSection = change.value\n    settings.musicActions.on = change.value",
+          "before": "  let limitedMusic = false\n  if (change.kind === \"music-section\") {\n    settings.musicSection = change.value\n  } else if (change.kind === \"shortcuts-music\") {\n    if (change.value && settings.shortcuts.on && !access?.music) return { kind: \"refused\", reason: access ? \"site-access\" : \"unavailable\" }\n    settings.shortcuts.music = change.value\n",
+          "after": "  let limitedMusic = false\n  if (change.kind === \"music-section\") {\n    settings.musicSection = change.value\n    settings.musicActions.on = change.value\n  } else if (change.kind === \"shortcuts-music\") {\n    if (change.value && settings.shortcuts.on && !access?.music) return { kind: \"refused\", reason: access ? \"site-access\" : \"unavailable\" }\n    settings.shortcuts.music = change.value\n",
           "occurrence": 1,
-          "line": 29
+          "line": 27
         }
       ],
       "testFile": "tools/fixtures/feature-switches/owner.bun-test.ts",
@@ -25,15 +25,15 @@
       "id": "permission-observation-trust",
       "target": "src/background/store/feature-settings-execution.ts",
       "patch": "relocated/feature-controls/permission-observation-trust.patch",
-      "baseSha256": "e61aff4b1c08d79016ed25f15b45b05135c6f884c380210296323fdefd9c3d2e",
-      "mutatedSha256": "bde152caec1fe9e5d6719c13464ee2914d5aa04bcbefc6ca6d6296196a9e8e75",
+      "baseSha256": "fac242158dc82c4b8950f13dc25fde52803ccc35f535422a6e0117306f31c1bb",
+      "mutatedSha256": "20f28da34582a5d42bc15d0823a12c24a8cb42835b3cde390de0101d5d0ef29d",
       "mode": "100644",
       "anchors": [
         {
-          "before": "observation = await deps.access?.read()",
-          "after": "observation = { www: true, music: true, browserMenu: true }",
+          "before": "  let observation: Awaited<ReturnType<FeatureAccess[\"read\"]>>\n  if (change.value && change.kind !== \"music-section\") {\n    try {\n      observation = await deps.access?.read()\n    } catch {\n      return { kind: \"refused\", reason: \"unavailable\" }\n    }\n",
+          "after": "  let observation: Awaited<ReturnType<FeatureAccess[\"read\"]>>\n  if (change.value && change.kind !== \"music-section\") {\n    try {\n      observation = { www: true, music: true, browserMenu: true }\n    } catch {\n      return { kind: \"refused\", reason: \"unavailable\" }\n    }\n",
           "occurrence": 1,
-          "line": 27
+          "line": 24
         }
       ],
       "testFile": "tools/fixtures/feature-switches/owner.bun-test.ts",
@@ -45,15 +45,15 @@
       "id": "private-blanket-rejection",
       "target": "src/background/router/ui-playlists/index.ts",
       "patch": "relocated/feature-controls/private-blanket-rejection.patch",
-      "baseSha256": "5dfa0cc28f1760d7f8d21e3b6bfcc93bb7d6ebc6194b9a019b2a54f64724c051",
-      "mutatedSha256": "86b24051f9d742e46774a7422abade55ee9d984cb5da158854a5cf549d761d78",
+      "baseSha256": "797cdaf8442c5d05829a8f0b3a74c8ca16f6f040a956e44f365b0120bdc5a861",
+      "mutatedSha256": "07cfa795954e31037d5edc0983554084b8523ebd340e4777fd5396b47ec0c2a6",
       "mode": "100644",
       "anchors": [
         {
-          "before": "if (!active || resolved.kind !== \"ui\" || resolved.page === \"onboarding\"",
-          "after": "if (!active || resolved.kind !== \"ui\" || resolved.origin.incognito || resolved.page === \"onboarding\"",
+          "before": "      }\n      if (request.kind === \"ui.change\" && (isFeatureSettingChange(request.payload.change) || isSharedSettingChange(request.payload.change) || isKeySettingChange(request.payload.change))) {\n        const resolved = await resolveSenderOrigin(ports.native, { sender, popupWindowId: request.payload.windowId })\n        if (!active || resolved.kind !== \"ui\" || resolved.page === \"onboarding\" || (resolved.page !== \"popup\" && request.payload.windowId !== undefined)) return { kind: \"rejected\" }\n        const principal = JSON.stringify([sender.id, sender.url, sender.documentId ?? null, sender.tab?.id ?? null, resolved.page, resolved.origin])\n        return {\n          kind: \"accepted\",\n",
+          "after": "      }\n      if (request.kind === \"ui.change\" && (isFeatureSettingChange(request.payload.change) || isSharedSettingChange(request.payload.change) || isKeySettingChange(request.payload.change))) {\n        const resolved = await resolveSenderOrigin(ports.native, { sender, popupWindowId: request.payload.windowId })\n        if (!active || resolved.kind !== \"ui\" || resolved.origin.incognito || resolved.page === \"onboarding\" || (resolved.page !== \"popup\" && request.payload.windowId !== undefined)) return { kind: \"rejected\" }\n        const principal = JSON.stringify([sender.id, sender.url, sender.documentId ?? null, sender.tab?.id ?? null, resolved.page, resolved.origin])\n        return {\n          kind: \"accepted\",\n",
           "occurrence": 1,
-          "line": 247
+          "line": 351
         }
       ],
       "testFile": "tools/fixtures/feature-switches/boundaries.bun-test.ts",
@@ -65,15 +65,15 @@
       "id": "repeated-presets",
       "target": "src/background/store/feature-settings.ts",
       "patch": "relocated/feature-controls/repeated-presets.patch",
-      "baseSha256": "0b7e817acec48345ecb87e1d266e29167f8b63d48d7f87e027113925f4b01851",
-      "mutatedSha256": "7d63eb6ec83dff31bf439067f45085771cbd39ee74dcbe93cc7d7b64eb31bbd8",
+      "baseSha256": "2bbe5179006e30d311c15ff6b87d0960219214f97709f2d472d23456ae9eb656",
+      "mutatedSha256": "57d6707a97fe6ca9bcead26256c267f0f611437f8fb60df89b7bdf52984cb5fa",
       "mode": "100644",
       "anchors": [
         {
-          "before": "    const path = featureSettings[change.feature]",
-          "after": "    const path = featureSettings[change.feature]\n    if (change.value && change.feature === \"shortcuts\") settings.shortcuts.preset = false",
+          "before": "    settings.shortcuts.music = change.value\n  } else {\n    const path = featureSettings[change.feature]\n    if (change.value) {\n      if (!access) return { kind: \"refused\", reason: \"unavailable\" }\n      if ((change.feature === \"music-actions\" || change.feature === \"music-keys\") && !access.music) return { kind: \"refused\", reason: \"site-access\" }\n",
+          "after": "    settings.shortcuts.music = change.value\n  } else {\n    const path = featureSettings[change.feature]\n    if (change.value && change.feature === \"shortcuts\") settings.shortcuts.preset = false\n    if (change.value) {\n      if (!access) return { kind: \"refused\", reason: \"unavailable\" }\n      if ((change.feature === \"music-actions\" || change.feature === \"music-keys\") && !access.music) return { kind: \"refused\", reason: \"site-access\" }\n",
           "occurrence": 1,
-          "line": 34
+          "line": 32
         }
       ],
       "testFile": "tools/fixtures/feature-switches/owner.bun-test.ts",
@@ -85,15 +85,15 @@
       "id": "omitted-account-and-shard",
       "target": "src/background/store/feature-settings-progress.ts",
       "patch": "relocated/feature-controls/omitted-account-and-shard.patch",
-      "baseSha256": "8d49ae2bdcf00898ac483d8a59f022ef2d13cf4937debed07f63dca653ac990e",
-      "mutatedSha256": "3d8ccdb4ab8f63ecce201c305c94e3801dcbebe5a9b24f48af266ce4f1864f56",
+      "baseSha256": "25970d63013c888391dba6b1229e9127c66913a1b34c8243ea8a2baba871ddcd",
+      "mutatedSha256": "5b13d9dce6ed4abb048ade188d599242e4a353ec29a2eb7052a4ff6ff4d4a958",
       "mode": "100644",
       "anchors": [
         {
-          "before": "return joinProgressPlan(records, [])\n    .map(({ acct, shard })",
-          "after": "return joinProgressPlan(records, []).filter(({ acct, shard }) => acct !== \"BBBBBBBBBBBBBBBB\" && shard !== 15).map(({ acct, shard })",
+          "before": "}\n\nexport function progressNames(records: JsonObject): readonly string[] {\n  return joinProgressPlan(records, [])\n    .map(({ acct, shard }) => `progress:${acct}:${shard}`)\n    .sort()\n}\n\n",
+          "after": "}\n\nexport function progressNames(records: JsonObject): readonly string[] {\n  return joinProgressPlan(records, []).filter(({ acct, shard }) => acct !== \"BBBBBBBBBBBBBBBB\" && shard !== 15).map(({ acct, shard }) => `progress:${acct}:${shard}`)\n    .sort()\n}\n\n",
           "occurrence": 1,
-          "line": 32
+          "line": 29
         }
       ],
       "testFile": "tools/fixtures/feature-switches/owner.bun-test.ts",
@@ -103,17 +103,17 @@
     },
     {
       "id": "premature-success",
-      "target": "src/background/store/feature-settings-mutation.ts",
+      "target": "src/background/store/settings-transaction.ts",
       "patch": "relocated/feature-controls/premature-success.patch",
-      "baseSha256": "5e639151f517c31017b67eaebca884db8e8a6e3f4e69ec2fb3108795ef4728f8",
-      "mutatedSha256": "b21f4862b01c9acd364f175bd2444b14725c9380997cec075fde2eca7b4c80bd",
+      "baseSha256": "364a999878c76b11675cec1c2e1c68f0654b0e14a728b0e5fa58bb866b4fcd2d",
+      "mutatedSha256": "97998cddb23e40f5bb86ec965b8816a96e42f8fe5c0b9c142c46454b15cf8a72",
       "mode": "100644",
       "anchors": [
         {
-          "before": "const confirmed = await deps.local.get([\"schema\", \"device\", \"sync\", \"doc:settings\"])",
-          "after": "const confirmed = { ...baseline, ...items }",
+          "before": "      return { kind: \"failed\", stage: \"set\", error }\n    }\n    try {\n      const confirmed = await deps.local.get([\"schema\", \"device\", \"sync\", \"doc:settings\"])\n      if (deps.disposed()) return { kind: \"unconfirmed\", cause: { kind: \"authority\" } }\n      if (!jsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items })) return { kind: \"unconfirmed\", cause: { kind: \"readback\" } }\n      return { kind: \"committed\" }\n",
+          "after": "      return { kind: \"failed\", stage: \"set\", error }\n    }\n    try {\n      const confirmed = { ...baseline, ...items }\n      if (deps.disposed()) return { kind: \"unconfirmed\", cause: { kind: \"authority\" } }\n      if (!jsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items })) return { kind: \"unconfirmed\", cause: { kind: \"readback\" } }\n      return { kind: \"committed\" }\n",
           "occurrence": 1,
-          "line": 97
+          "line": 108
         }
       ],
       "testFile": "tools/fixtures/feature-switches/boundaries.bun-test.ts",
@@ -125,15 +125,15 @@
       "id": "lost-options",
       "target": "src/background/store/feature-settings.ts",
       "patch": "relocated/feature-controls/lost-options.patch",
-      "baseSha256": "0b7e817acec48345ecb87e1d266e29167f8b63d48d7f87e027113925f4b01851",
-      "mutatedSha256": "0308211c596f3968a2a0d0b23c777a06dd373063145d1e58c165d290c5bf3108",
+      "baseSha256": "2bbe5179006e30d311c15ff6b87d0960219214f97709f2d472d23456ae9eb656",
+      "mutatedSha256": "9d982aec1efe39114a4c67b2fe003da934f254831c50bd9acdc8a1d961319b0e",
       "mode": "100644",
       "anchors": [
         {
-          "before": "  let settings = decodeSettings(input.current)",
-          "after": "  let settings = decodeSettings({})",
+          "before": "  readonly allocateShortcut: () => string\n}): FeaturePlan {\n  const { change, records, access } = input\n  let settings = decodeSettings(input.current)\n  const blocked: PresetConflict[] = []\n  let limitedMusic = false\n  if (change.kind === \"music-section\") {\n",
+          "after": "  readonly allocateShortcut: () => string\n}): FeaturePlan {\n  const { change, records, access } = input\n  let settings = decodeSettings({})\n  const blocked: PresetConflict[] = []\n  let limitedMusic = false\n  if (change.kind === \"music-section\") {\n",
           "occurrence": 1,
-          "line": 25
+          "line": 22
         }
       ],
       "testFile": "tools/fixtures/feature-switches/owner.bun-test.ts",
