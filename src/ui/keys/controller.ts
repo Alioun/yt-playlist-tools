@@ -20,6 +20,8 @@ export type RecorderView = {
   readonly recorder: RecorderState
   readonly busy: boolean
   readonly label: string
+  /** The label's key caps: each held modifier, then the key. Empty for "Press keys…" and "No key". */
+  readonly caps: readonly string[]
   readonly hint: string
   readonly conflict: { readonly candidate: Readonly<Key>; readonly observations: readonly ConflictObservation[] } | undefined
   readonly warnings: readonly ShortcutWarning[]
@@ -27,6 +29,13 @@ export type RecorderView = {
   readonly answer: KeySettingAnswer | undefined
 }
 export type KeyRecorderController = ReturnType<typeof createKeyRecorderController>
+const none = { ctrl: false, alt: false, shift: false, meta: false }
+const modifierNames = ["ctrl", "alt", "shift", "meta"] as const
+/** Splits what `display` joins, so each part can be its own cap. Their text joined as `display` joins it is the label. */
+function caps(key: Readonly<Key> | Readonly<typeof none>, os: Platform["os"]): string[] {
+  const held = modifierNames.filter(name => key[name]).map(name => displayModifiers({ ...none, [name]: true }, os))
+  return "code" in key ? [...held, display({ ...key, ...none }, os)] : held
+}
 export function createKeyRecorderController(input: {
   readonly target: ShortcutTarget
   readonly platform: Platform
@@ -50,6 +59,7 @@ export function createKeyRecorderController(input: {
     const held = state.kind === "recording" ? displayModifiers(state.modifiers, input.platform.os) : ""
     const label =
       state.kind === "recording" ? (held ? `${held}${input.platform.os === "macos" ? "" : "+"}…` : input.text.pressKeys) : state.key ? display(state.key, input.platform.os) : input.text.noKey
+    const parts = state.kind === "recording" ? caps(state.modifiers, input.platform.os) : state.key ? caps(state.key, input.platform.os) : []
     const hint = state.kind !== "recording" ? "" : state.refusal ? input.text.refusal(state.refusal) : input.text.escToCancel
     const sites =
       input.target.kind === "picker"
@@ -61,6 +71,7 @@ export function createKeyRecorderController(input: {
       recorder: state,
       busy,
       label,
+      caps: parts,
       hint,
       conflict,
       answer,

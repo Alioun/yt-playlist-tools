@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte"
   import { on } from "svelte/events"
-  import type { PickerRow, SettingOutcome } from "../../shared/picker/model.svelte"
+  import type { PickerRow, SettingOutcome, TickOutcome, UntickOutcome } from "../../shared/picker/model.svelte"
   import type { PlaylistId } from "../../shared/model"
   import type { PickerPanelProps, PickerEvent } from "./types"
   import Button from "../components/Button.svelte"
@@ -66,6 +66,11 @@
     next.delete(id)
     heldChecks = next
   }
+  // A tick refused in a private window is about the choice. The creation copy is about the form below.
+  function explain(id: PlaylistId, outcome: TickOutcome | UntickOutcome) {
+    if (outcome.kind !== "unavailable" || outcome.reason === "mode") return
+    results = new Map(results).set(id, outcome.reason === "private" ? text.refusal.private : text.unavailable[outcome.reason])
+  }
   async function activate(row: PickerRow) {
     if (row.busy || picker.closed || heldChecks.has(row.id)) return
     hold(row)
@@ -76,7 +81,7 @@
       const outcome = await answer
       if (!mounted) return
       release(row.id)
-      if (outcome.kind === "unavailable" && outcome.reason !== "mode") results = new Map(results).set(row.id, text.unavailable[outcome.reason])
+      explain(row.id, outcome)
       emit({ kind: "untick", id: row.id, outcome })
     } else {
       const answer = picker.tick(row.id)
@@ -85,7 +90,7 @@
       if (!mounted) return
       release(row.id)
       if (outcome.kind === "picked" && "skipped" in outcome.choice && outcome.choice.skipped === "private") results = new Map(results).set(row.id, text.label("pickedPrivate"))
-      if (outcome.kind === "unavailable" && outcome.reason !== "mode") results = new Map(results).set(row.id, text.unavailable[outcome.reason])
+      explain(row.id, outcome)
       emit({ kind: "tick", id: row.id, outcome })
     }
   }
@@ -97,7 +102,7 @@
     const outcome = await answer
     if (!mounted) return
     release(row.id)
-    if (outcome.kind === "unavailable" && outcome.reason !== "mode") results = new Map(results).set(row.id, text.unavailable[outcome.reason])
+    explain(row.id, outcome)
     emit({ kind: "untick", id: row.id, outcome })
   }
   async function undo(row: PickerRow) {
@@ -188,15 +193,15 @@
   <header class="picker-header">
     <div class="heading-row">
       <h2 id="{uid}-heading">{heading.title}</h2>
-      <Button variant="ghost" size="sm" onclick={() => onrequestclose({ reason: "button" })} aria-label={text.label("close")}><PickerIcon name="close" /></Button>
+      <div class="tools">
+        <Button variant="ghost" size="sm" pending={picker.list.refreshing} disabled={!picker.list.refreshable || picker.closed} onclick={refresh} aria-label={text.label("refresh")} aria-describedby={!picker.list.refreshable ? `${uid}-no-tab` : undefined}><Glyph name="refresh" /></Button>
+        <!-- The visible words toggle the switch too. The switch keeps its own aria-label. -->
+        <label class="sort">{text.label("sort")}<Switch checked={sortPending ? sortBefore : picker.sortAZ} onchange={sort} label={text.label("sort")} describedby="{uid}-sort-status" disabled={picker.closed} /></label>
+      </div>
+      <div class="close"><Button variant="ghost" size="sm" onclick={() => onrequestclose({ reason: "button" })} aria-label={text.label("close")}><PickerIcon name="close" /></Button></div>
+      {#if heading.subtitle}<p class="subtitle">{heading.subtitle}</p>{/if}
     </div>
-    {#if heading.subtitle}<p class="subtitle">{heading.subtitle}</p>{/if}
-    <div class="toolbar">
-      <Button variant="ghost" size="sm" pending={picker.list.refreshing} disabled={!picker.list.refreshable || picker.closed} onclick={refresh} aria-label={text.label("refresh")} aria-describedby={!picker.list.refreshable ? `${uid}-no-tab` : undefined}><Glyph name="refresh" /></Button>
-      <span id="{uid}-sort-label">{text.label("sort")}</span>
-      <Switch checked={sortPending ? sortBefore : picker.sortAZ} onchange={sort} label={text.label("sort")} describedby="{uid}-sort-status" disabled={picker.closed} />
-    </div>
-    <p id="{uid}-sort-status" class="status" class:empty={!sortPending && sortOutcome?.kind !== "refused"} aria-live="polite">{sortPending ? text.label("sortPending") : sortOutcome?.kind === "refused" ? text.label("sortRefused") : ""}</p>
+    <p id="{uid}-sort-status" class="status sort-status" class:empty={!sortPending && sortOutcome?.kind !== "refused"} aria-live="polite">{sortPending ? text.label("sortPending") : sortOutcome?.kind === "refused" ? text.label("sortRefused") : ""}</p>
     <label class="search"><PickerIcon name="search" /><input bind:this={search} data-picker-search aria-label={text.label("search")} placeholder={text.label("search")} type="search" bind:value={picker.query} /></label>
     {#each membershipLines as line}<p class="status" aria-live="polite">{line}</p>{/each}
     {#if !picker.list.refreshable}<p id="{uid}-no-tab" class="status">{text.label("noTab")}</p>{/if}
@@ -216,21 +221,29 @@
 </section>
 
 <style>
-  .picker-panel { display: flex; flex-direction: column; width: 100%; min-width: 0; max-height: inherit; overflow-y: auto; overscroll-behavior: contain; color: var(--foreground); background: var(--card); font-family: var(--font-sans); font-size: 16px; }
-  .picker-header { padding: 16px 16px 10.4px; flex-shrink: 0; }
-  .heading-row { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
-  h2 { margin: 2.4px 0 0; font-size: 16px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
-  .subtitle { margin: 4.8px 0 8px; color: var(--muted-foreground); font-size: 12.8px; line-height: 1.5; }
-  .toolbar { display: flex; align-items: center; justify-content: end; gap: 8px; margin: 8px 0; font-size: 12px; color: var(--muted-foreground); }
-  .search { display: flex; align-items: center; gap: 8px; min-height: 36px; border: 1px solid var(--input); border-radius: 9.6px; padding: 6.4px 10.4px; color: var(--muted-foreground); background: var(--background); }
-  .search:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .picker-panel { display: flex; container: picker / inline-size; flex-direction: column; width: 100%; min-width: 0; max-height: inherit; overflow-y: auto; overscroll-behavior: contain; color: var(--foreground); background: var(--card); font-family: var(--font-sans); font-size: 16px; }
+  .picker-header { padding: 16px 16px 8px; flex-shrink: 0; }
+  /* ↻ and Sort A–Z share the title row (UI-PICK-03, UI-PICK-14). Under 360 px, YouTube's 320 px picker, they take their own row. */
+  .heading-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "title tools close" "sub sub sub"; align-items: center; column-gap: 4px; }
+  h2 { grid-area: title; align-self: start; margin: 0; padding-top: 3px; font-size: 16px; font-weight: 650; line-height: 22px; overflow-wrap: anywhere; }
+  .tools { grid-area: tools; align-self: start; display: flex; align-items: center; gap: 4px; }
+  .close { grid-area: close; align-self: start; }
+  .sort { display: flex; align-items: center; gap: 8px; padding-inline: 4px; color: var(--muted-foreground); font-size: 12px; white-space: nowrap; cursor: pointer; }
+  .subtitle { grid-area: sub; margin: 4px 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+  @container picker (max-width: 359px) {
+    .heading-row { grid-template-areas: "title title close" "sub sub sub" "tools tools tools"; }
+    .tools { justify-self: end; margin-top: 4px; }
+  }
+  .sort-status { text-align: end; }
+  .search { display: flex; margin-top: 12px; align-items: center; gap: 8px; min-height: 36px; border: 1px solid var(--input); border-radius: calc(var(--radius) - 2px); padding: 6px 10px; color: var(--muted-foreground); background: var(--background); transition: border-color .15s, box-shadow .15s; }
+  .search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 40%, transparent); }
   input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 14px; outline: none; }
   input::placeholder { color: var(--muted-foreground); }
-  .status, .error { margin: 7.2px 0 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+  .status, .error { margin: 4px 0 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
   .status { color: var(--muted-foreground); }
   .status.empty { display: none; }
   .error { color: var(--destructive); }
-  .rows { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 0 6.4px 8px; flex: 1; }
+  .rows { overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 0 8px 8px; flex: 1; }
   ul { list-style: none; margin: 0; padding: 0; }
-  .empty { margin: 12px 9.6px 16px; color: var(--muted-foreground); font-size: 14px; line-height: 1.5; }
+  .empty { margin: 12px 8px 16px; color: var(--muted-foreground); font-size: 14px; line-height: 1.5; }
 </style>
