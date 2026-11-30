@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from "svelte"
   import { on } from "svelte/events"
-  import type { PickerRow, SettingOutcome } from "../../shared/picker/model.svelte"
+  import type { PickerRow, SettingOutcome, TickOutcome, UntickOutcome } from "../../shared/picker/model.svelte"
   import type { PlaylistId } from "../../shared/model"
   import type { PickerPanelProps, PickerEvent } from "./types"
   import Button from "../components/Button.svelte"
@@ -66,6 +66,11 @@
     next.delete(id)
     heldChecks = next
   }
+  // A tick refused in a private window is about the choice. The creation copy is about the form below.
+  function explain(id: PlaylistId, outcome: TickOutcome | UntickOutcome) {
+    if (outcome.kind !== "unavailable" || outcome.reason === "mode") return
+    results = new Map(results).set(id, outcome.reason === "private" ? text.refusal.private : text.unavailable[outcome.reason])
+  }
   async function activate(row: PickerRow) {
     if (row.busy || picker.closed || heldChecks.has(row.id)) return
     hold(row)
@@ -76,7 +81,7 @@
       const outcome = await answer
       if (!mounted) return
       release(row.id)
-      if (outcome.kind === "unavailable" && outcome.reason !== "mode") results = new Map(results).set(row.id, text.unavailable[outcome.reason])
+      explain(row.id, outcome)
       emit({ kind: "untick", id: row.id, outcome })
     } else {
       const answer = picker.tick(row.id)
@@ -85,7 +90,7 @@
       if (!mounted) return
       release(row.id)
       if (outcome.kind === "picked" && "skipped" in outcome.choice && outcome.choice.skipped === "private") results = new Map(results).set(row.id, text.label("pickedPrivate"))
-      if (outcome.kind === "unavailable" && outcome.reason !== "mode") results = new Map(results).set(row.id, text.unavailable[outcome.reason])
+      explain(row.id, outcome)
       emit({ kind: "tick", id: row.id, outcome })
     }
   }
@@ -97,7 +102,7 @@
     const outcome = await answer
     if (!mounted) return
     release(row.id)
-    if (outcome.kind === "unavailable" && outcome.reason !== "mode") results = new Map(results).set(row.id, text.unavailable[outcome.reason])
+    explain(row.id, outcome)
     emit({ kind: "untick", id: row.id, outcome })
   }
   async function undo(row: PickerRow) {

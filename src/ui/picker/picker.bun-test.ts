@@ -398,6 +398,19 @@ test("a private item's pick exposes its skipped choice without a default confirm
   expect(screen.getByRole("checkbox", { name: "Synthetic Alpha" }).getAttribute("aria-checked")).toBe("false")
 })
 
+test("a private chooser's tick explains the choice, not playlist creation", async () => {
+  const { source, ledger } = chooserSource({ private: true })
+  const view = panel({ source, site: "www", mode: "choose" })
+  await list(ledger)
+  await userEvent.setup().click(screen.getByRole("checkbox", { name: "Synthetic Alpha" }))
+  await settle()
+  flushSync()
+  expect(view.onoutcome).toHaveBeenCalledWith({ kind: "tick", id: alpha, outcome: { kind: "unavailable", reason: "private" } })
+  const row = screen.getByRole("checkbox", { name: "Synthetic Alpha" }).closest("li")!
+  visible(within(row).getByText("This choice can't be changed in a private window."))
+  expect(within(row).queryByText("Empty playlists can't be created here in a private window.")).toBeNull()
+})
+
 test("a failed save reports failure in place and does not display a checked fact", async () => {
   const { source, ledger } = itemSource()
   panel({ source, site: "www", mode: "save" })
