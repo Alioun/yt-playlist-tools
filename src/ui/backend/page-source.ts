@@ -4,12 +4,16 @@ import type { Site } from "../../shared/contracts/vocabulary"
 import type { AutoAddLifetime } from "../../shared/contracts/auto-add-choice"
 import type { Key, Setup } from "../../shared/model/types"
 import type { Snapshot } from "../../shared/model/settings-view"
+import { WATCH_LATER } from "../../shared/model/account-cache"
 import { isPlaylistId, type AccountKey, type PlaylistId } from "../../shared/model/validation"
 import type { CreateAnswer, PickerSource } from "../../shared/picker/source"
 import type { Backend } from "./backend"
 
-/** What a page picker chooses for: the auto-add list (many mode), or one setup destination (choose mode). */
-export type PagePickerPurpose = { readonly kind: "auto-add" } | { readonly kind: "destination"; readonly destination: SetupDestination }
+/**
+ * What a page picker chooses for: the auto-add list (many mode), or one setup destination (choose mode). `everyAccount`
+ * marks a shortcut set to Watch later on every account, which saves there until this account picks another (YT-KEY-12).
+ */
+export type PagePickerPurpose = { readonly kind: "auto-add" } | { readonly kind: "destination"; readonly destination: SetupDestination; readonly everyAccount?: boolean }
 export type PageSourceContext = {
   readonly acct: AccountKey
   readonly site: Site
@@ -47,6 +51,10 @@ export function destinationValue(setup: Snapshot<Setup> | null, destination: Set
           : setup.gather
   return isPlaylistId(value) ? value : null
 }
+/** The playlist a destination saves to: this account's choice, or Watch later for a shortcut on every account's Watch later. */
+export function savedDestination(setup: Snapshot<Setup> | null, destination: SetupDestination, everyAccount: boolean): PlaylistId | null {
+  return destinationValue(setup, destination) ?? (destination.kind === "shortcut" && everyAccount ? WATCH_LATER : null)
+}
 
 /**
  * A picker source for the extension pages (UI-PICK-01): the cached list and its refresh through the backend's
@@ -59,7 +67,7 @@ export function createPageSource(backend: Backend, context: PageSourceContext): 
   const chosen =
     context.purpose.kind === "auto-add"
       ? (context.setup?.autoAdd ?? []).map(row => row.pl).filter(isPlaylistId)
-      : [destinationValue(context.setup, context.purpose.destination)].filter((id): id is PlaylistId => id !== null)
+      : [savedDestination(context.setup, context.purpose.destination, context.purpose.everyAccount ?? false)].filter((id): id is PlaylistId => id !== null)
   async function destination(target: SetupDestination, playlist: PlaylistId | null): Promise<ChangeResult> {
     const answer = await backend.change({
       kind: "setup-destination",

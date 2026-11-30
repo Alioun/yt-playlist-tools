@@ -6,7 +6,7 @@
   import { pickerHelpUrl, type ChooserContext, type PickerEvent } from "../picker/types"
   import type { SetupDestination } from "../../shared/contracts/first-run"
   import type { Site } from "../../shared/contracts/vocabulary"
-  import { destinationValue } from "../backend/page-source"
+  import { savedDestination } from "../backend/page-source"
   import type { PageState } from "../lib/page-state.svelte"
 
   // One setup destination's chooser (UI-PICK-19): the quick-save, YouTube Music save, gather or a shortcut's playlist.
@@ -28,13 +28,13 @@
   const acct = $derived(pageState.acct)
   const setup = $derived(pageState.setup?.setup ?? null)
   const current = $derived.by(() => {
-    const id = destinationValue(setup, destination)
+    const id = savedDestination(setup, destination, everyAccount)
     return id === null ? { kind: "none" } as const : { kind: "playlist", id, title: pageState.title(id) } as const
   })
   const availability = $derived(!acct || !pageState.signedIn ? { kind: "disabled", explanation: i18n.message("chooser_signInFirst") } as const
     : pageState.private ? { kind: "disabled", explanation: i18n.message(destination.kind === "gather" ? "picker_privateGather" : "picker_privatePin") } as const
     : { kind: "available" } as const)
-  const source = (context: ChooserContext) => pickerSource(pageState, context.account, context.site, { kind: "destination", destination })
+  const source = (context: ChooserContext) => pickerSource(pageState, context.account, context.site, { kind: "destination", destination, everyAccount })
   // A pick that stored the choice, or a playlist made here, closes the chooser (UI-PICK-19).
   function outcome(event: PickerEvent) {
     const picked = event.kind === "tick" && (event.outcome.kind === "changed" || event.outcome.kind === "picked" && "ok" in event.outcome.choice)

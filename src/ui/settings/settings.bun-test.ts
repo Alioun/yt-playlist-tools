@@ -576,7 +576,11 @@ test("Playlist shortcuts' card is a Key / Name / Saves to table with a count (UI
   const card = await featureCard("shortcuts")
   expect(within(card).getByText("1 of 20")).toBeTruthy()
   const table = await within(card).findByRole("table", {}, { timeout: 5000 })
-  expect(within(table).getAllByRole("columnheader").map(header => header.textContent?.trim())).toEqual(["Key", "Name", "Saves to on Ann"])
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map(header => header.textContent?.trim())
+  ).toEqual(["Key", "Name", "Saves to on Ann"])
   const [, row] = within(table).getAllByRole("row")
   expect(within(row!).getByRole("textbox", { name: "Name of this shortcut" })).toHaveValue("Ideas")
   expect(within(row!).getByRole("button", { name: "Remove this shortcut" })).toBeTruthy()
@@ -622,7 +626,14 @@ test("a preset shortcut left without Alt+W says what uses it, in its row (FT-04)
     ...agreed,
     "doc:settings": stamped({
       undoKey: altKey("w"),
-      shortcuts: { on: true, preset: true, list: [{ id: "wlater", key: null, label: "", watchLaterOnEveryAccount: true }, { id: "ideas1", key: null, label: "Ideas", watchLaterOnEveryAccount: false }] }
+      shortcuts: {
+        on: true,
+        preset: true,
+        list: [
+          { id: "wlater", key: null, label: "", watchLaterOnEveryAccount: true },
+          { id: "ideas1", key: null, label: "Ideas", watchLaterOnEveryAccount: false }
+        ]
+      }
     })
   })
   const table = await within(await featureCard("shortcuts")).findByRole("table", {}, { timeout: 5000 })
@@ -630,6 +641,18 @@ test("a preset shortcut left without Alt+W says what uses it, in its row (FT-04)
   expect(await within(preset!).findByText("No key, because Undo key uses Alt+W", {}, { timeout: 5000 })).toBeTruthy()
   expect(within(preset!).getByRole("button", { name: "Record Shortcut" })).toHaveAccessibleDescription("No key No key, because Undo key uses Alt+W")
   expect(within(ideas!).queryByText(/No key, because/)).toBeNull()
+}, 20_000)
+
+test("a shortcut on every account's Watch later shows Watch later in its chooser until the account picks another (YT-KEY-12)", async () => {
+  settings({
+    ...agreed,
+    "doc:settings": stamped({ shortcuts: { on: true, preset: true, list: [{ id: "wlater", key: altKey("w"), label: "", watchLaterOnEveryAccount: true }] } }),
+    [`doc:setup:${acct}`]: stamped({ label: { name: "Ann" } })
+  })
+  const table = await within(await featureCard("shortcuts")).findByRole("table", {}, { timeout: 5000 })
+  const [, preset] = within(table).getAllByRole("row")
+  expect(within(preset!).getByText("Watch later (every account)")).toBeTruthy()
+  expect(within(preset!).queryByText("No playlist chosen")).toBeNull()
 }, 20_000)
 
 test("recording a shortcut's key that another key uses names that other key (UI-PICK-23)", async () => {
