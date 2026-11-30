@@ -1,7 +1,8 @@
 import { mount } from "svelte"
 import markSrc from "../../../src/assets/brand/icon.svg"
 import { defaultSettings, defaultSetup } from "../../../src/shared/model/defaults"
-import { isAccountKey, isPlaylistId, isVideoId } from "../../../src/shared/model/validation"
+import { isAccountKey, isPlaylistId, isShortcutId, isVideoId } from "../../../src/shared/model/validation"
+import { applyPresets } from "../../../src/shared/keys"
 import { isBuildId } from "../../../src/shared/contracts/vocabulary"
 import { isAutoAddLifetime } from "../../../src/shared/contracts/auto-add-choice"
 import type { PlaylistRow } from "../../../src/shared/contracts/jobs"
@@ -64,12 +65,21 @@ let stopTheme = followTheme(document.documentElement, theme, matchMedia("(prefer
 const settings = defaultSettings()
 settings.theme = theme
 if (scenario !== "fresh") for (const key of Object.values(featureSettings)) settings[key].on = true
+// Switching a feature on applies its preset once (FT-04), so the popup and settings show Alt+W's recorder and the music keys.
+const presetId = "review"
+if (!isShortcutId(presetId)) throw Error("Invalid review shortcut")
+// 1.4.5 upgraders get no Watch later preset (YT-KEY-33), so the upgrade-note host keeps its own settings.
+if (scenario !== "fresh" && view !== "onboarding-host") {
+  const shortcuts = applyPresets(settings, { feature: "shortcuts", shortcutId: presetId, reservedShortcutIds: new Set() }).settings
+  Object.assign(settings, applyPresets(shortcuts, { feature: "music-keys" }).settings)
+}
 const setup = defaultSetup()
 setup.label = { name: "Alex Morgan", handle: "@alexmorgan" }
 setup.autoAdd = [{ pl: playlist, takes: "both" }]
 setup.quickSave = playlist
 setup.musicSave = playlist
 let paused = scenario === "paused"
+const features = Object.keys(featureSettings) as (keyof typeof featureSettings)[]
 let skipped = false
 const stamp = (data: object) => {
   const value = { v: 1, gen: "review", at: 1, by: "review-device", data: structuredClone(data) }
@@ -113,8 +123,10 @@ const scripted = createScriptedBackend({
     "ui.status": () => ({
       kind: "status",
       paused,
-      tab: scenario === "signed-out" ? { kind: "site", site, tabId: 4, signedIn: false, acct: null } : { kind: "site", site, tabId: 4, signedIn: true, acct },
-      health: []
+      tab:
+        scenario === "no-tab" ? { kind: "other" } : scenario === "signed-out" ? { kind: "site", site, tabId: 4, signedIn: false, acct: null } : { kind: "site", site, tabId: 4, signedIn: true, acct },
+      // The open tab reports every feature working, so Diagnostics' rows and Check now agree about which site has a tab.
+      health: scenario === "no-tab" ? [] : features.map(feature => ({ feature, site, state: "working", gaps: [] }))
     }),
     "ui.change": ({ change }) => {
       if (view === "onboarding-host" && change.kind === "first-run-agree") {
@@ -221,7 +233,7 @@ const scripted = createScriptedBackend({
     "ui.syncedChoices": () => ({ kind: "not-found" }),
     "ui.gathers": () => ({ kind: "gathers", running: false, line: null }),
     "ui.playingNow": () => ({ kind: "no-tab" }),
-    "ui.diagnostics": () => ({ kind: "diagnostics", checks: [], signals: [], tabs: { www: true, music: false } })
+    "ui.diagnostics": () => ({ kind: "diagnostics", checks: [], signals: [], tabs: { www: scenario !== "no-tab" && site === "www", music: scenario !== "no-tab" && site === "music" } })
   }
 })
 function openView(next: string, hash = "") {
@@ -240,7 +252,7 @@ const page: ExtensionPage = {
   },
   openSettings: hash => openView("settings", hash ? `#${hash}` : ""),
   openFirstRun: () => openView("onboarding"),
-  commands: { read: async () => ({ kind: "unavailable" }), named: async () => null },
+  commands: { read: async () => (scenario === "no-commands" ? { kind: "unavailable" } : { kind: "available", keys: [] }), named: async () => null },
   canonical: async () => englishI18n(),
   applyTheme(preference) {
     stopTheme()
