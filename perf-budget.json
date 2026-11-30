@@ -118,12 +118,6 @@
       "why": "The card menu finds the card under YouTube's hover preview and leaves the preview's own links to the browser. It opens a keyboard-opened menu at the card's own menu button when the browser reports no point on the card."
     },
     {
-      "row": "background",
-      "kb": 230.5,
-      "since": "2026-11-22",
-      "why": "The status read drops a registered tab once the browser no longer shows its site in the tab, so an open Diagnostics page keeps up when a tab leaves YouTube or closes. A tab also hands a notice it can't show back to the Monitor. The Monitor reads again for a record that another report overtook, and asks a caller's newest-read check as it writes. Each add-flow action loads its own view of settings and account, and add-flow keeps session facts and job sending in modules of their own. The sync cleanup turn removes a large document's superseded chunks, also when a full synced copy refuses a push. With these the background measures 0.49 KB over its ceiling."
-    },
-    {
       "row": "www/queue-button",
       "kb": 4.3,
       "since": "2026-11-29",
