@@ -554,3 +554,28 @@ test("Settings sync is a feature card whose join question opens inside it and ap
   await waitFor(() => expect(sent).toContainEqual({ action: "choose", token: "join-token", choice: "use-synced" }))
   await waitFor(() => expect(within(card).queryByRole("dialog")).toBeNull())
 })
+
+const altKey = (char: string, code = `Key${char.toUpperCase()}`) => ({ char, code, ctrl: false, alt: true, shift: false, meta: false })
+async function featureCard(feature: string): Promise<HTMLElement> {
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const found = document.querySelector<HTMLElement>(`[data-feature-card="${feature}"]`)
+    if (found?.querySelector("table, [role=switch]")) return found
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  throw Error(`no ${feature} card`)
+}
+
+test("Playlist shortcuts' card is a Key / Name / Saves to table with a count (UI-SET-10)", async () => {
+  settings({
+    ...agreed,
+    "doc:settings": stamped({ shortcuts: { on: true, preset: true, list: [{ id: "ideas1", key: altKey("1", "Digit1"), label: "Ideas", watchLaterOnEveryAccount: false }] } }),
+    [`doc:setup:${acct}`]: stamped({ label: { name: "Ann" } })
+  })
+  const card = await featureCard("shortcuts")
+  expect(within(card).getByText("1 of 20")).toBeTruthy()
+  const table = await within(card).findByRole("table", {}, { timeout: 5000 })
+  expect(within(table).getAllByRole("columnheader").map(header => header.textContent?.trim())).toEqual(["Key", "Name", "Saves to on Ann"])
+  const [, row] = within(table).getAllByRole("row")
+  expect(within(row!).getByRole("textbox", { name: "Name of this shortcut" })).toHaveValue("Ideas")
+  expect(within(row!).getByRole("button", { name: "Remove this shortcut" })).toBeTruthy()
+}, 20_000)
