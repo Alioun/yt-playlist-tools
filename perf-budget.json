@@ -122,6 +122,12 @@
       "kb": 4.3,
       "since": "2026-11-29",
       "why": "A click on an end-screen video while the queue plays runs queuePlayNext, so the video plays next instead of behind the next queued entry. The feature replays the click for YouTube when the page sent nothing, and otherwise shows the queue's own toast. The Add to queue button also shows on end-screen videos while the queue plays."
+    },
+    {
+      "row": "background",
+      "kb": 230.08,
+      "since": "2026-11-30",
+      "why": "Production claiming binds each claim to the tab that saw the account, keeps one ownership lookup per account and browser session in session storage, and shows the open YouTube tabs to claiming after the upgrade note's Agree (ACC-30). That takes the background to 230.07 KB."
     }
   ]
 }
