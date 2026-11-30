@@ -1,4 +1,4 @@
-import { type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
+import { type JsonObject, isJsonObject, copyJson, exactKeys } from "../../shared/contracts/json"
 import { type SyncDocumentRecord, sameJson } from "./sync-write-admission"
 import {
   DOCUMENT_VERSION,
@@ -120,12 +120,13 @@ export type RetainedRecoveryV4 = {
   readonly resolutions: readonly RecoveryResolution[]
   readonly pending: RecoveryPending
 }
-function json(raw: unknown): JsonObject {
-  if (!isJsonObject(raw)) throw new TypeError("Recovery requires a JSON object")
+export function completeObject(raw: unknown): JsonObject {
+  if (!isJsonObject(raw)) throw new TypeError("Expected complete JSON object")
   return copyJson(raw)
 }
-function exact(raw: JsonObject, keys: readonly string[]): boolean {
-  return Object.keys(raw).length === keys.length && keys.every(key => Object.hasOwn(raw, key))
+export function recoveryObject(raw: unknown): JsonObject {
+  if (!isJsonObject(raw)) throw new TypeError("Recovery requires a JSON object")
+  return copyJson(raw)
 }
 export function unavailable(reason: RecoveryUnavailable["reason"]): RecoveryUnavailable {
   return { kind: "unavailable", reason }
@@ -157,8 +158,8 @@ export function recoveryHistory(records: JsonObject): RecoveryStoredObject | und
 }
 export function stored(raw: unknown): RecoveryStoredObject | undefined {
   if (!isJsonObject(raw)) return
-  if (raw.kind === "absent" && exact(raw, ["kind"])) return { kind: "absent" }
-  if (raw.kind === "present" && exact(raw, ["kind", "raw"]) && isJsonObject(raw.raw)) return recoveryHistory({ sync: raw.raw })
+  if (raw.kind === "absent" && exactKeys(raw, ["kind"])) return { kind: "absent" }
+  if (raw.kind === "present" && exactKeys(raw, ["kind", "raw"]) && isJsonObject(raw.raw)) return recoveryHistory({ sync: raw.raw })
 }
 export function effectKey(key: Snapshot<RecoveryFilterKey | RecoverySetupKey>): RecoveryFilterKey | RecoverySetupKey {
   const parsed = parseDocumentKey(key.kind === "setup" ? `doc:setup:${String(key.acct)}` : `doc:filter:${String(key.acct)}:${String(key.playlist)}`)
@@ -225,10 +226,10 @@ export function selectedOccurrence(original: Snapshot<RetainedInterim>, canonica
 export function validateDiscardResolution(raw: unknown, original: Snapshot<RetainedInterim>, canonical: JsonObject): RecoveryDiscardResolution | undefined {
   if (
     !isJsonObject(raw) ||
-    !exact(raw, ["kind", "item"]) ||
+    !exactKeys(raw, ["kind", "item"]) ||
     raw.kind !== "discarded" ||
     !isJsonObject(raw.item) ||
-    !exact(raw.item, ["sourceKey", "path"]) ||
+    !exactKeys(raw.item, ["sourceKey", "path"]) ||
     typeof raw.item.sourceKey !== "string" ||
     !Array.isArray(raw.item.path) ||
     !raw.item.path.every(part => typeof part === "string" || (typeof part === "number" && Number.isSafeInteger(part) && part >= 0))
@@ -325,12 +326,12 @@ export function startingCanonical(checkpoint: Snapshot<ConfirmedRetainedAgreemen
   const saved: unknown = original.canonical,
     device: unknown = agreed.agreement.effect.device
   if (!isJsonObject(saved) || !isJsonObject(device)) return
-  const canonical: JsonObject = { ...json(saved), device: json(device) }
+  const canonical: JsonObject = { ...recoveryObject(saved), device: recoveryObject(device) }
   if (checkpoint.v === 3) {
     const derived = deriveInterimInstallationEffect(checkpoint.agreed)
     if (derived.kind !== "effect") return
-    for (const doc of derived.effect.documents) canonical[doc.path] = json(doc.document)
-    for (const cache of derived.effect.caches) canonical[cache.path] = json(cache.data)
+    for (const doc of derived.effect.documents) canonical[doc.path] = recoveryObject(doc.document)
+    for (const cache of derived.effect.caches) canonical[cache.path] = recoveryObject(cache.data)
     if (derived.effect.schema.kind === "set") canonical.schema = derived.effect.schema.value
   }
   return canonical
@@ -340,7 +341,7 @@ export function deriveHistory(
   syncOn: boolean,
   repairs: readonly SyncDocumentRecord[]
 ): RecoveryStoredObject | undefined {
-  let effective: RecoveryStoredObject = before.kind === "absent" ? { kind: "absent" } : { kind: "present", raw: json(before.raw) }
+  let effective: RecoveryStoredObject = before.kind === "absent" ? { kind: "absent" } : { kind: "present", raw: recoveryObject(before.raw) }
   if (repairs.length) {
     if (effective.kind !== "present" || !isJsonObject(effective.raw.pushed)) return
     const pushed = { ...effective.raw.pushed }
@@ -354,7 +355,7 @@ export type RecoveryOverlay = { readonly canonical: JsonObject; readonly history
 export function validateEffect(raw: unknown, original: Snapshot<RetainedInterim>, overlay: RecoveryOverlay): RecoveryDocumentEffect | undefined {
   if (
     !isJsonObject(raw) ||
-    !exact(
+    !exactKeys(
       raw,
       raw.kind === "playlist-restore"
         ? ["kind", "item", "key", "before", "after", "history", "scope", "admission"]
@@ -362,7 +363,7 @@ export function validateEffect(raw: unknown, original: Snapshot<RetainedInterim>
     ) ||
     (raw.kind !== "filter-replacement" && raw.kind !== "playlist-restore") ||
     !isJsonObject(raw.item) ||
-    !exact(raw.item, ["sourceKey", "path"]) ||
+    !exactKeys(raw.item, ["sourceKey", "path"]) ||
     typeof raw.item.sourceKey !== "string" ||
     !Array.isArray(raw.item.path) ||
     !raw.item.path.every(x => typeof x === "string" || typeof x === "number")
@@ -394,7 +395,7 @@ export function validateEffect(raw: unknown, original: Snapshot<RetainedInterim>
     !sameJson(after, { ...candidate.before, v: DOCUMENT_VERSION, gen: after.gen, at: after.at, by: device.id, data: candidate.body })
   )
     return
-  if (!isJsonObject(raw.history) || !exact(raw.history, ["before", "after"])) return
+  if (!isJsonObject(raw.history) || !exactKeys(raw.history, ["before", "after"])) return
   const beforeHistory = stored(raw.history.before),
     afterHistory = stored(raw.history.after)
   if (!beforeHistory || !afterHistory || !sameJson(beforeHistory, overlay.history) || !isJsonObject(raw.scope) || !isJsonObject(raw.admission)) return
@@ -410,7 +411,7 @@ export function validateEffect(raw: unknown, original: Snapshot<RetainedInterim>
       state.joined === null ||
       !["ok", "full", "update-needed"].includes(state.status) ||
       !sameJson(raw.scope, { kind: "syncing-browsers", joined: state.joined }) ||
-      !exact(raw.admission, ["kind", "joined", "requiredRepairs"]) ||
+      !exactKeys(raw.admission, ["kind", "joined", "requiredRepairs"]) ||
       raw.admission.kind !== "synced" ||
       raw.admission.joined !== state.joined ||
       !Array.isArray(raw.admission.requiredRepairs)
@@ -419,7 +420,7 @@ export function validateEffect(raw: unknown, original: Snapshot<RetainedInterim>
     const repairs: SyncDocumentRecord[] = [],
       names = new Set<string>()
     for (const repair of raw.admission.requiredRepairs) {
-      if (!isJsonObject(repair) || !exact(repair, ["key", "name", "gen", "document"]) || typeof repair.name !== "string" || typeof repair.gen !== "string" || !isJsonObject(repair.document)) return
+      if (!isJsonObject(repair) || !exactKeys(repair, ["key", "name", "gen", "document"]) || typeof repair.name !== "string" || typeof repair.gen !== "string" || !isJsonObject(repair.document)) return
       const key = parseDocumentKey(repair.name)
       if (
         !key ||
@@ -450,10 +451,10 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
   try {
     if (
       !isJsonObject(raw) ||
-      !exact(raw, ["kind", "item", "key", "parent", "before", "after", "history", "scope", "admission"]) ||
+      !exactKeys(raw, ["kind", "item", "key", "parent", "before", "after", "history", "scope", "admission"]) ||
       raw.kind !== "filter-replacement" ||
       !isJsonObject(raw.item) ||
-      !exact(raw.item, ["sourceKey", "path"]) ||
+      !exactKeys(raw.item, ["sourceKey", "path"]) ||
       typeof raw.item.sourceKey !== "string" ||
       !Array.isArray(raw.item.path) ||
       !raw.item.path.every(x => typeof x === "string" || typeof x === "number")
@@ -484,7 +485,7 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
       !sameJson(after, { ...raw.before, v: DOCUMENT_VERSION, gen: after.gen, at: after.at, by: after.by, data: prepared.data })
     )
       return
-    if (!isJsonObject(raw.history) || !exact(raw.history, ["before", "after"]) || !isJsonObject(raw.scope) || !isJsonObject(raw.admission)) return
+    if (!isJsonObject(raw.history) || !exactKeys(raw.history, ["before", "after"]) || !isJsonObject(raw.scope) || !isJsonObject(raw.admission)) return
     const beforeHistory = stored(raw.history.before),
       afterHistory = stored(raw.history.after)
     if (!beforeHistory || !afterHistory) return
@@ -498,7 +499,7 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
       if (
         state.joined === null ||
         !sameJson(raw.scope, { kind: "syncing-browsers", joined: state.joined }) ||
-        !exact(raw.admission, ["kind", "joined", "requiredRepairs"]) ||
+        !exactKeys(raw.admission, ["kind", "joined", "requiredRepairs"]) ||
         raw.admission.kind !== "synced" ||
         raw.admission.joined !== state.joined ||
         !Array.isArray(raw.admission.requiredRepairs)
@@ -507,7 +508,8 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
       const repairs: SyncDocumentRecord[] = [],
         names = new Set<string>()
       for (const repair of raw.admission.requiredRepairs) {
-        if (!isJsonObject(repair) || !exact(repair, ["key", "name", "gen", "document"]) || typeof repair.name !== "string" || typeof repair.gen !== "string" || !isJsonObject(repair.document)) return
+        if (!isJsonObject(repair) || !exactKeys(repair, ["key", "name", "gen", "document"]) || typeof repair.name !== "string" || typeof repair.gen !== "string" || !isJsonObject(repair.document))
+          return
         const repairKey = parseDocumentKey(repair.name)
         if (!repairKey || !sameJson(repairKey, repair.key) || documentKey(repairKey) !== repair.name || names.has(repair.name) || repair.document.gen !== repair.gen) return
         names.add(repair.name)
@@ -533,7 +535,7 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
   }
 }
 function validateRestoreHistory(raw: JsonObject, item: RecoveryLocator, key: RecoverySetupKey): PlaylistRestoreEffect | undefined {
-  if (!isJsonObject(raw.history) || !exact(raw.history, ["before", "after"]) || !isJsonObject(raw.scope) || !isJsonObject(raw.admission)) return
+  if (!isJsonObject(raw.history) || !exactKeys(raw.history, ["before", "after"]) || !isJsonObject(raw.scope) || !isJsonObject(raw.admission)) return
   const beforeHistory = stored(raw.history.before),
     afterHistory = stored(raw.history.after)
   if (!beforeHistory || !afterHistory) return
@@ -547,7 +549,7 @@ function validateRestoreHistory(raw: JsonObject, item: RecoveryLocator, key: Rec
     if (
       state.joined === null ||
       !sameJson(raw.scope, { kind: "syncing-browsers", joined: state.joined }) ||
-      !exact(raw.admission, ["kind", "joined", "requiredRepairs"]) ||
+      !exactKeys(raw.admission, ["kind", "joined", "requiredRepairs"]) ||
       raw.admission.kind !== "synced" ||
       raw.admission.joined !== state.joined ||
       !Array.isArray(raw.admission.requiredRepairs)
@@ -556,7 +558,7 @@ function validateRestoreHistory(raw: JsonObject, item: RecoveryLocator, key: Rec
     const repairs: SyncDocumentRecord[] = [],
       names = new Set<string>()
     for (const repair of raw.admission.requiredRepairs) {
-      if (!isJsonObject(repair) || !exact(repair, ["key", "name", "gen", "document"]) || typeof repair.name !== "string" || typeof repair.gen !== "string" || !isJsonObject(repair.document)) return
+      if (!isJsonObject(repair) || !exactKeys(repair, ["key", "name", "gen", "document"]) || typeof repair.name !== "string" || typeof repair.gen !== "string" || !isJsonObject(repair.document)) return
       const repairKey = parseDocumentKey(repair.name)
       if (!repairKey || !sameJson(repairKey, repair.key) || documentKey(repairKey) !== repair.name || names.has(repair.name) || repair.document.gen !== repair.gen) return
       names.add(repair.name)
@@ -573,10 +575,10 @@ export function validateArchivedRestore(raw: unknown, original: Snapshot<Retaine
   try {
     if (
       !isJsonObject(raw) ||
-      !exact(raw, ["kind", "item", "key", "before", "after", "history", "scope", "admission"]) ||
+      !exactKeys(raw, ["kind", "item", "key", "before", "after", "history", "scope", "admission"]) ||
       raw.kind !== "playlist-restore" ||
       !isJsonObject(raw.item) ||
-      !exact(raw.item, ["sourceKey", "path"]) ||
+      !exactKeys(raw.item, ["sourceKey", "path"]) ||
       raw.item.sourceKey !== "playlists" ||
       !Array.isArray(raw.item.path) ||
       raw.item.path.length !== 1 ||
@@ -697,14 +699,14 @@ export function retainedRecoveryDifference(input: {
   let expectedHistory = checkpoint.basis.history
   for (const resolution of checkpoint.resolutions)
     if (resolution.kind !== "discarded") {
-      canonical[documentKey(effectKey(resolution.effect.key))] = json(resolution.effect.after)
+      canonical[documentKey(effectKey(resolution.effect.key))] = recoveryObject(resolution.effect.after)
       expectedHistory = resolution.effect.history.after
     }
   if (checkpoint.pending.kind !== "none") {
     const effect = checkpoint.pending.effect,
       name = documentKey(effectKey(effect.key))
     if (!sameJson(current.canonical[name], effect.before) && !sameJson(current.canonical[name], effect.after)) return "canonical"
-    canonical[name] = json(current.canonical[name])
+    canonical[name] = recoveryObject(current.canonical[name])
     if (!sameJson(history, effect.history.before) && !sameJson(history, effect.history.after)) return "history"
   } else if (!sameJson(history, expectedHistory)) return "history"
   if (!sameJson(current.canonical, canonical)) return "canonical"

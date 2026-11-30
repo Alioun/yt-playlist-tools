@@ -54,7 +54,8 @@ import {
   type RecoveryDiscardResolution,
   type PlaylistRestoreEffect,
   type FilterReplacementEffect,
-  type RetainedCanonicalAuthorityV5
+  type RetainedCanonicalAuthorityV5,
+  recoveryObject
 } from "./interim-recovery-record"
 import { readRetainedCheckpoint, readCanonicalAuthorityRecord, readRetainedRecovery } from "./interim-checkpoint"
 import { retainedCheckpointDifference } from "./interim-retention"
@@ -137,10 +138,6 @@ export type RecoveryPreparation =
   | RecoveryUnavailable
   | RecoveryRefusal
   | { readonly kind: "failed"; readonly stage: "prepare"; readonly error: unknown }
-function json(raw: unknown): JsonObject {
-  if (!isJsonObject(raw)) throw new TypeError("Recovery requires a JSON object")
-  return copyJson(raw)
-}
 
 function resolvedItems(checkpoint: RecoveryCheckpoint): readonly RecoveryLocator[] {
   return resolutions(checkpoint).map(resolutionItem)
@@ -397,8 +394,8 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     if (current.scope.kind === "this-browser") return { kind: "admitted" as const, admission: { kind: "off" } as const, repairs: [] }
     const logical = { ...current.records }
     if (pending) {
-      logical[documentKey(key)] = json(pending.before)
-      if (pending.history.before.kind === "present") logical.sync = json(pending.history.before.raw)
+      logical[documentKey(key)] = recoveryObject(pending.before)
+      if (pending.history.before.kind === "present") logical.sync = recoveryObject(pending.history.before.raw)
       else delete logical.sync
     }
     const raw = await deps.sync.get()
@@ -510,7 +507,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
       const effect = pending.effect,
         key = effectKey(effect.key),
         name = documentKey(key)
-      const row = effect.kind === "playlist-restore" ? selectedPlaylist(recoveryRetained(checkpoint), json(current.retained.canonical), effect.item) : undefined
+      const row = effect.kind === "playlist-restore" ? selectedPlaylist(recoveryRetained(checkpoint), recoveryObject(current.retained.canonical), effect.item) : undefined
       const proof: OwnershipProof =
         key.kind === "filter"
           ? { kind: "filter", playlist: key.playlist }
@@ -519,11 +516,11 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
             : (() => {
                 throw new TypeError("Missing accepted playlist occurrence")
               })()
-      const admitted = await admission(current, key, json(effect.after), effect)
+      const admitted = await admission(current, key, recoveryObject(effect.after), effect)
       if (admitted.kind !== "admitted") return interrupted(admitted)
       if (!sameJson(current.records[name], effect.after) || !sameJson(current.history, effect.history.after)) {
-        const items: JsonObject = { [name]: json(effect.after) }
-        if (effect.history.after.kind === "present") items.sync = json(effect.history.after.raw)
+        const items: JsonObject = { [name]: recoveryObject(effect.after) }
+        if (effect.history.after.kind === "present") items.sync = recoveryObject(effect.history.after.raw)
         const write = await set("documents", current, items, origin, auth, proof)
         if (write.kind !== "resolved" && write.kind !== "rejected") return interrupted(write)
         mutations.push({ stage: "documents", write })
@@ -534,12 +531,12 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         }
         current = next
       }
-      const lastAdmission = await admission(current, key, json(effect.after), effect)
+      const lastAdmission = await admission(current, key, recoveryObject(effect.after), effect)
       if (lastAdmission.kind !== "admitted") return interrupted(lastAdmission)
-      const previous = json(current.records[interimConversionKey])
+      const previous = recoveryObject(current.records[interimConversionKey])
       const completed: unknown = {
         ...previous,
-        resolutions: [...(previous.resolutions as JsonObject[]), { kind: effect.kind === "playlist-restore" ? "playlist-restored" : "filter-replaced", effect: json(effect) }],
+        resolutions: [...(previous.resolutions as JsonObject[]), { kind: effect.kind === "playlist-restore" ? "playlist-restored" : "filter-replaced", effect: recoveryObject(effect) }],
         pending: { kind: "none" }
       }
       if (!isJsonObject(completed) || (checkpoint.v === 5 ? readCanonicalAuthorityRecord(completed).kind !== "authority" : readRetainedRecovery(completed).kind !== "recovery"))
@@ -619,11 +616,11 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         if (captured.revision !== revision() || !sameJson(current, captured.observation)) return unavailable("stale")
         if ((current.checkpoint.v === 4 || current.checkpoint.v === 5) && current.checkpoint.pending.kind !== "none") return unavailable("pending-recovery")
         if (resolvedItems(current.checkpoint).some(done => sameJson(done, locator))) return unavailable("already-present")
-        if (!selectedOccurrence(recoveryRetained(current.checkpoint), json(current.retained.canonical), locator)) return unavailable("unsupported-item")
+        if (!selectedOccurrence(recoveryRetained(current.checkpoint), recoveryObject(current.retained.canonical), locator)) return unavailable("unsupported-item")
         const auth = await freshOwner(current, origin)
         if (auth.kind !== "authorized") return auth
         if (captured.revision !== revision()) return unavailable("stale")
-        const previous = json(current.records[interimConversionKey]),
+        const previous = recoveryObject(current.records[interimConversionKey]),
           receipt: RecoveryDiscardResolution = { kind: "discarded", item: locator }
         const completed: unknown =
           current.checkpoint.v === 4 || current.checkpoint.v === 5
@@ -654,14 +651,14 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
           locator = { sourceKey: item.sourceKey, path: item.path }
         if (resolvedItems(current.checkpoint).some(done => sameJson(done, locator))) return unavailable("already-present")
         const original = recoveryRetained(current.checkpoint),
-          row = selectedPlaylist(original, json(current.retained.canonical), locator)
+          row = selectedPlaylist(original, recoveryObject(current.retained.canonical), locator)
         if (!row) return unavailable("unsupported-item")
         const owners = await ownersFor(row.facts.playlist)
         if (!Array.isArray(owners)) return unavailable("authority")
         const after = await stable()
         if (after.kind !== "observation" || captured.revision !== revision() || !sameJson(current, after)) return unavailable("stale")
         const destinations = owners.map(owner => {
-          const destination = restoreDestination(original, json(current.retained.canonical), locator, owner.acct)
+          const destination = restoreDestination(original, recoveryObject(current.retained.canonical), locator, owner.acct)
           return { acct: owner.acct, status: destination.kind === "restore" ? ("available" as const) : destination.status }
         })
         const choice: PlaylistDestinationChoice = Object.freeze({ kind: "interim-playlist-destination-choice" })
@@ -692,7 +689,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         if (current.kind !== "observation") return current
         if (captured.revision !== revision() || !sameJson(current, captured.observation)) return unavailable("stale")
         const item = { sourceKey: captured.item.sourceKey, path: captured.item.path }
-        const selected = restoreDestination(recoveryRetained(current.checkpoint), json(current.retained.canonical), item, acct)
+        const selected = restoreDestination(recoveryRetained(current.checkpoint), recoveryObject(current.retained.canonical), item, acct)
         if (selected.kind !== "restore") return unavailable(selected.status === "already-present" ? "already-present" : "destination")
         const owners = await ownersFor(selected.playlist)
         if (!Array.isArray(owners) || !sameJson(captured.owners, owners) || captured.revision !== revision()) return unavailable("authority")
@@ -720,7 +717,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
           scope: current.scope,
           admission: admitted.admission
         }
-        const previous = json(current.records[interimConversionKey]),
+        const previous = recoveryObject(current.records[interimConversionKey]),
           pending = documentPending(effect)
         const accepted: unknown =
           current.checkpoint.v === 4 || current.checkpoint.v === 5
@@ -829,7 +826,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
           admission: admitted.admission
         }
         const previous = current.checkpoint,
-          previousRecord = json(current.records[interimConversionKey])
+          previousRecord = recoveryObject(current.records[interimConversionKey])
         const accepted: unknown =
           previous.v === 4 || previous.v === 5
             ? { ...previousRecord, pending: { kind: "filter-replacement", effect } }
@@ -859,7 +856,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
           return unavailable("pending-recovery")
         const effect = current.checkpoint.pending.effect,
           key = effectKey(effect.key)
-        const row = effect.kind === "playlist-restore" ? selectedPlaylist(recoveryRetained(current.checkpoint), json(current.retained.canonical), effect.item) : undefined
+        const row = effect.kind === "playlist-restore" ? selectedPlaylist(recoveryRetained(current.checkpoint), recoveryObject(current.retained.canonical), effect.item) : undefined
         const playlist = key.kind === "filter" ? key.playlist : row?.facts.playlist
         if (!playlist) return unavailable("unsupported-item")
         const auth = await fresh(current, origin, key.acct, playlist, undefined, effect.kind === "playlist-restore")

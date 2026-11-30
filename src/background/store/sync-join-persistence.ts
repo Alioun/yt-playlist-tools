@@ -24,7 +24,7 @@ import type { MigrationContext } from "./legacy-startup"
 import { readFirstEditProvenance, prepareFirstEditHistory } from "./first-edit-provenance"
 import { sameSyncJson } from "./sync-write-admission"
 import { removalProgressShards } from "./account-removal-record"
-import { isJsonObject, copyJson } from "../../shared/contracts/json"
+import { isJsonObject, copyJson, exactKeys } from "../../shared/contracts/json"
 
 export const pendingSyncJoinKey = "pending:sync-join"
 export type SyncJoinSide = "use-synced" | "use-this-browser"
@@ -353,9 +353,6 @@ export function deriveJoinAgreement(input: { selected: readonly JoinDocument[]; 
   const plan = prepareCanonicalAgreement({ records, state, choice, access: facts.access, consent: facts.consent, context: facts.context })
   if (plan.kind !== "prepared") throw new TypeError("Join agreement derivation unavailable")
   return { ...plan, device: { ...plan.device, syncOn: true } }
-}
-function exactKeys(raw: JsonObject, keys: readonly string[]) {
-  return Object.keys(raw).length === keys.length && keys.every(k => Object.hasOwn(raw, k))
 }
 function stored(raw: unknown): StoredJoinObject | undefined {
   if (!isJsonObject(raw)) return

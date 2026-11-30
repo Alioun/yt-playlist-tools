@@ -67,6 +67,10 @@ export function copyJson<T>(value: T): T {
   return (Array.isArray(value) ? value.map(copyJson) : Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copyJson(child)]))) as T
 }
 
+export function exactKeys(value: JsonObject, keys: readonly string[]): boolean {
+  return Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
+}
+
 export function parseJsonText(text: unknown): JsonParseResult {
   if (typeof text !== "string") return { ok: false }
   try {

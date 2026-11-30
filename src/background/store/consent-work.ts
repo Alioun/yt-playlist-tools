@@ -1,4 +1,4 @@
-import { isJsonValue, type JsonObject, type JsonValue, isJsonObject, copyJson } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
 import { sameConsentValue as sameValue, readConsentDevice, freezeConsentValue, type Agreement } from "./consent-withdrawal"
 import { keySettingsProgressKey, keySettingsWork, readKeySettingsProgress, type KeySettingsWorkView } from "./key-settings-progress"
 import { featureProgressKey, featureProgressWork, readFeatureProgress, type FeatureProgressView } from "./feature-settings-progress"
@@ -34,7 +34,7 @@ import {
   type ConsentSettingsImportJob
 } from "./consent-jobs"
 import { documentKey, parseDocumentKey } from "../../shared/model"
-import { startingCanonical, recoveryRetained, recoveryHistory } from "./interim-recovery-record"
+import { startingCanonical, recoveryRetained, recoveryHistory, completeObject } from "./interim-recovery-record"
 import {
   isAcceptedFilterRecord,
   isAcceptedPlaylistRecord,
@@ -49,11 +49,6 @@ import {
   type AcceptedPlaylistRecord
 } from "./withdrawn-document-record"
 import { importJson, readSettingsImport, settingsImportKey } from "./settings-import-persistence"
-
-function json(raw: unknown): JsonObject {
-  if (!isJsonObject(raw)) throw new TypeError("Expected complete JSON object")
-  return copyJson(raw)
-}
 
 export type HeldJobSelection = { readonly kind: "held-job-selection" }
 
@@ -753,7 +748,7 @@ function documentDifference(
       const key = resolution.effect.key,
         parsed = parseDocumentKey(key.kind === "setup" ? `doc:setup:${key.acct}` : `doc:filter:${key.acct}:${key.playlist}`)
       if (!parsed || !sameValue(key, parsed)) return true
-      canonical[documentKey(parsed)] = json(resolution.effect.after)
+      canonical[documentKey(parsed)] = completeObject(resolution.effect.after)
     }
   const effect = accepted.pending.effect,
     key = effect.key,
@@ -766,7 +761,7 @@ function documentDifference(
     if (!sameValue(records[name], effect.after) || !sameValue(history, effect.history.after)) return true
   } else if ((!sameValue(records[name], effect.before) && !sameValue(records[name], effect.after)) || (!sameValue(history, effect.history.before) && !sameValue(history, effect.history.after)))
     return true
-  canonical[name] = json(records[name])
+  canonical[name] = completeObject(records[name])
   canonical.device = { ...canonical.device, consent: view.current }
   return (
     (effect.kind === "filter-replacement" && !sameValue(records[documentKey({ kind: "setup", acct: key.acct })], effect.parent)) ||

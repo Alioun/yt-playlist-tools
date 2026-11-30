@@ -9,6 +9,7 @@ import type { Filter, Settings, Shortcut } from "../../shared/model/types"
 import { parseDocumentKey, type AccountKey, type PlaylistId, type ShortcutId } from "../../shared/model/validation"
 import type { InterimConversionInput, InterimConversionPlan, ReviewInspection } from "./interim-conversion"
 import { sameSyncJson, sameJson } from "./sync-write-admission"
+import { dataRecord } from "./interim-persistence"
 
 export type RecoveryItemId = {
   readonly captureId: string
@@ -149,16 +150,6 @@ export type RecoverySelectionResult =
   | { readonly kind: "refused"; readonly reason: "held" | "stale" | "unknown-item"; readonly current: RecoveryReviewRead }
 
 type Snapshot = { readonly kind: "snapshot"; readonly json: JsonValue } | { readonly kind: "held"; readonly reason: HeldReason }
-
-function dataRecord(raw: unknown): raw is Record<string, unknown> {
-  return (
-    isRecord(raw) &&
-    Reflect.ownKeys(raw).every(key => {
-      const d = Object.getOwnPropertyDescriptor(raw, key)
-      return typeof key === "string" && d && "value" in d && d.enumerable
-    })
-  )
-}
 function ownValue(raw: unknown, key: string): unknown {
   return raw !== null && typeof raw === "object" ? Object.getOwnPropertyDescriptor(raw, key)?.value : undefined
 }

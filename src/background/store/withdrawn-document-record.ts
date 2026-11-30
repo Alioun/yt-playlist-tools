@@ -4,13 +4,10 @@ import { sameConsentValue as same, type Agreement } from "./consent-withdrawal"
 import type { ConfirmedRetainedAgreementV2 } from "./interim-installation"
 import { documentResolution, type RetainedRecoveryV4, type PlaylistRestoreEffect, type FilterReplacementEffect, type RecoveryStoredObject, type InstalledRetainedV3 } from "./interim-recovery-record"
 import { readRetainedRecovery } from "./interim-checkpoint"
-import { isJsonObject } from "../../shared/contracts/json"
+import { isJsonObject, exactKeys } from "../../shared/contracts/json"
 
 function integer(raw: unknown): raw is number {
   return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
-}
-function exact(raw: JsonObject, keys: readonly string[]) {
-  return Object.keys(raw).length === keys.length && keys.every(key => Object.hasOwn(raw, key))
 }
 
 export type AcceptedFilterRecord = Omit<RetainedRecoveryV4, "basis" | "pending"> & {
@@ -80,11 +77,11 @@ export function parsedFilterKey(record: AcceptedFilterRecord) {
 export function parseRetainedFilterIdentity(raw: unknown): RetainedFilterJobIdentity | undefined {
   if (
     !isJsonObject(raw) ||
-    !exact(raw, ["deviceId", "occurrence", "operation", "original"]) ||
+    !exactKeys(raw, ["deviceId", "occurrence", "operation", "original"]) ||
     typeof raw.deviceId !== "string" ||
     !integer(raw.occurrence) ||
     !isJsonObject(raw.operation) ||
-    !exact(raw.operation, ["kind", "record"]) ||
+    !exactKeys(raw.operation, ["kind", "record"]) ||
     raw.operation.kind !== "retained-filter-replacement" ||
     !isAcceptedFilterRecord(raw.operation.record)
   )
@@ -132,11 +129,11 @@ export function parsedPlaylistKey(record: AcceptedPlaylistRecord) {
 export function parseRetainedPlaylistIdentity(raw: unknown): RetainedPlaylistJobIdentity | undefined {
   if (
     !isJsonObject(raw) ||
-    !exact(raw, ["deviceId", "occurrence", "operation", "original"]) ||
+    !exactKeys(raw, ["deviceId", "occurrence", "operation", "original"]) ||
     typeof raw.deviceId !== "string" ||
     !integer(raw.occurrence) ||
     !isJsonObject(raw.operation) ||
-    !exact(raw.operation, ["kind", "record"]) ||
+    !exactKeys(raw.operation, ["kind", "record"]) ||
     raw.operation.kind !== "retained-playlist-restore" ||
     !isAcceptedPlaylistRecord(raw.operation.record)
   )

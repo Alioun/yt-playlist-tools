@@ -1,5 +1,5 @@
 import { documentKey, type DocumentKey } from "../../shared/model"
-import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
+import { isJsonValue, type JsonObject, isJsonObject, exactKeys } from "../../shared/contracts/json"
 import { createImportPlanner } from "../../shared/settings-file"
 import { isAgreement, parseConsentState, type Agreement, type ConsentStateV1 } from "./consent-withdrawal"
 import { planSettingsImport, type SettingsImportPlan } from "./settings-import-plan"
@@ -27,9 +27,6 @@ export type SettingsImportRead =
   | { readonly kind: "valid"; readonly continuation: SettingsImportContinuation }
   | { readonly kind: "retired"; readonly receipt: SettingsImportRetired }
   | { readonly kind: "invalid" | "newer-version"; readonly inspection: unknown }
-function exact(value: JsonObject, keys: readonly string[]): boolean {
-  return Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
-}
 export function importCounter(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 }
@@ -41,7 +38,7 @@ export function parseAcceptedSettingsImport(raw: unknown): AcceptedSettingsImpor
   try {
     if (
       !isJsonObject(raw) ||
-      !exact(raw, ["v", "kind", "occurrence", "original", "control", "source", "plan"]) ||
+      !exactKeys(raw, ["v", "kind", "occurrence", "original", "control", "source", "plan"]) ||
       raw.v !== 1 ||
       raw.kind !== "settings-import" ||
       !importCounter(raw.occurrence) ||
@@ -116,10 +113,10 @@ export function parseAcceptedSettingsImport(raw: unknown): AcceptedSettingsImpor
 export function readSettingsImport(raw: unknown): SettingsImportRead {
   if (raw === undefined) return { kind: "absent" }
   if (isJsonObject(raw) && typeof raw.v === "number" && raw.v > 1) return { kind: "newer-version", inspection: structuredClone(raw) }
-  if (isJsonObject(raw) && raw.v === 1 && raw.kind === "settings-import-retired" && exact(raw, ["v", "kind", "occurrence"]) && importCounter(raw.occurrence)) {
+  if (isJsonObject(raw) && raw.v === 1 && raw.kind === "settings-import-retired" && exactKeys(raw, ["v", "kind", "occurrence"]) && importCounter(raw.occurrence)) {
     return { kind: "retired", receipt: { v: 1, kind: "settings-import-retired", occurrence: raw.occurrence } }
   }
-  if (isJsonObject(raw) && raw.v === 1 && raw.kind === "settings-import-continuation" && exact(raw, ["v", "kind", "accepted", "next"]) && importCounter(raw.next)) {
+  if (isJsonObject(raw) && raw.v === 1 && raw.kind === "settings-import-continuation" && exactKeys(raw, ["v", "kind", "accepted", "next"]) && importCounter(raw.next)) {
     if (isJsonObject(raw.accepted) && typeof raw.accepted.v === "number" && raw.accepted.v > 1) return { kind: "newer-version", inspection: structuredClone(raw) }
     const accepted = parseAcceptedSettingsImport(raw.accepted)
     if (accepted) {

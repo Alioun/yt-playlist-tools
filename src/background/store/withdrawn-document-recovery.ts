@@ -6,7 +6,7 @@ import { readConsentDevice, sameConsentValue as same, freezeConsentValue, type A
 import type { RecoveryHost } from "./interim-recovery-execution"
 import { interimConversionKey, type InterimPersistenceSnapshot } from "./interim-persistence"
 import type { ClaimAuthority } from "./local-claim-writer"
-import { recoveryHistory, type PlaylistRestoreEffect, type FilterReplacementEffect } from "./interim-recovery-record"
+import { recoveryHistory, type PlaylistRestoreEffect, type FilterReplacementEffect, completeObject } from "./interim-recovery-record"
 import {
   completedFilterRecord,
   completedPlaylistRecord,
@@ -91,11 +91,6 @@ export type PlaylistTerminalPorts = TerminalPorts<CompletedPlaylistRecord>
 export type PlaylistRecoveryPorts = PlaylistTerminalPorts & { setPlaylist(effect: PlaylistRestoreEffect): Promise<void> }
 const exactPlaylist = Symbol("exact-retained-playlist")
 export type ExactRetainedPlaylistPermit = { readonly [exactPlaylist]: true }
-
-function json(raw: unknown): JsonObject {
-  if (!isJsonObject(raw)) throw new TypeError("Expected complete JSON object")
-  return copyJson(raw)
-}
 function ledgerFor(records: JsonObject, deviceId: string): ConsentJobs {
   const ledger = retainedLedgerFor(records, deviceId)
   if (!ledger) throw new TypeError("Invalid filter ledger")
@@ -252,8 +247,8 @@ class DocumentAttempt<D extends DocumentTypes> {
     this.generation = read.control.generation
     this.identity = selected.identity
     this.current = selected.current
-    this.control = json(observation.records["consent:state"])
-    this.device = json(observation.records.device)
+    this.control = completeObject(observation.records["consent:state"])
+    this.device = completeObject(observation.records.device)
     this.authorityRevision = tracker.revision
   }
   revision(): Revision {
@@ -355,7 +350,7 @@ class DocumentAttempt<D extends DocumentTypes> {
     this.stopped()
     if (!isJsonObject(remote)) throw new ObservationError({ kind: "different" })
     if (this.remote && !same(this.remote, remote)) throw new ObservationError({ kind: "different" })
-    this.remote = freezeConsentValue(json(remote))
+    this.remote = freezeConsentValue(completeObject(remote))
     validateSyncedDocument(this.observation.records, remote, effect)
     await this.fresh()
     this.stopped()
@@ -392,7 +387,7 @@ async function terminal<D extends DocumentTypes>(attempt: DocumentAttempt<D>, po
         permission: stage === "done" ? { kind: "done" } : { kind: "retiring", generation: attempt.generation, current: attempt.current }
       })
     )
-    const batch: JsonObject = stage === "record" ? { [interimConversionKey]: completed } : json({ [consentJobsKey]: next })
+    const batch: JsonObject = stage === "record" ? { [interimConversionKey]: completed } : completeObject({ [consentJobsKey]: next })
     const failed = await attempt.mutate(stage, batch, () => (stage === "record" ? ports.setCompleted(completed) : ports.setLedger(next)))
     if (failed) return failed
   }
@@ -425,7 +420,7 @@ async function executeExact<D extends DocumentTypes>(
       ledger,
       kind.entry({ identity: attempt.identity, progress: { kind: "terminal" }, permission: { kind: "retiring", generation: attempt.generation, current: attempt.current } })
     )
-    const failed = await attempt.mutate("retire", json({ [consentJobsKey]: next }), () => ports.setLedger(next))
+    const failed = await attempt.mutate("retire", completeObject({ [consentJobsKey]: next }), () => ports.setLedger(next))
     if (failed) return failed
     return await terminal(attempt, { setLedger: ports.setLedger, setCompleted: ports.setCompleted })
   } catch (error) {
@@ -548,7 +543,7 @@ function createWithdrawnDocumentRecovery<D extends DocumentTypes, View extends D
           if (ledger.next >= Number.MAX_SAFE_INTEGER || identity.occurrence !== ledger.next) return incomplete(unavailable())
           const entry = kind.entry({ identity, progress: { kind: "accepted" }, permission: { kind: "held" } })
           const next: ConsentJobs = { ...ledger, next: ledger.next + 1, jobs: [...ledger.jobs, entry], retainedDocuments: [...(ledger.retainedDocuments ?? []), kind.witness(identity)] }
-          const failed = await attempt.mutate("register", json({ [consentJobsKey]: next }), () => deps.set(json({ [consentJobsKey]: next })))
+          const failed = await attempt.mutate("register", completeObject({ [consentJobsKey]: next }), () => deps.set(completeObject({ [consentJobsKey]: next })))
           if (failed) return incomplete(failed)
           ledger = next
         }
@@ -562,7 +557,7 @@ function createWithdrawnDocumentRecovery<D extends DocumentTypes, View extends D
                 : { identity: selected.identity, progress: { kind: "accepted" }, permission }
             )
           )
-          const failed = await attempt.mutate(grant === "prepared" ? "prepare" : "authorize", json({ [consentJobsKey]: next }), () => deps.set(json({ [consentJobsKey]: next })))
+          const failed = await attempt.mutate(grant === "prepared" ? "prepare" : "authorize", completeObject({ [consentJobsKey]: next }), () => deps.set(completeObject({ [consentJobsKey]: next })))
           if (failed) return incomplete(failed)
           ledger = next
         }

@@ -7,7 +7,7 @@ import { planSyncWrite } from "./sync-write-admission"
 import { readSyncDocument } from "./sync-codec"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import type { ClaimAuthority } from "./local-claim-writer"
-import { recoveryHistory, type PlaylistRestoreEffect, type FilterReplacementEffect } from "./interim-recovery-record"
+import { recoveryHistory, type PlaylistRestoreEffect, type FilterReplacementEffect, completeObject } from "./interim-recovery-record"
 
 export type ObservationSource = {
   observe(): Promise<Readonly<Record<string, unknown>>>
@@ -18,11 +18,6 @@ export type ObservationSource = {
   readonly host: RecoveryHost
 }
 export type ObservationFailure = { readonly kind: "different" | "authority" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown }
-
-function json(raw: unknown): JsonObject {
-  if (!isJsonObject(raw)) throw new TypeError("Expected complete JSON object")
-  return copyJson(raw)
-}
 export type Observation = { readonly records: JsonObject; readonly snapshot: InterimPersistenceSnapshot; readonly revision: number; readonly epoch: number }
 export class ObservationError extends Error {
   constructor(readonly observation: ObservationFailure) {
@@ -37,7 +32,7 @@ export async function observe(deps: ObservationSource): Promise<Observation> {
   const first = await deps.observe()
   stop(deps)
   if (!isJsonObject(first) || deps.host.kind !== "fixture" || !deps.observeRetainedAgreement) throw new ObservationError({ kind: "different" })
-  const records = json(first),
+  const records = completeObject(first),
     explicit = await deps.host.snapshot.read()
   stop(deps)
   const snapshot = await deps.observeRetainedAgreement()
@@ -91,7 +86,8 @@ export async function authorize(deps: Pick<ObservationSource, "host" | "stopped"
   stop(deps)
   const owned = await host.ownership.lookup(copyJson(first))
   stop(deps)
-  const evidence = owned.kind === "fixture-owned" ? { authority: json(owned.authority), ids: [...owned.ownedPlaylistIds].sort(), lineage: Object.hasOwn(owned, "lineage") } : { kind: "unavailable" }
+  const evidence =
+    owned.kind === "fixture-owned" ? { authority: completeObject(owned.authority), ids: [...owned.ownedPlaylistIds].sort(), lineage: Object.hasOwn(owned, "lineage") } : { kind: "unavailable" }
   if (tracker.ownership !== undefined && !same(tracker.ownership, evidence)) tracker.revision++
   tracker.ownership = copyJson(evidence)
   const second = await read()
@@ -189,7 +185,8 @@ export async function authorizePlaylist(deps: Pick<ObservationSource, "host" | "
   stop(deps)
   const owned = await host.ownership.lookup(copyJson(first))
   stop(deps)
-  const evidence = owned.kind === "fixture-owned" ? { authority: json(owned.authority), ids: [...owned.ownedPlaylistIds].sort(), lineage: Object.hasOwn(owned, "lineage") } : { kind: "unavailable" }
+  const evidence =
+    owned.kind === "fixture-owned" ? { authority: completeObject(owned.authority), ids: [...owned.ownedPlaylistIds].sort(), lineage: Object.hasOwn(owned, "lineage") } : { kind: "unavailable" }
   if (tracker.ownership !== undefined && !same(tracker.ownership, evidence)) tracker.revision++
   tracker.ownership = copyJson(evidence)
   const second = await readPlaylistAccounts(deps, tracker)
