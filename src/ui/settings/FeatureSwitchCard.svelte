@@ -9,10 +9,12 @@
 
   // A feature card bound to its switch (UI-SET-07, UI-SET-19, UI-POP-32): before consent the switch opens
   // "Before this feature can run"; after it, the change goes to the store with any permission asked in the click.
-  let { pageState, features, feature, children }: {
+  // `offLine` shows under the description while the feature is off.
+  let { pageState, features, feature, offLine = null, children }: {
     pageState: PageState
     features: ReturnType<typeof createFeatureCopy>
     feature: PageFeatureId
+    offLine?: string | null
     children?: Snippet
   } = $props()
   const { i18n, backend } = untrack(() => pageState.page)
@@ -37,11 +39,13 @@
   }
 </script>
 
+{#snippet off()}<p class="text-muted-foreground mt-1.5 text-[13px]">{offLine}</p>{/snippet}
 {#if settings}
+  {@const on = isOn(settings, feature)}
   <FeatureCard {feature} name={copy.name} description={copy.description} footprint={copy.footprint} footprintLabel={features.footprintText[copy.footprint]}
-    on={isOn(settings, feature)} held={held ? i18n.message(heldMessage[held]) : null} line={line ?? healthLine(i18n, health)}
+    {on} held={held ? i18n.message(heldMessage[held]) : null} line={line ?? healthLine(i18n, health)}
     action={held === "site-access" || held === "browser-menu" ? { label: i18n.message(held === "browser-menu" ? "held_allow" : "held_giveAccess"), run: giveAccess } : null}
-    disabled={!pageState.editable} onswitch={change} {children} />
+    disabled={!pageState.editable} onswitch={change} status={offLine && !on ? off : undefined} {children} />
 {/if}
 {#if consenting}
   <div class="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-6">
