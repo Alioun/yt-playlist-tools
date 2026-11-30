@@ -131,7 +131,8 @@ const scripted = createScriptedBackend({
     schema: 1,
     device: { id: "review-device", consent: scenario === "fresh" || upgradeNote ? null : { v: 1, at: 1_700_000_000_000 }, syncOn: false, upgradeNote },
     "doc:settings": stamp(settings),
-    [`doc:setup:${acct}`]: stamp(setup),
+    // The other-account note needs an account with no setup of its own (ACC-33).
+    ...(scenario === "note-other-account" ? {} : { [`doc:setup:${acct}`]: stamp(setup) }),
     [`cache:${acct}`]: { listAt: Date.now(), playlists: reviewPlaylists, order: {}, created: [], labelAt: null },
     ...(scenario === "note-recovery" ? { interimConversion: {} } : {}),
     ...(scenario === "note-other-account" ? { unclaimed: { from: "1.4.5", autoAdd: ["PLelsewhere"], shortcutPlaylist: null, filters: {}, at: 1 } } : {})
