@@ -92,14 +92,15 @@
     return text ? `${lead} ${text}` : lead
   }
   // REL-CON-10's outcomes after Agree. Claiming leaves the 1.x setup unclaimed while the signed-in account doesn't own
-  // its playlists, so a pending unclaimed setup with no claim result means another account (ACC-33).
+  // its playlists, so a pending unclaimed setup with no claim result, and no setup of this account's, means another
+  // account (ACC-33), as the popup's banner reads it.
   const outcome = $derived.by((): { readonly text: string; readonly switchAccount?: true } => {
     if (!keptAutoAdd && !keptShortcut) return { text: i18n.message("note_outcome_nothing") }
     if (claim) return { text: claimed(claim) }
     const account = pageState.account
     if (account?.kind !== "account" || account.source === "last-account") return { text: i18n.message("note_outcome_noTab") }
     if (!account.signedIn) return { text: i18n.message("note_outcome_signedOut") }
-    if (pageState.ready?.unclaimed) return { text: i18n.message("note_outcome_otherAccount"), switchAccount: true }
+    if (pageState.ready?.unclaimed && !pageState.ready.setups.some(entry => entry.acct === account.acct)) return { text: i18n.message("note_outcome_otherAccount"), switchAccount: true }
     return { text: i18n.message("note_outcome_nothing") }
   })
   const agreeLabel = $derived(count === 0 ? i18n.message("firstRun_agree_none")

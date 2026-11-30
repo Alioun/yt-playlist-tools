@@ -129,7 +129,16 @@ const agreedDevice = { id: "d", consent: { v: 1, at: 2 }, syncOn: false, upgrade
 // The account's setup and playlist cache, as claiming leaves them, so the note can name the claimed titles.
 const claimedRecords = {
   [`doc:setup:${acct}`]: stamp({ ...defaultSetup(), label: { name: "Alex Morgan", handle: "@alexmorgan" }, autoAdd: [{ pl: "PLideas", takes: "videos" }] }),
-  [`cache:${acct}`]: { listAt: 1, playlists: [{ id: "PLideas", title: "Ideas to return to", count: 3 }, { id: "PLtrips", title: "Road trips", count: 9 }], order: {}, created: [], labelAt: null }
+  [`cache:${acct}`]: {
+    listAt: 1,
+    playlists: [
+      { id: "PLideas", title: "Ideas to return to", count: 3 },
+      { id: "PLtrips", title: "Road trips", count: 9 }
+    ],
+    order: {},
+    created: [],
+    labelAt: null
+  }
 }
 
 async function agreeThen(sent: unknown[], options: NoteOptions & { readonly after?: Record<string, unknown> }) {
@@ -165,11 +174,11 @@ test("a claim that skipped the deleted 1.x shortcut says it checked the choices 
   await agreeThen([], {
     records: claimedRecords,
     respond: { "ui.claimSeen": () => ({ kind: "noted" }) },
-    after: { device: { ...agreedDevice, claimNotice: { acct, dropped: 0, claim: { autoAddAdded: 1, filtersAdded: 0, shortcut: { kind: "skipped", reason: "deleted-original" }, playlists: ["PLideas"] } } } }
+    after: {
+      device: { ...agreedDevice, claimNotice: { acct, dropped: 0, claim: { autoAddAdded: 1, filtersAdded: 0, shortcut: { kind: "skipped", reason: "deleted-original" }, playlists: ["PLideas"] } } }
+    }
   })
-  expect(
-    await screen.findByText("Perchling checked your choices from 1.x for Alex Morgan. Your 1.x shortcut was deleted, so Perchling left it out.", {}, { timeout: 5000 })
-  ).toBeTruthy()
+  expect(await screen.findByText("Perchling checked your choices from 1.x for Alex Morgan. Your 1.x shortcut was deleted, so Perchling left it out.", {}, { timeout: 5000 })).toBeTruthy()
 })
 
 test("a claim notice from before the note named playlists still says the choices are set up, without titles", async () => {
@@ -187,11 +196,15 @@ test("when the signed-in account doesn't own the 1.x playlists, the note says so
     opened,
     records: { unclaimed: { from: "1.4.5", autoAdd: ["PLideas"], shortcutPlaylist: null, filters: {}, at: 1 } }
   })
-  expect(
-    await screen.findByText("Your playlists from 1.x belong to another YouTube account. Switch to it on YouTube to use them.", {}, { timeout: 5000 })
-  ).toBeTruthy()
+  expect(await screen.findByText("Your playlists from 1.x belong to another YouTube account. Switch to it on YouTube to use them.", {}, { timeout: 5000 })).toBeTruthy()
   await userEvent.click(screen.getByRole("button", { name: "Switch account" }))
   expect(opened).toEqual(["https://www.youtube.com/channel_switcher"])
+})
+
+test("an account with its own setup never reads the other-account line, as the popup's banner doesn't (ACC-33)", async () => {
+  await agreeThen([], { records: { ...claimedRecords, unclaimed: { from: "1.4.5", autoAdd: ["PLideas"], shortcutPlaylist: null, filters: {}, at: 1 } } })
+  expect(await screen.findByText("Your features are on.", {}, { timeout: 5000 })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Switch account" })).toBeNull()
 })
 
 test("after Agree the note asks a signed-out reader to sign in, and a reader with no YouTube tab to open one (ACC-34)", async () => {
