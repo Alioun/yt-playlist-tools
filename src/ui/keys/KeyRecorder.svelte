@@ -6,7 +6,7 @@
   import { recorderEvents } from "./dom"
   import Button from "../components/Button.svelte"
   import Glyph from "../components/Glyph.svelte"
-  let { controller: owned, text, title, showTitle = true, commandsNote = true, targetName, os, browser }: {
+  let { controller: owned, text, title, showTitle = true, commandsNote = true, note = null, targetName, os, browser }: {
     controller: KeyRecorderController
     text: KeyRecorderText
     title: string
@@ -14,6 +14,8 @@
     showTitle?: boolean
     /** A list of recorders shows the note that the browser's keys couldn't be read under its last row only. */
     commandsNote?: boolean
+    /** A preset's "No key, because …" line (FT-04), shown while the recorder is idle. */
+    note?: string | null
     targetName: (target: ShortcutTarget) => string
     os: "macos" | "windows" | "linux"
     browser: "Chrome" | "Firefox"
@@ -44,7 +46,7 @@
     <button
       type="button"
       aria-label={text.record(title)}
-      aria-describedby="{uid}-key"
+      aria-describedby={note && !recording ? `${uid}-key ${uid}-note` : `${uid}-key`}
       disabled={view.busy}
       data-recording={recording ? "" : undefined}
       class="hover:bg-muted focus-visible:bg-muted inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-[13px] outline-none disabled:opacity-60"
@@ -60,6 +62,7 @@
       ><Glyph name="x" class="size-3.5" /></button>
     {/if}
   </span>
+  {#if note && !recording}<p id="{uid}-note" class="text-muted-foreground basis-full text-[12px]">{note}</p>{/if}
   <p aria-live="polite" class="text-muted-foreground basis-full text-[12px] empty:hidden">{[view.hint, view.busy ? text.saving : ""].filter(Boolean).join(" ")}</p>
   {#if view.conflict}
     <div use:focusConflict role="dialog" aria-label={text.conflictLabel} aria-modal="true" tabindex="-1" class="border-warning-border bg-warning-soft basis-full rounded-lg border p-3 text-sm">

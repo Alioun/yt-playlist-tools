@@ -73,11 +73,24 @@ if (scenario !== "fresh" && view !== "onboarding-host") {
   const shortcuts = applyPresets(settings, { feature: "shortcuts", shortcutId: presetId, reservedShortcutIds: new Set() }).settings
   Object.assign(settings, applyPresets(shortcuts, { feature: "music-keys" }).settings)
 }
+// Playlist shortcuts' table: the Watch later preset left keyless because the undo key holds Alt+W (FT-04), and a second shortcut.
+if (scenario === "shortcuts") {
+  settings.undoKey = { char: "w", code: "KeyW", ctrl: false, alt: true, shift: false, meta: false }
+  settings.shortcuts = {
+    ...settings.shortcuts,
+    preset: true,
+    list: [
+      { id: "wlater", key: null, label: "", watchLaterOnEveryAccount: true },
+      { id: "ideas1", key: { char: "1", code: "Digit1", ctrl: false, alt: true, shift: false, meta: false }, label: "Ideas", watchLaterOnEveryAccount: false }
+    ]
+  }
+}
 const setup = defaultSetup()
 setup.label = { name: "Alex Morgan", handle: "@alexmorgan" }
 setup.autoAdd = [{ pl: playlist, takes: "both" }]
 setup.quickSave = playlist
 setup.musicSave = playlist
+if (scenario === "shortcuts") setup.targets = { ideas1: playlist }
 let paused = scenario === "paused"
 const features = Object.keys(featureSettings) as (keyof typeof featureSettings)[]
 let skipped = false

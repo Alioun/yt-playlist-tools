@@ -1,5 +1,6 @@
 import { isShortcutId } from "../model"
 import type { Key, Settings, ShortcutId } from "../model"
+import type { Snapshot } from "../model/settings-view"
 import { keysOverlap, sameTarget } from "./match"
 import type { Binding, Conflict, ShortcutTarget, Site } from "./types"
 
@@ -11,7 +12,7 @@ function sitesFor(target: ShortcutTarget): readonly Site[] {
   return ["www", "music"]
 }
 
-function allBindings(settings: Readonly<Settings>): Binding[] {
+function allBindings(settings: Snapshot<Settings>): Binding[] {
   const bindings: Binding[] = []
   if (settings.undoKey) bindings.push({ target: { kind: "undo" }, key: settings.undoKey })
   for (const shortcut of settings.shortcuts.list) {
@@ -43,7 +44,7 @@ export function bindingsForSite(settings: Readonly<Settings>, context: { site: S
   })
 }
 
-export function findConflicts(settings: Readonly<Settings>, target: ShortcutTarget, key: Readonly<Key>): Conflict[] {
+export function findConflicts(settings: Snapshot<Settings>, target: ShortcutTarget, key: Readonly<Key>): Conflict[] {
   const sites = sitesFor(target)
   return allBindings(settings).flatMap(binding => {
     if (sameTarget(target, binding.target) || !keysOverlap(key, binding.key)) return []
@@ -92,6 +93,8 @@ const musicPresets = [
   { action: "like", key: alt("l") },
   { action: "remove", key: alt("r") }
 ] satisfies { action: keyof Settings["musicKeys"]["keys"]; key: Key }[]
+const watchLaterKey = alt("w"),
+  pickerKey = alt("p", true)
 
 export type PresetRequest = { feature: "shortcuts"; shortcutId: string; readonly reservedShortcutIds: ReadonlySet<ShortcutId> } | { feature: "music-keys" }
 export type PresetConflict = { target: ShortcutTarget; key: Readonly<Key>; conflicts: readonly Conflict[] }
@@ -114,8 +117,8 @@ export function applyPresets(settings: Readonly<Settings>, request: PresetReques
     }
     if (settings.shortcuts.list.length >= 20) throw new RangeError("At most 20 playlist shortcuts are allowed")
     next = { ...next, shortcuts: { ...next.shortcuts, preset: true, list: [...next.shortcuts.list, { id: request.shortcutId, key: null, label: "", watchLaterOnEveryAccount: true }] } }
-    offer({ kind: "playlist", id: request.shortcutId }, alt("w"))
-    if (next.shortcuts.picker === null) offer({ kind: "picker" }, alt("p", true))
+    offer({ kind: "playlist", id: request.shortcutId }, watchLaterKey)
+    if (next.shortcuts.picker === null) offer({ kind: "picker" }, pickerKey)
   } else {
     next = { ...next, musicKeys: { ...next.musicKeys, preset: true } }
     for (const preset of musicPresets) {
@@ -123,4 +126,27 @@ export function applyPresets(settings: Readonly<Settings>, request: PresetReques
     }
   }
   return { kind: "applied", settings: next, blocked }
+}
+
+/** The key a preset offered a target that still has none, while another target holds it on a shared site (FT-04). */
+export function presetKeyHolder(settings: Snapshot<Settings>, target: ShortcutTarget): { readonly key: Readonly<Key>; readonly holder: ShortcutTarget } | null {
+  const key = presetKeyOf(settings, target)
+  const conflict = key ? findConflicts(settings, target, key)[0] : undefined
+  return key && conflict ? { key, holder: conflict.target } : null
+}
+
+function presetKeyOf(settings: Snapshot<Settings>, target: ShortcutTarget): Key | null {
+  switch (target.kind) {
+    case "playlist": {
+      // The preset's shortcut is the only one made with Watch later on every account and no key.
+      const row = settings.shortcuts.list.find(shortcut => shortcut.id === target.id)
+      return settings.shortcuts.preset && row?.key === null && row.watchLaterOnEveryAccount ? watchLaterKey : null
+    }
+    case "picker":
+      return settings.shortcuts.preset && settings.shortcuts.picker === null ? pickerKey : null
+    case "music":
+      return settings.musicKeys.preset && settings.musicKeys.keys[target.action] === null ? (musicPresets.find(preset => preset.action === target.action)?.key ?? null) : null
+    case "undo":
+      return null
+  }
 }

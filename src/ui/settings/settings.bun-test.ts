@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, render, screen, waitFor, within } from "@testing-library/svelte"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte"
 import userEvent from "@testing-library/user-event"
 import catalogue from "../../public/_locales/en/messages.json"
 import { englishI18n, scriptedMessages } from "../../../tools/fixtures/localization/scripted"
@@ -22,7 +22,7 @@ afterEach(() => {
 const stamped = (data: object) => ({ v: 1, gen: "g", at: 1, by: "device", data }) as never
 const agreed = { schema: 1, device: { id: "device", consent: { v: 1, at: 1_700_000_000_000 }, syncOn: false } }
 
-function settings(records: JsonObject, respond: ScriptedResponders = {}, hash = "") {
+function settings(records: JsonObject, respond: ScriptedResponders = {}, hash = "", grants = { www: true, music: true, browserMenu: true }) {
   location.hash = hash
   const opened: string[] = []
   const scripted = createScriptedBackend({
@@ -30,7 +30,7 @@ function settings(records: JsonObject, respond: ScriptedResponders = {}, hash = 
     deadline: () => () => {},
     answers: [],
     records,
-    grants: { www: true, music: true, browserMenu: true },
+    grants,
     respond: {
       "ui.accountInView": () => ({ kind: "account", source: "recent", tabId: 4, signedIn: true, acct: acct as never }),
       "ui.status": () => ({ kind: "status", paused: false, tab: { kind: "other" }, health: [] }),
@@ -556,3 +556,93 @@ test("Settings sync is a feature card whose join question opens inside it and ap
   await waitFor(() => expect(sent).toContainEqual({ action: "choose", token: "join-token", choice: "use-synced" }))
   await waitFor(() => expect(within(card).queryByRole("dialog")).toBeNull())
 })
+
+const altKey = (char: string, code = `Key${char.toUpperCase()}`) => ({ char, code, ctrl: false, alt: true, shift: false, meta: false })
+async function featureCard(feature: string): Promise<HTMLElement> {
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const found = document.querySelector<HTMLElement>(`[data-feature-card="${feature}"]`)
+    if (found?.querySelector("table, [role=switch]")) return found
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  throw Error(`no ${feature} card`)
+}
+
+test("Playlist shortcuts' card is a Key / Name / Saves to table with a count (UI-SET-10)", async () => {
+  settings({
+    ...agreed,
+    "doc:settings": stamped({ shortcuts: { on: true, preset: true, list: [{ id: "ideas1", key: altKey("1", "Digit1"), label: "Ideas", watchLaterOnEveryAccount: false }] } }),
+    [`doc:setup:${acct}`]: stamped({ label: { name: "Ann" } })
+  })
+  const card = await featureCard("shortcuts")
+  expect(within(card).getByText("1 of 20")).toBeTruthy()
+  const table = await within(card).findByRole("table", {}, { timeout: 5000 })
+  expect(within(table).getAllByRole("columnheader").map(header => header.textContent?.trim())).toEqual(["Key", "Name", "Saves to on Ann"])
+  const [, row] = within(table).getAllByRole("row")
+  expect(within(row!).getByRole("textbox", { name: "Name of this shortcut" })).toHaveValue("Ideas")
+  expect(within(row!).getByRole("button", { name: "Remove this shortcut" })).toBeTruthy()
+}, 20_000)
+
+test("Also on YouTube Music sends its change, and a denied prompt leaves it off with the line (YM-PS-2, FT-52)", async () => {
+  const sent: unknown[] = []
+  settings(
+    { ...agreed, "doc:settings": stamped({ shortcuts: { on: true, preset: true, music: false } }) },
+    {
+      "ui.change": payload => {
+        sent.push(payload.change)
+        return { kind: "feature-setting", outcome: { kind: "refused", reason: "site-access" } }
+      }
+    }
+  )
+  const card = await featureCard("shortcuts")
+  const option = within(card).getByRole("switch", { name: "Also on YouTube Music" })
+  expect(option).toHaveAttribute("aria-checked", "false")
+  await userEvent.click(option)
+  expect(await within(card).findByText("No access to YouTube Music, so shortcuts work on YouTube only.", {}, { timeout: 5000 })).toBeTruthy()
+  expect(sent).toEqual([{ kind: "shortcuts-music", value: true }])
+  expect(option).toHaveAttribute("aria-checked", "false")
+}, 20_000)
+
+test("Also on YouTube Music without access is held with Give access, and the YouTube Music section switch off disables it (YM-PS-1, FT-47)", async () => {
+  settings({ ...agreed, "doc:settings": stamped({ shortcuts: { on: true, preset: true, music: true } }) }, {}, "", { www: true, music: false, browserMenu: true })
+  let card = await featureCard("shortcuts")
+  const held = within(card).getByRole("switch", { name: "Also on YouTube Music" })
+  expect(held).toHaveAttribute("aria-checked", "true")
+  expect(held).toHaveAccessibleDescription("Needs site access Give access")
+  expect(within(card).getByRole("button", { name: "Give access" })).toBeTruthy()
+  cleanup()
+  settings({ ...agreed, "doc:settings": stamped({ musicSection: false, shortcuts: { on: true, preset: true, music: true } }) })
+  card = await featureCard("shortcuts")
+  const off = within(card).getByRole("switch", { name: "Also on YouTube Music" })
+  expect(off).toBeDisabled()
+  expect(off).toHaveAccessibleDescription("YouTube Music is off")
+}, 20_000)
+
+test("a preset shortcut left without Alt+W says what uses it, in its row (FT-04)", async () => {
+  settings({
+    ...agreed,
+    "doc:settings": stamped({
+      undoKey: altKey("w"),
+      shortcuts: { on: true, preset: true, list: [{ id: "wlater", key: null, label: "", watchLaterOnEveryAccount: true }, { id: "ideas1", key: null, label: "Ideas", watchLaterOnEveryAccount: false }] }
+    })
+  })
+  const table = await within(await featureCard("shortcuts")).findByRole("table", {}, { timeout: 5000 })
+  const [, preset, ideas] = within(table).getAllByRole("row")
+  expect(await within(preset!).findByText("No key, because Undo key uses Alt+W", {}, { timeout: 5000 })).toBeTruthy()
+  expect(within(preset!).getByRole("button", { name: "Record Shortcut" })).toHaveAccessibleDescription("No key No key, because Undo key uses Alt+W")
+  expect(within(ideas!).queryByText(/No key, because/)).toBeNull()
+}, 20_000)
+
+test("recording a shortcut's key that another key uses names that other key (UI-PICK-23)", async () => {
+  settings({
+    ...agreed,
+    "doc:settings": stamped({ undoKey: altKey("w"), shortcuts: { on: true, preset: true, list: [{ id: "ideas1", key: null, label: "Ideas", watchLaterOnEveryAccount: false }] } })
+  })
+  const card = await featureCard("shortcuts")
+  await userEvent.click(await within(card).findByRole("button", { name: "Record Ideas" }, { timeout: 5000 }))
+  for (const type of ["keydown", "keyup"]) {
+    const event = new KeyboardEvent(type, { key: "w", code: "KeyW", altKey: true, bubbles: true })
+    Object.defineProperty(event, "getModifierState", { value: (state: string) => state === "Alt" })
+    await fireEvent(window, event)
+  }
+  expect(await within(card).findByText("Undo key already uses Alt+W.", {}, { timeout: 5000 })).toBeTruthy()
+}, 20_000)
