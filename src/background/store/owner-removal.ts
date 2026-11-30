@@ -8,88 +8,71 @@ import type { LocalFilterWriter } from "./local-filter-writer"
 
 /** Account removal: preparing and running a removal, and finishing one a stopped owner left pending. */
 export function createOwnerRemoval(owner: Owner) {
-  const {
-    deps,
-    ownerState,
-    commands,
-    ownerAccess,
-    removalLocal,
-    invalidateAccountSession,
-    mutationPace,
-    removalDependencies,
-    resumeImportInLane,
-    publishRemoval,
-    enqueue,
-    cancelTicket,
-    deactivate,
-    disposed,
-    removalOrigin
-  } = owner
   const confirmations = new WeakMap<RemovalConfirmation, { readonly origin: JsonObject; readonly capture: RemovalCapture }>()
   async function runAccountRemoval(capture: RemovalCapture, expectedRecords?: JsonObject): Promise<RemovalResult> {
-    cancelTicket()
-    invalidateAccountSession(capture.acct)
-    const result = await executeAccountRemoval(removalDependencies, capture, expectedRecords)
+    owner.cancelTicket()
+    owner.invalidateAccountSession(capture.acct)
+    const result = await executeAccountRemoval(owner.removalDependencies, capture, expectedRecords)
     let hasPending = false
     if (result.kind !== "committed" && result.kind !== "unchanged") {
       try {
-        hasPending = Object.hasOwn(await removalLocal.get([pendingAccountRemovalKey]), pendingAccountRemovalKey)
+        hasPending = Object.hasOwn(await owner.removalLocal.get([pendingAccountRemovalKey]), pendingAccountRemovalKey)
       } catch {
         hasPending = true
       }
     }
     if (hasPending || result.kind === "unconfirmed" || (result.kind === "failed" && result.stage !== "prepare")) {
-      ownerState.claimConfirmation = "unconfirmed"
-      deactivate("stopped")
+      owner.ownerState.claimConfirmation = "unconfirmed"
+      owner.deactivate("stopped")
     }
 
     return result
   }
   async function completePendingRemoval(): Promise<RemovalResult> {
-    if (disposed() || ownerAccess.protocolHeld) return { kind: "unavailable", reason: ownerAccess.protocolHeld ? "consent-held" : "disposed" }
+    if (owner.disposed() || owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: owner.ownerAccess.protocolHeld ? "consent-held" : "disposed" }
     let result: RemovalResult, removed: AccountKey | undefined
     try {
-      const records = await removalLocal.get([pendingAccountRemovalKey])
-      if (ownerAccess.pending("import")) {
-        const imported = await resumeImportInLane()
+      const records = await owner.removalLocal.get([pendingAccountRemovalKey])
+      if (owner.ownerAccess.pending("import")) {
+        const imported = await owner.resumeImportInLane()
         if (imported.kind !== "idle" && imported.kind !== "committed") return { kind: "unavailable", reason: "stale" }
       }
       const pending = parsePendingAccountRemoval(records[pendingAccountRemovalKey])
       if (pending) {
         removed = pending.record.acct
-        invalidateAccountSession(pending.record.acct)
-      } else if (Object.hasOwn(records, pendingAccountRemovalKey)) ownerState.sessionRevision++
-      result = await resumePendingAccountRemoval(removalDependencies)
+        owner.invalidateAccountSession(pending.record.acct)
+      } else if (Object.hasOwn(records, pendingAccountRemovalKey)) owner.ownerState.sessionRevision++
+      result = await resumePendingAccountRemoval(owner.removalDependencies)
     } catch (error) {
       result = { kind: "failed", stage: "prepare", error }
     }
-    if (result.kind === "committed" && removed) publishRemoval(removed, "local")
-    if (result.kind === "committed" || result.kind === "unchanged") ownerState.removalChecked = true
+    if (result.kind === "committed" && removed) owner.publishRemoval(removed, "local")
+    if (result.kind === "committed" || result.kind === "unchanged") owner.ownerState.removalChecked = true
     else {
-      ownerState.claimConfirmation = "unconfirmed"
-      deactivate("stopped")
+      owner.ownerState.claimConfirmation = "unconfirmed"
+      owner.deactivate("stopped")
     }
     return result
   }
   function removalUnavailable(): Extract<RemovalResult, { kind: "unavailable" }> | undefined {
-    if (ownerAccess.pending("import")) return { kind: "unavailable", reason: "stale" }
-    if (ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
-    if (disposed()) return { kind: "unavailable", reason: "disposed" }
-    if (ownerState.initialization !== "ok") return { kind: "unavailable", reason: ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
-    if (ownerState.claimConfirmation === "unconfirmed" || ownerAccess.joinHeld) return { kind: "unavailable", reason: "stale" }
+    if (owner.ownerAccess.pending("import")) return { kind: "unavailable", reason: "stale" }
+    if (owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
+    if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+    if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
+    if (owner.ownerState.claimConfirmation === "unconfirmed" || owner.ownerAccess.joinHeld) return { kind: "unavailable", reason: "stale" }
   }
   const writer: Pick<LocalFilterWriter, "prepareAccountRemoval" | "removeAccountSetup"> = {
     prepareAccountRemoval(origin, acct) {
-      const blocked = removalUnavailable() ?? removalOrigin(origin)
+      const blocked = removalUnavailable() ?? owner.removalOrigin(origin)
       if (blocked) return Promise.resolve(blocked)
       const caller = snapshot(origin)
-      return enqueue(async () => {
+      return owner.enqueue(async () => {
         const blocked = removalUnavailable()
         if (blocked) return blocked
         const pending = await completePendingRemoval()
         if (pending.kind !== "committed" && pending.kind !== "unchanged")
           return pending.kind === "failed" ? { kind: "failed", stage: "prepare", error: pending.error } : { kind: "unavailable", reason: "pending-removal" }
-        const prepared = await prepareAccountRemovalCapture(removalDependencies, acct)
+        const prepared = await prepareAccountRemovalCapture(owner.removalDependencies, acct)
         if (prepared.kind !== "captured") return prepared
         const confirmation: RemovalConfirmation = Object.freeze({ kind: "account-removal-confirmation" })
         confirmations.set(confirmation, { origin: caller, capture: prepared.capture })
@@ -97,22 +80,22 @@ export function createOwnerRemoval(owner: Owner) {
       })
     },
     removeAccountSetup(origin, confirmation) {
-      const blocked = removalUnavailable() ?? removalOrigin(origin)
+      const blocked = removalUnavailable() ?? owner.removalOrigin(origin)
       if (blocked) return Promise.resolve(blocked)
       const saved = confirmations.get(confirmation)
       if (!saved || !sameSyncJson(saved.origin, origin)) return Promise.resolve({ kind: "unavailable", reason: "stale" })
       confirmations.delete(confirmation)
-      const arrivalEpoch = ownerState.epoch
-      const arrival = ownerState.lifetime.kind === "active" ? commands.flush.clock() : undefined
-      return enqueue(async () => {
+      const arrivalEpoch = owner.ownerState.epoch
+      const arrival = owner.ownerState.lifetime.kind === "active" ? owner.commands.flush.clock() : undefined
+      return owner.enqueue(async () => {
         const blocked = removalUnavailable()
         if (blocked) return blocked
         const result = await runAccountRemoval(saved.capture)
-        if (result.kind === "committed" && !disposed()) {
-          publishRemoval(saved.capture.acct, "local")
-          ownerState.quietUntil = deps.syncClock.now() + 2000
-          if (ownerState.lifetime.kind === "active")
-            commands.receive.arm(Math.max(ownerState.quietUntil, mutationPace.nextInvocation), arrival ? { kind: "edit", ...arrival, epoch: arrivalEpoch } : undefined)
+        if (result.kind === "committed" && !owner.disposed()) {
+          owner.publishRemoval(saved.capture.acct, "local")
+          owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
+          if (owner.ownerState.lifetime.kind === "active")
+            owner.commands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), arrival ? { kind: "edit", ...arrival, epoch: arrivalEpoch } : undefined)
         }
         return result
       })

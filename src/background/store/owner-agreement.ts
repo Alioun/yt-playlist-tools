@@ -35,50 +35,35 @@ type AgreementObservation = { readonly kind: "observation"; readonly records: Js
 
 /** Consent agreement: reading and recording the agreement, and resuming a retained one. */
 export function createOwnerAgreement(owner: Owner) {
-  const {
-    deps,
-    startup,
-    ownerState,
-    commands,
-    ownerAccess,
-    sync,
-    retainedHold,
-    local,
-    agreementCreation,
-    agreementReviews,
-    enqueue,
-    emitSettings,
-    disposed,
-    agreementJson,
-    agreementSame,
-    agreementBarrier
-  } = owner
+  const { startup } = owner
   function agreementUnavailable(): AgreementUnavailable | undefined {
-    if (disposed()) return { kind: "unavailable", reason: "disposed" }
-    if (ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
-    if (ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
-    if (ownerState.initialization === "newer-layout") return { kind: "unavailable", reason: "newer-layout" }
-    if (ownerState.initialization === "interim-held") {
+    if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+    if (owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
+    if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
+    if (owner.ownerState.initialization === "newer-layout") return { kind: "unavailable", reason: "newer-layout" }
+    if (owner.ownerState.initialization === "interim-held") {
       if (
         !startup ||
-        !ownerState.interimResult ||
-        !["retained-but-held", "retained-agreement", "pending-agreement", "pending-installation", "installed-interim", "confirmed-recovery", "pending-recovery"].includes(ownerState.interimResult.kind)
+        !owner.ownerState.interimResult ||
+        !["retained-but-held", "retained-agreement", "pending-agreement", "pending-installation", "installed-interim", "confirmed-recovery", "pending-recovery"].includes(
+          owner.ownerState.interimResult.kind
+        )
       )
         return { kind: "unavailable", reason: "retention" }
-    } else if (ownerState.initialization !== "ok") return { kind: "unavailable", reason: "startup" }
+    } else if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: "startup" }
   }
   async function observeAgreement(): Promise<AgreementObservation | Extract<AgreementRead, { kind: "invalid" }> | AgreementUnavailable> {
-    const records = await local.get(null)
+    const records = await owner.local.get(null)
     const stopped = agreementUnavailable()
     if (stopped) return stopped
     if (!isJsonObject(records)) return { kind: "invalid", field: "records" }
     if (Object.hasOwn(records, pendingAccountRemovalKey)) return { kind: "unavailable", reason: "pending-removal" }
-    if (ownerAccess.joinHeld) return { kind: "unavailable", reason: "pending-join" }
+    if (owner.ownerAccess.joinHeld) return { kind: "unavailable", reason: "pending-join" }
     let retained: InterimPersistenceSnapshot | undefined
     if (startup) {
       const raw = await startup.readInterimSnapshot()
       if (!isJsonValue(raw)) {
-        ownerState.agreementRevision++
+        owner.ownerState.agreementRevision++
         return { kind: "invalid", field: "records" }
       }
       retained = detachAgreement(raw)
@@ -89,18 +74,18 @@ export function createOwnerAgreement(owner: Owner) {
         !sameSyncJson(selected(isInterimCanonicalKey), retained.canonical as JsonObject) ||
         !sameSyncJson(checkpoint as JsonObject, retained.checkpoint as JsonObject)
       ) {
-        ownerState.agreementRevision++
+        owner.ownerState.agreementRevision++
         return { kind: "unavailable", reason: "stale" }
       }
     }
-    if (ownerState.initialization === "interim-held") {
-      if (!retained || !ownerState.interimResult || !("checkpoint" in ownerState.interimResult)) return { kind: "unavailable", reason: "retention" }
+    if (owner.ownerState.initialization === "interim-held") {
+      if (!retained || !owner.ownerState.interimResult || !("checkpoint" in owner.ownerState.interimResult)) return { kind: "unavailable", reason: "retention" }
       const current = readRetainedCheckpoint(records[interimConversionKey])
       if (current.kind !== "valid" && current.kind !== "agreement" && current.kind !== "installation" && current.kind !== "recovery") return { kind: "unavailable", reason: "retention" }
       if (current.kind === "recovery") {
         const history = readRecoveryHistory(records)
         if (!history || retainedRecoveryDifference({ checkpoint: current.checkpoint, current: retained, history })) return { kind: "unavailable", reason: "retention" }
-        if (!agreementSame(ownerState.interimResult.checkpoint, current.checkpoint)) return { kind: "unavailable", reason: "stale" }
+        if (!owner.agreementSame(owner.ownerState.interimResult.checkpoint, current.checkpoint)) return { kind: "unavailable", reason: "stale" }
         return agreementUnavailable() ?? { kind: "observation", records, retained }
       }
       const history = current.kind === "installation" ? readInterimInstallationHistory(records) : undefined
@@ -109,14 +94,14 @@ export function createOwnerAgreement(owner: Owner) {
           ? !history || history.kind !== "history" || retainedInstallationDifference({ checkpoint: current.checkpoint, current: retained, history: history.history })
           : retainedCheckpointDifference(current.checkpoint, retained)
       ) {
-        ownerState.agreementRevision++
+        owner.ownerState.agreementRevision++
         return { kind: "unavailable", reason: "retention" }
       }
-      if (!agreementSame(ownerState.interimResult.checkpoint, current.checkpoint)) {
-        ownerState.agreementRevision++
+      if (!owner.agreementSame(owner.ownerState.interimResult.checkpoint, current.checkpoint)) {
+        owner.ownerState.agreementRevision++
         return { kind: "unavailable", reason: "stale" }
       }
-    } else if (retainedHold(records)) return { kind: "unavailable", reason: "retention" }
+    } else if (owner.retainedHold(records)) return { kind: "unavailable", reason: "retention" }
     return agreementUnavailable() ?? { kind: "observation", records, retained }
   }
   async function agreementSet(stage: AgreementStage, baseline: JsonObject, items: JsonObject): Promise<AgreementWrite | Exclude<AgreementResult, { kind: "committed" | "unchanged" }>> {
@@ -126,13 +111,13 @@ export function createOwnerAgreement(owner: Owner) {
     if (stopped) return stopped
     let write: AgreementWrite = { kind: "resolved" }
     try {
-      await local.set(snapshot(items))
+      await owner.local.set(snapshot(items))
     } catch (error) {
       write = { kind: "rejected", error }
     }
     let observed: Readonly<Record<string, unknown>>
     try {
-      observed = await local.get(null)
+      observed = await owner.local.get(null)
       if (startup) {
         const host = await startup.readInterimSnapshot()
         if (
@@ -144,44 +129,44 @@ export function createOwnerAgreement(owner: Owner) {
             (Object.hasOwn(observed, interimConversionKey) ? { kind: "present", value: observed[interimConversionKey] } : { kind: "absent" }) as JsonObject,
             host.checkpoint as JsonObject
           ) ||
-          (ownerState.initialization === "interim-held" &&
-            ownerState.interimResult &&
-            "checkpoint" in ownerState.interimResult &&
-            (!sameSyncJson(commands.authority.retainedOriginal(ownerState.interimResult.checkpoint).historicalAuthorization, host.historicalAuthorization) ||
-              !sameSyncJson(commands.authority.retainedOriginal(ownerState.interimResult.checkpoint).priorCredentialPresence, host.priorCredentialPresence)))
+          (owner.ownerState.initialization === "interim-held" &&
+            owner.ownerState.interimResult &&
+            "checkpoint" in owner.ownerState.interimResult &&
+            (!sameSyncJson(owner.commands.authority.retainedOriginal(owner.ownerState.interimResult.checkpoint).historicalAuthorization, host.historicalAuthorization) ||
+              !sameSyncJson(owner.commands.authority.retainedOriginal(owner.ownerState.interimResult.checkpoint).priorCredentialPresence, host.priorCredentialPresence)))
         ) {
-          agreementBarrier()
+          owner.agreementBarrier()
           return { kind: "unconfirmed", stage, write, cause: { kind: "readback" } }
         }
       }
     } catch (error) {
-      agreementBarrier()
+      owner.agreementBarrier()
       return { kind: "unconfirmed", stage, write, cause: { kind: "read-failed", error } }
     }
-    if (disposed()) {
-      agreementBarrier()
+    if (owner.disposed()) {
+      owner.agreementBarrier()
       return { kind: "unconfirmed", stage, write, cause: { kind: "stopped" } }
     }
     if (isJsonObject(observed) && sameSyncJson({ ...baseline, ...items }, observed)) return write
     if (write.kind === "rejected" && isJsonObject(observed) && sameSyncJson(baseline, observed)) return { kind: "failed", stage, write }
-    agreementBarrier()
+    owner.agreementBarrier()
     return { kind: "unconfirmed", stage, write, cause: { kind: "readback" } }
   }
   function savedRetained(checkpoint: Snapshot<RetainedAgreementV2>) {
-    ownerState.interimResult = { kind: checkpoint.agreement.kind === "accepted" ? "pending-agreement" : "retained-agreement", checkpoint }
+    owner.ownerState.interimResult = { kind: checkpoint.agreement.kind === "accepted" ? "pending-agreement" : "retained-agreement", checkpoint }
   }
   async function finishRetainedAgreement(baseline: JsonObject, checkpoint: Snapshot<RetainedAgreementV2>, mutations: { stage: AgreementStage; write: AgreementWrite }[]): Promise<AgreementResult> {
     const consent = checkpoint.agreement.effect.consent
-    const device = agreementJson(Object.getOwnPropertyDescriptor(checkpoint.agreement.effect, "device")?.value)
+    const device = owner.agreementJson(Object.getOwnPropertyDescriptor(checkpoint.agreement.effect, "device")?.value)
     if (checkpoint.agreement.kind === "confirmed") return { kind: "unchanged", reason: "already-agreed", consent: { ...consent }, activation: "held" }
 
-    if (!Object.hasOwn(baseline, "device") || !agreementSame(baseline.device, device)) {
+    if (!Object.hasOwn(baseline, "device") || !owner.agreementSame(baseline.device, device)) {
       const write = await agreementSet("device", baseline, { device: snapshot(device) })
       if (write.kind !== "resolved" && write.kind !== "rejected") return write
       mutations.push({ stage: "device", write })
       baseline = { ...baseline, device: snapshot(device) }
     }
-    const confirmed = { ...agreementJson(checkpoint), agreement: { kind: "confirmed", effect: { consent: { ...consent }, device } } }
+    const confirmed = { ...owner.agreementJson(checkpoint), agreement: { kind: "confirmed", effect: { consent: { ...consent }, device } } }
     if (!isJsonObject(confirmed)) return { kind: "refused", reason: "invalid" }
     const write = await agreementSet("record", baseline, { [interimConversionKey]: confirmed })
     if (write.kind !== "resolved" && write.kind !== "rejected") return write
@@ -192,21 +177,21 @@ export function createOwnerAgreement(owner: Owner) {
     return { kind: "committed", consent: { ...consent }, settingsChanged: false, blocked: [], applications: [], mutations, activation: "held" }
   }
   async function readAgreement(origin: UiOrigin): Promise<AgreementRead> {
-    if (ownerAccess.protocolHeld || ownerAccess.pending("feature", "key")) return enqueue(() => commands.consent.heldAgreement(origin))
+    if (owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("feature", "key")) return owner.enqueue(() => owner.commands.consent.heldAgreement(origin))
     const stopped = agreementUnavailable()
     if (stopped) return stopped
     if (!agreementOrigin(origin)) return { kind: "invalid", field: "records" }
     const caller = snapshot(origin)
-    return enqueue(async () => {
+    return owner.enqueue(async () => {
       const stopped = agreementUnavailable()
       if (stopped) return stopped
       try {
         const current = await observeAgreement()
-        if (ownerAccess.protocolHeld) return commands.consent.heldAgreement(origin)
+        if (owner.ownerAccess.protocolHeld) return owner.commands.consent.heldAgreement(origin)
         if (current.kind !== "observation") return current
         const { records, retained } = current
         let presentation: Extract<AgreementRead, { kind: "review" }>["presentation"]
-        if (ownerState.initialization === "interim-held") {
+        if (owner.ownerState.initialization === "interim-held") {
           const read = readRetainedCheckpoint(records[interimConversionKey])
           if (read.kind === "recovery") return { kind: "unavailable", reason: "retention" }
           if (read.kind === "installation") {
@@ -214,7 +199,7 @@ export function createOwnerAgreement(owner: Owner) {
             const next = await observeAgreement()
             const stopped = agreementUnavailable()
             if (stopped) return stopped
-            if (next.kind !== "observation" || !agreementSame(current, next)) return { kind: "unavailable", reason: "stale" }
+            if (next.kind !== "observation" || !owner.agreementSame(current, next)) return { kind: "unavailable", reason: "stale" }
           }
           if (read.kind !== "valid" && read.kind !== "agreement" && read.kind !== "installation") return { kind: "unavailable", reason: "retention" }
           if (read.kind === "agreement" && read.checkpoint.agreement.kind === "accepted")
@@ -245,7 +230,14 @@ export function createOwnerAgreement(owner: Owner) {
           presentation = { kind: "canonical", consent: state.device?.consent ?? null, note: state.device?.upgradeNote ?? null, settings: state.settings, syncOn: state.device?.syncOn ?? false }
         }
         const review: AgreementReview = Object.freeze({ kind: "agreement-review" })
-        agreementReviews.set(review, { origin: caller, records: snapshot(records), revision: ownerState.agreementRevision, retained, context: ownerState.agreementContext, consumed: false })
+        owner.agreementReviews.set(review, {
+          origin: caller,
+          records: snapshot(records),
+          revision: owner.ownerState.agreementRevision,
+          retained,
+          context: owner.ownerState.agreementContext,
+          consumed: false
+        })
         return { kind: "review", version: CONSENT_VERSION, review, presentation: freezeAgreement(presentation) }
       } catch {
         return { kind: "unavailable", reason: "stale" }
@@ -253,7 +245,7 @@ export function createOwnerAgreement(owner: Owner) {
     })
   }
   function agree(origin: UiOrigin, input: AgreementInput): Promise<AgreementResult> {
-    if (ownerAccess.protocolHeld || ownerAccess.pending("feature", "key")) return commands.consent.heldAgree(origin, input)
+    if (owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("feature", "key")) return owner.commands.consent.heldAgree(origin, input)
     const accessDescriptor = input && typeof input === "object" ? Object.getOwnPropertyDescriptor(input, "access") : undefined
     const access = Promise.resolve(accessDescriptor && "value" in accessDescriptor ? accessDescriptor.value : undefined).then(
       value => ({ kind: "observed", value: agreementAccess(value) ? detachAgreement(value) : undefined }) as const,
@@ -262,9 +254,9 @@ export function createOwnerAgreement(owner: Owner) {
     let at: number
     try {
       at =
-        ownerState.initialization === "interim-held" && ownerState.interimResult && "checkpoint" in ownerState.interimResult && ownerState.interimResult.checkpoint.v === 3
-          ? ownerState.interimResult.checkpoint.agreed.agreement.effect.consent.at
-          : deps.now()
+        owner.ownerState.initialization === "interim-held" && owner.ownerState.interimResult && "checkpoint" in owner.ownerState.interimResult && owner.ownerState.interimResult.checkpoint.v === 3
+          ? owner.ownerState.interimResult.checkpoint.agreed.agreement.effect.consent.at
+          : owner.deps.now()
     } catch (error) {
       return Promise.resolve({ kind: "failed", stage: "before-set", error })
     }
@@ -288,13 +280,13 @@ export function createOwnerAgreement(owner: Owner) {
       displayedVersion = input.displayedVersion
     if (choice.kind === "unavailable" || choice.kind === "refused") return Promise.resolve(choice)
     const caller = snapshot(origin),
-      captured = agreementReviews.get(input.review)
+      captured = owner.agreementReviews.get(input.review)
     if (!captured || !sameSyncJson(caller, captured.origin)) return Promise.resolve({ kind: "unavailable", reason: "stale" })
     if (Object.hasOwn(captured.records, "consent:state") && (choice.kind === "first-run" || choice.kind === "upgrade-note") && choice.syncOn)
       return Promise.resolve({ kind: "unavailable", reason: "consent-held" })
-    const joining = (choice.kind === "first-run" || choice.kind === "upgrade-note") && choice.syncOn && choice.join.kind === "prepare" ? commands.join.beginJoin(origin, true) : undefined
+    const joining = (choice.kind === "first-run" || choice.kind === "upgrade-note") && choice.syncOn && choice.join.kind === "prepare" ? owner.commands.join.beginJoin(origin, true) : undefined
     return (joining ? joining.result : Promise.resolve(undefined)).then(joinPreparation =>
-      enqueue(async () => {
+      owner.enqueue(async () => {
         const stopped = agreementUnavailable()
         if (stopped) return stopped
         const permission = await access
@@ -307,13 +299,13 @@ export function createOwnerAgreement(owner: Owner) {
           const current = await observeAgreement()
           if (current.kind !== "observation") return current.kind === "invalid" ? { kind: "refused", reason: "invalid" } : current
           if (captured.terminal) {
-            if (captured.terminal.revision === ownerState.agreementRevision && sameSyncJson(action, captured.terminal.action) && sameSyncJson(current.records, captured.terminal.after))
+            if (captured.terminal.revision === owner.ownerState.agreementRevision && sameSyncJson(action, captured.terminal.action) && sameSyncJson(current.records, captured.terminal.after))
               return { kind: "unchanged", reason: "already-agreed", consent: captured.terminal.result.consent, activation: captured.terminal.result.activation }
             return { kind: "unavailable", reason: "stale" }
           }
           if (
             captured.consumed ||
-            captured.revision !== ownerState.agreementRevision ||
+            captured.revision !== owner.ownerState.agreementRevision ||
             !sameSyncJson(captured.records, current.records) ||
             (captured.retained && (!current.retained || !isJsonValue(current.retained) || !sameSyncJson(captured.retained as JsonObject, current.retained)))
           )
@@ -327,16 +319,16 @@ export function createOwnerAgreement(owner: Owner) {
           if (paired?.["consent:state"].state.kind === "agreed") consent = paired["consent:state"].state.current
           let result: AgreementResult
           let terminalAfter: JsonObject | undefined
-          if (ownerState.initialization === "interim-held") {
+          if (owner.ownerState.initialization === "interim-held") {
             if (choice.kind !== "retained-disclosure") return { kind: "unavailable", reason: "retention" }
             const read = readRetainedCheckpoint(current.records[interimConversionKey])
             if (read.kind === "recovery") return { kind: "unavailable", reason: "retention" }
             if (read.kind === "installation") {
-              const revision = ownerState.agreementRevision,
+              const revision = owner.ownerState.agreementRevision,
                 next = await observeAgreement()
               const stopped = agreementUnavailable()
               if (stopped) return stopped
-              if (next.kind !== "observation" || revision !== ownerState.agreementRevision || !agreementSame(current, next)) return { kind: "unavailable", reason: "stale" }
+              if (next.kind !== "observation" || revision !== owner.ownerState.agreementRevision || !owner.agreementSame(current, next)) return { kind: "unavailable", reason: "stale" }
               return read.checkpoint.installation.kind === "installed"
                 ? { kind: "unchanged", reason: "already-agreed", consent: freezeAgreement(read.checkpoint.agreed.agreement.effect.consent), activation: "held" }
                 : { kind: "unavailable", reason: "retention" }
@@ -344,13 +336,13 @@ export function createOwnerAgreement(owner: Owner) {
             if (read.kind === "agreement") {
               if (read.checkpoint.agreement.kind !== "confirmed") return { kind: "unavailable", reason: "pending-agreement" }
               const result = { kind: "unchanged", reason: "already-agreed", consent: { ...read.checkpoint.agreement.effect.consent }, activation: "held" } as const
-              captured.terminal = { revision: ownerState.agreementRevision, action: snapshot(action), after: snapshot(current.records), result: freezeAgreement(result) }
+              captured.terminal = { revision: owner.ownerState.agreementRevision, action: snapshot(action), after: snapshot(current.records), result: freezeAgreement(result) }
               return result
             }
             if (read.kind !== "valid") return { kind: "unavailable", reason: "retention" }
             const device = retainedAgreementDevice(read.checkpoint, consent)
             if (!device) return { kind: "refused", reason: "invalid" }
-            const accepted: JsonObject = { v: 2, kind: "retained-interim", retained: agreementJson(read.checkpoint), agreement: { kind: "accepted", effect: { consent, device } } }
+            const accepted: JsonObject = { v: 2, kind: "retained-interim", retained: owner.agreementJson(read.checkpoint), agreement: { kind: "accepted", effect: { consent, device } } }
             if (!isJsonObject(accepted)) return { kind: "refused", reason: "invalid" }
             const validated = readRetainedCheckpoint(accepted)
             if (validated.kind !== "agreement") return { kind: "refused", reason: "invalid" }
@@ -369,8 +361,8 @@ export function createOwnerAgreement(owner: Owner) {
             if ((choice.kind === "first-run" || choice.kind === "upgrade-note") && choice.syncOn) {
               if (joinPreparation && joinPreparation.kind !== "automatic") return joinPreparation.kind === "cancelled" ? { kind: "unavailable", reason: "stale" } : joinPreparation
               const review = choice.join.kind === "answer" ? choice.join.review : joinPreparation?.kind === "automatic" ? joinPreparation.review : undefined
-              if (!review || !agreementCreation) return { kind: "unavailable", reason: "creation-context" }
-              const joinCapture = await commands.join.validateJoinCapture(caller, review, true)
+              if (!review || !owner.agreementCreation) return { kind: "unavailable", reason: "creation-context" }
+              const joinCapture = await owner.commands.join.validateJoinCapture(caller, review, true)
               if (!joinCapture || (choice.join.kind === "answer" && joinCapture.classification !== "choice-required")) return { kind: "unavailable", reason: "stale" }
               const side = choice.join.kind === "answer" ? choice.join.choice : undefined
               const decision = syncJoinDecision(classifySyncJoin(joinCapture.local, joinCapture.remote), side)
@@ -382,38 +374,42 @@ export function createOwnerAgreement(owner: Owner) {
               if (selected !== undefined) reviewed["doc:settings"] = selected
               const selectedState = readCanonicalAgreement(reviewed)
               if (selectedState.kind !== "canonical-state") return { kind: "refused", reason: "invalid" }
-              const plan = prepareCanonicalAgreement({ records: reviewed, state: selectedState, choice, access: observedAccess, consent, context: agreementCreation })
+              const plan = prepareCanonicalAgreement({ records: reviewed, state: selectedState, choice, access: observedAccess, consent, context: owner.agreementCreation })
               if (plan.kind !== "prepared") return plan
               const facts: JoinAgreementFacts =
                 choice.kind === "first-run"
-                  ? { kind: choice.kind, selected: choice.selected, access: observedAccess, consent, context: agreementCreation, reservedUnclaimed: joinStored(current.records, "unclaimed") }
+                  ? { kind: choice.kind, selected: choice.selected, access: observedAccess, consent, context: owner.agreementCreation, reservedUnclaimed: joinStored(current.records, "unclaimed") }
                   : {
                       kind: choice.kind,
                       selected: choice.selected,
                       percentage: choice.percentage,
                       access: observedAccess,
                       consent,
-                      context: agreementCreation,
+                      context: owner.agreementCreation,
                       reservedUnclaimed: joinStored(current.records, "unclaimed")
                     }
-              const joined = await commands.join.acceptJoin(joinCapture, side, facts, at)
+              const joined = await owner.commands.join.acceptJoin(joinCapture, side, facts, at)
               if (joined.kind === "cancelled") return { kind: "unavailable", reason: "stale" }
               if (joined.kind !== "committed") return joined
               captured.consumed = true
               return { kind: "joined", consent, join: joined, activation: "ordinary-gates", settingsChanged: plan.settings !== undefined, applications: plan.applications, blocked: plan.blocked }
             }
-            const plan = prepareCanonicalAgreement({ records: current.records, state, choice, access: observedAccess, consent, context: agreementCreation })
+            const plan = prepareCanonicalAgreement({ records: current.records, state, choice, access: observedAccess, consent, context: owner.agreementCreation })
             if (plan.kind !== "prepared") return plan
             const items: JsonObject = { device: plan.device }
             if (paired) items["consent:state"] = paired["consent:state"]
             if (plan.settings) {
               const raw = current.records["doc:settings"]
-              const envelope: JsonObject = { ...(isJsonObject(raw) ? raw : {}), v: DOCUMENT_VERSION, gen: deps.generation(), at, by: plan.device.id!, data: plan.settings }
+              const envelope: JsonObject = { ...(isJsonObject(raw) ? raw : {}), v: DOCUMENT_VERSION, gen: owner.deps.generation(), at, by: plan.device.id!, data: plan.settings }
               delete envelope.deleted
               if (decodeDocument(envelope, decodeSettings).kind !== "value") return { kind: "refused", reason: "invalid" }
               items["doc:settings"] = envelope
               if (state.device?.syncOn) {
-                const admission = planSyncWrite({ local: current.records, sync: await sync.get(), intent: { kind: "changed-batch", documents: [{ key: { kind: "settings" }, document: envelope }] } })
+                const admission = planSyncWrite({
+                  local: current.records,
+                  sync: await owner.sync.get(),
+                  intent: { kind: "changed-batch", documents: [{ key: { kind: "settings" }, document: envelope }] }
+                })
                 if (admission.kind === "refused") return admission
                 if (admission.kind !== "planned" || !isJsonObject(current.records.sync)) return { kind: "unavailable", reason: "sync-writer-required" }
                 const repaired = repairedHistory(current.records.sync, admission.repairs)
@@ -426,13 +422,13 @@ export function createOwnerAgreement(owner: Owner) {
               if (history.kind === "unavailable") return { kind: "unavailable", reason: "sync-writer-required" }
               if (history.kind === "set") items.sync = history.sync
             } else if (choice.kind !== "disclosure" && state.device?.syncOn) {
-              const admission = planSyncWrite({ local: current.records, sync: await sync.get(), intent: { kind: "unchanged", key: { kind: "settings" } } })
+              const admission = planSyncWrite({ local: current.records, sync: await owner.sync.get(), intent: { kind: "unchanged", key: { kind: "settings" } } })
               if (admission.kind === "refused") return admission
               if (admission.kind === "unavailable") return { kind: "unavailable", reason: "sync-writer-required" }
             }
             if (!plan.settings && state.device?.consent?.v === version && state.device.upgradeNote?.state !== "pending") {
               const result = { kind: "unchanged", reason: "already-agreed", consent: { ...state.device.consent }, activation: "ordinary-gates" } as const
-              captured.terminal = { revision: ownerState.agreementRevision, action: snapshot(action), after: snapshot(current.records), result: freezeAgreement(result) }
+              captured.terminal = { revision: owner.ownerState.agreementRevision, action: snapshot(action), after: snapshot(current.records), result: freezeAgreement(result) }
               return result
             }
             if (plan.clearProgress)
@@ -453,20 +449,20 @@ export function createOwnerAgreement(owner: Owner) {
               activation: "ordinary-gates"
             }
             terminalAfter = { ...current.records, ...items }
-            if (plan.settings) emitSettings("local")
+            if (plan.settings) owner.emitSettings("local")
           }
           if (result.kind === "committed") {
             const after = terminalAfter
-            if (!after || disposed()) {
-              agreementBarrier()
+            if (!after || owner.disposed()) {
+              owner.agreementBarrier()
               return {
                 kind: "unconfirmed",
-                stage: ownerState.initialization === "interim-held" ? "record" : "canonical",
+                stage: owner.ownerState.initialization === "interim-held" ? "record" : "canonical",
                 write: result.mutations.at(-1)?.write ?? { kind: "resolved" },
                 cause: { kind: "stopped" }
               }
             }
-            captured.terminal = { revision: ownerState.agreementRevision, action: snapshot(action), after: snapshot(after), result: freezeAgreement(result) }
+            captured.terminal = { revision: owner.ownerState.agreementRevision, action: snapshot(action), after: snapshot(after), result: freezeAgreement(result) }
           }
           return result
         } catch (error) {
@@ -479,8 +475,8 @@ export function createOwnerAgreement(owner: Owner) {
     const blocked = agreementUnavailable()
     if (blocked) return Promise.resolve(blocked)
     if (!agreementOrigin(origin)) return Promise.resolve({ kind: "refused", reason: "invalid" })
-    if (!startup || ownerState.initialization !== "interim-held") return Promise.resolve({ kind: "unavailable", reason: "retention" })
-    return enqueue(async () => {
+    if (!startup || owner.ownerState.initialization !== "interim-held") return Promise.resolve({ kind: "unavailable", reason: "retention" })
+    return owner.enqueue(async () => {
       const blocked = agreementUnavailable()
       if (blocked) return blocked
       try {
@@ -492,7 +488,7 @@ export function createOwnerAgreement(owner: Owner) {
           const next = await observeAgreement()
           const stopped = agreementUnavailable()
           if (stopped) return stopped
-          if (next.kind !== "observation" || !agreementSame(current, next)) return { kind: "unavailable", reason: "stale" }
+          if (next.kind !== "observation" || !owner.agreementSame(current, next)) return { kind: "unavailable", reason: "stale" }
           return read.checkpoint.installation.kind === "installed"
             ? { kind: "unchanged", reason: "already-agreed", consent: freezeAgreement(read.checkpoint.agreed.agreement.effect.consent), activation: "held" }
             : { kind: "unavailable", reason: "retention" }

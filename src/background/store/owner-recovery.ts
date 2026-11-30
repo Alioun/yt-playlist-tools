@@ -8,44 +8,49 @@ import type { LocalFilterWriter } from "./local-filter-writer"
 
 /** Interim recovery: reading held interim items, restoring playlists and replacing filters from them. */
 export function createOwnerRecovery(owner: Owner) {
-  const { deps, startup, ownerState, ownerAccess, sync, local, enqueue, disposed, agreementBarrier } = owner
+  const { startup } = owner
 
   const retainedRecovery = createInterimRecoveryExecution({
-    local,
-    sync: sync,
+    local: owner.local,
+    sync: owner.sync,
     startup,
-    host: deps.recovery ?? { kind: "unavailable" },
-    now: deps.now,
-    generation: deps.generation,
-    revision: () => ownerState.agreementRevision,
+    host: owner.deps.recovery ?? { kind: "unavailable" },
+    now: owner.deps.now,
+    generation: owner.deps.generation,
+    revision: () => owner.ownerState.agreementRevision,
     checkpoint: () =>
-      ownerState.canonical.kind === "active" ? ownerState.canonical.checkpoint : ownerState.interimResult && "checkpoint" in ownerState.interimResult ? ownerState.interimResult.checkpoint : undefined,
+      owner.ownerState.canonical.kind === "active"
+        ? owner.ownerState.canonical.checkpoint
+        : owner.ownerState.interimResult && "checkpoint" in owner.ownerState.interimResult
+          ? owner.ownerState.interimResult.checkpoint
+          : undefined,
     repairHistory: repairedHistory,
-    barrier: agreementBarrier,
+    barrier: owner.agreementBarrier,
     save(checkpoint) {
       if (checkpoint.v === 5) {
-        ownerState.interimResult = { kind: "canonical-authority", checkpoint, owner: "required" }
-      } else ownerState.interimResult = { kind: checkpoint.pending.kind === "none" ? "confirmed-recovery" : "pending-recovery", checkpoint }
+        owner.ownerState.interimResult = { kind: "canonical-authority", checkpoint, owner: "required" }
+      } else owner.ownerState.interimResult = { kind: checkpoint.pending.kind === "none" ? "confirmed-recovery" : "pending-recovery", checkpoint }
     },
     blocked(): RecoveryUnavailable | undefined {
-      if (ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
-      if (disposed()) return { kind: "unavailable", reason: "disposed" }
-      if (ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
-      if (ownerAccess.joinHeld || ownerState.initialization === "pending-join") return { kind: "unavailable", reason: "pending-join" }
-      if (ownerState.initialization === "newer-layout") return { kind: "unavailable", reason: "newer-layout" }
-      if (!startup || ownerState.initialization === "pending") return { kind: "unavailable", reason: "startup" }
-      if (ownerState.interimResult?.kind === "newer-checkpoint") return { kind: "unavailable", reason: "newer-version" }
-      if (ownerState.canonical.kind === "active" && ownerState.initialization === "ok") return
-      if (ownerState.initialization !== "interim-held" || !ownerState.interimResult || !("checkpoint" in ownerState.interimResult)) return { kind: "unavailable", reason: "retention" }
+      if (owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
+      if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+      if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
+      if (owner.ownerAccess.joinHeld || owner.ownerState.initialization === "pending-join") return { kind: "unavailable", reason: "pending-join" }
+      if (owner.ownerState.initialization === "newer-layout") return { kind: "unavailable", reason: "newer-layout" }
+      if (!startup || owner.ownerState.initialization === "pending") return { kind: "unavailable", reason: "startup" }
+      if (owner.ownerState.interimResult?.kind === "newer-checkpoint") return { kind: "unavailable", reason: "newer-version" }
+      if (owner.ownerState.canonical.kind === "active" && owner.ownerState.initialization === "ok") return
+      if (owner.ownerState.initialization !== "interim-held" || !owner.ownerState.interimResult || !("checkpoint" in owner.ownerState.interimResult))
+        return { kind: "unavailable", reason: "retention" }
     }
   })
   function recoveryTask<T>(action: () => Promise<T>): Promise<T> {
-    return enqueue(async () => {
-      ownerAccess.enter("recovery")
+    return owner.enqueue(async () => {
+      owner.ownerAccess.enter("recovery")
       try {
         return await action()
       } finally {
-        ownerAccess.leave("recovery")
+        owner.ownerAccess.leave("recovery")
       }
     })
   }

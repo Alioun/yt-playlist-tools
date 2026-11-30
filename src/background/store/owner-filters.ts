@@ -57,8 +57,6 @@ type FilterEdit = {
 
 /** Filter edits: filter settings and channels, kept-filter removal and channel label refresh. */
 export function createOwnerFilters(owner: Owner) {
-  const { deps, ownerState, commands, sync, mutationPace, guardedLocal, enqueue, emitView, deactivate, observeOff, disposed } = owner
-
   function settingEdit(change: LocalFilterChange): FilterEdit {
     return {
       acct: change.acct,
@@ -105,13 +103,13 @@ export function createOwnerFilters(owner: Owner) {
   // SYNC-14's Remove kept filters: every filter whose playlist its account no longer auto-adds to becomes a tombstone,
   // so a synced copy that's full gets its room back and other browsers drop their copies too.
   async function removeKeptFiltersInLane(event: SyncEvent | undefined): Promise<KeptFiltersResult> {
-    const records = await guardedLocal.get(null)
-    if (disposed()) return { kind: "unavailable", reason: "stale" }
+    const records = await owner.guardedLocal.get(null)
+    if (owner.disposed()) return { kind: "unavailable", reason: "stale" }
     const ready = authority(records)
     if (ready.kind !== "ready") return ready
     if (!isJsonObject(records)) return { kind: "unavailable", reason: "stale" }
     const before = snapshot(records),
-      at = deps.now(),
+      at = owner.deps.now(),
       documents: { key: DocumentKey & { kind: "filter" }; document: JsonObject }[] = []
     for (const [name, raw] of Object.entries(before)) {
       const key = parseDocumentKey(name)
@@ -124,7 +122,7 @@ export function createOwnerFilters(owner: Owner) {
         if (error instanceof DecodeError) continue
         throw error
       }
-      const document: JsonObject = { ...raw, v: DOCUMENT_VERSION, gen: deps.generation(), at, by: ready.device.id, deleted: true }
+      const document: JsonObject = { ...raw, v: DOCUMENT_VERSION, gen: owner.deps.generation(), at, by: ready.device.id, deleted: true }
       delete document.data
       documents.push({ key, document })
     }
@@ -132,7 +130,7 @@ export function createOwnerFilters(owner: Owner) {
     if (!first) return { kind: "removed", filters: 0 }
     const writes: Record<string, JsonValue> = Object.fromEntries(documents.map(row => [documentKey(row.key), row.document]))
     if (ready.device.syncOn) {
-      const admission = planSyncWrite({ local: before, sync: await sync.get(), intent: { kind: "changed-batch", documents: [first, ...rest] } })
+      const admission = planSyncWrite({ local: before, sync: await owner.sync.get(), intent: { kind: "changed-batch", documents: [first, ...rest] } })
       if (admission.kind === "unavailable") return { kind: "unavailable", reason: "sync-writer-required" }
       if (admission.kind === "refused") return { kind: "result", result: { refused: admission.reason } }
       if (admission.kind === "planned" && ready.history) {
@@ -144,39 +142,39 @@ export function createOwnerFilters(owner: Owner) {
     const patch = prepareFirstEditHistory({ history: effective === undefined || !isJsonObject(effective) ? { kind: "absent" } : { kind: "present", raw: effective }, syncOn: ready.device.syncOn })
     if (patch.kind === "unavailable") return { kind: "unavailable", reason: "sync-writer-required" }
     if (patch.kind === "set") writes.sync = patch.sync
-    const current = await guardedLocal.get(null)
-    if (disposed() || !isJsonObject(current) || !sameSyncJson(before, current)) return { kind: "unavailable", reason: "stale" }
+    const current = await owner.guardedLocal.get(null)
+    if (owner.disposed() || !isJsonObject(current) || !sameSyncJson(before, current)) return { kind: "unavailable", reason: "stale" }
     const expected = snapshot({ ...before, ...writes })
     try {
-      await guardedLocal.set(writes)
+      await owner.guardedLocal.set(writes)
     } catch {
-      ownerState.claimConfirmation = "unconfirmed"
-      deactivate("stopped")
+      owner.ownerState.claimConfirmation = "unconfirmed"
+      owner.deactivate("stopped")
       return { kind: "unconfirmed", cause: { kind: "readback" } }
     }
     try {
-      const confirmed = await guardedLocal.get(null)
-      if (disposed() || !isJsonObject(confirmed) || !sameSyncJson(expected, confirmed)) {
-        ownerState.claimConfirmation = "unconfirmed"
-        deactivate("stopped")
-        return { kind: "unconfirmed", cause: { kind: disposed() ? "authority" : "readback" } }
+      const confirmed = await owner.guardedLocal.get(null)
+      if (owner.disposed() || !isJsonObject(confirmed) || !sameSyncJson(expected, confirmed)) {
+        owner.ownerState.claimConfirmation = "unconfirmed"
+        owner.deactivate("stopped")
+        return { kind: "unconfirmed", cause: { kind: owner.disposed() ? "authority" : "readback" } }
       }
     } catch (error) {
-      ownerState.claimConfirmation = "unconfirmed"
-      deactivate("stopped")
+      owner.ownerState.claimConfirmation = "unconfirmed"
+      owner.deactivate("stopped")
       return { kind: "unconfirmed", cause: { kind: "read-failed", error } }
     }
-    for (const row of documents) emitView({ kind: "filter-changed", source: "local", acct: row.key.acct, playlist: row.key.playlist })
+    for (const row of documents) owner.emitView({ kind: "filter-changed", source: "local", acct: row.key.acct, playlist: row.key.playlist })
     if (ready.device.syncOn) {
-      ownerState.quietUntil = deps.syncClock.now() + 2000
-      commands.receive.arm(Math.max(ownerState.quietUntil, mutationPace.nextInvocation), event)
+      owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
+      owner.commands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
     }
     return { kind: "removed", filters: documents.length }
   }
 
   async function refreshLabelsInLane(request: ChannelLabelRefresh, event: SyncEvent | undefined): Promise<ChannelLabelResult> {
-    const records = await guardedLocal.get(null)
-    if (disposed()) return { kind: "unavailable", reason: "stale" }
+    const records = await owner.guardedLocal.get(null)
+    if (owner.disposed()) return { kind: "unavailable", reason: "stale" }
     const playlists: PlaylistId[] = []
     for (const [name, raw] of Object.entries(records)) {
       const key = parseDocumentKey(name)
@@ -190,7 +188,7 @@ export function createOwnerFilters(owner: Owner) {
     }
     let filters = 0
     for (const playlist of playlists) {
-      const result = await execute({ acct: request.acct, playlist, scope: "any", allowance: "headroom", plan: current => refreshChannelLabel(current, request.channel) }, deps.now(), event)
+      const result = await execute({ acct: request.acct, playlist, scope: "any", allowance: "headroom", plan: current => refreshChannelLabel(current, request.channel) }, owner.deps.now(), event)
       if (result.kind !== "result") return result
       if ("ok" in result.result) filters++
     }
@@ -198,13 +196,13 @@ export function createOwnerFilters(owner: Owner) {
   }
 
   async function execute(change: FilterEdit, at: number, event: SyncEvent | undefined): Promise<LocalFilterWriteResult> {
-    if (ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
+    if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
     const invalid = { kind: "result", result: { refused: "invalid" } } as const
     const ok = { kind: "result", result: { ok: true } } as const
     const setupKey = documentKey({ kind: "setup", acct: change.acct })
     const filterKey = documentKey({ kind: "filter", acct: change.acct, playlist: change.playlist })
-    const initial = await guardedLocal.get(["schema", "device", "sync", setupKey, filterKey])
-    if (disposed()) return { kind: "unavailable", reason: "stale" }
+    const initial = await owner.guardedLocal.get(["schema", "device", "sync", setupKey, filterKey])
+    if (owner.disposed()) return { kind: "unavailable", reason: "stale" }
     const initialAuthority = authority(initial)
     if (initialAuthority.kind !== "ready") return initialAuthority
     if (!isJsonObject(initial[setupKey])) return { kind: "unavailable", reason: "account-context" }
@@ -216,7 +214,7 @@ export function createOwnerFilters(owner: Owner) {
       const ready = authority(records)
       if (ready.kind === "unavailable") return ready
       const { device, history } = ready
-      observeOff(device.syncOn)
+      owner.observeOff(device.syncOn)
 
       const rawSetup = records[setupKey]
       if (!isJsonObject(rawSetup)) return { kind: "unavailable", reason: "account-context" }
@@ -242,8 +240,8 @@ export function createOwnerFilters(owner: Owner) {
       if (filter.kind === "newer-version") return { kind: "result", result: { refused: "update-needed" } }
       if (device.syncOn) {
         if (!exhaustive) {
-          const complete = await guardedLocal.get(null)
-          if (disposed()) return { kind: "unavailable", reason: "stale" }
+          const complete = await owner.guardedLocal.get(null)
+          if (owner.disposed()) return { kind: "unavailable", reason: "stale" }
           if (Object.hasOwn(complete, filterKey) && !isJsonValue(complete[filterKey])) return invalid
           if (!isJsonObject(complete)) return device.syncOn ? { kind: "unavailable", reason: "sync-writer-required" } : invalid
           records = snapshot(complete)
@@ -258,7 +256,7 @@ export function createOwnerFilters(owner: Owner) {
         if (!device.syncOn) return ok
         const admission = planSyncWrite({
           local: records,
-          sync: await sync.get(),
+          sync: await owner.sync.get(),
           allowance: change.allowance,
           intent: { kind: "unchanged", key: { kind: "filter", acct: change.acct, playlist: change.playlist } }
         })
@@ -268,8 +266,8 @@ export function createOwnerFilters(owner: Owner) {
       if (result.kind !== "changed") return invalid
 
       if (!exhaustive) {
-        const complete = await guardedLocal.get(null)
-        if (disposed()) return { kind: "unavailable", reason: "stale" }
+        const complete = await owner.guardedLocal.get(null)
+        if (owner.disposed()) return { kind: "unavailable", reason: "stale" }
         if (!isJsonObject(complete)) return device.syncOn ? { kind: "unavailable", reason: "sync-writer-required" } : invalid
         records = snapshot(complete)
         exhaustive = true
@@ -280,7 +278,7 @@ export function createOwnerFilters(owner: Owner) {
       const envelope = {
         ...(isJsonObject(rawFilter) ? rawFilter : {}),
         v: DOCUMENT_VERSION,
-        gen: deps.generation(),
+        gen: owner.deps.generation(),
         at,
         by: device.id,
         data: prepared.data
@@ -292,7 +290,7 @@ export function createOwnerFilters(owner: Owner) {
       if (device.syncOn) {
         const admission = planSyncWrite({
           local: records,
-          sync: await sync.get(),
+          sync: await owner.sync.get(),
           allowance: change.allowance,
           intent: {
             kind: "changed",
@@ -312,83 +310,83 @@ export function createOwnerFilters(owner: Owner) {
       const patch = prepareFirstEditHistory({ history: effective === undefined ? { kind: "absent" } : { kind: "present", raw: effective }, syncOn: device.syncOn })
       if (patch.kind === "unavailable") return { kind: "unavailable", reason: "sync-writer-required" }
       if (patch.kind === "set") items.sync = patch.sync
-      if (disposed()) return { kind: "unavailable", reason: "stale" }
-      const before = await guardedLocal.get(null)
-      if (disposed()) return { kind: "unavailable", reason: "stale" }
+      if (owner.disposed()) return { kind: "unavailable", reason: "stale" }
+      const before = await owner.guardedLocal.get(null)
+      if (owner.disposed()) return { kind: "unavailable", reason: "stale" }
       if (!isJsonObject(before) || !sameSyncJson(records, before)) return { kind: "unavailable", reason: "stale" }
       const expected = snapshot({ ...records, ...items })
       function uncertain(cause: Extract<LocalFilterWriteResult, { kind: "unconfirmed" }>["cause"]): LocalFilterWriteResult {
-        ownerState.claimConfirmation = "unconfirmed"
-        deactivate("stopped")
+        owner.ownerState.claimConfirmation = "unconfirmed"
+        owner.deactivate("stopped")
         return { kind: "unconfirmed", cause }
       }
       try {
-        await guardedLocal.set(items)
+        await owner.guardedLocal.set(items)
       } catch (error) {
         uncertain({ kind: "readback" })
         throw error
       }
       try {
-        const confirmed = await guardedLocal.get(null)
-        if (disposed()) return uncertain({ kind: "authority" })
+        const confirmed = await owner.guardedLocal.get(null)
+        if (owner.disposed()) return uncertain({ kind: "authority" })
         if (!isJsonObject(confirmed) || !sameSyncJson(expected, confirmed)) return uncertain({ kind: "readback" })
       } catch (error) {
         return uncertain({ kind: "read-failed", error })
       }
-      emitView({ kind: "filter-changed", source: "local", acct: change.acct, playlist: change.playlist })
+      owner.emitView({ kind: "filter-changed", source: "local", acct: change.acct, playlist: change.playlist })
       if (device.syncOn) {
-        ownerState.quietUntil = deps.syncClock.now() + 2000
+        owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
         const gate = history && decodeSyncState(history.raw).opaqueWrite?.gate
-        if (!gate || ownerState.observedGate !== undefined) commands.receive.arm(Math.max(ownerState.quietUntil, mutationPace.nextInvocation), event)
+        if (!gate || owner.ownerState.observedGate !== undefined) owner.commands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
       }
       return ok
     }
   }
   const writer: Pick<LocalFilterWriter, "change" | "changeFilterChannel" | "removeKeptFilters" | "refreshChannelLabels"> = {
     async change(origin, change) {
-      if (ownerState.lifetime.kind === "disposed") throw new Error("Writer disposed")
-      if (ownerState.initialization !== "ok") return { kind: "unavailable", reason: ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
-      if (ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
+      if (owner.ownerState.lifetime.kind === "disposed") throw new Error("Writer disposed")
+      if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
+      if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
       if (origin.kind !== "ui" || origin.incognito !== false || !Number.isInteger(origin.windowId) || origin.windowId < 0) {
         return { kind: "result", result: { refused: "private" } }
       }
-      const at = deps.now()
-      const event = commands.flush.ingress("edit")
+      const at = owner.deps.now()
+      const event = owner.commands.flush.ingress("edit")
       const requested: LocalFilterChange = { ...change, desired: { ...change.desired } }
-      return enqueue(() => execute(settingEdit(requested), at, event))
+      return owner.enqueue(() => execute(settingEdit(requested), at, event))
     },
     async changeFilterChannel(origin, change) {
-      if (ownerState.lifetime.kind === "disposed") throw new Error("Writer disposed")
-      if (ownerState.initialization !== "ok") return { kind: "unavailable", reason: ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
-      if (ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
+      if (owner.ownerState.lifetime.kind === "disposed") throw new Error("Writer disposed")
+      if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
+      if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
       if (origin.kind !== "ui" || origin.incognito !== false || !Number.isInteger(origin.windowId) || origin.windowId < 0) {
         return { kind: "result", result: { refused: "private" } }
       }
       if (!filterChannelChange(change)) return { kind: "result", result: { refused: "invalid" } }
-      const at = deps.now()
-      const event = commands.flush.ingress("edit")
+      const at = owner.deps.now()
+      const event = owner.commands.flush.ingress("edit")
       const requested = structuredClone(change)
-      return enqueue(() => execute(channelEdit(requested), at, event))
+      return owner.enqueue(() => execute(channelEdit(requested), at, event))
     },
     async removeKeptFilters(origin) {
-      if (ownerState.lifetime.kind === "disposed") throw new Error("Writer disposed")
-      if (ownerState.initialization !== "ok") return { kind: "unavailable", reason: ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
-      if (ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
+      if (owner.ownerState.lifetime.kind === "disposed") throw new Error("Writer disposed")
+      if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
+      if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
       if (origin.kind !== "ui" || origin.incognito !== false || !Number.isInteger(origin.windowId) || origin.windowId < 0) {
         return { kind: "result", result: { refused: "private" } }
       }
-      const event = commands.flush.ingress("edit")
-      return enqueue(() => removeKeptFiltersInLane(event))
+      const event = owner.commands.flush.ingress("edit")
+      return owner.enqueue(() => removeKeptFiltersInLane(event))
     },
     async refreshChannelLabels(request) {
-      if (ownerState.lifetime.kind === "disposed") throw new Error("Writer disposed")
+      if (owner.ownerState.lifetime.kind === "disposed") throw new Error("Writer disposed")
       if (!isJsonObject(request) || !isAccountKey(request.acct) || typeof request.private !== "boolean" || !channelLabel(request.channel)) return { kind: "refused", reason: "invalid" }
       if (request.private) return { kind: "refused", reason: "private" }
-      if (ownerState.initialization !== "ok") return { kind: "unavailable", reason: ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
-      if (ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
-      const event = commands.flush.ingress("edit")
+      if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
+      if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
+      const event = owner.commands.flush.ingress("edit")
       const requested = structuredClone(request)
-      return enqueue(() => refreshLabelsInLane(requested, event))
+      return owner.enqueue(() => refreshLabelsInLane(requested, event))
     }
   }
   return { writer }

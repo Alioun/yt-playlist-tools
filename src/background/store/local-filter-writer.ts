@@ -292,27 +292,28 @@ export function createStartingLocalFilterWriter(deps: LocalFilterWriterDependenc
 
 /** Starts the owner's startup reads in the lane. */
 function startReadiness(owner: Owner) {
-  const { deps, startup, ownerState, commands, ownerAccess, local, listeners, mutationPace, enqueue, revokeViews, deactivate, disposed, agreementJson, agreementSame } = owner
+  const { startup } = owner
 
   const readiness: Promise<"ok" | "newer-layout"> = startup
-    ? enqueue(async () => {
+    ? owner.enqueue(async () => {
         try {
-          const full = await local.get(null)
-          if (disposed()) throw new StartupReadinessError({ kind: "disposed" })
+          const full = await owner.local.get(null)
+          if (owner.disposed()) throw new StartupReadinessError({ kind: "disposed" })
           const resetArchive = classifyRetainedAuthority(full)
-          if (ownerAccess.protocolHeld && Object.hasOwn(full, receivedResetKey) && resetArchive.kind === "canonical-archive") return await canonicalStartup(startup, full, resetArchive.checkpoint)
-          if (ownerAccess.protocolHeld) {
-            ownerState.initialization = "consent-held"
+          if (owner.ownerAccess.protocolHeld && Object.hasOwn(full, receivedResetKey) && resetArchive.kind === "canonical-archive")
+            return await canonicalStartup(startup, full, resetArchive.checkpoint)
+          if (owner.ownerAccess.protocolHeld) {
+            owner.ownerState.initialization = "consent-held"
             throw new StartupReadinessError({ kind: "consent-held", work: isJsonObject(full) ? classifyConsentWork(full) : [] })
           }
           const archived = classifyRetainedAuthority(full)
           if (archived.kind === "canonical-archive") return await canonicalStartup(startup, full, archived.checkpoint)
-          if (ownerAccess.pending("feature", "key")) {
-            ownerState.initialization = "consent-held"
+          if (owner.ownerAccess.pending("feature", "key")) {
+            owner.ownerState.initialization = "consent-held"
             throw new StartupReadinessError({ kind: "consent-held", work: isJsonObject(full) ? classifyConsentWork(full) : [] })
           }
           if (Object.hasOwn(full, receivedResetKey)) {
-            const reset = await commands.receive.receiveResetInLane()
+            const reset = await owner.commands.receive.receiveResetInLane()
             if (reset.kind === "reset-held") throw new StartupReadinessError(reset)
           }
           if (Object.hasOwn(full, pendingSyncJoinKey)) {
@@ -325,10 +326,10 @@ function startReadiness(owner: Owner) {
                 Object.keys(header.source).some(name => name.startsWith("account:") || ["savedAccountKeys", "sessionConsent", "sessionGeneration", "legacyClaimed"].includes(name)) ||
                 (typeof full.schema === "number" && full.schema > STORAGE_SCHEMA_VERSION)
               ) {
-                ownerState.initialization = "pending-join"
+                owner.ownerState.initialization = "pending-join"
                 throw new StartupReadinessError({ kind: "pending-join", observation: "invalid" })
               }
-              ownerState.initialization = "pending-join"
+              owner.ownerState.initialization = "pending-join"
               throw new StartupReadinessError({
                 kind: "pending-join",
                 observation: check.kind === "valid" ? (check.checkpoint.phase === "off" ? "invalid" : check.checkpoint.phase) : check.kind === "newer-version" ? "newer-version" : "invalid"
@@ -336,9 +337,9 @@ function startReadiness(owner: Owner) {
             }
           }
           const retained = await executeInterimRetention({
-            local: local,
+            local: owner.local,
             snapshot: () => startup.readInterimSnapshot(),
-            isStopped: disposed,
+            isStopped: owner.disposed,
             context: initial => {
               const context = startup.context
               const paths = new Set(["doc:settings"])
@@ -364,24 +365,24 @@ function startReadiness(owner: Owner) {
               }
             }
           })
-          if (disposed()) throw new StartupReadinessError({ kind: "disposed" })
+          if (owner.disposed()) throw new StartupReadinessError({ kind: "disposed" })
           if (retained.kind === "failed" && retained.stage === "snapshot") throw retained.error
           if (retained.kind === "newer-layout") {
-            ownerState.initialization = "newer-layout"
+            owner.ownerState.initialization = "newer-layout"
             return "newer-layout"
           }
           if (retained.kind !== "not-interim") {
-            ownerState.interimResult = retained
-            ownerState.initialization = "interim-held"
-            deactivate("stopped")
-            listeners.clear()
-            revokeViews()
+            owner.ownerState.interimResult = retained
+            owner.ownerState.initialization = "interim-held"
+            owner.deactivate("stopped")
+            owner.listeners.clear()
+            owner.revokeViews()
             throw new StartupReadinessError({ kind: "interim-held", result: retained })
           }
           let classified = false
           const result = await executeLegacyStartup({
-            local: local,
-            isStopped: () => disposed() || ownerAccess.protocolHeld,
+            local: owner.local,
+            isStopped: () => owner.disposed() || owner.ownerAccess.protocolHeld,
             host: {
               ...startup,
               async readSnapshot() {
@@ -389,7 +390,7 @@ function startReadiness(owner: Owner) {
                 if (!classified) {
                   classified = true
                   const plan = planLegacyStartup(current, startup.context)
-                  ownerState.agreementContext =
+                  owner.ownerState.agreementContext =
                     plan.kind === "upgrade" || plan.kind === "resume"
                       ? "upgrade-note"
                       : plan.kind === "fresh" ||
@@ -405,22 +406,23 @@ function startReadiness(owner: Owner) {
               }
             }
           })
-          if (disposed()) throw new StartupReadinessError({ kind: "disposed" })
+          if (owner.disposed()) throw new StartupReadinessError({ kind: "disposed" })
           if (result.kind !== "ok" && result.kind !== "newer-layout") throw new StartupReadinessError(result)
           if (result.kind === "ok") {
-            const completion = await commands.removal.completePendingRemoval()
-            if (ownerState.interimResult) throw new StartupReadinessError({ kind: "interim-held", result: ownerState.interimResult })
+            const completion = await owner.commands.removal.completePendingRemoval()
+            if (owner.ownerState.interimResult) throw new StartupReadinessError({ kind: "interim-held", result: owner.ownerState.interimResult })
             if ("stage" in completion || completion.kind === "result" || completion.kind === "unavailable") throw new StartupReadinessError({ kind: "pending-removal", result: completion })
-            if (!deps.syncMutationPace) {
-              mutationPace.lastMonotonic = deps.syncClock.now()
-              mutationPace.nextInvocation = mutationPace.lastMonotonic + 5000
-              mutationPace.invalid = !Number.isFinite(mutationPace.lastMonotonic) || mutationPace.lastMonotonic < 0 || mutationPace.nextInvocation > Number.MAX_SAFE_INTEGER
+            if (!owner.deps.syncMutationPace) {
+              owner.mutationPace.lastMonotonic = owner.deps.syncClock.now()
+              owner.mutationPace.nextInvocation = owner.mutationPace.lastMonotonic + 5000
+              owner.mutationPace.invalid = !Number.isFinite(owner.mutationPace.lastMonotonic) || owner.mutationPace.lastMonotonic < 0 || owner.mutationPace.nextInvocation > Number.MAX_SAFE_INTEGER
             }
           }
-          ownerState.initialization = result.kind
+          owner.ownerState.initialization = result.kind
           return result.kind
         } catch (error) {
-          if (ownerState.initialization !== "interim-held" && ownerState.initialization !== "pending-join" && ownerState.initialization !== "consent-held") ownerState.initialization = "failed"
+          if (owner.ownerState.initialization !== "interim-held" && owner.ownerState.initialization !== "pending-join" && owner.ownerState.initialization !== "consent-held")
+            owner.ownerState.initialization = "failed"
           throw error
         }
       })
@@ -430,76 +432,76 @@ function startReadiness(owner: Owner) {
   async function canonicalStartup(host: StoreStartupHost, full: Readonly<Record<string, unknown>>, checkpoint: Snapshot<RetainedCanonicalAuthorityV5>): Promise<"ok" | "newer-layout"> {
     const handoff = checkpoint.handoff,
       original = archiveRetained(checkpoint.archive),
-      authorityHost = deps.canonicalAuthority ?? { kind: "unavailable" }
-    async function hold(owner: "authority-host" | "controller" | "stale", capability?: CanonicalOwnerCapability): Promise<never> {
+      authorityHost = owner.deps.canonicalAuthority ?? { kind: "unavailable" }
+    async function hold(holder: "authority-host" | "controller" | "stale", capability?: CanonicalOwnerCapability): Promise<never> {
       if (capability) {
-        commands.authority.ownedCapabilities.splice(commands.authority.ownedCapabilities.indexOf(capability), 1)
+        owner.commands.authority.ownedCapabilities.splice(owner.commands.authority.ownedCapabilities.indexOf(capability), 1)
         await capability.release()
       }
-      ownerState.interimResult = { kind: "canonical-authority", checkpoint, owner }
-      ownerState.initialization = "interim-held"
-      deactivate("stopped")
-      listeners.clear()
-      revokeViews()
-      throw new StartupReadinessError({ kind: "interim-held", result: ownerState.interimResult })
+      owner.ownerState.interimResult = { kind: "canonical-authority", checkpoint, owner: holder }
+      owner.ownerState.initialization = "interim-held"
+      owner.deactivate("stopped")
+      owner.listeners.clear()
+      owner.revokeViews()
+      throw new StartupReadinessError({ kind: "interim-held", result: owner.ownerState.interimResult })
     }
     if (authorityHost.kind !== "fixture") return hold("authority-host")
-    if (disposed() || (ownerAccess.protocolHeld && !Object.hasOwn(full, receivedResetKey))) throw new StartupReadinessError({ kind: "disposed" })
-    const epoch = await authorityHost.observeSource({ source: agreementJson(original.source) })
-    if (disposed()) throw new StartupReadinessError({ kind: "disposed" })
+    if (owner.disposed() || (owner.ownerAccess.protocolHeld && !Object.hasOwn(full, receivedResetKey))) throw new StartupReadinessError({ kind: "disposed" })
+    const epoch = await authorityHost.observeSource({ source: owner.agreementJson(original.source) })
+    if (owner.disposed()) throw new StartupReadinessError({ kind: "disposed" })
     if (epoch.kind !== "source-epoch" || epoch.sourceEpoch !== handoff.sourceEpoch) return hold("authority-host")
     const acquired = await authorityHost.acquire({ handoffId: handoff.handoffId, sourceEpoch: handoff.sourceEpoch })
     if (acquired.kind !== "exclusive") return hold("controller")
     const owned = acquired.capability
-    commands.authority.ownedCapabilities.push(owned)
-    if (disposed()) throw new StartupReadinessError({ kind: "disposed" })
-    const second = await local.get(null),
+    owner.commands.authority.ownedCapabilities.push(owned)
+    if (owner.disposed()) throw new StartupReadinessError({ kind: "disposed" })
+    const second = await owner.local.get(null),
       raw = await host.readInterimSnapshot()
-    if (disposed()) throw new StartupReadinessError({ kind: "disposed" })
+    if (owner.disposed()) throw new StartupReadinessError({ kind: "disposed" })
     const selected = (keep: (key: string) => boolean) => Object.fromEntries(Object.entries(second).filter(([key]) => keep(key)))
     if (
       !isJsonObject(second) ||
       !isJsonValue(raw) ||
-      !agreementSame(second[interimConversionKey], full[interimConversionKey]) ||
+      !owner.agreementSame(second[interimConversionKey], full[interimConversionKey]) ||
       !coversArchivedSource(second, checkpoint) ||
-      !agreementSame(selected(isInterimSourceKey), raw.source) ||
-      !agreementSame(selected(isInterimCanonicalKey), raw.canonical) ||
-      !agreementSame({ kind: "present", value: second[interimConversionKey] }, raw.checkpoint) ||
-      !agreementSame(original.historicalAuthorization, raw.historicalAuthorization) ||
-      !agreementSame(original.priorCredentialPresence, raw.priorCredentialPresence)
+      !owner.agreementSame(selected(isInterimSourceKey), raw.source) ||
+      !owner.agreementSame(selected(isInterimCanonicalKey), raw.canonical) ||
+      !owner.agreementSame({ kind: "present", value: second[interimConversionKey] }, raw.checkpoint) ||
+      !owner.agreementSame(original.historicalAuthorization, raw.historicalAuthorization) ||
+      !owner.agreementSame(original.priorCredentialPresence, raw.priorCredentialPresence)
     )
       return hold("stale", owned)
-    if ((await owned.assertCurrent()) !== "current" || disposed()) return hold("controller", owned)
-    ownerState.canonical = { kind: "active", capability: owned, record: agreementJson(second[interimConversionKey]), checkpoint, keys: archivedKeys(checkpoint) }
-    if (ownerAccess.protocolHeld || ownerAccess.pending("feature", "key")) {
-      ownerState.initialization = "consent-held"
+    if ((await owned.assertCurrent()) !== "current" || owner.disposed()) return hold("controller", owned)
+    owner.ownerState.canonical = { kind: "active", capability: owned, record: owner.agreementJson(second[interimConversionKey]), checkpoint, keys: archivedKeys(checkpoint) }
+    if (owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("feature", "key")) {
+      owner.ownerState.initialization = "consent-held"
       throw new StartupReadinessError({ kind: "consent-held", work: classifyConsentWork(second) })
     }
     const join = readSyncJoinCheckpoint(second[pendingSyncJoinKey])
     if (join.kind !== "absent" && !(join.kind === "valid" && join.checkpoint.phase === "off")) {
-      ownerState.initialization = "pending-join"
+      owner.ownerState.initialization = "pending-join"
       throw new StartupReadinessError({
         kind: "pending-join",
         observation: join.kind === "valid" ? (join.checkpoint.phase === "off" ? "invalid" : join.checkpoint.phase) : join.kind === "newer-version" ? "newer-version" : "invalid"
       })
     }
     if (typeof second.schema === "number" && second.schema > STORAGE_SCHEMA_VERSION) {
-      ownerState.initialization = "newer-layout"
+      owner.ownerState.initialization = "newer-layout"
       return "newer-layout"
     }
     if (Object.hasOwn(second, receivedResetKey)) {
-      const reset = await commands.receive.receiveResetInLane()
+      const reset = await owner.commands.receive.receiveResetInLane()
       if (reset.kind === "reset-held") throw new StartupReadinessError(reset)
     }
-    const completion = await commands.removal.completePendingRemoval()
+    const completion = await owner.commands.removal.completePendingRemoval()
     if ("stage" in completion || completion.kind === "result" || completion.kind === "unavailable") throw new StartupReadinessError({ kind: "pending-removal", result: completion })
-    if (ownerState.canonical.kind !== "active" || disposed()) throw new StartupReadinessError({ kind: "disposed" })
-    if (!deps.syncMutationPace) {
-      mutationPace.lastMonotonic = deps.syncClock.now()
-      mutationPace.nextInvocation = mutationPace.lastMonotonic + 5000
-      mutationPace.invalid = !Number.isFinite(mutationPace.lastMonotonic) || mutationPace.lastMonotonic < 0 || mutationPace.nextInvocation > Number.MAX_SAFE_INTEGER
+    if (owner.ownerState.canonical.kind !== "active" || owner.disposed()) throw new StartupReadinessError({ kind: "disposed" })
+    if (!owner.deps.syncMutationPace) {
+      owner.mutationPace.lastMonotonic = owner.deps.syncClock.now()
+      owner.mutationPace.nextInvocation = owner.mutationPace.lastMonotonic + 5000
+      owner.mutationPace.invalid = !Number.isFinite(owner.mutationPace.lastMonotonic) || owner.mutationPace.lastMonotonic < 0 || owner.mutationPace.nextInvocation > Number.MAX_SAFE_INTEGER
     }
-    if (!ownerAccess.protocolHeld && !disposed()) ownerState.initialization = "ok"
+    if (!owner.ownerAccess.protocolHeld && !owner.disposed()) owner.ownerState.initialization = "ok"
     return "ok"
   }
   return readiness
