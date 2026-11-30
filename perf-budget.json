@@ -125,9 +125,9 @@
     },
     {
       "row": "background",
-      "kb": 231.71,
+      "kb": 232.09,
       "since": "2026-11-30",
-      "why": "The local filter writer runs as one coordinator and 13 command modules instead of one 6,000-line closure. Each module takes the coordinator's shared services and state by property name, and the minifier keeps property names where it shortened the closure's local names. Those destructures, the shared-state reads and the calls between modules add about 2.1 KB."
+      "why": "The local filter writer runs as one coordinator and 13 command modules instead of one 6,000-line closure. Each module takes the coordinator's shared services and state by property name, and the minifier keeps property names where it shortened the closure's local names. Those destructures, the shared-state reads and the calls between modules add about 2.1 KB. Every Settings edit cuts shortcut labels in the shared executor, the session memory lists Recent adds undo handles, and page features start from the last view while the store opens."
     }
   ]
 }
