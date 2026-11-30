@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte"
 import userEvent from "@testing-library/user-event"
 import { englishI18n } from "../../../tools/fixtures/localization/scripted"
 import { defaultSettings } from "../../shared/model"
@@ -48,7 +48,11 @@ test("recording shows Press keys, saves the pressed key at once and shows it as 
   await key("keyup", "y", "KeyY", { altKey: true })
   expect(sent).toHaveLength(1)
   expect(sent[0]).toMatchObject({ kind: "key", target: { kind: "undo" }, key: { code: "KeyY", alt: true } })
-  expect(await screen.findByText("Alt+Y")).toBeTruthy()
+  const record = screen.getByRole("button", { name: "Record Undo key" })
+  await waitFor(() => expect(record.textContent).toBe("Alt+Y"))
+  expect([...record.querySelectorAll("kbd")].map(cap => cap.textContent)).toEqual(["Alt", "Y"])
+  expect(record.getAttribute("aria-describedby")).toBeTruthy()
+  expect(document.getElementById(record.getAttribute("aria-describedby")!)?.textContent).toBe("Alt+Y")
 })
 
 test("a refused press keeps it recording with the reason, and Esc keeps the old key", async () => {
@@ -57,7 +61,7 @@ test("a refused press keeps it recording with the reason, and Esc keeps the old 
   await press("Enter", "Enter")
   expect(await screen.findByText("Enter and Space can't be used alone, because they press buttons.")).toBeTruthy()
   await press("Escape", "Escape")
-  expect(await screen.findByText("Alt+U")).toBeTruthy()
+  await waitFor(() => expect(screen.getByRole("button", { name: "Record Undo key" }).textContent).toBe("Alt+U"))
   expect(sent).toEqual([])
 })
 
@@ -66,4 +70,22 @@ test("Clear asks for no key, and a refused save says why", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Clear Undo key" }))
   expect(await screen.findByText("Settings sync is full. Free some space, then try again.")).toBeTruthy()
   expect(screen.getByRole("button", { name: "Record Undo key" }).textContent).toBe("Alt+U")
+})
+
+test("each key part is a cap whose joined text is the label, on every OS", () => {
+  for (const [os, label, caps] of [
+    ["windows", "Alt+U", ["Alt", "U"]],
+    ["macos", "⌥U", ["⌥", "U"]]
+  ] as const) {
+    const controller = createKeyRecorderController({
+      target: { kind: "undo" },
+      platform: { browser: "chrome", os },
+      text,
+      commands: { read: async () => ({ kind: "available", keys: [] }) },
+      settings: defaultSettings,
+      send: async change => ({ kind: "confirmed", change, status: "changed" })
+    })
+    expect({ label: controller.view().label, caps: controller.view().caps }).toEqual({ label, caps })
+    controller.dispose()
+  }
 })
