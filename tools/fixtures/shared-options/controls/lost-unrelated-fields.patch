@@ -1,6 +1,6 @@
 --- a/src/background/store/settings-edit.ts
 +++ b/src/background/store/settings-edit.ts
-@@ -275,5 +275,6 @@
+@@ -253,5 +253,6 @@
        return { kind: "invalid", reason: "invalid-option" }
      }
    }

@@ -720,13 +720,13 @@
       "path": "src/site/core/items-music.ts",
       "sourceIdentity": {
         "mode": "100644",
-        "bytes": 20991,
-        "sha256": "8d266e0b9e65c3db41896f1f4ccc658b37ed5e8a81ca4d27b2726dfa2427beed",
-        "gitBlob": "55cc3707d3878f35eabebe1464e87cb877f3b713"
+        "bytes": 22787,
+        "sha256": "12349720edb5bd1e68b3a66f0f3102554f45793c18882e022c6cbd97fa9423e6",
+        "gitBlob": "9e68b73dac1005d8b1e5f0f7db7b090424ec101c"
       },
       "edits": [
         {
-          "before": "          return { kind: \"unsupported-item\", target, item, action, message }",
+          "before": "          return { kind: \"unsupported-item\", target, item, action, reason }",
           "after": "          const alternative = await this.options.page.run({ job: { kind: \"nowPlaying\" } })\n          return alternative.ok && alternative.data !== null ? { kind: \"current-song\", song: alternative.data, queueDisposition: \"insert-copy\" }\n            : isMusicAdFailure(alternative) ? { kind: \"ad-playing\", evidence: alternative.detail.evidence }\n            : { kind: \"unavailable\", failure: alternative.ok ? unavailable : alternative }"
         }
       ],
@@ -951,7 +951,7 @@
         "-t",
         "unsupported albums playlists and artists retain ItemInfo and never fall back"
       ],
-      "mutantByteSha256": "792b54d3f10d87fd9426a6060dd49e92608e5c55163fb22876be3ccd26c9dba6"
+      "mutantByteSha256": "ba09a460ac450de53944eedcdb759eed33477a22b6afb15b3381ab6b9f853d01"
     },
     {
       "name": "stale-async-identity",
@@ -1907,12 +1907,12 @@
     },
     {
       "name": "www-watch-ad-identity",
-      "path": "src/page/gateway.ts",
+      "path": "src/page/read-gateway.ts",
       "sourceIdentity": {
         "mode": "100644",
-        "bytes": 22136,
-        "sha256": "8a5f892f6dffc4833a17f0e8fb0a7f5ce3ab25db3f69c454e9043a5bc9f648ef",
-        "gitBlob": "84730501b1e485136a10a819183b937ad0a2b384"
+        "bytes": 16445,
+        "sha256": "93821e446c997178380e04fd51fb69ead2a9b327f4cef1ee9d64622a1e30e1c2",
+        "gitBlob": "d7c99b211a30fb45878e9f80e49e6b7d56b80db9"
       },
       "edits": [
         {
@@ -2141,16 +2141,16 @@
         "-t",
         "watch ad player identity cannot replace the navigation content video"
       ],
-      "mutantByteSha256": "f537b89e2ad6418978ec0de0acc166efe4eb7bccfa4248ade24d2fd18e9b3d55"
+      "mutantByteSha256": "46cafa79ba33c725c7ff6e032bdc893fd27a8dfbbaf94db5622a824fa66a60e8"
     },
     {
       "name": "www-unconfirmed-miniplayer",
-      "path": "src/page/gateway.ts",
+      "path": "src/page/read-gateway.ts",
       "sourceIdentity": {
         "mode": "100644",
-        "bytes": 22136,
-        "sha256": "8a5f892f6dffc4833a17f0e8fb0a7f5ce3ab25db3f69c454e9043a5bc9f648ef",
-        "gitBlob": "84730501b1e485136a10a819183b937ad0a2b384"
+        "bytes": 16445,
+        "sha256": "93821e446c997178380e04fd51fb69ead2a9b327f4cef1ee9d64622a1e30e1c2",
+        "gitBlob": "d7c99b211a30fb45878e9f80e49e6b7d56b80db9"
       },
       "edits": [
         {
@@ -2379,21 +2379,21 @@
         "-t",
         "an unconfirmed home player does not become the current miniplayer"
       ],
-      "mutantByteSha256": "a63eedf406cc58c965acf6f2860a6a88f583e2b3d6a3f09587d1f96855f9e57a"
+      "mutantByteSha256": "41a1ea42f525f8e2c006d42e13207dee498c4f9efac0e5a16a3637913f8940ab"
     },
     {
       "name": "www-shorts-ad",
-      "path": "src/page/gateway.ts",
+      "path": "src/page/read-gateway.ts",
       "sourceIdentity": {
         "mode": "100644",
-        "bytes": 22136,
-        "sha256": "8a5f892f6dffc4833a17f0e8fb0a7f5ce3ab25db3f69c454e9043a5bc9f648ef",
-        "gitBlob": "84730501b1e485136a10a819183b937ad0a2b384"
+        "bytes": 16445,
+        "sha256": "93821e446c997178380e04fd51fb69ead2a9b327f4cef1ee9d64622a1e30e1c2",
+        "gitBlob": "d7c99b211a30fb45878e9f80e49e6b7d56b80db9"
       },
       "edits": [
         {
-          "before": "      field(raw, \"presentingPlayerType\") === 2 || player === \"shorts\" && nav?.ad === true\n    if (ad) {",
-          "after": "      field(raw, \"presentingPlayerType\") === 2\n    if (ad) {"
+          "before": "    const ad = field(raw, \"adShowing\") === true || field(raw, \"adActive\") === true || field(raw, \"presentingPlayerType\") === 2 || (player === \"shorts\" && nav?.ad === true)\n    if (ad) {",
+          "after": "    const ad = field(raw, \"adShowing\") === true || field(raw, \"adActive\") === true || field(raw, \"presentingPlayerType\") === 2\n    if (ad) {"
         }
       ],
       "test": "a Shorts ad navigation is not a content Short",
@@ -2617,7 +2617,7 @@
         "-t",
         "a Shorts ad navigation is not a content Short"
       ],
-      "mutantByteSha256": "970047f4a532ce1e1f4d84f9506e297629be8ae4a4f7cda7c36d679581e02dad"
+      "mutantByteSha256": "723c4c9764f6c1221fd647fccc7214681a299924c4b95c933f076d789af2c3ed"
     },
     {
       "name": "pointer-keys--unconditional tracking",
@@ -6679,12 +6679,12 @@
     },
     {
       "name": "positive-ad-reported-as-unrecognised-route",
-      "path": "src/page/gateway.ts",
+      "path": "src/page/read-gateway.ts",
       "sourceIdentity": {
         "mode": "100644",
-        "bytes": 22136,
-        "sha256": "8a5f892f6dffc4833a17f0e8fb0a7f5ce3ab25db3f69c454e9043a5bc9f648ef",
-        "gitBlob": "84730501b1e485136a10a819183b937ad0a2b384"
+        "bytes": 16445,
+        "sha256": "93821e446c997178380e04fd51fb69ead2a9b327f4cef1ee9d64622a1e30e1c2",
+        "gitBlob": "d7c99b211a30fb45878e9f80e49e6b7d56b80db9"
       },
       "edits": [
         {
@@ -6895,16 +6895,16 @@
         "-t",
         "crosses the complete wire without a route diagnosis"
       ],
-      "mutantByteSha256": "ccc04d2421f3c01099ebacc58b186f2617b2b03e30f4029f19538224ffe840f1"
+      "mutantByteSha256": "c7100990a120b4c35df1d24a61dab121a0cedaa8098ff5ae14719babb3120f49"
     },
     {
       "name": "malformed-playback-diagnosis-suppressed",
-      "path": "src/page/gateway.ts",
+      "path": "src/page/read-gateway.ts",
       "sourceIdentity": {
         "mode": "100644",
-        "bytes": 22136,
-        "sha256": "8a5f892f6dffc4833a17f0e8fb0a7f5ce3ab25db3f69c454e9043a5bc9f648ef",
-        "gitBlob": "84730501b1e485136a10a819183b937ad0a2b384"
+        "bytes": 16445,
+        "sha256": "93821e446c997178380e04fd51fb69ead2a9b327f4cef1ee9d64622a1e30e1c2",
+        "gitBlob": "d7c99b211a30fb45878e9f80e49e6b7d56b80db9"
       },
       "edits": [
         {
@@ -7115,7 +7115,7 @@
         "-t",
         "malformed and conflicting raw playback remains unavailable with route evidence"
       ],
-      "mutantByteSha256": "752c43ddd61cd3a848954a39fb1943c87b41d70ad533333dd0109cce2fd576e9"
+      "mutantByteSha256": "a648bf327aba2db8315671c459665e4a980e638d46613b9d1696638cdd10a30b"
     },
     {
       "name": "success-schema-ad-shape-admitted",

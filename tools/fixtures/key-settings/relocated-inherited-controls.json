@@ -4,18 +4,18 @@
     {
       "id": "owner-services-reconciliation-bookkeeping-event-noise",
       "original": "tools/fixtures/owner-services-reconciliation/controls/bookkeeping-event-noise.patch",
-      "originalPatchSha256": "5f9698e7ad99fe653c2929b64a034d263546cb3a38666e5c25b71394eecf67d3",
-      "target": "src/background/store/local-filter-writer.ts",
+      "originalPatchSha256": "f2eca5a458f0b8149b990fbcbef2c07fd33701e6316ec878e3907985be6f0e40",
+      "target": "src/background/store/owner-accounts.ts",
       "patch": "relocated/inherited-controls/owner-services-reconciliation-bookkeeping-event-noise.patch",
-      "baseSha256": "1d0b1e3903328437f16e41f1f29e78cf592f6a2e8138571eccf88876e7ba3402",
-      "mutatedSha256": "28de348aaa5f2c2e1b06d34fc66438c22b0a0561246246b13bf76c10b8353900",
+      "baseSha256": "ce87a8300b93f7abf7e797dfe98eff06353a3e318256e05781659acfc65146e3",
+      "mutatedSha256": "b465e9e7e32c874db2c929f1adddf324cade2d950db61a7bbe0db58ece08ea16",
       "mode": "100644",
       "anchors": [
         {
           "before": "          return { kind: \"unconfirmed\", write }\n        }\n      }\n      saved.consumed = true\n      const checkedAt = due ? request.at : state.checkedAt\n      if (checkedAt === null) return { kind: \"refused\", reason: \"invalid\" }\n",
-          "after": "          return { kind: \"unconfirmed\", write }\n        }\n      }\n      emit({ kind: \"setup-changed\", source: \"local\", acct: request.acct })\n      saved.consumed = true\n      const checkedAt = due ? request.at : state.checkedAt\n      if (checkedAt === null) return { kind: \"refused\", reason: \"invalid\" }\n",
+          "after": "          return { kind: \"unconfirmed\", write }\n        }\n      }\n      owner.emit({ kind: \"setup-changed\", source: \"local\", acct: request.acct })\n      saved.consumed = true\n      const checkedAt = due ? request.at : state.checkedAt\n      if (checkedAt === null) return { kind: \"refused\", reason: \"invalid\" }\n",
           "occurrence": 1,
-          "line": 1931
+          "line": 214
         }
       ],
       "namedAssertion": "reservation and unchanged labels publish no document events and preserve raw cache",
@@ -51,18 +51,18 @@
     {
       "id": "owner-services-reconciliation-checking-writes",
       "original": "tools/fixtures/owner-services-reconciliation/controls/checking-writes.patch",
-      "originalPatchSha256": "9a1979731229a815ebd75767f7ee9712e3635268aec6cc9817303a23c2895a71",
-      "target": "src/background/store/local-filter-writer.ts",
+      "originalPatchSha256": "167385098d1ea75ea7cbe1eae0c9d9a392ef590cdeff55c5f4ec13a558927394",
+      "target": "src/background/store/owner-settings.ts",
       "patch": "relocated/inherited-controls/owner-services-reconciliation-checking-writes.patch",
-      "baseSha256": "1d0b1e3903328437f16e41f1f29e78cf592f6a2e8138571eccf88876e7ba3402",
-      "mutatedSha256": "409928c4b653beaafb5be2ac90cb4791a2a6d086d1a7897eb9b1fed9105bfc07",
+      "baseSha256": "4429de64cbb0716731c41b8eb54d17320976f1274387b5420f0ade4967b60e5f",
+      "mutatedSha256": "b43062c7851ab41222f27f71dec675d1b9ccb1e9adc74d0cbdceaeb2816ac6e3",
       "mode": "100644",
       "anchors": [
         {
-          "before": "      return enqueue(async () => {\n        const plan = checkSettingsFile(window, text, settingsFileUnavailable())\n        if (plan.kind !== \"import-plan\") return plan\n        const current = await readSettingsFileInLane()\n        return current.kind === \"source\" ? plan : current\n      })\n",
-          "after": "      return enqueue(async () => {\n        const plan = checkSettingsFile(window, text, settingsFileUnavailable())\n        if (plan.kind !== \"import-plan\") return plan\n        await removalLocal.set({ \"reconciliation-check\": true })\n        const current = await readSettingsFileInLane()\n        return current.kind === \"source\" ? plan : current\n      })\n",
+          "before": "      return owner.enqueue(async () => {\n        const plan = checkSettingsFile(window, text, settingsFileUnavailable())\n        if (plan.kind !== \"import-plan\") return plan\n        const current = await readSettingsFileInLane()\n        return current.kind === \"source\" ? plan : current\n      })\n",
+          "after": "      return owner.enqueue(async () => {\n        const plan = checkSettingsFile(window, text, settingsFileUnavailable())\n        if (plan.kind !== \"import-plan\") return plan\n        await owner.removalLocal.set({ \"reconciliation-check\": true })\n        const current = await readSettingsFileInLane()\n        return current.kind === \"source\" ? plan : current\n      })\n",
           "occurrence": 1,
-          "line": 3239
+          "line": 116
         }
       ],
       "namedAssertion": "checking uses fresh owner facts and never writes or publishes",
@@ -98,18 +98,18 @@
     {
       "id": "owner-services-reconciliation-lost-label-event",
       "original": "tools/fixtures/owner-services-reconciliation/controls/lost-label-event.patch",
-      "originalPatchSha256": "dcc347d3397f2ea14ae3733f8dedc68a3badff2a00f280af3580e6c10576251a",
-      "target": "src/background/store/local-filter-writer.ts",
+      "originalPatchSha256": "45229f2ab03ddf15f70cb9fb1743e43633a13da3f78b1b3a89530faa8661f83c",
+      "target": "src/background/store/owner-accounts.ts",
       "patch": "relocated/inherited-controls/owner-services-reconciliation-lost-label-event.patch",
-      "baseSha256": "1d0b1e3903328437f16e41f1f29e78cf592f6a2e8138571eccf88876e7ba3402",
-      "mutatedSha256": "660a68c5cc2481dc718c3cf476b4d4b834b5f94365b13b8368265c1f452eb4df",
+      "baseSha256": "ce87a8300b93f7abf7e797dfe98eff06353a3e318256e05781659acfc65146e3",
+      "mutatedSha256": "961d292c489a19e75608e790135a6606bac83cb7be89808da5a6c38f2f638ba3",
       "mode": "100644",
       "anchors": [
         {
-          "before": "      deactivate(\"stopped\")\n    }\n    if (result.kind === \"committed\") {\n      emit({ kind: \"setup-changed\", source: \"local\", acct: input.acct })\n      quietUntil = deps.syncClock.now() + 2000\n      if (lifetime.kind === \"active\") {\n        const arrival = clock()\n",
-          "after": "      deactivate(\"stopped\")\n    }\n    if (result.kind === \"committed\") {\n      void input.acct\n      quietUntil = deps.syncClock.now() + 2000\n      if (lifetime.kind === \"active\") {\n        const arrival = clock()\n",
+          "before": "      owner.deactivate(\"stopped\")\n    }\n    if (result.kind === \"committed\") {\n      owner.emit({ kind: \"setup-changed\", source: \"local\", acct: input.acct })\n      owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000\n      if (owner.ownerState.lifetime.kind === \"active\") {\n        const arrival = owner.commands.flush.clock()\n",
+          "after": "      owner.deactivate(\"stopped\")\n    }\n    if (result.kind === \"committed\") {\n      void input.acct\n      owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000\n      if (owner.ownerState.lifetime.kind === \"active\") {\n        const arrival = owner.commands.flush.clock()\n",
           "occurrence": 1,
-          "line": 1955
+          "line": 296
         }
       ],
       "namedAssertion": "confirmed changed labels publish exactly one current Setup event",
@@ -145,18 +145,18 @@
     {
       "id": "owner-services-reconciliation-omitted-read-freshness",
       "original": "tools/fixtures/owner-services-reconciliation/controls/omitted-read-freshness.patch",
-      "originalPatchSha256": "0f413be7cc8e419ce2e7ed4575ab6ca32076371fbefce8dec2fbc66c9fd60755",
-      "target": "src/background/store/local-filter-writer.ts",
+      "originalPatchSha256": "696314c50d136235d2c28b2d83be1479b94370944c1e0571f3b010a1aab59586",
+      "target": "src/background/store/owner-settings.ts",
       "patch": "relocated/inherited-controls/owner-services-reconciliation-omitted-read-freshness.patch",
-      "baseSha256": "1d0b1e3903328437f16e41f1f29e78cf592f6a2e8138571eccf88876e7ba3402",
-      "mutatedSha256": "cfcd5af567dd178e38d6a283168c72eb9f1de2f4003b03d244317e22f8b21cbd",
+      "baseSha256": "4429de64cbb0716731c41b8eb54d17320976f1274387b5420f0ade4967b60e5f",
+      "mutatedSha256": "10700d46330fb3419585233f3005daf7a48616b4d0c7b881465aefb893961007",
       "mode": "100644",
       "anchors": [
         {
-          "before": "      return enqueue(async () => {\n        const plan = checkSettingsFile(window, text, settingsFileUnavailable())\n        if (plan.kind !== \"import-plan\") return plan\n        const current = await readSettingsFileInLane()\n        return current.kind === \"source\" ? plan : current\n      })\n    },\n",
-          "after": "      return enqueue(async () => {\n        const plan = checkSettingsFile(window, text, settingsFileUnavailable())\n        if (plan.kind !== \"import-plan\") return plan\n        const current = await Promise.resolve<Awaited<ReturnType<SettingsFileOwner[\"exportSettings\"]>>>({ kind: \"source\", source: { kind: \"settings-file-source\", settings: { kind: \"absent\" }, accounts: [] } })\n        return current.kind === \"source\" ? plan : current\n      })\n    },\n",
+          "before": "      return owner.enqueue(async () => {\n        const plan = checkSettingsFile(window, text, settingsFileUnavailable())\n        if (plan.kind !== \"import-plan\") return plan\n        const current = await readSettingsFileInLane()\n        return current.kind === \"source\" ? plan : current\n      })\n    },\n",
+          "after": "      return owner.enqueue(async () => {\n        const plan = checkSettingsFile(window, text, settingsFileUnavailable())\n        if (plan.kind !== \"import-plan\") return plan\n        const current = await Promise.resolve<Awaited<ReturnType<SettingsFileOwner[\"exportSettings\"]>>>({ kind: \"source\", source: { kind: \"settings-file-source\", settings: { kind: \"absent\" }, accounts: [] } })\n        return current.kind === \"source\" ? plan : current\n      })\n    },\n",
           "occurrence": 1,
-          "line": 3239
+          "line": 116
         }
       ],
       "namedAssertion": "checking uses fresh owner facts and never writes or publishes",
@@ -192,18 +192,18 @@
     {
       "id": "owner-services-reconciliation-stale-label-resurrection",
       "original": "tools/fixtures/owner-services-reconciliation/controls/stale-label-resurrection.patch",
-      "originalPatchSha256": "d39f4ea8e92122535c3d262b4342c301b9aa7f9dd78c30244048165d0e564068",
-      "target": "src/background/store/local-filter-writer.ts",
+      "originalPatchSha256": "f204bbfd3fa6274b1bb82b0d310c4bd865818537669c6dd293571cf8191d2de3",
+      "target": "src/background/store/owner-accounts.ts",
       "patch": "relocated/inherited-controls/owner-services-reconciliation-stale-label-resurrection.patch",
-      "baseSha256": "1d0b1e3903328437f16e41f1f29e78cf592f6a2e8138571eccf88876e7ba3402",
-      "mutatedSha256": "663346af8e4ecfdb748e33c71902b430147069e8497c0ffcee6e5145d5811aa8",
+      "baseSha256": "ce87a8300b93f7abf7e797dfe98eff06353a3e318256e05781659acfc65146e3",
+      "mutatedSha256": "4a48ca22fda0bab81df283b4f6e5401add02e68eb4c7e1b803aa7feed0578bd0",
       "mode": "100644",
       "anchors": [
         {
-          "before": "    const result = await executeSetupEdit({ local: guardedLocal, sync, authority: records => retainedHold(records) ? { kind: \"unavailable\", reason: \"startup\" } : authority(records), repairHistory: repairedHistory, disposed, now: deps.now, generation: deps.generation, remove: runAccountRemoval }, input.acct,\n      records => {\n        const state = accountLabelState(records, input.acct)\n        return labelCaptureCurrent(capture, records) && state.kind === \"label\" && state.checkedAt === lookup.checkedAt\n          ? planAccountLabel(records, input.acct, lookup.label, label) : { kind: \"stale\", reason: \"setup\" }\n      })\n    if (result.kind === \"unconfirmed\" || result.kind === \"failed\" && result.stage === \"set\") {\n      claimConfirmation = \"unconfirmed\"\n",
-          "after": "    const result = await executeSetupEdit({ local: guardedLocal, sync, authority: records => retainedHold(records) ? { kind: \"unavailable\", reason: \"startup\" } : authority(records), repairHistory: repairedHistory, disposed, now: deps.now, generation: deps.generation, remove: runAccountRemoval }, input.acct,\n      records => {\n        const state = accountLabelState(records, input.acct)\n        return state.kind === \"label\"\n          ? planAccountLabel(records, input.acct, state.label, label) : { kind: \"stale\", reason: \"setup\" }\n      })\n    if (result.kind === \"unconfirmed\" || result.kind === \"failed\" && result.stage === \"set\") {\n      claimConfirmation = \"unconfirmed\"\n",
+          "before": "      input.acct,\n      records => {\n        const state = accountLabelState(records, input.acct)\n        return labelCaptureCurrent(capture, records) && state.kind === \"label\" && state.checkedAt === lookup.checkedAt\n          ? planAccountLabel(records, input.acct, lookup.label, label)\n          : { kind: \"stale\", reason: \"setup\" }\n      },\n      \"headroom\"\n",
+          "after": "      input.acct,\n      records => {\n        const state = accountLabelState(records, input.acct)\n        return state.kind === \"label\"\n          ? planAccountLabel(records, input.acct, state.label, label)\n          : { kind: \"stale\", reason: \"setup\" }\n      },\n      \"headroom\"\n",
           "occurrence": 1,
-          "line": 1947
+          "line": 285
         }
       ],
       "namedAssertion": "the composed owner, Accounts and actual Tabs consumer matches complete independent expectations",
@@ -239,18 +239,18 @@
     {
       "id": "settings-import-execution-ignored-startup-marker",
       "original": "tools/fixtures/settings-import-execution/controls/ignored-startup-marker.patch",
-      "originalPatchSha256": "af6ab5044f12f4aea5db656c31a1d98b44e286f322edfcb46e0944789fde8306",
-      "target": "src/background/store/local-filter-writer.ts",
+      "originalPatchSha256": "b28be5f929312f1a65d404b6b9f3c9c49471684fa3f126aa8d5966e4adf3e3df",
+      "target": "src/background/store/owner-removal.ts",
       "patch": "relocated/inherited-controls/settings-import-execution-ignored-startup-marker.patch",
-      "baseSha256": "1d0b1e3903328437f16e41f1f29e78cf592f6a2e8138571eccf88876e7ba3402",
-      "mutatedSha256": "b0174777e21f779393dd1ebb20224be03e458bd134f59c4c20f0a932e47f6e38",
+      "baseSha256": "0787734cf5255c55ce60a5335c6eb8f12e978a3c95b1d7e1ff19cfae608f0107",
+      "mutatedSha256": "bc361d294be4656e4c66ecf2992e471aee65813b7dfb8b24d83ceba8c328eb41",
       "mode": "100644",
       "anchors": [
         {
-          "before": "    let result: RemovalResult, removed: AccountKey | undefined\n    try {\n      const records = await removalLocal.get([pendingAccountRemovalKey])\n      if (importPending) {\n        const imported = await resumeImportInLane()\n        if (imported.kind !== \"idle\" && imported.kind !== \"committed\") return { kind: \"unavailable\", reason: \"stale\" }\n      }\n",
-          "after": "    let result: RemovalResult, removed: AccountKey | undefined\n    try {\n      const records = await removalLocal.get([pendingAccountRemovalKey])\n      if (false) {\n        const imported = await resumeImportInLane()\n        if (imported.kind !== \"idle\" && imported.kind !== \"committed\") return { kind: \"unavailable\", reason: \"stale\" }\n      }\n",
+          "before": "    let result: RemovalResult, removed: AccountKey | undefined\n    try {\n      const records = await owner.removalLocal.get([pendingAccountRemovalKey])\n      if (owner.ownerAccess.pending(\"import\")) {\n        const imported = await owner.resumeImportInLane()\n        if (imported.kind !== \"idle\" && imported.kind !== \"committed\") return { kind: \"unavailable\", reason: \"stale\" }\n      }\n",
+          "after": "    let result: RemovalResult, removed: AccountKey | undefined\n    try {\n      const records = await owner.removalLocal.get([pendingAccountRemovalKey])\n      if (false) {\n        const imported = await owner.resumeImportInLane()\n        if (imported.kind !== \"idle\" && imported.kind !== \"committed\") return { kind: \"unavailable\", reason: \"stale\" }\n      }\n",
           "occurrence": 1,
-          "line": 656
+          "line": 33
         }
       ],
       "namedAssertion": "retained-canonical startup resumes the same accepted import and preserves the archive",
@@ -284,18 +284,18 @@
     {
       "id": "shared-options-implicit-enablement",
       "original": "tools/fixtures/shared-options/controls/implicit-enablement.patch",
-      "originalPatchSha256": "b41a3e21af8077177bb85b6b17888dc1ff16c1bda1a4865318f97f72c383dcf9",
+      "originalPatchSha256": "a471d7f554aa454c71ff5d6472485ec418eef8507f2d86e57a1ae440dd0090fe",
       "target": "src/background/store/settings-edit.ts",
       "patch": "relocated/inherited-controls/shared-options-implicit-enablement.patch",
-      "baseSha256": "549a10b5093d5bdfa2b44489d156059dcd7ba36d439d4196cb1dfeca057370ed",
-      "mutatedSha256": "6b77866a3440e19720465a3681a5f969eadf8be30e062305771895bc883c9269",
+      "baseSha256": "380d77527b98defe0a4051f288e8a0f7703eb597a67a64a1878e8bc4b1cfdfd2",
+      "mutatedSha256": "7ddae069e16c0f8402078679e023f07a9cab38860c8b61ea17843c64832ca3bd",
       "mode": "100644",
       "anchors": [
         {
-          "before": "  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
-          "after": "  settings.musicActions.on = true\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
+          "before": "      return { kind: \"invalid\", reason: \"invalid-option\" }\n    }\n  }\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
+          "after": "      return { kind: \"invalid\", reason: \"invalid-option\" }\n    }\n  }\n  settings.musicActions.on = true\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
           "occurrence": 2,
-          "line": 235
+          "line": 253
         }
       ],
       "namedAssertion": "native stores hidden choices with the Music section and features off",
@@ -336,21 +336,15 @@
       "originalPatchSha256": "7d4c4406d788066a1ccc9effb5985cefb58e0ff0a168cb71ca3b8cc9ba3238f5",
       "target": "src/background/store/settings-edit.ts",
       "patch": "relocated/inherited-controls/shared-options-invalid-coercion.patch",
-      "baseSha256": "549a10b5093d5bdfa2b44489d156059dcd7ba36d439d4196cb1dfeca057370ed",
-      "mutatedSha256": "4c97fd808559fc62b8b6bdd77a59d1eec8341cf52fc3d796343cecbc79f288a9",
+      "baseSha256": "380d77527b98defe0a4051f288e8a0f7703eb597a67a64a1878e8bc4b1cfdfd2",
+      "mutatedSha256": "6a5ee7094b222126d59e8b0fb4d8940f6c6e61bc3a41d019f680e8225b8fddcc",
       "mode": "100644",
       "anchors": [
         {
-          "before": "    case \"autoAdd.feedback\":\n      if (typeof change.value !== \"boolean\") return { kind: \"invalid\", reason: \"invalid-option\" }",
-          "after": "    case \"autoAdd.feedback\":",
+          "before": "  let settings: Settings\n  switch (change.field) {\n    case \"autoAdd.feedback\":\n      if (typeof change.value !== \"boolean\") return { kind: \"invalid\", reason: \"invalid-option\" }\n      if (current.autoAdd.feedback === change.value) return { kind: \"unchanged\" }\n      settings = decodeSettings(current)\n      settings.autoAdd.feedback = change.value\n      break\n    case \"shortcuts.feedback\":\n      if (typeof change.value !== \"boolean\") return { kind: \"invalid\", reason: \"invalid-option\" }\n",
+          "after": "  let settings: Settings\n  switch (change.field) {\n    case \"autoAdd.feedback\":\n      if (current.autoAdd.feedback === change.value) return { kind: \"unchanged\" }\n      settings = decodeSettings(current)\n      settings.autoAdd.feedback = Boolean(change.value)\n      break\n    case \"shortcuts.feedback\":\n      if (typeof change.value !== \"boolean\") return { kind: \"invalid\", reason: \"invalid-option\" }\n",
           "occurrence": 1,
-          "line": 45
-        },
-        {
-          "before": "settings.autoAdd.feedback = change.value",
-          "after": "settings.autoAdd.feedback = Boolean(change.value)",
-          "occurrence": 1,
-          "line": 52
+          "line": 43
         }
       ],
       "namedAssertion": "owner invalid runtime field/value inputs never coerce or stamp",
@@ -394,18 +388,18 @@
     {
       "id": "shared-options-lost-unrelated-fields",
       "original": "tools/fixtures/shared-options/controls/lost-unrelated-fields.patch",
-      "originalPatchSha256": "9cae6e33c57a3055061a1c6c25999d0d3fb4f6f411c74d55409dbb7e89ef656d",
+      "originalPatchSha256": "372b5b18cf3eadbd3192468d5fae60e43cbc1810768e6e3d17147a79a2555573",
       "target": "src/background/store/settings-edit.ts",
       "patch": "relocated/inherited-controls/shared-options-lost-unrelated-fields.patch",
-      "baseSha256": "549a10b5093d5bdfa2b44489d156059dcd7ba36d439d4196cb1dfeca057370ed",
-      "mutatedSha256": "f39587f60a752ccb7e5660105e04f868bc985643bd7d6bb5cde0d43f9e7d6bf1",
+      "baseSha256": "380d77527b98defe0a4051f288e8a0f7703eb597a67a64a1878e8bc4b1cfdfd2",
+      "mutatedSha256": "3d79ac39770e6565d9a28508a61d0ed4d47eaf8f60c3d672cd4382d52bee92e6",
       "mode": "100644",
       "anchors": [
         {
-          "before": "  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
-          "after": "  Reflect.deleteProperty(settings, \"futureRoot\")\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
+          "before": "      return { kind: \"invalid\", reason: \"invalid-option\" }\n    }\n  }\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
+          "after": "      return { kind: \"invalid\", reason: \"invalid-option\" }\n    }\n  }\n  Reflect.deleteProperty(settings, \"futureRoot\")\n  return { kind: \"changed\", settings: normalizeSettingsForWrite(settings) }\n}\n",
           "occurrence": 2,
-          "line": 235
+          "line": 253
         }
       ],
       "namedAssertion": "owner confirms autoAdd.feedback and preserves the complete independent inventory",
@@ -443,18 +437,18 @@
     {
       "id": "shared-options-premature-success",
       "original": "tools/fixtures/shared-options/controls/premature-success.patch",
-      "originalPatchSha256": "a98d5be9a6128943d1d3a1a61af5daba81ce76c94e5be229673a64f8a4164b2c",
-      "target": "src/background/store/shared-setting-execution.ts",
+      "originalPatchSha256": "fbf9b06b8fd8e097d51c87b170968b251445be63326bd248c0d16e0c302c3268",
+      "target": "src/background/store/settings-transaction.ts",
       "patch": "relocated/inherited-controls/shared-options-premature-success.patch",
-      "baseSha256": "5aeb0d880ed6bc634093be3b63976f51acd2a0103708e71dde3fddefe6102515",
-      "mutatedSha256": "f80dbccb853ebccd39429ae71ade9883293198d8af01df361d819f7a730d12d4",
+      "baseSha256": "364a999878c76b11675cec1c2e1c68f0654b0e14a728b0e5fa58bb866b4fcd2d",
+      "mutatedSha256": "954272213f51fbcccbc05690eb9b6e54e75252b793c8a4a308d8b9315b7f60cc",
       "mode": "100644",
       "anchors": [
         {
-          "before": "if (!jsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items }))",
-          "after": "if (!jsonObject(confirmed))",
+          "before": "    try {\n      const confirmed = await deps.local.get([\"schema\", \"device\", \"sync\", \"doc:settings\"])\n      if (deps.disposed()) return { kind: \"unconfirmed\", cause: { kind: \"authority\" } }\n      if (!jsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items })) return { kind: \"unconfirmed\", cause: { kind: \"readback\" } }\n      return { kind: \"committed\" }\n    } catch (error) {\n      return { kind: \"unconfirmed\", cause: { kind: \"read-failed\", error } }\n",
+          "after": "    try {\n      const confirmed = await deps.local.get([\"schema\", \"device\", \"sync\", \"doc:settings\"])\n      if (deps.disposed()) return { kind: \"unconfirmed\", cause: { kind: \"authority\" } }\n      if (!jsonObject(confirmed)) return { kind: \"unconfirmed\", cause: { kind: \"readback\" } }\n      return { kind: \"committed\" }\n    } catch (error) {\n      return { kind: \"unconfirmed\", cause: { kind: \"read-failed\", error } }\n",
           "occurrence": 1,
-          "line": 99
+          "line": 110
         }
       ],
       "namedAssertion": "native ignore never substitutes a write promise for a confirmed receipt",
@@ -495,15 +489,15 @@
       "originalPatchSha256": "83edfa582e82d4597651f3916660766274ec1464a692f1a1435af7b9395813d0",
       "target": "src/background/store/settings-edit.ts",
       "patch": "relocated/inherited-controls/shared-options-wrong-field.patch",
-      "baseSha256": "549a10b5093d5bdfa2b44489d156059dcd7ba36d439d4196cb1dfeca057370ed",
-      "mutatedSha256": "809da3667abbf79ae8eee58cb2b86d63aa0c0bdd6b5da6f85dafe9cfa0af599e",
+      "baseSha256": "380d77527b98defe0a4051f288e8a0f7703eb597a67a64a1878e8bc4b1cfdfd2",
+      "mutatedSha256": "d0afaffacd8ea87e74e771a8abb757b273373f0666244bf7fbdf845b918833c7",
       "mode": "100644",
       "anchors": [
         {
-          "before": "settings.musicActions.buttons.next = change.value",
-          "after": "settings.musicActions.buttons.queue = change.value",
+          "before": "      if (typeof change.value !== \"boolean\") return { kind: \"invalid\", reason: \"invalid-option\" }\n      if (current.musicActions.buttons.next === change.value) return { kind: \"unchanged\" }\n      settings = decodeSettings(current)\n      settings.musicActions.buttons.next = change.value\n      break\n    case \"musicActions.buttons.queue\":\n      if (typeof change.value !== \"boolean\") return { kind: \"invalid\", reason: \"invalid-option\" }\n",
+          "after": "      if (typeof change.value !== \"boolean\") return { kind: \"invalid\", reason: \"invalid-option\" }\n      if (current.musicActions.buttons.next === change.value) return { kind: \"unchanged\" }\n      settings = decodeSettings(current)\n      settings.musicActions.buttons.queue = change.value\n      break\n    case \"musicActions.buttons.queue\":\n      if (typeof change.value !== \"boolean\") return { kind: \"invalid\", reason: \"invalid-option\" }\n",
           "occurrence": 1,
-          "line": 139
+          "line": 142
         }
       ],
       "namedAssertion": "native confirms musicActions.buttons.next and preserves the complete independent inventory",
@@ -541,18 +535,18 @@
     {
       "id": "view-publication-missing-sync-filter-event",
       "original": "tools/fixtures/view-publication/controls/missing-sync-filter-event.patch",
-      "originalPatchSha256": "14f31669b370b5adba2e037e441761edf5b5745931577afadb3d3e45b3ccb024",
-      "target": "src/background/store/local-filter-writer.ts",
+      "originalPatchSha256": "3a8225d9665c5165a865ff75b03b13253ffa97995836b69ee3da2c30fbc8d571",
+      "target": "src/background/store/owner-receive.ts",
       "patch": "relocated/inherited-controls/view-publication-missing-sync-filter-event.patch",
-      "baseSha256": "f269818d0bdabbbd1020b751ed3c01cd9b76e5a1f02cc5779739de90a2dfce31",
-      "mutatedSha256": "c9ffe944957a502b8f56cb6bbd447573b6d6775ead0534e03a64e9e4d7b2526a",
+      "baseSha256": "8e78268f806922a5854b77945090202e54aa9b1f19b1d0de22ef420eb28c8dc1",
+      "mutatedSha256": "b65047c8ae51f8c26d34d79ca030abca5cc30eb7038255c9d633a5da2493efc5",
       "mode": "100644",
       "anchors": [
         {
-          "before": "else emitView({ kind: \"filter-changed\", source: \"sync\", acct: key.acct, playlist: key.playlist })",
-          "after": "else void key",
+          "before": "      if (changed) {\n        if (key.kind === \"settings\") owner.emitView({ kind: \"settings-changed\", source: \"sync\" })\n        else if (key.kind === \"setup\") owner.emitView(tombstone ? { kind: \"account-removed\", source: \"sync\", acct: key.acct } : { kind: \"setup-changed\", source: \"sync\", acct: key.acct })\n        else owner.emitView({ kind: \"filter-changed\", source: \"sync\", acct: key.acct, playlist: key.playlist })\n      }\n      return { kind: \"adopted\", received }\n    } catch (error) {\n",
+          "after": "      if (changed) {\n        if (key.kind === \"settings\") owner.emitView({ kind: \"settings-changed\", source: \"sync\" })\n        else if (key.kind === \"setup\") owner.emitView(tombstone ? { kind: \"account-removed\", source: \"sync\", acct: key.acct } : { kind: \"setup-changed\", source: \"sync\", acct: key.acct })\n        else void key\n      }\n      return { kind: \"adopted\", received }\n    } catch (error) {\n",
           "occurrence": 1,
-          "line": 1602
+          "line": 490
         }
       ],
       "namedAssertion": "confirmed adopted sync Filter changes target the account and equal data generations send nothing",
@@ -580,24 +574,24 @@
     {
       "id": "view-publication-optimistic-before-readback",
       "original": "tools/fixtures/view-publication/controls/optimistic-before-readback.patch",
-      "originalPatchSha256": "c40bed7a82b4e9fde59eba0e047991bc4be464c54fcd3e9dfa0f59fe2b4c2dbd",
-      "target": "src/background/store/local-filter-writer.ts",
+      "originalPatchSha256": "cbe0bfb14339661bba7b2396b6fce654f623037622f0ff7a808db9dbcfd4b886",
+      "target": "src/background/store/owner-filters.ts",
       "patch": "relocated/inherited-controls/view-publication-optimistic-before-readback.patch",
-      "baseSha256": "1d0b1e3903328437f16e41f1f29e78cf592f6a2e8138571eccf88876e7ba3402",
-      "mutatedSha256": "8e959083d7199b8b97d14d67ad9fcc661c22b5ae2dbb8a8f62cd1e69ea690f45",
+      "baseSha256": "f073164d97b09c184fa9181afeb16e96b3a356f470b284a420586408bafb3aee",
+      "mutatedSha256": "c5f9114d765db70cc6460a334aac1421f32ba803f1183aed00eda5fc8f9a5fd9",
       "mode": "100644",
       "anchors": [
         {
-          "before": "      emitView({ kind: \"filter-changed\", source: \"local\", acct: change.acct, playlist: change.playlist })\n",
-          "after": "",
+          "before": "        owner.deactivate(\"stopped\")\n        return { kind: \"unconfirmed\", cause }\n      }\n      try {\n        await owner.guardedLocal.set(items)\n      } catch (error) {\n",
+          "after": "        owner.deactivate(\"stopped\")\n        return { kind: \"unconfirmed\", cause }\n      }\n      owner.emitView({ kind: \"filter-changed\", source: \"local\", acct: change.acct, playlist: change.playlist })\n      try {\n        await owner.guardedLocal.set(items)\n      } catch (error) {\n",
           "occurrence": 1,
-          "line": 1353
+          "line": 320
         },
         {
-          "before": "      try {\n        await guardedLocal.set(items)\n      } catch (error) {\n        uncertain({ kind: \"readback\" })",
-          "after": "      emitView({ kind: \"filter-changed\", source: \"local\", acct: change.acct, playlist: change.playlist })\n      try { await guardedLocal.set(items) } catch (error) {\n        uncertain({ kind: \"readback\" })",
+          "before": "      } catch (error) {\n        return uncertain({ kind: \"read-failed\", error })\n      }\n      owner.emitView({ kind: \"filter-changed\", source: \"local\", acct: change.acct, playlist: change.playlist })\n      if (device.syncOn) {\n        owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000\n        const gate = history && decodeSyncState(history.raw).opaqueWrite?.gate\n",
+          "after": "      } catch (error) {\n        return uncertain({ kind: \"read-failed\", error })\n      }\n      if (device.syncOn) {\n        owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000\n        const gate = history && decodeSyncState(history.raw).opaqueWrite?.gate\n",
           "occurrence": 1,
-          "line": 1344
+          "line": 333
         }
       ],
       "namedAssertion": "Filter storage must confirm before an event and queued session work keeps its own account",

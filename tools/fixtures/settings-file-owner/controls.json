@@ -31,12 +31,12 @@
   },
   {
     "name": "consent-gating-of-export",
-    "file": "src/background/store/local-filter-writer.ts",
+    "file": "src/background/store/owner-settings.ts",
     "replacements": [
       {
         "before": "      unavailableRecords(records) {",
         "after": "      unavailableRecords(records) {\n          if (isJsonObject(records.device) && records.device.consent === null) return { kind: \"unavailable\", reason: \"startup\" }",
-        "intendedLine": 880
+        "intendedLine": 56
       }
     ],
     "test": "actual starting owner exports before consent in private window",

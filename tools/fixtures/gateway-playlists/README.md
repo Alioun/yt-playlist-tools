@@ -35,7 +35,7 @@ The exact planned order is:
 1. Run the native scoped compiler with `--listFiles` under a 180-second bound. Confirm every scoped source and fixture is included.
 2. Run the four new behavior groups and the existing read, live-read, and consumer groups under a 240-second bound.
 3. Compile each intended-line negative alone under a 180-second bound. Require exactly its expected diagnostic at the next source line. Restore bytes and modes after each mutation.
-4. Run each of the six controls in `controls.json`. Require its named baseline to pass, the mutant to compile, and the named behavior assertion to fail. Restore every source byte and mode, then require a restored compile and named test pass. A compiler failure gives no control credit.
+4. Run each of the five controls in `controls.json`. Require its named baseline to pass, the mutant to compile, and the named behavior assertion to fail. Restore every source byte and mode, then require a restored compile and named test pass. A compiler failure gives no control credit.
 5. Run the direct and DOM consumers twice each in fresh processes, under 60 seconds each. Require all 16 fixed records, a final newline, exact EOF bytes, and the sealed expected-output digest.
 6. Run the unchanged channel and PageLink tests under a 240-second bound. Run the repository's whole-project native compiler under a 180-second bound using the exact prepared generated types.
 7. Rehash all source and dependency identities and record child cleanup before releasing the runtime lease.
@@ -47,7 +47,8 @@ The helper itself is unexecuted and needs inspection before its first authorized
 
 ## Controls and acceptance
 
-The controls cover retrying an uncertain write, sending for the wrong account after signing, signing on Music, inferring batch success from an aggregate status, blocking direct reads behind the request lane, and including raw secret material in a signal.
+The controls cover retrying an uncertain write, sending for the wrong account after signing, signing on Music, inferring batch success from an aggregate status, and including raw secret material in a signal.
+A sixth control blocked direct reads behind the request lane. It was deleted when reads moved into `src/page/read-gateway.ts`, which owns no lane, so no single edit can make a read wait on one.
 Their source anchors were checked as unique during authoring.
 No mutant was applied, compiled, or run here.
 No control receives acceptance credit from the anchor check.

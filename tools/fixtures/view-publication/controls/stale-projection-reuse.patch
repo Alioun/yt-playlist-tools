@@ -1,16 +1,16 @@
 --- a/src/background/tab-view/publication.ts
 +++ b/src/background/tab-view/publication.ts
-@@ -30,6 +30,7 @@
-     running: boolean; cancel: (() => void) | undefined
+@@ -41,6 +41,7 @@
    }
-   const pending = new Map<number, Pending>(), subscriptions: (() => void)[] = []
+   const pending = new Map<number, Pending>(),
+     subscriptions: (() => void)[] = []
 +  const stale = new Map<number, Awaited<ReturnType<PublicationPorts["producer"]["produce"]>>>()
    const lifetime = new AbortController()
    let disposed = false
    function dispose() {
-@@ -63,7 +64,16 @@
-     row.dirtyAt = undefined
-     const version = row.version, tab = row.tab
+@@ -79,7 +80,16 @@
+     const version = row.version,
+       tab = row.tab
      try {
 -      await ports.tabs.publish(tab, ports.producer, lifetime.signal, () => {
 +      await ports.tabs.publish(tab, {

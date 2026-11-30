@@ -183,9 +183,9 @@
     "id": "surviving-host",
     "path": "src/site/core/notice/host.ts",
     "sourceIdentity": {
-      "bytes": 4886,
-      "sha256": "e7a884add8fbfbddcaeb3eb4706b2c7e0f368fe9b38d7a776e6f66bed8e5f116",
-      "gitBlob": "4bbe00d417b341dea21907bcebf174a055276476",
+      "bytes": 4888,
+      "sha256": "f686c512d1304ed356541c19a5e00be0188a986352f6b3fc91699fc7e94591fe",
+      "gitBlob": "336c6bf419d37c11aaff21b63b235df37415348d",
       "mode": "100644"
     },
     "line": 27,

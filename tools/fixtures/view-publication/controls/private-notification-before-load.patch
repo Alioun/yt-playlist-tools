@@ -1,6 +1,6 @@
---- a/src/background/add-flow/add-flow.ts
-+++ b/src/background/add-flow/add-flow.ts
-@@ -239,6 +239,9 @@
+--- a/src/background/add-flow/session-facts.ts
++++ b/src/background/add-flow/session-facts.ts
+@@ -177,6 +177,9 @@
        const changesSkips = edits.some(edit => edit.kind === "skip" || edit.kind === "unskip")
        // Confirmed request facts must be visible to queued work before the fresh read finishes.
        if (!changesSkips) privateMemory = applySessionEdits(privateMemory, edits, now)
@@ -9,4 +9,4 @@
 +      }
        const unloaded = await load()
        if (unloaded) return unloaded
-       active()
+       life.active()

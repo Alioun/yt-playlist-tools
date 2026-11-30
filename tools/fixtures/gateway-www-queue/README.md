@@ -6,7 +6,7 @@ The tests drive the real `createGateway`, app-state lane, account guard, route t
 
 `expected-output.jsonl` was written separately from the expected records in `run.ts`. The consumer test checks that the direct run, the DOM run, the in-code records and the file all agree byte for byte.
 
-`controls.json` lists the intended-line negatives and compiling controls. Each names the authored test that must turn red.
+`controls.json` lists the intended-line negatives and compiling controls. Each names the authored test that must turn red. Each `line` is the current line of `original`. N04 was retired with the miniplayer fallback it guarded. N13, N14 and its control C07 were retired because the job scope now cancels the dispatch and removes the listener when the job ends, so deleting the explicit `sent.stop()` or `stopActions()` leaves their tests green.
 
 ## Future gates
 

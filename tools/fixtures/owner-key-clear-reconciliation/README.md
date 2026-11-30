@@ -12,7 +12,7 @@ This fixture binds the Clear-all reset to the canonical key and feature durable 
 - The single `uiContract` carries `ui.clearAll` beside `ui.change` and no parallel feature route.
 - Every toaster and notice message added by the localization proposal has a catalogue entry with exact parameters.
 
-`negatives.json` lists nine typed negatives. Each template puts its intended statement on line 3. `controls.json` lists six compiling mutations with their exact anchors, patches, named tests and static dry-run receipts.
+`negatives.json` lists nine typed negatives. Each template puts its intended statement on line 3. `controls.json` lists three compiling mutations with their exact anchors, patches, named tests and static dry-run receipts.
 
 `inherited-control-relocations.json` dry-runs every inherited patch that names a path this unit changed. `inherited-control-reanchors.json` carries the movable ones onto the reconciled source and keeps the rest held. Original patches and inventories are unchanged.
 

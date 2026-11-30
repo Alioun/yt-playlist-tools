@@ -75,8 +75,8 @@
   {
    "id": "M08-no-native-check",
    "file": "src/site/features/queue-button/feature.ts",
-   "anchor": "if (current.target.element.querySelector(nativeQueue)) return null",
-   "replacement": "if (current.target.element.querySelector(\"[data-never-native]\")) return null",
+   "anchor": "return element.querySelector(nativeQueue) !== null || element.querySelectorAll(\"yt-thumbnail-hover-overlay-toggle-actions-view-model button\").length > 1",
+   "replacement": "return false",
    "expectedRed": [
     "YouTube's own hover Add to queue suppresses our slot at the 150 ms recheck",
     "YouTube's own hover Add to queue suppresses our slot at the 900 ms recheck"
@@ -106,8 +106,8 @@
   {
    "id": "M11-navigation-keeps-state",
    "file": "src/site/features/queue-button/feature.ts",
-   "anchor": "page.watch(\"nav\", () => { outcomes.reset(); render() })",
-   "replacement": "page.watch(\"nav\", () => { render() })",
+   "anchor": "if (now !== shownAt) { shownAt = now; outcomes.reset() }",
+   "replacement": "if (now !== shownAt) { shownAt = now }",
    "expectedRed": [
     "navigation during the awaited add resets the page view without reviving the old state"
    ],
@@ -136,8 +136,8 @@
   {
    "id": "M14-shorts-supported",
    "file": "src/site/features/queue-button/feature.ts",
-   "anchor": "return target.family !== \"shorts\" && target.identity.kind === \"video\" ? target : null",
-   "replacement": "return target",
+   "anchor": "if (target.family === \"shorts\" || target.identity.kind !== \"video\") return null",
+   "replacement": "void target",
    "expectedRed": [
     "ytm-shorts-lockup-view-model gets no queue button"
    ],
@@ -145,8 +145,8 @@
   },
   {
    "id": "M15-no-preview",
-   "file": "src/site/features/queue-button/feature.ts",
-   "anchor": "const preview = covering(document, current.link)",
+   "file": "src/site/kit/overlay/index.ts",
+   "anchor": "const preview = coveringPreview(document, anchor.link)",
    "replacement": "const preview = null",
    "expectedRed": [
     "search's inline preview takes the host while it covers the card"

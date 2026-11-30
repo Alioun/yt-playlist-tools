@@ -6,9 +6,9 @@
       "id": "normal-skips-in-private",
       "edits": [
         {
-          "path": "src/background/add-flow/add-flow.ts",
-          "before": "const entries = [...(privateMemory.skips.get(acct) ?? [])]",
-          "after": "const entries = [...normal.memory.skips.get(acct) ?? []]"
+          "path": "src/background/add-flow/session-facts.ts",
+          "before": "privateSkips: acct => [...(privateMemory.skips.get(acct) ?? [])]",
+          "after": "privateSkips: acct => [...(normal?.memory.skips.get(acct) ?? [])]"
         }
       ],
       "testFile": "src/background/tab-view/producer.bun-test.ts",
@@ -23,7 +23,7 @@
       "edits": [
         {
           "path": "src/background/tab-view/producer.ts",
-          "before": "if (feature.setting === \"device.syncOn\" || !settings[feature.setting].on || facts.site === \"music\" && !settings.musicSection) continue",
+          "before": "if (feature.setting === \"device.syncOn\" || !settings[feature.setting].on || (site === \"music\" && !settings.musicSection)) continue",
           "after": "if (feature.setting === \"device.syncOn\" || !settings[feature.setting].on) continue"
         }
       ],

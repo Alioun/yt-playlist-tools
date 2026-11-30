@@ -1,7 +1,7 @@
---- a/src/background/store/local-filter-writer.ts
-+++ b/src/background/store/local-filter-writer.ts
-@@ -3025,7 +3025,7 @@
-       return enqueue(async () => {
+--- a/src/background/store/owner-settings.ts
++++ b/src/background/store/owner-settings.ts
+@@ -116,7 +116,7 @@
+       return owner.enqueue(async () => {
          const plan = checkSettingsFile(window, text, settingsFileUnavailable())
          if (plan.kind !== "import-plan") return plan
 -        const current = await readSettingsFileInLane()
