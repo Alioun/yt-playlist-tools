@@ -107,9 +107,9 @@
     },
     {
       "row": "first-run/upgrade/js",
-      "kb": 73.7,
+      "kb": 73.72,
       "since": "2026-11-22",
-      "why": "The upgrade entry shares the first-run shell, including the localized example captions and lazy preview loader, and the shared UI contract. The dependency bump of 2026-11-24 adds up to 0.4 KB, mostly from bits-ui 2.22.0. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0. The dependency bump of 2026-11-30 (Svelte 5.59.2, Vite 8.4.0) adds up to 0.25 KB. The UI polish of 2026-11-30 aligns the upgrade note's kept rows, shows each with its footprint tag and draws its failure lines as warning boxes. The shared JSON helpers that slimmed the background add about 0.02 KB. The upgrade note's Settings sync row, its link to choices waiting for review and its claim outcomes with the claimed titles add about 0.6 KB. Naming the other account only when the account in view has no setup adds 0.02 KB."
+      "why": "The upgrade entry shares the first-run shell, including the localized example captions and lazy preview loader, and the shared UI contract. The dependency bump of 2026-11-24 adds up to 0.4 KB, mostly from bits-ui 2.22.0. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0. The dependency bump of 2026-11-30 (Svelte 5.59.2, Vite 8.4.0) adds up to 0.25 KB. The UI polish of 2026-11-30 aligns the upgrade note's kept rows, shows each with its footprint tag and draws its failure lines as warning boxes. The shared JSON helpers that slimmed the background add about 0.02 KB. The upgrade note's Settings sync row, its link to choices waiting for review and its claim outcomes with the claimed titles add about 0.6 KB. Naming the other account only when the account in view has no setup adds 0.02 KB, and reporting a kept shortcut target 0.01 KB."
     },
     {
       "row": "www/card-menu",
