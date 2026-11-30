@@ -1071,7 +1071,6 @@ export type MessageParameters = {
   "shortcuts_remove": readonly []
   "shortcuts_undo": readonly []
   "shortcuts_shortcut": readonly []
-  "shortcuts_everyAccount": readonly []
   "shortcuts_pickerKey": readonly []
   "shortcuts_alsoMusic": readonly []
   "shortcuts_failed": readonly []
