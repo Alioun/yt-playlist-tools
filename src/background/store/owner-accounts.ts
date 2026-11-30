@@ -80,18 +80,18 @@ export function createOwnerAccounts(owner: Owner) {
 
   function noticeUnavailable(): Extract<ClaimNoticeRead, { kind: "unavailable" }> | undefined {
     if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
-    if (owner.disposed() || owner.ownerAccess.pending("import") || owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
+    if (owner.ownerDisposed() || owner.ownerAccess.pending("import") || owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
   }
 
   function setupUnavailable(): Extract<SetupDestinationResult, { kind: "unavailable" }> | undefined {
     if (owner.ownerAccess.pending("import")) return { kind: "unavailable", reason: "stale" }
     if (owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
-    if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+    if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
     if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
     if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
   }
   function sessionUnavailable(): { readonly kind: "unavailable"; readonly reason: SessionUnavailableReason } | undefined {
-    const blocked = owner.commands.removal.removalUnavailable()
+    const blocked = owner.ownerCommands.removal.removalUnavailable()
     if (blocked)
       return {
         kind: "unavailable",
@@ -124,7 +124,7 @@ export function createOwnerAccounts(owner: Owner) {
     return { kind: "memory", memory, revision: owner.sessionRevisionView(), sequence: ++sessionSequence }
   }
   function projectionUnavailable(): TabProjectionUnavailable | undefined {
-    const blocked = owner.commands.removal.removalUnavailable()
+    const blocked = owner.ownerCommands.removal.removalUnavailable()
     if (blocked)
       return {
         kind: "unavailable",
@@ -226,17 +226,17 @@ export function createOwnerAccounts(owner: Owner) {
   async function markPlaylistsInLane(acct: AccountKey, marks: readonly SetupMark[]): Promise<SetupDestinationResult> {
     const blocked = setupUnavailable()
     if (blocked) return blocked
-    const arrival = owner.ownerState.lifetime.kind === "active" ? owner.commands.flush.clock() : undefined
+    const arrival = owner.ownerState.writerLifetime.kind === "active" ? owner.ownerCommands.flush.clock() : undefined
     const result = await executeSetupEdit(
       {
         local: owner.guardedLocal,
         sync: owner.sync,
         authority: records => (owner.retainedHold(records) ? { kind: "unavailable", reason: "startup" } : authority(records)),
         repairHistory: repairedHistory,
-        disposed: owner.disposed,
-        now: owner.deps.now,
-        generation: owner.deps.generation,
-        remove: owner.commands.removal.runAccountRemoval
+        disposed: owner.ownerDisposed,
+        now: owner.ownerDeps.now,
+        generation: owner.ownerDeps.generation,
+        remove: owner.ownerCommands.removal.runAccountRemoval
       },
       acct,
       records => planSetupMarks(records, acct, marks),
@@ -248,9 +248,9 @@ export function createOwnerAccounts(owner: Owner) {
     }
     if (result.kind === "committed") {
       owner.emit({ kind: "setup-changed", source: "local", acct })
-      owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
-      if (owner.ownerState.lifetime.kind === "active")
-        owner.commands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), arrival ? { kind: "edit", ...arrival, epoch: owner.ownerState.epoch } : undefined)
+      owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
+      if (owner.ownerState.writerLifetime.kind === "active")
+        owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), arrival ? { kind: "edit", ...arrival, epoch: owner.ownerState.epoch } : undefined)
     }
     return result
   }
@@ -277,10 +277,10 @@ export function createOwnerAccounts(owner: Owner) {
         sync: owner.sync,
         authority: records => (owner.retainedHold(records) ? { kind: "unavailable", reason: "startup" } : authority(records)),
         repairHistory: repairedHistory,
-        disposed: owner.disposed,
-        now: owner.deps.now,
-        generation: owner.deps.generation,
-        remove: owner.commands.removal.runAccountRemoval
+        disposed: owner.ownerDisposed,
+        now: owner.ownerDeps.now,
+        generation: owner.ownerDeps.generation,
+        remove: owner.ownerCommands.removal.runAccountRemoval
       },
       input.acct,
       records => {
@@ -297,11 +297,11 @@ export function createOwnerAccounts(owner: Owner) {
     }
     if (result.kind === "committed") {
       owner.emit({ kind: "setup-changed", source: "local", acct: input.acct })
-      owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
-      if (owner.ownerState.lifetime.kind === "active") {
-        const arrival = owner.commands.flush.clock()
+      owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
+      if (owner.ownerState.writerLifetime.kind === "active") {
+        const arrival = owner.ownerCommands.flush.clock()
         const event: SyncEvent | undefined = arrival ? { kind: "edit", ...arrival, epoch: owner.ownerState.epoch } : undefined
-        owner.commands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+        owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
       }
       return { kind: "committed", label, checkedAt: lookup.checkedAt }
     }
@@ -324,7 +324,7 @@ export function createOwnerAccounts(owner: Owner) {
     if (setup === "none") return { kind: "cache", cache: null, authority: { kind: "caller-owned", reason: "no-setup" } }
     let cache
     try {
-      cache = readCacheRecord(first.records, request.acct, owner.deps.now())
+      cache = readCacheRecord(first.records, request.acct, owner.ownerDeps.now())
     } catch {
       return { kind: "invalid", part: "cache" }
     }
@@ -354,7 +354,7 @@ export function createOwnerAccounts(owner: Owner) {
     if (setup !== "live") return setup === "invalid" ? { kind: "invalid", part: "setup" } : { kind: "refused", reason: "no-setup" }
     let planned
     try {
-      planned = planCacheAbsorption(readCacheRecord(current.records, saved.acct, owner.deps.now()), input, owner.deps.now())
+      planned = planCacheAbsorption(readCacheRecord(current.records, saved.acct, owner.ownerDeps.now()), input, owner.ownerDeps.now())
     } catch {
       return { kind: "refused", reason: "invalid" }
     }
@@ -422,10 +422,10 @@ export function createOwnerAccounts(owner: Owner) {
   async function loadProgressInLane(request: ProgressRequest): Promise<ProgressLoad> {
     const read = await readProgressRecordsInLane(progressReadKeys(request.acct, request.video, false))
     if (read.kind !== "records") return read
-    return progressAuthority(read.records, request.acct) ?? readProgressEntry(read.records, request.acct, request.video, owner.deps.now())
+    return progressAuthority(read.records, request.acct) ?? readProgressEntry(read.records, request.acct, request.video, owner.ownerDeps.now())
   }
   async function saveProgressInLane(request: ProgressSaveRequest): Promise<ProgressSave> {
-    const now = owner.deps.now()
+    const now = owner.ownerDeps.now()
     const prune = progressPrune.due(request.acct, now)
     const read = await readProgressRecordsInLane(progressReadKeys(request.acct, request.video, prune))
     if (read.kind !== "records") return read
@@ -627,7 +627,7 @@ export function createOwnerAccounts(owner: Owner) {
       return owner.enqueue(() => changeSessionInLane(requested))
     },
     markPlaylists(request) {
-      if (owner.disposed()) return Promise.resolve({ kind: "unavailable", reason: "disposed" })
+      if (owner.ownerDisposed()) return Promise.resolve({ kind: "unavailable", reason: "disposed" })
       const requested = parseSetupMarkRequest(request)
       if (!requested) return Promise.resolve({ kind: "result", result: { refused: "invalid" } })
       if (requested.private) return Promise.resolve({ kind: "result", result: { refused: "private" } })

@@ -35,9 +35,9 @@ type AgreementObservation = { readonly kind: "observation"; readonly records: Js
 
 /** Consent agreement: reading and recording the agreement, and resuming a retained one. */
 export function createOwnerAgreement(owner: Owner) {
-  const { startup } = owner
+  const { ownerStartup: startup } = owner
   function agreementUnavailable(): AgreementUnavailable | undefined {
-    if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+    if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
     if (owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
     if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
     if (owner.ownerState.initialization === "newer-layout") return { kind: "unavailable", reason: "newer-layout" }
@@ -132,8 +132,8 @@ export function createOwnerAgreement(owner: Owner) {
           (owner.ownerState.initialization === "interim-held" &&
             owner.ownerState.interimResult &&
             "checkpoint" in owner.ownerState.interimResult &&
-            (!sameSyncJson(owner.commands.authority.retainedOriginal(owner.ownerState.interimResult.checkpoint).historicalAuthorization, host.historicalAuthorization) ||
-              !sameSyncJson(owner.commands.authority.retainedOriginal(owner.ownerState.interimResult.checkpoint).priorCredentialPresence, host.priorCredentialPresence)))
+            (!sameSyncJson(owner.ownerCommands.authority.retainedOriginal(owner.ownerState.interimResult.checkpoint).historicalAuthorization, host.historicalAuthorization) ||
+              !sameSyncJson(owner.ownerCommands.authority.retainedOriginal(owner.ownerState.interimResult.checkpoint).priorCredentialPresence, host.priorCredentialPresence)))
         ) {
           owner.agreementBarrier()
           return { kind: "unconfirmed", stage, write, cause: { kind: "readback" } }
@@ -143,7 +143,7 @@ export function createOwnerAgreement(owner: Owner) {
       owner.agreementBarrier()
       return { kind: "unconfirmed", stage, write, cause: { kind: "read-failed", error } }
     }
-    if (owner.disposed()) {
+    if (owner.ownerDisposed()) {
       owner.agreementBarrier()
       return { kind: "unconfirmed", stage, write, cause: { kind: "stopped" } }
     }
@@ -177,7 +177,7 @@ export function createOwnerAgreement(owner: Owner) {
     return { kind: "committed", consent: { ...consent }, settingsChanged: false, blocked: [], applications: [], mutations, activation: "held" }
   }
   async function readAgreement(origin: UiOrigin): Promise<AgreementRead> {
-    if (owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("feature", "key")) return owner.enqueue(() => owner.commands.consent.heldAgreement(origin))
+    if (owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("feature", "key")) return owner.enqueue(() => owner.ownerCommands.consent.heldAgreement(origin))
     const stopped = agreementUnavailable()
     if (stopped) return stopped
     if (!agreementOrigin(origin)) return { kind: "invalid", field: "records" }
@@ -187,7 +187,7 @@ export function createOwnerAgreement(owner: Owner) {
       if (stopped) return stopped
       try {
         const current = await observeAgreement()
-        if (owner.ownerAccess.protocolHeld) return owner.commands.consent.heldAgreement(origin)
+        if (owner.ownerAccess.protocolHeld) return owner.ownerCommands.consent.heldAgreement(origin)
         if (current.kind !== "observation") return current
         const { records, retained } = current
         let presentation: Extract<AgreementRead, { kind: "review" }>["presentation"]
@@ -245,7 +245,7 @@ export function createOwnerAgreement(owner: Owner) {
     })
   }
   function agree(origin: UiOrigin, input: AgreementInput): Promise<AgreementResult> {
-    if (owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("feature", "key")) return owner.commands.consent.heldAgree(origin, input)
+    if (owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("feature", "key")) return owner.ownerCommands.consent.heldAgree(origin, input)
     const accessDescriptor = input && typeof input === "object" ? Object.getOwnPropertyDescriptor(input, "access") : undefined
     const access = Promise.resolve(accessDescriptor && "value" in accessDescriptor ? accessDescriptor.value : undefined).then(
       value => ({ kind: "observed", value: agreementAccess(value) ? detachAgreement(value) : undefined }) as const,
@@ -256,7 +256,7 @@ export function createOwnerAgreement(owner: Owner) {
       at =
         owner.ownerState.initialization === "interim-held" && owner.ownerState.interimResult && "checkpoint" in owner.ownerState.interimResult && owner.ownerState.interimResult.checkpoint.v === 3
           ? owner.ownerState.interimResult.checkpoint.agreed.agreement.effect.consent.at
-          : owner.deps.now()
+          : owner.ownerDeps.now()
     } catch (error) {
       return Promise.resolve({ kind: "failed", stage: "before-set", error })
     }
@@ -284,7 +284,7 @@ export function createOwnerAgreement(owner: Owner) {
     if (!captured || !sameSyncJson(caller, captured.origin)) return Promise.resolve({ kind: "unavailable", reason: "stale" })
     if (Object.hasOwn(captured.records, "consent:state") && (choice.kind === "first-run" || choice.kind === "upgrade-note") && choice.syncOn)
       return Promise.resolve({ kind: "unavailable", reason: "consent-held" })
-    const joining = (choice.kind === "first-run" || choice.kind === "upgrade-note") && choice.syncOn && choice.join.kind === "prepare" ? owner.commands.join.beginJoin(origin, true) : undefined
+    const joining = (choice.kind === "first-run" || choice.kind === "upgrade-note") && choice.syncOn && choice.join.kind === "prepare" ? owner.ownerCommands.join.beginJoin(origin, true) : undefined
     return (joining ? joining.result : Promise.resolve(undefined)).then(joinPreparation =>
       owner.enqueue(async () => {
         const stopped = agreementUnavailable()
@@ -362,7 +362,7 @@ export function createOwnerAgreement(owner: Owner) {
               if (joinPreparation && joinPreparation.kind !== "automatic") return joinPreparation.kind === "cancelled" ? { kind: "unavailable", reason: "stale" } : joinPreparation
               const review = choice.join.kind === "answer" ? choice.join.review : joinPreparation?.kind === "automatic" ? joinPreparation.review : undefined
               if (!review || !owner.agreementCreation) return { kind: "unavailable", reason: "creation-context" }
-              const joinCapture = await owner.commands.join.validateJoinCapture(caller, review, true)
+              const joinCapture = await owner.ownerCommands.join.validateJoinCapture(caller, review, true)
               if (!joinCapture || (choice.join.kind === "answer" && joinCapture.classification !== "choice-required")) return { kind: "unavailable", reason: "stale" }
               const side = choice.join.kind === "answer" ? choice.join.choice : undefined
               const decision = syncJoinDecision(classifySyncJoin(joinCapture.local, joinCapture.remote), side)
@@ -388,7 +388,7 @@ export function createOwnerAgreement(owner: Owner) {
                       context: owner.agreementCreation,
                       reservedUnclaimed: joinStored(current.records, "unclaimed")
                     }
-              const joined = await owner.commands.join.acceptJoin(joinCapture, side, facts, at)
+              const joined = await owner.ownerCommands.join.acceptJoin(joinCapture, side, facts, at)
               if (joined.kind === "cancelled") return { kind: "unavailable", reason: "stale" }
               if (joined.kind !== "committed") return joined
               captured.consumed = true
@@ -400,7 +400,7 @@ export function createOwnerAgreement(owner: Owner) {
             if (paired) items["consent:state"] = paired["consent:state"]
             if (plan.settings) {
               const raw = current.records["doc:settings"]
-              const envelope: JsonObject = { ...(isJsonObject(raw) ? raw : {}), v: DOCUMENT_VERSION, gen: owner.deps.generation(), at, by: plan.device.id!, data: plan.settings }
+              const envelope: JsonObject = { ...(isJsonObject(raw) ? raw : {}), v: DOCUMENT_VERSION, gen: owner.ownerDeps.generation(), at, by: plan.device.id!, data: plan.settings }
               delete envelope.deleted
               if (decodeDocument(envelope, decodeSettings).kind !== "value") return { kind: "refused", reason: "invalid" }
               items["doc:settings"] = envelope
@@ -453,7 +453,7 @@ export function createOwnerAgreement(owner: Owner) {
           }
           if (result.kind === "committed") {
             const after = terminalAfter
-            if (!after || owner.disposed()) {
+            if (!after || owner.ownerDisposed()) {
               owner.agreementBarrier()
               return {
                 kind: "unconfirmed",

@@ -42,11 +42,11 @@ type InstallationCapture = {
 
 /** Interim installation: reading, converting and resuming an interim installation, and the interim note. */
 export function createOwnerInstallation(owner: Owner) {
-  const { startup } = owner
+  const { ownerStartup: startup } = owner
   const installationReviews = new WeakMap<InterimInstallationReview, InstallationCapture>()
   function installationUnavailable(): InterimInstallationUnavailable | undefined {
     if (owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
-    if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+    if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
     if (owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
     if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
     if (owner.ownerAccess.joinHeld || owner.ownerState.initialization === "pending-join") return { kind: "unavailable", reason: "pending-join" }
@@ -63,7 +63,7 @@ export function createOwnerInstallation(owner: Owner) {
   async function observeInstallation(): Promise<InstallationObservation | InterimInstallationUnavailable> {
     const stopped = installationUnavailable()
     if (stopped) return stopped
-    const observed = await owner.commands.agreement.observeAgreement()
+    const observed = await owner.ownerCommands.agreement.observeAgreement()
     if (observed.kind !== "observation") {
       const reason = observed.kind === "unavailable" ? observed.reason : "retention"
       switch (reason) {
@@ -179,7 +179,7 @@ export function createOwnerInstallation(owner: Owner) {
       owner.agreementBarrier()
       return { kind: "unconfirmed", stage, write, cause: { kind: "read-failed", error } }
     }
-    if (owner.disposed()) {
+    if (owner.ownerDisposed()) {
       owner.agreementBarrier()
       return { kind: "unconfirmed", stage, write, cause: { kind: "stopped" } }
     }
@@ -218,7 +218,7 @@ export function createOwnerInstallation(owner: Owner) {
     const write = await installationSet("confirm", baseline, { [interimConversionKey]: installed })
     if (write.kind !== "resolved" && write.kind !== "rejected") return write
     mutations.push({ stage: "confirm", write })
-    if (owner.disposed()) {
+    if (owner.ownerDisposed()) {
       owner.agreementBarrier()
       return { kind: "unconfirmed", stage: "confirm", write, cause: { kind: "stopped" } }
     }
@@ -256,11 +256,11 @@ export function createOwnerInstallation(owner: Owner) {
         const next = await stableInstallation()
         if (next.kind !== "installation-observation") {
           owner.agreementBarrier()
-          return { kind: "unconfirmed", stage: "accept", write, cause: { kind: owner.disposed() ? "stopped" : "readback" } }
+          return { kind: "unconfirmed", stage: "accept", write, cause: { kind: owner.ownerDisposed() ? "stopped" : "readback" } }
         }
         const result = await finishInstallation(next, [{ stage: "accept", write }])
         if (result.kind === "committed") {
-          if (owner.disposed()) {
+          if (owner.ownerDisposed()) {
             owner.agreementBarrier()
             return { kind: "unconfirmed", stage: "confirm", write: result.mutations.at(-1)?.write ?? { kind: "resolved" }, cause: { kind: "stopped" } }
           }
@@ -299,23 +299,23 @@ export function createOwnerInstallation(owner: Owner) {
     installInterimConversion,
     resumeInterimInstallation,
     readInterimNote() {
-      if (owner.ownerState.canonical.kind === "active" && owner.ownerState.initialization === "ok")
+      if (owner.ownerState.canonicalOwner.kind === "active" && owner.ownerState.initialization === "ok")
         return owner.enqueue(async () => {
           const full = await owner.local.get(null)
           if (
-            owner.ownerState.canonical.kind !== "active" ||
-            owner.disposed() ||
+            owner.ownerState.canonicalOwner.kind !== "active" ||
+            owner.ownerDisposed() ||
             owner.ownerState.claimConfirmation === "unconfirmed" ||
             !startup ||
-            !coversArchivedSource(full, owner.ownerState.canonical.checkpoint)
+            !coversArchivedSource(full, owner.ownerState.canonicalOwner.checkpoint)
           )
-            return { kind: "unavailable", reason: owner.disposed() ? "disposed" : "stale" }
+            return { kind: "unavailable", reason: owner.ownerDisposed() ? "disposed" : "stale" }
           const current = await startup.readInterimSnapshot()
           if (!(await owner.canonicalCurrent(await owner.storage.get(null)))) return { kind: "unavailable", reason: "stale" }
-          return projectInterimNote({ checkpoint: owner.ownerState.canonical.checkpoint, current })
+          return projectInterimNote({ checkpoint: owner.ownerState.canonicalOwner.checkpoint, current })
         })
       const unavailable = (): InterimNoteRead | undefined =>
-        owner.disposed()
+        owner.ownerDisposed()
           ? { kind: "unavailable", reason: "disposed" }
           : owner.ownerState.initialization !== "interim-held"
             ? { kind: "unavailable", reason: owner.ownerState.initialization === "pending" ? "startup" : "stale" }

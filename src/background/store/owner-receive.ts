@@ -27,18 +27,18 @@ import type { SyncAutomaticResult, SyncReceiveKey, SyncReceiveResult, LocalFilte
 /** Sync receive: arming sync work, receiving synced documents and tombstones, and a received deliberate reset. */
 export function createOwnerReceive(owner: Owner) {
   function arm(notBefore: number, event: SyncEvent | undefined) {
-    if (owner.ownerState.lifetime.kind !== "active") return
+    if (owner.ownerState.writerLifetime.kind !== "active") return
     owner.cancelTicket()
-    const time = owner.commands.flush.clock()
-    if (!time || !owner.commands.flush.admitted(event, time)) return
+    const time = owner.ownerCommands.flush.clock()
+    if (!time || !owner.ownerCommands.flush.admitted(event, time)) return
     const milliseconds = Math.max(0, notBefore - time.mono)
     if (milliseconds > 25000) return
     if (!event) return
     const current = { event, cancel: () => {} }
     owner.ownerState.ticket = current
-    current.cancel = owner.deps.syncClock.after(milliseconds, () => {
+    current.cancel = owner.ownerDeps.syncClock.after(milliseconds, () => {
       void owner.enqueue(async () => {
-        if (owner.ownerState.ticket !== current || owner.ownerState.lifetime.kind !== "active") return
+        if (owner.ownerState.ticket !== current || owner.ownerState.writerLifetime.kind !== "active") return
         owner.ownerState.ticket = undefined
         await automatic(current.event, false)
       })
@@ -46,22 +46,22 @@ export function createOwnerReceive(owner: Owner) {
   }
 
   async function automatic(event: SyncEvent | undefined, followup = true) {
-    if (owner.ownerState.lifetime.kind !== "active") return
+    if (owner.ownerState.writerLifetime.kind !== "active") return
     let result: SyncAutomaticResult
     try {
-      if (followup && (event?.kind === "start" || event?.kind === "sync") && owner.deps.resetReceive) {
+      if (followup && (event?.kind === "start" || event?.kind === "sync") && owner.ownerDeps.resetReceive) {
         const reset = await receiveResetInLane()
         if (reset.kind !== "ordinary") {
           if (reset.kind === "reset-held") owner.deactivate("stopped")
-          if (!owner.disposed() && !owner.ownerAccess.protocolHeld) owner.deps.onSyncResult(reset)
+          if (!owner.ownerDisposed() && !owner.ownerAccess.protocolHeld) owner.ownerDeps.onSyncResult(reset)
           return
         }
       }
       const incoming = followup && (event?.kind === "start" || event?.kind === "sync") ? await receiveIncomingDocuments() : undefined
       if (incoming) result = incoming
       else {
-        if (owner.ownerState.lifetime.kind !== "active") return
-        result = await owner.commands.flush.attempt(event)
+        if (owner.ownerState.writerLifetime.kind !== "active") return
+        result = await owner.ownerCommands.flush.attempt(event)
       }
     } catch (error) {
       result = { kind: "rejected", error }
@@ -69,7 +69,7 @@ export function createOwnerReceive(owner: Owner) {
     if (result.kind === "rejected") owner.deactivate("stopped")
     else if (followup && result.kind === "deferred") arm(result.notBefore, event)
     if (result.kind !== "deferred") owner.cancelTicket()
-    if (!owner.disposed() && !owner.ownerAccess.protocolHeld) owner.deps.onSyncResult(result)
+    if (!owner.ownerDisposed() && !owner.ownerAccess.protocolHeld) owner.ownerDeps.onSyncResult(result)
   }
 
   async function receiveAttempt(key: SyncReceiveKey): Promise<SyncReceiveResult> {
@@ -90,17 +90,17 @@ export function createOwnerReceive(owner: Owner) {
   }
 
   async function receiveIncomingDocuments(): Promise<SyncAutomaticResult | undefined> {
-    if (owner.ownerState.lifetime.kind !== "active") return
+    if (owner.ownerState.writerLifetime.kind !== "active") return
     const records = await (owner.ownerAccess.joinHeld ? owner.local : owner.guardedLocal).get(null)
     if (owner.retainedHold(records)) return { kind: "unavailable" }
     const checkpoint = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
     if (checkpoint.kind === "valid" && (checkpoint.checkpoint.phase === "outbound" || checkpoint.checkpoint.phase === "choice")) {
-      const remote = await owner.commands.flush.readJoinSync()
-      if (isJsonObject(records) && isJsonObject(remote) && (await owner.commands.flush.signalJoinHistory(records, remote))) return { kind: "unavailable" }
+      const remote = await owner.ownerCommands.flush.readJoinSync()
+      if (isJsonObject(records) && isJsonObject(remote) && (await owner.ownerCommands.flush.signalJoinHistory(records, remote))) return { kind: "unavailable" }
       return checkpoint.checkpoint.phase === "choice" ? { kind: "unavailable" } : undefined
     }
     if (checkpoint.kind !== "absent" && !(checkpoint.kind === "valid" && checkpoint.checkpoint.phase === "off")) return { kind: "unavailable" }
-    if (owner.ownerState.lifetime.kind !== "active") return
+    if (owner.ownerState.writerLifetime.kind !== "active") return
     const ready = authority(records)
     if (ready.kind !== "ready") return { kind: "unavailable" }
     owner.observeOff(ready.device.syncOn)
@@ -116,8 +116,8 @@ export function createOwnerReceive(owner: Owner) {
       if (key) targets.push(key)
     }
     if (targets.length === 0 && isJsonObject(records)) {
-      const remote = await owner.commands.flush.readJoinSync()
-      if (isJsonObject(remote) && (await owner.commands.flush.signalJoinHistory(records, remote))) return { kind: "unavailable" }
+      const remote = await owner.ownerCommands.flush.readJoinSync()
+      if (isJsonObject(remote) && (await owner.ownerCommands.flush.signalJoinHistory(records, remote))) return { kind: "unavailable" }
     }
     // Filters sort before their Setup, so a Setup that removes or restores its account revisits that account's Filters once.
     const removed = (raw: unknown) => isJsonObject(raw) && raw.deleted === true
@@ -140,14 +140,14 @@ export function createOwnerReceive(owner: Owner) {
         if (index === queue.length) break
       }
       const key = queue[index]!
-      if (owner.ownerState.lifetime.kind !== "active") return
+      if (owner.ownerState.writerLifetime.kind !== "active") return
       const result = await receiveAttempt(key)
       if (key.kind === "setup" && result.kind === "adopted" && (!Object.hasOwn(records, documentKey(key)) || removed(result.received.document) !== removed(records[documentKey(key)]))) {
         queue.push(...targets.filter(target => target.kind === "filter" && target.acct === key.acct))
       }
       if (result.kind === "local-set-failed" || result.kind === "cleanup-failed") return { kind: "rejected", error: result.error }
       if (result.kind === "unconfirmed") return result.cause.kind === "read-failed" ? { kind: "rejected", error: result.cause.error } : { kind: "unavailable" }
-      if (owner.ownerState.lifetime.kind !== "active") return
+      if (owner.ownerState.writerLifetime.kind !== "active") return
       if (result.kind === "unavailable" && (result.reason === "authority" || result.reason === "history")) {
         if (result.reason === "authority") {
           const current = authority(await owner.guardedLocal.get(null))
@@ -161,14 +161,14 @@ export function createOwnerReceive(owner: Owner) {
 
   // The local turn of G18's expiry. The synced copies go later, in a cleanup opportunity of the outbound attempt.
   async function expireTombstones(pass: Readonly<Record<string, unknown>>): Promise<SyncAutomaticResult | undefined> {
-    if (owner.removal.kind === "unavailable" || owner.ownerState.lifetime.kind !== "active") return
-    const time = owner.commands.flush.clock()
+    if (owner.removal.kind === "unavailable" || owner.ownerState.writerLifetime.kind !== "active") return
+    const time = owner.ownerCommands.flush.clock()
     if (!time || !hasExpiryCandidate({ local: pass, wall: time.wall })) return
     const records = await owner.guardedLocal.get(null),
       ready = authority(records)
-    if (owner.disposed() || ready.kind !== "ready" || !ready.device.syncOn || !ready.history || owner.retainedHold(records) || !isJsonObject(records)) return
-    const remote = await owner.commands.flush.readJoinSync()
-    if (owner.disposed() || !isJsonObject(remote)) return
+    if (owner.ownerDisposed() || ready.kind !== "ready" || !ready.device.syncOn || !ready.history || owner.retainedHold(records) || !isJsonObject(records)) return
+    const remote = await owner.ownerCommands.flush.readJoinSync()
+    if (owner.ownerDisposed() || !isJsonObject(remote)) return
     const plan = planLocalTombstoneExpiry({ local: records, sync: remote, wall: time.wall })
     if (plan.pushed.length === 0) return
     const baseline = snapshot(records),
@@ -178,19 +178,19 @@ export function createOwnerReceive(owner: Owner) {
     try {
       const current = await owner.guardedLocal.get(null),
         latest = await owner.sync.get()
-      if (owner.disposed() || !isJsonObject(current) || !sameSyncJson(baseline, current) || !isJsonObject(latest) || !sameSyncJson(remote, latest)) return { kind: "unavailable" }
+      if (owner.ownerDisposed() || !isJsonObject(current) || !sameSyncJson(baseline, current) || !isJsonObject(latest) || !sameSyncJson(remote, latest)) return { kind: "unavailable" }
       // Documents go before their pushed entries, so a restart in between leaves entries the next pass recognizes and drops.
       if (plan.documents.length > 0) {
         await owner.removal.removeLocal(plan.documents.map(key => ({ kind: "document", key })))
         const removed = await owner.guardedLocal.get(null)
-        if (owner.disposed() || !isJsonObject(removed) || !sameSyncJson(remaining, removed)) {
+        if (owner.ownerDisposed() || !isJsonObject(removed) || !sameSyncJson(remaining, removed)) {
           owner.deactivate("stopped")
           return { kind: "unavailable" }
         }
       }
       await owner.guardedLocal.set({ sync: history })
       const confirmed = await owner.guardedLocal.get(null)
-      if (owner.disposed() || !isJsonObject(confirmed) || !sameSyncJson({ ...remaining, sync: history }, confirmed)) {
+      if (owner.ownerDisposed() || !isJsonObject(confirmed) || !sameSyncJson({ ...remaining, sync: history }, confirmed)) {
         owner.deactivate("stopped")
         return { kind: "unavailable" }
       }
@@ -201,10 +201,10 @@ export function createOwnerReceive(owner: Owner) {
   }
 
   async function receiveResetInLane(): Promise<ReceivedResetResult> {
-    if (owner.ownerState.lifetime.kind === "disposed" || owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("import")) return { kind: "reset-held", reason: "authority" }
+    if (owner.ownerState.writerLifetime.kind === "disposed" || owner.ownerAccess.protocolHeld || owner.ownerAccess.pending("import")) return { kind: "reset-held", reason: "authority" }
     owner.ownerAccess.enter("reset")
     try {
-      const host = owner.deps.resetReceive ?? { kind: "unavailable" }
+      const host = owner.ownerDeps.resetReceive ?? { kind: "unavailable" }
       const reset = await receiveDeliberateReset({
         local: owner.rawLocal,
         host:
@@ -219,7 +219,7 @@ export function createOwnerReceive(owner: Owner) {
               }
             : host,
         remote: () => owner.sync.get(),
-        stopped: () => owner.ownerState.lifetime.kind === "disposed" || owner.ownerAccess.protocolHeld,
+        stopped: () => owner.ownerState.writerLifetime.kind === "disposed" || owner.ownerAccess.protocolHeld,
         revoke(accounts) {
           owner.ownerAccess.settle("reset", true)
           owner.cancelTicket()
@@ -267,7 +267,7 @@ export function createOwnerReceive(owner: Owner) {
     const name = documentKey(key)
     function context(records: Readonly<Record<string, unknown>>) {
       const ready = authority(records)
-      if (owner.ownerState.lifetime.kind === "disposed" || ready.kind !== "ready" || !ready.device.syncOn || !ready.history || owner.retainedHold(records)) return unavailable("authority")
+      if (owner.ownerState.writerLifetime.kind === "disposed" || ready.kind !== "ready" || !ready.device.syncOn || !ready.history || owner.retainedHold(records)) return unavailable("authority")
       const raw = records[name]
       if (!Object.hasOwn(records, name) || !isJsonObject(raw)) return unavailable("document")
       let document
@@ -334,7 +334,7 @@ export function createOwnerReceive(owner: Owner) {
     // SYNC-06: a document another browser created has no local copy yet; nor does one whose tombstone expired here (SYNC-12).
     async function receiveNew(records: Readonly<Record<string, unknown>>): Promise<SyncReceiveResult> {
       const ready = authority(records)
-      if (owner.ownerState.lifetime.kind === "disposed" || ready.kind !== "ready" || !ready.device.syncOn || !ready.history || owner.retainedHold(records) || !isJsonObject(records))
+      if (owner.ownerState.writerLifetime.kind === "disposed" || ready.kind !== "ready" || !ready.device.syncOn || !ready.history || owner.retainedHold(records) || !isJsonObject(records))
         return unavailable("authority")
       if (key.kind === "settings") return unavailable("document")
       if (key.kind === "filter") {
@@ -350,10 +350,10 @@ export function createOwnerReceive(owner: Owner) {
       if (Object.hasOwn(decodeSyncState(ready.history.raw).pushed, name)) return unavailable("document")
       const joined = ready.history.joined,
         before = snapshot(records)
-      const observedRemote = await owner.commands.flush.readJoinSync()
+      const observedRemote = await owner.ownerCommands.flush.readJoinSync()
       const remote = observation(observedRemote, joined)
-      if (owner.disposed()) return unavailable("authority")
-      if (remote.kind === "unavailable" && remote.reason === "history" && isJsonObject(observedRemote)) await owner.commands.flush.signalJoinHistory(records, observedRemote)
+      if (owner.ownerDisposed()) return unavailable("authority")
+      if (remote.kind === "unavailable" && remote.reason === "history" && isJsonObject(observedRemote)) await owner.ownerCommands.flush.signalJoinHistory(records, observedRemote)
       if (remote.kind !== "ready") return remote
       // A synced tombstone agrees with this browser's absence.
       if (remote.candidate.kind !== "value") return { kind: "idle" }
@@ -361,12 +361,12 @@ export function createOwnerReceive(owner: Owner) {
         observedMeta = snapshot(remote.metadata)
       const received: SyncDocumentRecord = { key, name, gen: remote.candidate.value.document.gen, document: adopted }
       const preflight = observation(await owner.sync.get(), joined)
-      if (owner.disposed()) return unavailable("authority")
+      if (owner.ownerDisposed()) return unavailable("authority")
       if (preflight.kind !== "ready") return preflight
       if (!sameSyncJson(observedMeta, preflight.metadata)) return unavailable("history")
       if (!sameSyncJson(adopted, preflight.candidate.json)) return unavailable("document")
       const latest = await owner.guardedLocal.get(null)
-      if (owner.disposed() || !isJsonObject(latest) || !sameSyncJson(before, latest)) return unavailable("authority")
+      if (owner.ownerDisposed() || !isJsonObject(latest) || !sameSyncJson(before, latest)) return unavailable("authority")
       const history = repairedHistory(ready.history.raw, [received])
       if (!history) throw new TypeError("Missing incoming acknowledgement")
       try {
@@ -376,7 +376,7 @@ export function createOwnerReceive(owner: Owner) {
       }
       try {
         const after = await owner.guardedLocal.get(null)
-        if (owner.disposed()) return { kind: "unconfirmed", received, cause: { kind: "authority" } }
+        if (owner.ownerDisposed()) return { kind: "unconfirmed", received, cause: { kind: "authority" } }
         if (!isJsonObject(after) || !sameSyncJson(snapshot({ ...before, [name]: adopted, sync: history }), after)) return { kind: "unconfirmed", received, cause: { kind: "readback" } }
       } catch (error) {
         return { kind: "unconfirmed", received, cause: { kind: "read-failed", error } }
@@ -407,13 +407,13 @@ export function createOwnerReceive(owner: Owner) {
       sameSyncJson(current.history, baseline.history) &&
       sameSelection(current.selection) &&
       sameSyncJson(current.raw, baseline.raw)
-    const observedRemote = await owner.commands.flush.readJoinSync()
+    const observedRemote = await owner.ownerCommands.flush.readJoinSync()
     const remote = observation(observedRemote, initial.joined)
     if (remote.kind === "unavailable" && remote.reason === "history" && isJsonObject(observedRemote)) {
       const records = await owner.local.get(null)
-      if (isJsonObject(records)) await owner.commands.flush.signalJoinHistory(records, observedRemote)
+      if (isJsonObject(records)) await owner.ownerCommands.flush.signalJoinHistory(records, observedRemote)
     }
-    if (owner.disposed()) return unavailable("authority")
+    if (owner.ownerDisposed()) return unavailable("authority")
     if (remote.kind !== "ready") return remote
     // A removed Setup accepts only its Filters' tombstones. A live Setup takes a tombstone only through account cleanup.
     // A newer live Setup or Filter replaces a local tombstone, so an older edit is all a tombstone keeps out.
@@ -432,7 +432,7 @@ export function createOwnerReceive(owner: Owner) {
     const current = context(await owner.guardedLocal.get(null))
     if (!unchanged(current)) return unavailable("authority")
     const preflight = observation(await owner.sync.get(), initial.joined)
-    if (owner.disposed()) return unavailable("authority")
+    if (owner.ownerDisposed()) return unavailable("authority")
     if (preflight.kind !== "ready") return preflight
     if (!sameSyncJson(metadata, preflight.metadata)) return unavailable("history")
     if (!sameSyncJson(document, preflight.candidate.json)) return unavailable("document")
@@ -470,7 +470,7 @@ export function createOwnerReceive(owner: Owner) {
     try {
       const records = await owner.guardedLocal.get(null),
         post = context(records)
-      if ((post.kind === "unavailable" && post.reason === "authority") || owner.disposed()) {
+      if ((post.kind === "unavailable" && post.reason === "authority") || owner.ownerDisposed()) {
         return { kind: "unconfirmed", received, cause: { kind: "authority" } }
       }
       if (post.kind !== "ready" || post.joined !== initial.joined || !sameSyncJson(post.device, baseline.device) || !sameSelection(post.selection)) {
@@ -480,7 +480,7 @@ export function createOwnerReceive(owner: Owner) {
         return { kind: "unconfirmed", received, cause: { kind: "readback" } }
       }
       const confirmed = observation(await owner.sync.get(), initial.joined)
-      if (owner.disposed() || (confirmed.kind === "unavailable" && confirmed.reason === "history") || (confirmed.kind === "ready" && !sameSyncJson(metadata, confirmed.metadata))) {
+      if (owner.ownerDisposed() || (confirmed.kind === "unavailable" && confirmed.reason === "history") || (confirmed.kind === "ready" && !sameSyncJson(metadata, confirmed.metadata))) {
         return { kind: "unconfirmed", received, cause: { kind: "authority" } }
       }
       if (confirmed.kind !== "ready" || !sameSyncJson(document, confirmed.candidate.json)) {
@@ -499,33 +499,33 @@ export function createOwnerReceive(owner: Owner) {
   }
   const writer: Pick<LocalFilterWriter, "receiveSyncReset" | "receiveSyncDocument" | "flushSync" | "startSync"> = {
     receiveSyncReset() {
-      if (owner.ownerState.lifetime.kind === "disposed") return Promise.resolve({ kind: "reset-held", reason: "disposed" })
+      if (owner.ownerState.writerLifetime.kind === "disposed") return Promise.resolve({ kind: "reset-held", reason: "disposed" })
       return owner.enqueue(() => receiveResetInLane())
     },
     receiveSyncDocument(key) {
-      if (owner.ownerState.lifetime.kind === "disposed") return Promise.reject(new Error("Writer disposed"))
+      if (owner.ownerState.writerLifetime.kind === "disposed") return Promise.reject(new Error("Writer disposed"))
       if (owner.ownerState.initialization !== "ok") return Promise.resolve({ kind: "unavailable", reason: "authority" })
       if (owner.ownerState.claimConfirmation === "unconfirmed") return Promise.resolve({ kind: "unavailable", reason: "authority" })
       return owner.enqueue(() => receiveAttempt(key))
     },
     flushSync() {
-      if (owner.ownerState.lifetime.kind === "disposed") return Promise.reject(new Error("Writer disposed"))
+      if (owner.ownerState.writerLifetime.kind === "disposed") return Promise.reject(new Error("Writer disposed"))
       if (owner.ownerState.initialization !== "ok" && owner.ownerState.initialization !== "pending-join") return Promise.resolve({ kind: "unavailable" })
       if (owner.ownerState.claimConfirmation === "unconfirmed") return Promise.resolve({ kind: "unavailable" })
-      const event = owner.commands.flush.ingress("manual")
-      return owner.enqueue(() => owner.commands.flush.attempt(event))
+      const event = owner.ownerCommands.flush.ingress("manual")
+      return owner.enqueue(() => owner.ownerCommands.flush.attempt(event))
     },
     startSync() {
-      if (owner.ownerState.lifetime.kind === "disposed") return Promise.reject(new Error("Writer disposed"))
+      if (owner.ownerState.writerLifetime.kind === "disposed") return Promise.reject(new Error("Writer disposed"))
       if (owner.ownerState.initialization !== "ok" && owner.ownerState.initialization !== "pending-join") return Promise.resolve()
       if (owner.ownerState.claimConfirmation === "unconfirmed") return Promise.resolve()
-      const event = owner.commands.flush.ingress("start")
+      const event = owner.ownerCommands.flush.ingress("start")
       return owner.enqueue(async () => {
-        if (owner.ownerState.claimConfirmation === "unconfirmed" || owner.ownerState.lifetime.kind === "stopped" || owner.ownerState.lifetime.kind === "disposed") return
+        if (owner.ownerState.claimConfirmation === "unconfirmed" || owner.ownerState.writerLifetime.kind === "stopped" || owner.ownerState.writerLifetime.kind === "disposed") return
         let ready
         try {
           const records = await (owner.ownerAccess.joinHeld ? owner.local : owner.guardedLocal).get(null)
-          if (owner.disposed()) return
+          if (owner.ownerDisposed()) return
           const checkpoint = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
           const observingJoin = checkpoint.kind === "valid" && (checkpoint.checkpoint.phase === "outbound" || checkpoint.checkpoint.phase === "choice")
           ready = authority(records)
@@ -534,29 +534,29 @@ export function createOwnerReceive(owner: Owner) {
           if (ready.kind === "ready") {
             owner.observeOff(ready.device.syncOn)
             if (owner.retainedHold(records)) {
-              if (!owner.disposed() && !owner.ownerAccess.protocolHeld) owner.deps.onSyncResult({ kind: "unavailable" })
+              if (!owner.ownerDisposed() && !owner.ownerAccess.protocolHeld) owner.ownerDeps.onSyncResult({ kind: "unavailable" })
               return
             }
-            if (ready.device.syncOn && owner.ownerState.lifetime.kind === "inactive") {
+            if (ready.device.syncOn && owner.ownerState.writerLifetime.kind === "inactive") {
               const unsubscribe = owner.sync.subscribe(() => {
-                if (owner.ownerState.claimConfirmation === "unconfirmed" || owner.ownerState.lifetime.kind !== "active") return
-                const incoming = owner.commands.flush.ingress("sync")
+                if (owner.ownerState.claimConfirmation === "unconfirmed" || owner.ownerState.writerLifetime.kind !== "active") return
+                const incoming = owner.ownerCommands.flush.ingress("sync")
                 void owner.enqueue(() => automatic(incoming))
               })
               if (owner.joinDeps.stopped()) {
                 unsubscribe()
                 return
               }
-              owner.ownerState.lifetime = { kind: "active", unsubscribe }
+              owner.ownerState.writerLifetime = { kind: "active", unsubscribe }
             }
           }
         } catch (error) {
           owner.deactivate("stopped")
-          if (!owner.disposed() && !owner.ownerAccess.protocolHeld) owner.deps.onSyncResult({ kind: "rejected", error })
+          if (!owner.ownerDisposed() && !owner.ownerAccess.protocolHeld) owner.ownerDeps.onSyncResult({ kind: "rejected", error })
           return
         }
         if (ready.kind !== "ready") {
-          if (!owner.disposed() && !owner.ownerAccess.protocolHeld) owner.deps.onSyncResult({ kind: "unavailable" })
+          if (!owner.ownerDisposed() && !owner.ownerAccess.protocolHeld) owner.ownerDeps.onSyncResult({ kind: "unavailable" })
           return
         }
         if (ready.device.syncOn) await automatic(event)

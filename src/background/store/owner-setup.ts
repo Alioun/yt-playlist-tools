@@ -12,20 +12,20 @@ import type { SetupRead, LocalFilterWriter } from "./local-filter-writer"
 export function createOwnerSetup(owner: Owner) {
   const writer: Pick<LocalFilterWriter, "readClaimNotice" | "acknowledgeClaimNotice" | "readSetup" | "readAutoAddChoice" | "changeAutoAddChoice" | "changeSetupDestination" | "claim"> = {
     readClaimNotice() {
-      if (owner.disposed()) return Promise.reject(new Error("Writer disposed"))
-      const blocked = owner.commands.accounts.noticeUnavailable()
+      if (owner.ownerDisposed()) return Promise.reject(new Error("Writer disposed"))
+      const blocked = owner.ownerCommands.accounts.noticeUnavailable()
       if (blocked) return Promise.resolve(blocked)
       return owner.enqueue(async () => {
-        const blocked = owner.commands.accounts.noticeUnavailable()
+        const blocked = owner.ownerCommands.accounts.noticeUnavailable()
         if (blocked) return blocked
         const records = await owner.guardedLocal.get(null)
-        const stopped = owner.commands.accounts.noticeUnavailable()
+        const stopped = owner.ownerCommands.accounts.noticeUnavailable()
         return stopped ?? projectClaimNotice({ records })
       })
     },
     acknowledgeClaimNotice(origin, expected) {
-      if (owner.disposed()) return Promise.reject(new Error("Writer disposed"))
-      const blocked = owner.commands.accounts.noticeUnavailable()
+      if (owner.ownerDisposed()) return Promise.reject(new Error("Writer disposed"))
+      const blocked = owner.ownerCommands.accounts.noticeUnavailable()
       if (blocked) return Promise.resolve(blocked)
       if (!isJsonObject(origin) || origin.kind !== "ui" || origin.incognito !== false || !Number.isSafeInteger(origin.windowId) || typeof origin.windowId !== "number" || origin.windowId < 0)
         return Promise.resolve({ kind: "refused", reason: "invalid" })
@@ -41,9 +41,9 @@ export function createOwnerSetup(owner: Owner) {
       })
       if (compare.kind !== "pending") return Promise.resolve({ kind: "refused", reason: "invalid" })
       return owner.enqueue(async () => {
-        const blocked = owner.commands.accounts.noticeUnavailable()
+        const blocked = owner.ownerCommands.accounts.noticeUnavailable()
         if (blocked) return blocked
-        const result = await executeClaimNoticeAcknowledgement({ local: owner.guardedLocal, expected: compare.notice, isStopped: () => owner.commands.accounts.noticeUnavailable() !== undefined })
+        const result = await executeClaimNoticeAcknowledgement({ local: owner.guardedLocal, expected: compare.notice, isStopped: () => owner.ownerCommands.accounts.noticeUnavailable() !== undefined })
         if (result.kind === "unconfirmed") {
           owner.ownerState.claimConfirmation = "unconfirmed"
           owner.deactivate("stopped")
@@ -53,7 +53,7 @@ export function createOwnerSetup(owner: Owner) {
     },
     readSetup(acct) {
       const unavailable = (): SetupRead | undefined =>
-        owner.disposed()
+        owner.ownerDisposed()
           ? { kind: "unavailable", reason: "disposed" }
           : owner.ownerState.initialization !== "ok"
             ? { kind: "unavailable", reason: owner.ownerAccess.protocolHeld ? "consent-held" : owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
@@ -77,15 +77,15 @@ export function createOwnerSetup(owner: Owner) {
     readAutoAddChoice(origin, request) {
       const refused = owner.removalOrigin(origin)
       if (refused) return Promise.resolve({ kind: "refused", reason: refused.result.refused })
-      if (owner.commands.accounts.setupUnavailable()) return Promise.resolve({ kind: "refused", reason: "unavailable" })
+      if (owner.ownerCommands.accounts.setupUnavailable()) return Promise.resolve({ kind: "refused", reason: "unavailable" })
       if (!isAutoAddReadChange(request)) return Promise.resolve({ kind: "refused", reason: "invalid" })
       const requested = { ...request },
         caller = snapshot(origin)
       return owner.enqueue(async () => {
-        if (owner.commands.accounts.setupUnavailable()) return { kind: "refused", reason: "unavailable" }
+        if (owner.ownerCommands.accounts.setupUnavailable()) return { kind: "refused", reason: "unavailable" }
         try {
           const records = await owner.guardedLocal.get(null)
-          if (owner.commands.accounts.setupUnavailable() || authority(records).kind !== "ready") return { kind: "refused", reason: "unavailable" }
+          if (owner.ownerCommands.accounts.setupUnavailable() || authority(records).kind !== "ready") return { kind: "refused", reason: "unavailable" }
           const read = readAccountSetup(records, requested.acct)
           if (read.kind !== "value") return { kind: "refused", reason: read.kind === "newer-version" ? "update-needed" : "invalid" }
           const lifetime = crypto.randomUUID()
@@ -104,13 +104,13 @@ export function createOwnerSetup(owner: Owner) {
     changeAutoAddChoice(origin, change) {
       const refused = owner.removalOrigin(origin)
       if (refused) return Promise.resolve(refused)
-      const blocked = owner.commands.accounts.setupUnavailable()
+      const blocked = owner.ownerCommands.accounts.setupUnavailable()
       if (blocked) return Promise.resolve(blocked)
       if (!isAutoAddChoiceChange(change)) return Promise.resolve({ kind: "result", result: { refused: "invalid" } })
       const requested = { ...change, edit: { ...change.edit } },
         caller = { ...origin }
       return owner.enqueue(async () => {
-        const blocked = owner.commands.accounts.setupUnavailable()
+        const blocked = owner.ownerCommands.accounts.setupUnavailable()
         if (blocked) return blocked
         if (!owner.autoAddCurrent(caller, requested)) return { kind: "stale", reason: "setup" }
         const result = await executeSetupEdit(
@@ -119,10 +119,10 @@ export function createOwnerSetup(owner: Owner) {
             sync: owner.sync,
             authority: records => (owner.retainedHold(records) ? { kind: "unavailable", reason: "startup" } : authority(records)),
             repairHistory: repairedHistory,
-            disposed: owner.disposed,
-            now: owner.deps.now,
-            generation: owner.deps.generation,
-            remove: owner.commands.removal.runAccountRemoval
+            disposed: owner.ownerDisposed,
+            now: owner.ownerDeps.now,
+            generation: owner.ownerDeps.generation,
+            remove: owner.ownerCommands.removal.runAccountRemoval
           },
           requested.acct,
           records => (owner.autoAddCurrent(caller, requested) ? planAutoAddChoice(records, requested) : { kind: "stale", reason: "setup" })
@@ -134,17 +134,17 @@ export function createOwnerSetup(owner: Owner) {
         if (result.kind === "committed") {
           if (result.view.kind === "none") owner.publishRemoval(requested.acct, "local")
           else owner.emit({ kind: "setup-changed", source: "local", acct: requested.acct })
-          owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
-          if (owner.ownerState.lifetime.kind === "active") {
-            const arrival = owner.commands.flush.clock()
+          owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
+          if (owner.ownerState.writerLifetime.kind === "active") {
+            const arrival = owner.ownerCommands.flush.clock()
             const event: SyncEvent | undefined = arrival ? { kind: "edit", ...arrival, epoch: owner.ownerState.epoch } : undefined
-            owner.commands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+            owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
           }
         }
         if (result.kind !== "unchanged") return result
         try {
           const records = await owner.guardedLocal.get(null)
-          if (!isJsonObject(records) || owner.commands.accounts.setupUnavailable() || authority(records).kind !== "ready" || !owner.autoAddCurrent(caller, requested))
+          if (!isJsonObject(records) || owner.ownerCommands.accounts.setupUnavailable() || authority(records).kind !== "ready" || !owner.autoAddCurrent(caller, requested))
             return { kind: "unavailable", reason: "stale" }
           const plan = planAutoAddChoice(records, requested),
             read = readAccountSetup(records, requested.acct)
@@ -155,17 +155,17 @@ export function createOwnerSetup(owner: Owner) {
       })
     },
     changeSetupDestination(origin, change) {
-      if (owner.disposed()) return Promise.resolve({ kind: "unavailable", reason: "disposed" })
+      if (owner.ownerDisposed()) return Promise.resolve({ kind: "unavailable", reason: "disposed" })
       const refused = owner.removalOrigin(origin)
       if (refused) return Promise.resolve(refused)
-      const blocked = owner.commands.accounts.setupUnavailable()
+      const blocked = owner.ownerCommands.accounts.setupUnavailable()
       if (blocked) return Promise.resolve(blocked)
       const requested = parseSetupDestinationChange(change)
       if (!requested) return Promise.resolve({ kind: "result", result: { refused: "invalid" } })
       const arrivalEpoch = owner.ownerState.epoch
-      const arrival = owner.ownerState.lifetime.kind === "active" ? owner.commands.flush.clock() : undefined
+      const arrival = owner.ownerState.writerLifetime.kind === "active" ? owner.ownerCommands.flush.clock() : undefined
       return owner.enqueue(async () => {
-        const blocked = owner.commands.accounts.setupUnavailable()
+        const blocked = owner.ownerCommands.accounts.setupUnavailable()
         if (blocked) return blocked
         const result = await executeSetupDestination(
           {
@@ -173,10 +173,10 @@ export function createOwnerSetup(owner: Owner) {
             sync: owner.sync,
             authority: records => (owner.retainedHold(records) ? { kind: "unavailable", reason: "startup" } : authority(records)),
             repairHistory: repairedHistory,
-            disposed: owner.disposed,
-            now: owner.deps.now,
-            generation: owner.deps.generation,
-            remove: owner.commands.removal.runAccountRemoval
+            disposed: owner.ownerDisposed,
+            now: owner.ownerDeps.now,
+            generation: owner.ownerDeps.generation,
+            remove: owner.ownerCommands.removal.runAccountRemoval
           },
           requested
         )
@@ -187,23 +187,23 @@ export function createOwnerSetup(owner: Owner) {
         if (result.kind === "committed") {
           if (result.view.kind === "none") owner.publishRemoval(requested.acct, "local")
           else owner.emit({ kind: "setup-changed", source: "local", acct: requested.acct })
-          owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
-          if (owner.ownerState.lifetime.kind === "active") {
+          owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
+          if (owner.ownerState.writerLifetime.kind === "active") {
             const event: SyncEvent | undefined = arrival ? { kind: "edit", ...arrival, epoch: arrivalEpoch } : undefined
-            owner.commands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+            owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
           }
         }
         return result
       })
     },
     claim() {
-      if (owner.ownerState.lifetime.kind === "disposed") return Promise.reject(new Error("Writer disposed"))
+      if (owner.ownerState.writerLifetime.kind === "disposed") return Promise.reject(new Error("Writer disposed"))
       if (owner.ownerState.initialization !== "ok") return Promise.resolve({ kind: "unavailable", reason: "startup" })
       if (owner.ownerState.claimConfirmation === "unconfirmed") return Promise.resolve({ kind: "unavailable", reason: "stale" })
       return owner.enqueue(async () => {
         if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
-        if (owner.deps.claim.kind === "unavailable") return { kind: "unavailable", reason: "authority" }
-        const result = await executeLocalClaim({ local: owner.guardedLocal, host: owner.deps.claim, now: owner.deps.now, generation: owner.deps.generation })
+        if (owner.ownerDeps.claim.kind === "unavailable") return { kind: "unavailable", reason: "authority" }
+        const result = await executeLocalClaim({ local: owner.guardedLocal, host: owner.ownerDeps.claim, now: owner.ownerDeps.now, generation: owner.ownerDeps.generation })
         if (result.kind === "unconfirmed") {
           owner.ownerState.claimConfirmation = "unconfirmed"
           owner.deactivate("stopped")

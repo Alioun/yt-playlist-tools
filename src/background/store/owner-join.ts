@@ -46,7 +46,7 @@ export function createOwnerJoin(owner: Owner) {
   }
   function joinBlocked(allowPending = true) {
     if (owner.ownerAccess.protocolHeld) return joinUnavailable("consent-held")
-    if (owner.disposed()) return joinUnavailable("disposed")
+    if (owner.ownerDisposed()) return joinUnavailable("disposed")
     if (owner.ownerState.claimConfirmation === "unconfirmed") return joinUnavailable("stale")
     if (owner.ownerState.initialization === "interim-held") return joinUnavailable("retention")
     if (owner.ownerState.initialization === "newer-layout") return joinUnavailable("newer-layout")
@@ -147,7 +147,7 @@ export function createOwnerJoin(owner: Owner) {
       reading = true
       try {
         const revision = owner.ownerState.joinRemoteRevision,
-          raw = await owner.commands.flush.readJoinSync()
+          raw = await owner.ownerCommands.flush.readJoinSync()
         if (cancelled || done) return
         const remote = readJoinRemote(raw)
         if (remote.kind !== "remote") {
@@ -170,22 +170,22 @@ export function createOwnerJoin(owner: Owner) {
     }
     try {
       unsubscribe = owner.sync.subscribe(() => {
-        if (owner.disposed() || owner.ownerAccess.protocolHeld) return
+        if (owner.ownerDisposed() || owner.ownerAccess.protocolHeld) return
         owner.ownerState.joinRemoteRevision++
         if (!done) void observe()
       })
-      if (cancelled || owner.disposed() || owner.ownerAccess.protocolHeld) {
+      if (cancelled || owner.ownerDisposed() || owner.ownerAccess.protocolHeld) {
         unsubscribe()
         operation.cancel()
         return { result, cancel: operation.cancel }
       }
-      cancelDeadline = owner.deps.syncClock.after(10000, () => {
+      cancelDeadline = owner.ownerDeps.syncClock.after(10000, () => {
         if (cancelled || done) return
         deadline = true
         if (reading || !empty) finish(joinUnavailable("incomplete"))
         else void owner.enqueue(() => publish(empty!))
       })
-      if (cancelled || owner.disposed() || owner.ownerAccess.protocolHeld) {
+      if (cancelled || owner.ownerDisposed() || owner.ownerAccess.protocolHeld) {
         cancelDeadline()
         unsubscribe()
         operation.cancel()
@@ -199,7 +199,7 @@ export function createOwnerJoin(owner: Owner) {
     const capture = joinReviews.get(review)
     if (!capture || capture.consumed || capture.cancelled() || capture.agreementOnly !== agreementOnly || !owner.agreementSame(origin, capture.origin)) return
     const current = await owner.local.get(null),
-      remote = await owner.commands.flush.readJoinSync()
+      remote = await owner.ownerCommands.flush.readJoinSync()
     if (
       joinBlocked() ||
       !isJsonObject(current) ||
@@ -218,10 +218,10 @@ export function createOwnerJoin(owner: Owner) {
     if (classification.kind === "unavailable") return classification
     const decision = syncJoinDecision(classification, side)
     if (!decision || capture.classification !== classification.kind) return joinUnavailable("stale")
-    const prepared = prepareJoinEffect({ local: capture.local, remote: capture.remote, decision, agreement: facts, at, generation: owner.deps.generation })
+    const prepared = prepareJoinEffect({ local: capture.local, remote: capture.remote, decision, agreement: facts, at, generation: owner.ownerDeps.generation })
     if (prepared.kind !== "prepared") return prepared
     const current = await owner.local.get(null),
-      remote = await owner.commands.flush.readJoinSync()
+      remote = await owner.ownerCommands.flush.readJoinSync()
     if (
       !isJsonObject(current) ||
       !isJsonObject(remote) ||
@@ -239,10 +239,10 @@ export function createOwnerJoin(owner: Owner) {
     const old = Object.hasOwn(current, pendingSyncJoinKey) ? joinJson(current[pendingSyncJoinKey]) : undefined
     const record = transitionSyncJoin(old, accepted)
     const write = await setJoinStage(owner.joinDeps, "accept", current, { [pendingSyncJoinKey]: record })
-    if (write.kind !== "resolved" && write.kind !== "rejected") return owner.commands.flush.joinOutcome(write)
+    if (write.kind !== "resolved" && write.kind !== "rejected") return owner.ownerCommands.flush.joinOutcome(write)
     const result = await finishJoinEffect(owner.joinDeps, { ...current, [pendingSyncJoinKey]: record }, accepted, [{ stage: "accept", write }])
-    if (result.kind === "committed") owner.commands.flush.publishJoinCompletion(prepared.effect, result)
-    return owner.commands.flush.joinOutcome(result)
+    if (result.kind === "committed") owner.ownerCommands.flush.publishJoinCompletion(prepared.effect, result)
+    return owner.ownerCommands.flush.joinOutcome(result)
   }
   function applySyncJoin(
     origin: UiOrigin,
@@ -260,7 +260,7 @@ export function createOwnerJoin(owner: Owner) {
       side = input.kind === "choice" ? input.choice : undefined
     let at: number
     try {
-      at = owner.deps.now()
+      at = owner.ownerDeps.now()
     } catch (error) {
       return Promise.resolve({ kind: "failed", stage: "prepare", error })
     }
@@ -283,7 +283,7 @@ export function createOwnerJoin(owner: Owner) {
       if (blocked) return blocked
       try {
         const raw = await owner.local.get(null)
-        if (owner.disposed()) return joinUnavailable("disposed")
+        if (owner.ownerDisposed()) return joinUnavailable("disposed")
         if (!isJsonObject(raw)) return joinUnavailable("inventory")
         if (typeof raw.schema === "number" && raw.schema > STORAGE_SCHEMA_VERSION) return joinUnavailable("newer-layout")
         if (raw.schema !== STORAGE_SCHEMA_VERSION) return joinUnavailable("startup")
@@ -336,9 +336,9 @@ export function createOwnerJoin(owner: Owner) {
         )
           return joinUnavailable("stale")
         const result = await finishJoinEffect(owner.joinDeps, raw, accepted, [], waiting)
-        if ((result.kind === "committed" || result.kind === "cancelled") && !owner.ownerAccess.protocolHeld && !owner.disposed()) owner.ownerState.initialization = "ok"
-        if (result.kind === "committed") owner.commands.flush.publishJoinCompletion(effect, result)
-        return owner.commands.flush.joinOutcome(result)
+        if ((result.kind === "committed" || result.kind === "cancelled") && !owner.ownerAccess.protocolHeld && !owner.ownerDisposed()) owner.ownerState.initialization = "ok"
+        if (result.kind === "committed") owner.ownerCommands.flush.publishJoinCompletion(effect, result)
+        return owner.ownerCommands.flush.joinOutcome(result)
       } catch (error) {
         return { kind: "failed", stage: "prepare", error }
       }
@@ -372,11 +372,11 @@ export function createOwnerJoin(owner: Owner) {
         if (fixed) {
           const result = await finishJoinEffect(owner.joinDeps, records, fixed)
           if (result.kind !== "committed") {
-            if (result.kind === "cancelled" && !owner.ownerAccess.protocolHeld && !owner.disposed()) owner.ownerState.initialization = "ok"
-            return owner.commands.flush.joinOutcome(result)
+            if (result.kind === "cancelled" && !owner.ownerAccess.protocolHeld && !owner.ownerDisposed()) owner.ownerState.initialization = "ok"
+            return owner.ownerCommands.flush.joinOutcome(result)
           }
           if (result.replication === "pending") unfinished = result.historyId
-          owner.commands.flush.publishJoinCompletion(fixed.effect, result)
+          owner.ownerCommands.flush.publishJoinCompletion(fixed.effect, result)
           records = joinJson(await owner.local.get(null))
           read = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
         }
@@ -392,11 +392,11 @@ export function createOwnerJoin(owner: Owner) {
         const checkpoint = { v: 1, kind: "sync-join", phase: "accepted", effect } as const
         const record = transitionSyncJoin(Object.hasOwn(records, pendingSyncJoinKey) ? joinJson(records[pendingSyncJoinKey]) : undefined, checkpoint)
         const write = await setJoinStage(owner.joinDeps, "accept", records, { [pendingSyncJoinKey]: record })
-        if (write.kind !== "resolved" && write.kind !== "rejected") return owner.commands.flush.joinOutcome(write)
+        if (write.kind !== "resolved" && write.kind !== "rejected") return owner.ownerCommands.flush.joinOutcome(write)
         owner.deactivate("inactive")
         const result = await finishJoinEffect(owner.joinDeps, { ...records, [pendingSyncJoinKey]: record }, checkpoint, [{ stage: "accept", write }])
-        if (result.kind === "cancelled" && !owner.ownerAccess.protocolHeld && !owner.disposed()) owner.ownerState.initialization = "ok"
-        return owner.commands.flush.joinOutcome(result)
+        if (result.kind === "cancelled" && !owner.ownerAccess.protocolHeld && !owner.ownerDisposed()) owner.ownerState.initialization = "ok"
+        return owner.ownerCommands.flush.joinOutcome(result)
       } catch (error) {
         return { kind: "failed", stage: "prepare", error }
       }

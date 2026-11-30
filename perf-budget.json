@@ -127,7 +127,7 @@
       "row": "background",
       "kb": 230.61,
       "since": "2026-11-30",
-      "why": "The background build shortens the owner modules' property names, but six generic coordinator members it can't shorten, such as disposed and commands, keep the writer split about 0.5 KB over. Every Settings edit cuts shortcut labels in the shared executor, the session memory lists Recent adds undo handles, and the background keeps last views for each site and account with no tab open."
+      "why": "The background build shortens the owner modules' property names, and the writer split still sits about 0.5 KB over. Every Settings edit cuts shortcut labels in the shared executor, the session memory lists Recent adds undo handles, and the background keeps last views for each site and account with no tab open."
     }
   ]
 }

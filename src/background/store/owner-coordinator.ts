@@ -147,7 +147,7 @@ type OwnerState = {
   agreementRevision: number
   joinRemoteRevision: number
   observedJoinRemote: JsonObject | undefined
-  canonical: { readonly kind: "inactive" | "lost" } | CanonicalOwner
+  canonicalOwner: { readonly kind: "inactive" | "lost" } | CanonicalOwner
   retainedController: { readonly handoffId: string; readonly sourceEpoch: string; readonly capability: RetainedControllerCapability } | undefined
   agreementContext: "first-run" | "upgrade-note" | "existing"
   initialization: "pending" | "ok" | "newer-layout" | "failed" | "interim-held" | "pending-join" | "consent-held"
@@ -156,7 +156,7 @@ type OwnerState = {
   removalChecked: boolean
   // Recovery resets all authority. Ordinary removals revoke only their captured account.
   sessionRevision: number
-  lifetime: { kind: "inactive" | "stopped" | "disposed" } | { kind: "active"; unsubscribe: () => void }
+  writerLifetime: { kind: "inactive" | "stopped" | "disposed" } | { kind: "active"; unsubscribe: () => void }
   ticket: { event: SyncEvent; cancel: () => void } | undefined
   quietUntil: number
   epoch: number
@@ -186,13 +186,13 @@ export type Owner = ReturnType<typeof createOwnerCoordinator>
  * The serialized owner: one lane runs every mutation, and the access state, the storage gates, the canonical
  * authority check, revocation and disposal all live here. Command modules reach these through `Owner`.
  */
-export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, startup: StoreStartupHost | undefined, commands: OwnerCommands) {
+export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, startup: StoreStartupHost | undefined, ownerCommands: OwnerCommands) {
   const ownerState: OwnerState = {
     keyExecution: undefined,
     agreementRevision: 0,
     joinRemoteRevision: 0,
     observedJoinRemote: undefined,
-    canonical: { kind: "inactive" },
+    canonicalOwner: { kind: "inactive" },
     retainedController: undefined,
     agreementContext: "existing",
     initialization: startup ? "pending" : "ok",
@@ -200,7 +200,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
     claimConfirmation: "ready",
     removalChecked: false,
     sessionRevision: 0,
-    lifetime: { kind: "inactive" },
+    writerLifetime: { kind: "inactive" },
     ticket: undefined,
     quietUntil: 0,
     epoch: 0,
@@ -231,7 +231,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
   const storage = deps.local
   // A released archive grants nothing by itself. Every read and write first proves the complete archived inventory and the live exclusive capability.
   async function canonicalCurrent(full: Readonly<Record<string, unknown>>): Promise<boolean> {
-    const active = ownerState.canonical
+    const active = ownerState.canonicalOwner
     if (active.kind !== "active") return false
     let valid = isJsonObject(full) && coversArchivedSource(full, active.checkpoint)
     if (valid && !sameSyncJson(full[interimConversionKey] as JsonValue, active.record as JsonValue)) {
@@ -261,19 +261,20 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
         agreementSame(raw.historicalAuthorization, original.historicalAuthorization) &&
         agreementSame(raw.priorCredentialPresence, original.priorCredentialPresence)
     }
-    if (valid && (await active.capability.assertCurrent()) === "current" && ownerState.canonical === active && agreementSame(full, await storage.get(null)) && !disposed()) return true
+    if (valid && (await active.capability.assertCurrent()) === "current" && ownerState.canonicalOwner === active && agreementSame(full, await storage.get(null)) && !disposed()) return true
     loseCanonical()
     return false
   }
   function loseCanonical() {
-    if (ownerState.canonical.kind === "active") ownerState.canonical = { kind: "lost" }
+    if (ownerState.canonicalOwner.kind === "active") ownerState.canonicalOwner = { kind: "lost" }
     agreementBarrier()
   }
   async function assertExternalAuthority() {
     ownerAccess.refuse()
     if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
-    if (ownerState.canonical.kind !== "inactive" && !(await canonicalCurrent(await storage.get(null)))) throw new Error("Canonical authority is not current")
-    if (!ownerAccess.running("recovery") && ownerState.canonical.kind === "active" && ownerState.canonical.checkpoint.pending.kind !== "none") throw new Error("Recovery continuation is pending")
+    if (ownerState.canonicalOwner.kind !== "inactive" && !(await canonicalCurrent(await storage.get(null)))) throw new Error("Canonical authority is not current")
+    if (!ownerAccess.running("recovery") && ownerState.canonicalOwner.kind === "active" && ownerState.canonicalOwner.checkpoint.pending.kind !== "none")
+      throw new Error("Recovery continuation is pending")
   }
   const sync: SyncStorage = {
     async get() {
@@ -300,7 +301,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
         ownerAccess.recognize(full)
         return keys === null ? full : Object.fromEntries(keys.filter(key => Object.hasOwn(full, key)).map(key => [key, full[key]]))
       }
-      if (ownerState.canonical.kind === "inactive") {
+      if (ownerState.canonicalOwner.kind === "inactive") {
         const full = await storage.get(null)
         ownerAccess.recognize(full)
         if (!ownerAccess.protocolClassified && (Object.hasOwn(full, "consent:state") || Object.hasOwn(full, "consent:jobs"))) {
@@ -330,15 +331,15 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
       const full = await storage.get(null)
       ownerAccess.recognize(full)
       if (!(await canonicalCurrent(full))) return {}
-      if (!ownerAccess.running("recovery") && ownerState.canonical.kind === "active" && ownerState.canonical.checkpoint.pending.kind !== "none") return {}
+      if (!ownerAccess.running("recovery") && ownerState.canonicalOwner.kind === "active" && ownerState.canonicalOwner.checkpoint.pending.kind !== "none") return {}
       return keys === null ? full : Object.fromEntries(keys.filter(key => Object.hasOwn(full, key)).map(key => [key, full[key]]))
     },
     async set(items) {
       ownerAccess.refuse()
       if (disposed() || ownerAccess.protocolHeld) throw new Error("Owner execution is stopped")
-      if (ownerState.canonical.kind !== "inactive" && !(await canonicalCurrent(await storage.get(null)))) throw new Error("Canonical authority is not current")
-      if (ownerState.canonical.kind === "active") {
-        if (!ownerAccess.running("recovery") && ownerState.canonical.checkpoint.pending.kind !== "none") throw new Error("Recovery continuation is pending")
+      if (ownerState.canonicalOwner.kind !== "inactive" && !(await canonicalCurrent(await storage.get(null)))) throw new Error("Canonical authority is not current")
+      if (ownerState.canonicalOwner.kind === "active") {
+        if (!ownerAccess.running("recovery") && ownerState.canonicalOwner.checkpoint.pending.kind !== "none") throw new Error("Recovery continuation is pending")
         if (Object.hasOwn(items, interimConversionKey)) {
           if (!ownerAccess.running("recovery")) throw new Error("Only recovery may extend canonical evidence")
           expectedAuthorityRecord = items[interimConversionKey]
@@ -348,7 +349,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
       try {
         return await storage.set(items)
       } finally {
-        if (expectedAuthorityRecord !== undefined && ownerState.canonical.kind === "active") {
+        if (expectedAuthorityRecord !== undefined && ownerState.canonicalOwner.kind === "active") {
           try {
             await canonicalCurrent(await storage.get(null))
           } catch {
@@ -361,7 +362,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
   }
   function retainedHold(records: Readonly<Record<string, unknown>>): boolean {
     if (!hasInterimMarkers(records)) return false
-    const active = ownerState.canonical
+    const active = ownerState.canonicalOwner
     return active.kind !== "active" || Object.keys(records).some(key => isRetainedMarkerKey(key) && !active.keys.has(key))
   }
   const local: LocalWriteStorage = {
@@ -512,15 +513,15 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
           generation: deps.generation,
           stopped: disposed,
           async authority() {
-            if (disposed() || ownerState.canonical.kind === "lost") return false
+            if (disposed() || ownerState.canonicalOwner.kind === "lost") return false
             const records = await storage.get(null)
-            if (ownerState.canonical.kind === "active") return canonicalCurrent(records)
+            if (ownerState.canonicalOwner.kind === "active") return canonicalCurrent(records)
             return !retainedHold(records) && readConsentDevice(records).kind === "supported"
           },
           accepted(record) {
             ownerAccess.settle("import", true)
             cancelTicket()
-            commands.join.cancelJoinPreparations()
+            ownerCommands.join.cancelJoinPreparations()
             const accounts = new Set([
               ...record.plan.documents.changes.flatMap(change => (change.key.kind === "settings" ? [] : [change.key.acct])),
               ...record.plan.cleanup.accounts.map(account => account.acct)
@@ -580,7 +581,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
         ownerState.removalChecked = true
         return records
       }
-      const result = await commands.removal.completePendingRemoval()
+      const result = await ownerCommands.removal.completePendingRemoval()
       return result.kind === "committed" ? removalLocal.get(keys) : {}
     }
   }
@@ -655,8 +656,8 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
   function deactivate(kind: "inactive" | "stopped" | "disposed") {
     cancelTicket()
     if (kind === "stopped" || kind === "disposed") revokeViews()
-    if (ownerState.lifetime.kind === "active") ownerState.lifetime.unsubscribe()
-    if (ownerState.lifetime.kind !== "disposed" && (ownerState.lifetime.kind !== "stopped" || kind === "disposed")) ownerState.lifetime = { kind }
+    if (ownerState.writerLifetime.kind === "active") ownerState.writerLifetime.unsubscribe()
+    if (ownerState.writerLifetime.kind !== "disposed" && (ownerState.writerLifetime.kind !== "stopped" || kind === "disposed")) ownerState.writerLifetime = { kind }
   }
 
   function observeOff(syncOn: boolean) {
@@ -664,7 +665,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
   }
 
   function disposed() {
-    return ownerState.lifetime.kind === "disposed"
+    return ownerState.writerLifetime.kind === "disposed"
   }
   function subscriptionsClosed() {
     return (
@@ -700,7 +701,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
   function agreementBarrier() {
     importExecution?.revoke()
     ownerState.sessionRevision++
-    commands.join.cancelJoinPreparations()
+    ownerCommands.join.cancelJoinPreparations()
     ownerState.claimConfirmation = "unconfirmed"
     ownerState.agreementRevision++
     deactivate("stopped")
@@ -726,21 +727,21 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
       }
     },
     dispose() {
-      commands.join.cancelJoinPreparations()
+      ownerCommands.join.cancelJoinPreparations()
       autoAddCaptures.clear()
       ownerState.agreementRevision++
       ownerState.epoch++
       listeners.clear()
       revokeViews()
       deactivate("disposed")
-      return lane.then(commands.authority.releaseCapabilities)
+      return lane.then(ownerCommands.authority.releaseCapabilities)
     }
   }
   return {
-    deps,
-    startup,
+    ownerDeps: deps,
+    ownerStartup: startup,
     ownerState,
-    commands,
+    ownerCommands,
     ownerAccess,
     storage,
     canonicalCurrent,
@@ -781,7 +782,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
     cancelTicket,
     deactivate,
     observeOff,
-    disposed,
+    ownerDisposed: disposed,
     removalOrigin,
     agreementJson,
     agreementSame,

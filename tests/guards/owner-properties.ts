@@ -6,7 +6,7 @@ import type { Source } from "./checker"
 const listed = new Set(ownerProperties)
 const word = new RegExp(`\\b(?:${ownerProperties.join("|")})\\b`, "g")
 // The coordinator, its state and the command records: the only objects whose properties the build renames.
-const receiver = /^(?:owner|(?:owner\.)?(?:ownerState|commands\.\w+))$/
+const receiver = /^(?:owner|(?:owner\.)?(?:ownerState|ownerCommands\.\w+))$/
 
 /**
  * The background build renames `ownerProperties`, so each name must stay on the owner's own objects. Another file

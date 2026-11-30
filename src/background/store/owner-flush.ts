@@ -61,8 +61,8 @@ export function createOwnerFlush(owner: Owner) {
   let hold: { mono: number; wall: number } | undefined
 
   function clock() {
-    const mono = owner.deps.syncClock.now(),
-      wall = owner.deps.syncClock.wallNow()
+    const mono = owner.ownerDeps.syncClock.now(),
+      wall = owner.ownerDeps.syncClock.wallNow()
     if (!Number.isFinite(mono) || mono < owner.mutationPace.lastMonotonic || mono < 0 || mono + 60000 > Number.MAX_SAFE_INTEGER) owner.mutationPace.invalid = true
     if (owner.mutationPace.invalid || !Number.isSafeInteger(wall) || wall < 0 || !Number.isSafeInteger(wall + 60000)) return
     owner.mutationPace.lastMonotonic = mono
@@ -103,7 +103,7 @@ export function createOwnerFlush(owner: Owner) {
       const expected = { ...snapshot(records), sync: next }
       await owner.local.set({ sync: next })
       const confirmed = await owner.local.get(null)
-      if (owner.disposed() || !isJsonObject(confirmed) || !sameSyncJson(expected, confirmed)) return
+      if (owner.ownerDisposed() || !isJsonObject(confirmed) || !sameSyncJson(expected, confirmed)) return
       hold.wall = Math.max(hold.wall, time.wall + 60000)
       owner.ownerState.observedGate = isJsonObject(next.opaqueWrite) ? next.opaqueWrite.gate : undefined
       return expected
@@ -115,7 +115,7 @@ export function createOwnerFlush(owner: Owner) {
   // The cleanup turn: one paced remove of G18's expired synced tombstones this browser no longer holds and of ADR 0015's
   // superseded chunks, never in a push's opportunity.
   async function cleanSyncedCopy(event: SyncEvent | undefined, records: JsonObject, remote: JsonObject): Promise<SyncFlushResult> {
-    const port = owner.deps.sync
+    const port = owner.ownerDeps.sync
     if (!port.remove || (event?.kind !== "start" && event?.kind !== "sync")) return { kind: "idle" }
     const time = clock()
     if (!time) return { kind: "unavailable" }
@@ -127,7 +127,7 @@ export function createOwnerFlush(owner: Owner) {
     if (time.mono < notBefore) return { kind: "deferred", notBefore }
     const current = await owner.guardedLocal.get(null),
       latest = await owner.sync.get()
-    if (owner.disposed() || !isJsonObject(current) || !sameSyncJson(records, current) || !isJsonObject(latest) || !sameSyncJson(remote, latest)) return { kind: "unavailable" }
+    if (owner.ownerDisposed() || !isJsonObject(current) || !sameSyncJson(records, current) || !isJsonObject(latest) || !sameSyncJson(remote, latest)) return { kind: "unavailable" }
     const invoked = clock()
     if (!invoked || !admitted(event, invoked)) return { kind: "unavailable" }
     if (invoked.mono < notBefore) return { kind: "deferred", notBefore }
@@ -136,7 +136,7 @@ export function createOwnerFlush(owner: Owner) {
     await owner.assertExternalAuthority()
     await port.remove(keys)
     const after = await owner.sync.get()
-    if (owner.disposed() || !isJsonObject(after) || keys.some(key => Object.hasOwn(after, key))) return { kind: "unavailable" }
+    if (owner.ownerDisposed() || !isJsonObject(after) || keys.some(key => Object.hasOwn(after, key))) return { kind: "unavailable" }
     return { kind: "cleaned", removed: keys }
   }
 
@@ -184,13 +184,13 @@ export function createOwnerFlush(owner: Owner) {
   async function writeStatus(status: "ok" | "full" | "update-needed") {
     const records = await owner.guardedLocal.get(null)
     const ready = authority(records)
-    if (owner.disposed() || ready.kind !== "ready" || !ready.device.syncOn || !ready.history || !isJsonObject(records)) return
-    if (decodeSyncState(ready.history.raw).status === status || owner.disposed()) return
+    if (owner.ownerDisposed() || ready.kind !== "ready" || !ready.device.syncOn || !ready.history || !isJsonObject(records)) return
+    if (decodeSyncState(ready.history.raw).status === status || owner.ownerDisposed()) return
     const before = snapshot(records),
       next = { ...ready.history.raw, status }
     await owner.guardedLocal.set({ sync: next })
     const confirmed = await owner.guardedLocal.get(null)
-    if (owner.disposed() || !isJsonObject(confirmed) || !sameSyncJson(snapshot({ ...before, sync: next }), confirmed)) {
+    if (owner.ownerDisposed() || !isJsonObject(confirmed) || !sameSyncJson(snapshot({ ...before, sync: next }), confirmed)) {
       owner.ownerState.claimConfirmation = "unconfirmed"
       owner.deactivate("stopped")
     }
@@ -212,12 +212,12 @@ export function createOwnerFlush(owner: Owner) {
     }
     if (checkpoint.kind !== "absent" && !(checkpoint.kind === "valid" && checkpoint.checkpoint.phase === "off")) return { kind: "unavailable" }
     let ready = authority(records)
-    if (owner.disposed() || ready.kind !== "ready") return { kind: "unavailable" }
+    if (owner.ownerDisposed() || ready.kind !== "ready") return { kind: "unavailable" }
     owner.observeOff(ready.device.syncOn)
     if (!ready.device.syncOn) return { kind: "idle" }
     if (!isJsonObject(records)) return { kind: "unavailable" }
     const loaded = await loadRecovery(snapshot(records))
-    if (!loaded || owner.disposed()) return { kind: "unavailable" }
+    if (!loaded || owner.ownerDisposed()) return { kind: "unavailable" }
     records = loaded
     ready = authority(records)
     if (ready.kind !== "ready") return { kind: "unavailable" }
@@ -255,16 +255,16 @@ export function createOwnerFlush(owner: Owner) {
       if (!isJsonObject(records) || !isJsonObject(records.sync)) return { kind: "unavailable" }
       const baseline = snapshot(records)
       const current = await owner.guardedLocal.get(null)
-      if (owner.disposed() || !isJsonObject(current) || !sameSyncJson(baseline, current)) return { kind: "unavailable" }
+      if (owner.ownerDisposed() || !isJsonObject(current) || !sameSyncJson(baseline, current)) return { kind: "unavailable" }
       const pending = recoveryHistory(records.sync, { kind: "pending", notBefore: before.wall + 60000 })
       prearmed = { ...baseline, sync: pending }
       await owner.guardedLocal.set({ sync: pending })
       const confirmed = await owner.guardedLocal.get(null)
-      if (owner.disposed() || !isJsonObject(confirmed) || !sameSyncJson(prearmed, confirmed)) return { kind: "unavailable" }
+      if (owner.ownerDisposed() || !isJsonObject(confirmed) || !sameSyncJson(prearmed, confirmed)) return { kind: "unavailable" }
       owner.ownerState.observedGate = isJsonObject(pending.opaqueWrite) ? pending.opaqueWrite.gate : undefined
       const remote = await owner.sync.get()
       const latest = await owner.guardedLocal.get(null)
-      if (owner.disposed() || !isJsonObject(latest) || !sameSyncJson(prearmed, latest)) return { kind: "unavailable" }
+      if (owner.ownerDisposed() || !isJsonObject(latest) || !sameSyncJson(prearmed, latest)) return { kind: "unavailable" }
       const currentReady = authority(latest)
       if (currentReady.kind !== "ready" || !currentReady.device.syncOn) return { kind: "unavailable" }
       const replanned = planSyncWrite({ local: latest, sync: remote, intent: { kind: "flush" } })
@@ -288,7 +288,7 @@ export function createOwnerFlush(owner: Owner) {
         return { kind: "unavailable" }
       }
       try {
-        await owner.deps.sync.set(Object.fromEntries(plan.items.map(item => [item.key, item.value])))
+        await owner.ownerDeps.sync.set(Object.fromEntries(plan.items.map(item => [item.key, item.value])))
       } catch (error) {
         let rejected: ReturnType<typeof clock>
         let clockError: { error: unknown } | undefined
@@ -304,7 +304,7 @@ export function createOwnerFlush(owner: Owner) {
           if (clockError) throw clockError.error
           if (!rejected || !prearmed) throw new TypeError("Recovery clock unavailable")
           const current = await owner.guardedLocal.get(null)
-          if (owner.disposed() || !isJsonObject(current) || !sameSyncJson(prearmed, current) || !isJsonObject(current.sync)) {
+          if (owner.ownerDisposed() || !isJsonObject(current) || !sameSyncJson(prearmed, current) || !isJsonObject(current.sync)) {
             throw new TypeError("Recovery authority changed")
           }
           const finalizing = clock()
@@ -359,12 +359,12 @@ export function createOwnerFlush(owner: Owner) {
     if (next) {
       try {
         const baseline = await owner.guardedLocal.get(null)
-        if (owner.disposed() || !isJsonObject(baseline) || !isJsonObject(latest) || !sameSyncJson(latest, baseline)) {
+        if (owner.ownerDisposed() || !isJsonObject(baseline) || !isJsonObject(latest) || !sameSyncJson(latest, baseline)) {
           return source.kind === "set" ? { kind: "unconfirmed", sent: plan.sent, cause: { kind: "authority" } } : { kind: "unavailable" }
         }
         await owner.guardedLocal.set({ sync: next })
         const confirmed = await owner.guardedLocal.get(null)
-        if (owner.disposed() || !isJsonObject(confirmed) || !sameSyncJson({ ...baseline, sync: next }, confirmed)) {
+        if (owner.ownerDisposed() || !isJsonObject(confirmed) || !sameSyncJson({ ...baseline, sync: next }, confirmed)) {
           return source.kind === "set" ? { kind: "unconfirmed", sent: plan.sent, cause: { kind: "readback" } } : { kind: "unavailable" }
         }
         owner.ownerState.observedGate = undefined
@@ -428,7 +428,7 @@ export function createOwnerFlush(owner: Owner) {
       throw error
     }
     if (!loaded) owner.agreementBarrier()
-    if (!loaded || owner.disposed()) return { kind: "unavailable" }
+    if (!loaded || owner.ownerDisposed()) return { kind: "unavailable" }
     let baseline = loaded
     const time = clock()
     if (!time) return { kind: "unavailable" }
@@ -440,12 +440,12 @@ export function createOwnerFlush(owner: Owner) {
       const observed = readJoinRemote(remote)
       if (observed.kind !== "remote") return { kind: "unavailable" }
       const current = await owner.local.get(null)
-      if (!isJsonObject(current) || !sameSyncJson(current, baseline) || !valid(current) || owner.disposed()) return { kind: "unavailable" }
-      const prepared = prepareReconcileEffect({ local: current, remote: observed, debt, at: owner.deps.now(), generation: owner.deps.generation })
+      if (!isJsonObject(current) || !sameSyncJson(current, baseline) || !valid(current) || owner.ownerDisposed()) return { kind: "unavailable" }
+      const prepared = prepareReconcileEffect({ local: current, remote: observed, debt, at: owner.ownerDeps.now(), generation: owner.ownerDeps.generation })
       if (prepared.kind !== "prepared") return prepared.kind === "refused" && prepared.reason === "sync-full" ? { kind: "blocked" } : { kind: "unavailable", reason: "changed-generation" }
       const recheckedLocal = await owner.local.get(null),
         recheckedRemote = await readJoinSync()
-      if (!isJsonObject(recheckedLocal) || !sameSyncJson(recheckedLocal, current) || !isJsonObject(recheckedRemote) || !sameSyncJson(recheckedRemote, remote) || owner.disposed())
+      if (!isJsonObject(recheckedLocal) || !sameSyncJson(recheckedLocal, current) || !isJsonObject(recheckedRemote) || !sameSyncJson(recheckedRemote, remote) || owner.ownerDisposed())
         return { kind: "unavailable" }
       const accepted: SyncJoinCheckpoint & { phase: "accepted" } = { v: 2, kind: "sync-join", phase: "accepted", effect: prepared.effect }
       const record = transitionSyncJoin(joinJson(current[pendingSyncJoinKey]), accepted)
@@ -460,7 +460,7 @@ export function createOwnerFlush(owner: Owner) {
       if (completed.replication === "confirmed")
         return { kind: "reconciled", repaired: debt.selectedDocuments.map(x => ({ key: x.key, name: documentKey(x.key), gen: String(x.document.gen), document: x.document })) }
       const completedLocal = await owner.local.get(null)
-      if (!isJsonObject(completedLocal) || !valid(completedLocal) || owner.disposed()) {
+      if (!isJsonObject(completedLocal) || !valid(completedLocal) || owner.ownerDisposed()) {
         owner.agreementBarrier()
         return { kind: "unavailable" }
       }
@@ -493,7 +493,7 @@ export function createOwnerFlush(owner: Owner) {
       owner.ownerState.observedGate = isJsonObject(pending.opaqueWrite) ? pending.opaqueWrite.gate : undefined
       remote = await readJoinSync()
       const current = await owner.local.get(null)
-      if (owner.disposed() || !isJsonObject(current) || !sameSyncJson(current, baseline) || !valid(current) || !isJsonObject(remote)) {
+      if (owner.ownerDisposed() || !isJsonObject(current) || !sameSyncJson(current, baseline) || !valid(current) || !isJsonObject(remote)) {
         owner.agreementBarrier()
         return { kind: "unavailable" }
       }
@@ -552,7 +552,7 @@ export function createOwnerFlush(owner: Owner) {
     try {
       const current = await owner.local.get(null),
         raw = await readJoinSync()
-      if (!isJsonObject(current) || !sameSyncJson(baseline, current) || !valid(current) || owner.disposed()) return { kind: "unconfirmed", sent, cause: { kind: "authority" } }
+      if (!isJsonObject(current) || !sameSyncJson(baseline, current) || !valid(current) || owner.ownerDisposed()) return { kind: "unconfirmed", sent, cause: { kind: "authority" } }
       if (!isJsonObject(raw)) return { kind: "unconfirmed", sent, cause: { kind: "readback" } }
       confirmed = current
       observed = raw
@@ -587,7 +587,7 @@ export function createOwnerFlush(owner: Owner) {
     mutations.push({ stage: "retire", write: retired })
     owner.ownerState.observedGate = undefined
     hold = undefined
-    if (!owner.ownerAccess.protocolHeld && !owner.disposed()) owner.ownerState.initialization = "ok"
+    if (!owner.ownerAccess.protocolHeld && !owner.ownerDisposed()) owner.ownerState.initialization = "ok"
     const checkpoint = readSyncJoinCheckpoint(confirmed[pendingSyncJoinKey])
     const observations = checkpoint.kind === "valid" && checkpoint.checkpoint.v === 2 ? { mutations } : {}
     return sent.length ? { kind: "pushed", sent, repaired: [], ...observations } : { kind: "reconciled", repaired: all, ...observations }
@@ -608,8 +608,8 @@ export function createOwnerFlush(owner: Owner) {
     return result
   }
   function publishJoinCompletion(effect: AcceptedJoinEffect, result: Extract<SyncJoinResult, { kind: "committed" }>) {
-    if (owner.disposed() || owner.ownerAccess.protocolHeld) return
-    if (!owner.ownerAccess.protocolHeld && !owner.disposed()) owner.ownerState.initialization = "ok"
+    if (owner.ownerDisposed() || owner.ownerAccess.protocolHeld) return
+    if (!owner.ownerAccess.protocolHeld && !owner.ownerDisposed()) owner.ownerState.initialization = "ok"
     if (effect.kind === "cancel") return
     if (effect.documents.some(x => x.key.kind === "settings" && (x.before.kind === "absent" || !sameSyncJson(x.before.value, x.after)))) owner.emit({ kind: "settings-changed", source: "sync" }, false)
     const setupAccounts = new Set(effect.removedAccounts)
@@ -620,7 +620,7 @@ export function createOwnerFlush(owner: Owner) {
     for (const member of effect.documents) {
       const before = member.before.kind === "present" ? member.before.value : undefined
       if (member.key.kind === "setup" && (member.before.kind === "absent" || !sameSyncJson(member.before.value, member.after))) setupAccounts.add(member.key.acct)
-      if (owner.commands.receive.sameDocumentValue(member.key, before, member.after)) continue
+      if (owner.ownerCommands.receive.sameDocumentValue(member.key, before, member.after)) continue
       if (member.key.kind === "settings") owner.emitView({ kind: "settings-changed", source: "sync" })
       else if (member.key.kind === "setup") {
         if (!effect.removedAccounts.includes(member.key.acct)) owner.emitView({ kind: "setup-changed", source: "sync", acct: member.key.acct })
@@ -632,7 +632,7 @@ export function createOwnerFlush(owner: Owner) {
     const adopted = changed
       .filter(x => effect.basis.remoteDocuments.some(y => documentKey(y.key) === documentKey(x.key) && sameSyncJson(y.document, x.after)))
       .map(x => ({ key: x.key, name: documentKey(x.key), gen: String(x.after.gen), document: x.after }))
-    owner.deps.onSyncResult({
+    owner.ownerDeps.onSyncResult({
       kind: "reconciliation",
       adopted,
       reverted: changed.filter(x => x.before.kind === "present").map(x => x.key),

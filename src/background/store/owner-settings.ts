@@ -33,18 +33,18 @@ export function createOwnerSettings(owner: Owner) {
   const { importExecution } = owner
 
   function settingsFileUnavailable(): SettingsFileUnavailable | undefined {
-    if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+    if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
     if (owner.ownerAccess.pending()) return { kind: "unavailable", reason: "pending-recovery" }
-    if (owner.ownerState.claimConfirmation === "unconfirmed" || owner.ownerState.canonical.kind === "lost") return { kind: "unavailable", reason: "stale" }
+    if (owner.ownerState.claimConfirmation === "unconfirmed" || owner.ownerState.canonicalOwner.kind === "lost") return { kind: "unavailable", reason: "stale" }
     if (owner.ownerState.initialization === "newer-layout") return { kind: "unavailable", reason: "newer-layout" }
     if (
       owner.ownerAccess.joinHeld ||
       owner.ownerState.initialization === "pending-join" ||
       owner.ownerState.initialization === "interim-held" ||
-      (owner.ownerState.canonical.kind === "active" && (owner.ownerAccess.protocolHeld || owner.ownerState.canonical.checkpoint.pending.kind !== "none"))
+      (owner.ownerState.canonicalOwner.kind === "active" && (owner.ownerAccess.protocolHeld || owner.ownerState.canonicalOwner.checkpoint.pending.kind !== "none"))
     )
       return { kind: "unavailable", reason: "pending-recovery" }
-    if (owner.ownerState.lifetime.kind === "stopped") return { kind: "unavailable", reason: "stale" }
+    if (owner.ownerState.writerLifetime.kind === "stopped") return { kind: "unavailable", reason: "stale" }
     if (owner.ownerState.initialization !== "ok" && owner.ownerState.initialization !== "consent-held") return { kind: "unavailable", reason: "startup" }
   }
 
@@ -125,7 +125,7 @@ export function createOwnerSettings(owner: Owner) {
       return owner.enqueue(async () =>
         owner.ownerState.initialization !== "ok" || owner.ownerState.claimConfirmation === "unconfirmed"
           ? "unavailable"
-          : executeUpgradeNoteFlag({ local: owner.guardedLocal, flag, isStopped: owner.disposed })
+          : executeUpgradeNoteFlag({ local: owner.guardedLocal, flag, isStopped: owner.ownerDisposed })
       )
     },
     changeDeviceSetting(origin, change) {
@@ -136,14 +136,14 @@ export function createOwnerSettings(owner: Owner) {
       return owner.enqueue(async () =>
         owner.ownerState.initialization !== "ok" || owner.ownerState.claimConfirmation === "unconfirmed"
           ? { kind: "refused", reason: "unavailable" }
-          : executeDeviceSetting({ local: owner.guardedLocal, change: requested, isStopped: owner.disposed })
+          : executeDeviceSetting({ local: owner.guardedLocal, change: requested, isStopped: owner.ownerDisposed })
       )
     },
     read(_view) {
       const unavailable = (): SettingsRead | undefined =>
         owner.ownerAccess.pending("feature")
           ? { kind: "unavailable", reason: "consent-held" }
-          : owner.disposed()
+          : owner.ownerDisposed()
             ? { kind: "unavailable", reason: "disposed" }
             : owner.ownerState.initialization !== "ok"
               ? { kind: "unavailable", reason: owner.ownerAccess.protocolHeld ? "consent-held" : owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
@@ -168,7 +168,7 @@ export function createOwnerSettings(owner: Owner) {
       const requested = structuredClone(change)
       return owner.enqueue(async () => {
         if (
-          owner.disposed() ||
+          owner.ownerDisposed() ||
           !owner.ownerState.keyExecution ||
           owner.ownerState.initialization !== "ok" ||
           owner.ownerAccess.protocolHeld ||
@@ -193,9 +193,9 @@ export function createOwnerSettings(owner: Owner) {
           if (result.settingsChanged) {
             owner.emitSettings("local")
             for (const acct of result.accounts) owner.emit({ kind: "setup-changed", source: "local", acct })
-            owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
-            const event = owner.commands.flush.ingress("edit")
-            if (owner.ownerState.lifetime.kind === "active") owner.commands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+            owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
+            const event = owner.ownerCommands.flush.ingress("edit")
+            if (owner.ownerState.writerLifetime.kind === "active") owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
           }
           return result.answer
         } catch {
@@ -209,11 +209,11 @@ export function createOwnerSettings(owner: Owner) {
       })
     },
     async changeFeatureSetting(origin, change) {
-      if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+      if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
       if (!agreementOrigin(origin) || !isFeatureSettingChange(change)) return { kind: "refused", reason: "invalid" }
       const requested = structuredClone(change)
       return owner.enqueue(async () => {
-        if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+        if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
         if (owner.ownerState.initialization !== "ok" || owner.ownerAccess.protocolHeld || owner.ownerAccess.pending())
           return { kind: "unavailable", reason: owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
         if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
@@ -221,7 +221,7 @@ export function createOwnerSettings(owner: Owner) {
         try {
           const keyRecord = readKeySettingsProgress((await owner.guardedLocal.get([keySettingsProgressKey]))[keySettingsProgressKey])
           const retired = new Set<string>(keyRecord.kind === "valid" ? keyRecord.record.retired : [])
-          const allocate = owner.deps.allocateShortcut ?? (() => crypto.randomUUID().replaceAll("-", "").slice(0, 6))
+          const allocate = owner.ownerDeps.allocateShortcut ?? (() => crypto.randomUUID().replaceAll("-", "").slice(0, 6))
           const allocateUnretired = () => {
             for (let attempt = 0; attempt < 32; attempt++) {
               const id = allocate()
@@ -235,10 +235,10 @@ export function createOwnerSettings(owner: Owner) {
               sync: owner.sync,
               authority: records => (owner.retainedHold(records) ? { kind: "unavailable", reason: "startup" } : authority(records)),
               repairHistory: repairedHistory,
-              disposed: owner.disposed,
-              now: owner.deps.now,
-              generation: owner.deps.generation,
-              access: owner.deps.featureAccess,
+              disposed: owner.ownerDisposed,
+              now: owner.ownerDeps.now,
+              generation: owner.ownerDeps.generation,
+              access: owner.ownerDeps.featureAccess,
               allocateShortcut: allocateUnretired
             },
             requested
@@ -255,9 +255,9 @@ export function createOwnerSettings(owner: Owner) {
           }
           if (result.kind === "committed" || (result.kind === "permission-release-unconfirmed" && result.settingsChanged)) {
             owner.emitSettings("local")
-            owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
-            const event = owner.commands.flush.ingress("edit")
-            if (owner.ownerState.lifetime.kind === "active") owner.commands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+            owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
+            const event = owner.ownerCommands.flush.ingress("edit")
+            if (owner.ownerState.writerLifetime.kind === "active") owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
           }
           return result
         } catch (error) {
@@ -270,13 +270,13 @@ export function createOwnerSettings(owner: Owner) {
       })
     },
     async changeSharedSetting(origin, change) {
-      if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+      if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
       if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
       if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
       if (origin.kind !== "ui" || !Number.isInteger(origin.windowId) || origin.windowId < 0 || typeof origin.incognito !== "boolean") return { kind: "result", result: { refused: "invalid" } }
       const requested = { ...change }
       const arrivalEpoch = owner.ownerState.epoch
-      const arrival = owner.ownerState.lifetime.kind === "active" ? owner.commands.flush.clock() : undefined
+      const arrival = owner.ownerState.writerLifetime.kind === "active" ? owner.ownerCommands.flush.clock() : undefined
       return owner.enqueue(async () => {
         if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
         const result = await executeSharedSetting(
@@ -285,9 +285,9 @@ export function createOwnerSettings(owner: Owner) {
             sync: owner.sync,
             authority: records => (owner.retainedHold(records) ? { kind: "unavailable", reason: "startup" } : authority(records)),
             repairHistory: repairedHistory,
-            disposed: owner.disposed,
-            now: owner.deps.now,
-            generation: owner.deps.generation
+            disposed: owner.ownerDisposed,
+            now: owner.ownerDeps.now,
+            generation: owner.ownerDeps.generation
           },
           requested
         )
@@ -297,10 +297,10 @@ export function createOwnerSettings(owner: Owner) {
         }
         if (result.kind === "committed") {
           owner.emitSettings("local")
-          owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
-          if (owner.ownerState.lifetime.kind === "active") {
+          owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
+          if (owner.ownerState.writerLifetime.kind === "active") {
             const event: SyncEvent | undefined = arrival ? { kind: "edit", ...arrival, epoch: arrivalEpoch } : undefined
-            owner.commands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
+            owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), event)
           }
         }
         return result

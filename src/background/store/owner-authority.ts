@@ -47,7 +47,7 @@ type AuthorityCapture = { readonly origin: JsonObject; readonly observation: Aut
 
 /** Retained canonical authority: observing, releasing and resuming it, and the capabilities it holds. */
 export function createOwnerAuthority(owner: Owner) {
-  const { startup } = owner
+  const { ownerStartup: startup } = owner
 
   function retainedOriginal(checkpoint: Snapshot<RetainedInterim | RetainedAgreementV2 | RetainedInstallationV3 | RetainedRecoveryV4 | RetainedCanonicalAuthorityV5>) {
     return checkpoint.v === 5 ? archiveRetained(checkpoint.archive) : recoveryRetained(checkpoint)
@@ -56,7 +56,7 @@ export function createOwnerAuthority(owner: Owner) {
   async function releaseCapabilities() {
     const controller = owner.ownerState.retainedController
     owner.ownerState.retainedController = undefined
-    if (owner.ownerState.canonical.kind === "active") owner.ownerState.canonical = { kind: "lost" }
+    if (owner.ownerState.canonicalOwner.kind === "active") owner.ownerState.canonicalOwner = { kind: "lost" }
     const owned = ownedCapabilities.splice(0)
     if (controller) await controller.capability.release()
     for (const capability of owned) await capability.release()
@@ -65,7 +65,7 @@ export function createOwnerAuthority(owner: Owner) {
   const authorityUnavailable = (reason: CanonicalAuthorityUnavailable["reason"]): CanonicalAuthorityUnavailable => ({ kind: "unavailable", reason })
   function authorityBlocked(): CanonicalAuthorityUnavailable | undefined {
     if (owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
-    if (owner.disposed()) return authorityUnavailable("disposed")
+    if (owner.ownerDisposed()) return authorityUnavailable("disposed")
     if (owner.ownerState.claimConfirmation === "unconfirmed") return authorityUnavailable("uncertain")
     if (owner.ownerAccess.joinHeld || owner.ownerState.initialization === "pending-join") return authorityUnavailable("pending-join")
     if (owner.ownerState.initialization === "newer-layout") return authorityUnavailable("newer-layout")
@@ -196,15 +196,15 @@ export function createOwnerAuthority(owner: Owner) {
     } catch (error) {
       return unconfirmed({ kind: "read-failed", error })
     }
-    if (owner.disposed()) return unconfirmed({ kind: "stopped" })
+    if (owner.ownerDisposed()) return unconfirmed({ kind: "stopped" })
     if (owner.ownerState.retainedController !== controller || (await controller.capability.assertCurrent()) !== "current") return unconfirmed({ kind: "authority" })
-    if (owner.disposed()) return unconfirmed({ kind: "stopped" })
+    if (owner.ownerDisposed()) return unconfirmed({ kind: "stopped" })
     try {
       if (!owner.agreementSame(observed, await owner.storage.get(null))) return unconfirmed({ kind: "readback" })
     } catch (error) {
       return unconfirmed({ kind: "read-failed", error })
     }
-    if (owner.disposed()) return unconfirmed({ kind: "stopped" })
+    if (owner.ownerDisposed()) return unconfirmed({ kind: "stopped" })
     if (isJsonObject(observed) && sameSyncJson({ ...baseline, ...items }, observed)) {
       const read = readRetainedCheckpoint(observed[interimConversionKey])
       if (read.kind !== "authority") return unconfirmed({ kind: "readback" })
@@ -220,7 +220,7 @@ export function createOwnerAuthority(owner: Owner) {
     if (current.kind !== "authority-observation") return current
     if (current.stage.kind !== "accepted" || !sameSyncJson(current.records, baseline)) return authorityUnavailable("stale")
     const { handoffId, sourceEpoch } = current.stage,
-      host = owner.deps.canonicalAuthority,
+      host = owner.ownerDeps.canonicalAuthority,
       controller = owner.ownerState.retainedController
     if (host?.kind !== "fixture") return authorityUnavailable("authority-host")
     if (!controller || controller.handoffId !== handoffId || controller.sourceEpoch !== sourceEpoch || (await controller.capability.assertCurrent()) !== "current")
@@ -228,7 +228,7 @@ export function createOwnerAuthority(owner: Owner) {
     const revision = owner.ownerState.agreementRevision
     let write: CanonicalAuthorityWrite = { kind: "resolved" },
       retired: Awaited<ReturnType<typeof host.retire>> | undefined
-    if (owner.disposed() || owner.ownerAccess.protocolHeld) return authorityUnavailable(owner.disposed() ? "disposed" : "consent-held")
+    if (owner.ownerDisposed() || owner.ownerAccess.protocolHeld) return authorityUnavailable(owner.ownerDisposed() ? "disposed" : "consent-held")
     try {
       retired = await host.retire({ handoffId, sourceEpoch })
     } catch (error) {
@@ -238,14 +238,14 @@ export function createOwnerAuthority(owner: Owner) {
       owner.agreementBarrier()
       return { kind: "unconfirmed", stage: "retire", write, cause }
     }
-    if (owner.disposed()) return unconfirmed({ kind: "stopped" })
+    if (owner.ownerDisposed()) return unconfirmed({ kind: "stopped" })
     let after: AuthorityObservation | CanonicalAuthorityUnavailable
     try {
       after = await stableAuthority()
     } catch (error) {
       return unconfirmed({ kind: "read-failed", error })
     }
-    if (owner.disposed()) return unconfirmed({ kind: "stopped" })
+    if (owner.ownerDisposed()) return unconfirmed({ kind: "stopped" })
     if (after.kind !== "authority-observation" || revision !== owner.ownerState.agreementRevision || !owner.agreementSame(after, current)) return unconfirmed({ kind: "readback" })
     if (owner.ownerState.retainedController !== controller || (await controller.capability.assertCurrent()) !== "current") return unconfirmed({ kind: "authority" })
     if (write.kind === "rejected") return { kind: "failed", stage: "retire", write }
@@ -265,7 +265,7 @@ export function createOwnerAuthority(owner: Owner) {
     if (refused) return Promise.resolve(refused)
     const caller = snapshot(origin)
     return owner.enqueue<CanonicalAuthorityRead>(async (): Promise<CanonicalAuthorityRead> => {
-      if (owner.ownerState.canonical.kind === "active" && !owner.disposed() && owner.ownerState.claimConfirmation !== "unconfirmed") {
+      if (owner.ownerState.canonicalOwner.kind === "active" && !owner.ownerDisposed() && owner.ownerState.claimConfirmation !== "unconfirmed") {
         if (!(await owner.canonicalCurrent(await owner.storage.get(null)))) return authorityUnavailable("stale")
         return { kind: "canonical", recovery: "retained-inactive" }
       }
@@ -274,7 +274,7 @@ export function createOwnerAuthority(owner: Owner) {
         if (current.kind !== "authority-observation") return current
         if (current.stage.kind === "canonical") return { kind: "canonical", recovery: "retained-inactive" }
         if (current.stage.kind === "accepted") return { kind: "pending", action: "resume-retained-authority", activation: "held" }
-        const host = owner.deps.canonicalAuthority,
+        const host = owner.ownerDeps.canonicalAuthority,
           revision = owner.ownerState.agreementRevision
         if (host?.kind !== "fixture") return authorityUnavailable("authority-host")
         const blocked = authorityBlocked()
@@ -308,7 +308,7 @@ export function createOwnerAuthority(owner: Owner) {
         if (current.kind !== "authority-observation") return current
         if (current.stage.kind !== "archive" || captured.revision !== owner.ownerState.agreementRevision || !owner.agreementSame(current, captured.observation)) return authorityUnavailable("stale")
         captured.consumed = true
-        const host = owner.deps.canonicalAuthority
+        const host = owner.ownerDeps.canonicalAuthority
         if (host?.kind !== "fixture") return authorityUnavailable("authority-host")
         if (owner.ownerState.retainedController) return authorityUnavailable("controller")
         const stopped = authorityBlocked()
@@ -316,7 +316,7 @@ export function createOwnerAuthority(owner: Owner) {
         const began = await host.begin({ kind: "new", sourceEpoch: captured.sourceEpoch })
         if (began.kind !== "controller") return authorityUnavailable("controller")
         owner.ownerState.retainedController = { handoffId: began.handoffId, sourceEpoch: began.sourceEpoch, capability: began.capability }
-        if (owner.disposed()) return authorityUnavailable("disposed")
+        if (owner.ownerDisposed()) return authorityUnavailable("disposed")
         if (began.sourceEpoch !== captured.sourceEpoch || typeof began.handoffId !== "string" || !began.handoffId.trim()) {
           await abandonController()
           return authorityUnavailable("controller")
@@ -362,7 +362,7 @@ export function createOwnerAuthority(owner: Owner) {
         if (current.kind !== "authority-observation") return current
         if (current.stage.kind !== "accepted") return authorityUnavailable(current.stage.kind === "canonical" ? "stale" : "retention")
         const { handoffId, sourceEpoch } = current.stage,
-          host = owner.deps.canonicalAuthority
+          host = owner.ownerDeps.canonicalAuthority
         if (host?.kind !== "fixture") return authorityUnavailable("authority-host")
         if (!owner.ownerState.retainedController) {
           const stopped = authorityBlocked()

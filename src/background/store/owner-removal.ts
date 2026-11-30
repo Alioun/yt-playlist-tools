@@ -29,7 +29,7 @@ export function createOwnerRemoval(owner: Owner) {
     return result
   }
   async function completePendingRemoval(): Promise<RemovalResult> {
-    if (owner.disposed() || owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: owner.ownerAccess.protocolHeld ? "consent-held" : "disposed" }
+    if (owner.ownerDisposed() || owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: owner.ownerAccess.protocolHeld ? "consent-held" : "disposed" }
     let result: RemovalResult, removed: AccountKey | undefined
     try {
       const records = await owner.removalLocal.get([pendingAccountRemovalKey])
@@ -57,7 +57,7 @@ export function createOwnerRemoval(owner: Owner) {
   function removalUnavailable(): Extract<RemovalResult, { kind: "unavailable" }> | undefined {
     if (owner.ownerAccess.pending("import")) return { kind: "unavailable", reason: "stale" }
     if (owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
-    if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+    if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
     if (owner.ownerState.initialization !== "ok") return { kind: "unavailable", reason: owner.ownerState.initialization === "newer-layout" ? "newer-layout" : "startup" }
     if (owner.ownerState.claimConfirmation === "unconfirmed" || owner.ownerAccess.joinHeld) return { kind: "unavailable", reason: "stale" }
   }
@@ -86,16 +86,16 @@ export function createOwnerRemoval(owner: Owner) {
       if (!saved || !sameSyncJson(saved.origin, origin)) return Promise.resolve({ kind: "unavailable", reason: "stale" })
       confirmations.delete(confirmation)
       const arrivalEpoch = owner.ownerState.epoch
-      const arrival = owner.ownerState.lifetime.kind === "active" ? owner.commands.flush.clock() : undefined
+      const arrival = owner.ownerState.writerLifetime.kind === "active" ? owner.ownerCommands.flush.clock() : undefined
       return owner.enqueue(async () => {
         const blocked = removalUnavailable()
         if (blocked) return blocked
         const result = await runAccountRemoval(saved.capture)
-        if (result.kind === "committed" && !owner.disposed()) {
+        if (result.kind === "committed" && !owner.ownerDisposed()) {
           owner.publishRemoval(saved.capture.acct, "local")
-          owner.ownerState.quietUntil = owner.deps.syncClock.now() + 2000
-          if (owner.ownerState.lifetime.kind === "active")
-            owner.commands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), arrival ? { kind: "edit", ...arrival, epoch: arrivalEpoch } : undefined)
+          owner.ownerState.quietUntil = owner.ownerDeps.syncClock.now() + 2000
+          if (owner.ownerState.writerLifetime.kind === "active")
+            owner.ownerCommands.receive.arm(Math.max(owner.ownerState.quietUntil, owner.mutationPace.nextInvocation), arrival ? { kind: "edit", ...arrival, epoch: arrivalEpoch } : undefined)
         }
         return result
       })

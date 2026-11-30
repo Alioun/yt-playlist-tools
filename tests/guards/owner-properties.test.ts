@@ -33,7 +33,7 @@ describe("owner property findings", () => {
       "export function createOwnerExample(owner) {",
       "  const ownerState = { quietUntil: 0 }",
       "  const { removalPort } = owner",
-      "  owner.commands.flush.ingress(owner.ownerState.quietUntil, ownerState.interimResult)",
+      "  owner.ownerCommands.flush.ingress(owner.ownerState.quietUntil, ownerState.interimResult)",
       "  return { acceptJoin: () => removalPort }",
       "}"
     ].join("\n")

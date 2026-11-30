@@ -44,6 +44,10 @@ export const ownerProperties = [
   "agreementJson",
   "agreementSame",
   "agreementBarrier",
+  "ownerDeps",
+  "ownerStartup",
+  "ownerCommands",
+  "ownerDisposed",
   // ownerState fields
   "keyExecution",
   "agreementRevision",
@@ -58,6 +62,8 @@ export const ownerProperties = [
   "sessionRevision",
   "quietUntil",
   "observedGate",
+  "writerLifetime",
+  "canonicalOwner",
   // module commands
   "noticeUnavailable",
   "setupUnavailable",

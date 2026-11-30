@@ -8,19 +8,19 @@ import type { LocalFilterWriter } from "./local-filter-writer"
 
 /** Interim recovery: reading held interim items, restoring playlists and replacing filters from them. */
 export function createOwnerRecovery(owner: Owner) {
-  const { startup } = owner
+  const { ownerStartup: startup } = owner
 
   const retainedRecovery = createInterimRecoveryExecution({
     local: owner.local,
     sync: owner.sync,
     startup,
-    host: owner.deps.recovery ?? { kind: "unavailable" },
-    now: owner.deps.now,
-    generation: owner.deps.generation,
+    host: owner.ownerDeps.recovery ?? { kind: "unavailable" },
+    now: owner.ownerDeps.now,
+    generation: owner.ownerDeps.generation,
     revision: () => owner.ownerState.agreementRevision,
     checkpoint: () =>
-      owner.ownerState.canonical.kind === "active"
-        ? owner.ownerState.canonical.checkpoint
+      owner.ownerState.canonicalOwner.kind === "active"
+        ? owner.ownerState.canonicalOwner.checkpoint
         : owner.ownerState.interimResult && "checkpoint" in owner.ownerState.interimResult
           ? owner.ownerState.interimResult.checkpoint
           : undefined,
@@ -33,13 +33,13 @@ export function createOwnerRecovery(owner: Owner) {
     },
     blocked(): RecoveryUnavailable | undefined {
       if (owner.ownerAccess.protocolHeld) return { kind: "unavailable", reason: "consent-held" }
-      if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+      if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
       if (owner.ownerState.claimConfirmation === "unconfirmed") return { kind: "unavailable", reason: "stale" }
       if (owner.ownerAccess.joinHeld || owner.ownerState.initialization === "pending-join") return { kind: "unavailable", reason: "pending-join" }
       if (owner.ownerState.initialization === "newer-layout") return { kind: "unavailable", reason: "newer-layout" }
       if (!startup || owner.ownerState.initialization === "pending") return { kind: "unavailable", reason: "startup" }
       if (owner.ownerState.interimResult?.kind === "newer-checkpoint") return { kind: "unavailable", reason: "newer-version" }
-      if (owner.ownerState.canonical.kind === "active" && owner.ownerState.initialization === "ok") return
+      if (owner.ownerState.canonicalOwner.kind === "active" && owner.ownerState.initialization === "ok") return
       if (owner.ownerState.initialization !== "interim-held" || !owner.ownerState.interimResult || !("checkpoint" in owner.ownerState.interimResult))
         return { kind: "unavailable", reason: "retention" }
     }

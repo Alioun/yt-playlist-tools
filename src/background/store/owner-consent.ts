@@ -23,19 +23,19 @@ import type { UiOrigin, LocalWriteStorage, SettingsEvent, LocalFilterWriter } fr
 
 /** Consent recovery: reviewing and recovering withdrawn work, and the held agreement it confirms first. */
 export function createOwnerConsent(owner: Owner) {
-  const { startup, removalPort, importExecution } = owner
+  const { ownerStartup: startup, removalPort, importExecution } = owner
 
   async function heldObservation(): Promise<JsonObject | undefined> {
     const first = await owner.local.get(null)
-    if (!isJsonObject(first) || owner.disposed()) return
+    if (!isJsonObject(first) || owner.ownerDisposed()) return
     const revision = owner.ownerState.agreementRevision,
       second = await owner.local.get(null)
-    if (!isJsonObject(second) || owner.disposed() || revision !== owner.ownerState.agreementRevision || !sameSyncJson(first, second)) return
+    if (!isJsonObject(second) || owner.ownerDisposed() || revision !== owner.ownerState.agreementRevision || !sameSyncJson(first, second)) return
     return snapshot(second)
   }
   async function heldAgreement(origin: UiOrigin): Promise<AgreementRead> {
     if (!agreementOrigin(origin)) return { kind: "invalid", field: "records" }
-    if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+    if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
     try {
       const records = await heldObservation()
       if (!records) return { kind: "unavailable", reason: "stale" }
@@ -78,11 +78,11 @@ export function createOwnerConsent(owner: Owner) {
         const read = readConsentDevice(records)
         if (read.kind !== "supported" || !read.control) return { kind: "unavailable", reason: "consent-held" }
         if (version !== CONSENT_VERSION) return { kind: "unavailable", reason: "newer-consent" }
-        const items = agreementItems(read, owner.deps.now())
+        const items = agreementItems(read, owner.ownerDeps.now())
         if (!items || !isJsonObject(items.device.consent)) return { kind: "unavailable", reason: "consent-held" }
         const consent = readConsentDevice({ schema: records.schema!, ...items })
         if (consent.kind !== "supported" || !consent.device.consent) return { kind: "unavailable", reason: "consent-held" }
-        if (owner.disposed()) return { kind: "unavailable", reason: "disposed" }
+        if (owner.ownerDisposed()) return { kind: "unavailable", reason: "disposed" }
         let write: AgreementWrite = { kind: "resolved" }
         try {
           await owner.storage.set(items)
@@ -95,7 +95,7 @@ export function createOwnerConsent(owner: Owner) {
         } catch (error) {
           return { kind: "unconfirmed", stage: "consent-only", write, cause: { kind: "read-failed", error } }
         }
-        if (owner.disposed()) return { kind: "unconfirmed", stage: "consent-only", write, cause: { kind: "stopped" } }
+        if (owner.ownerDisposed()) return { kind: "unconfirmed", stage: "consent-only", write, cause: { kind: "stopped" } }
         if (!isJsonObject(after) || !sameSyncJson({ ...records, ...items }, after)) {
           if (write.kind === "rejected" && isJsonObject(after) && sameSyncJson(records, after)) return { kind: "failed", stage: "consent-only", write }
           return { kind: "unconfirmed", stage: "consent-only", write, cause: { kind: "readback" } }
@@ -109,11 +109,11 @@ export function createOwnerConsent(owner: Owner) {
   function confirmRetainedAgreementInLane(permit: ExactRetainedAgreementPermit): Promise<RetainedAgreementRecoveryExecution> {
     return executeExactRetainedAgreement(permit, {
       async setLedger(ledger) {
-        if (owner.disposed()) throw new Error("Writer disposed")
+        if (owner.ownerDisposed()) throw new Error("Writer disposed")
         await owner.storage.set({ [consentJobsKey]: ledger })
       },
       async setConfirmed(record) {
-        if (owner.disposed()) throw new Error("Writer disposed")
+        if (owner.ownerDisposed()) throw new Error("Writer disposed")
         await owner.storage.set({ [interimConversionKey]: owner.agreementJson(record) })
       }
     })
@@ -121,9 +121,9 @@ export function createOwnerConsent(owner: Owner) {
   const consentRecovery = createConsentRecovery({
     async executeKeySettings(expected) {
       owner.ownerState.keyExecution?.revoke()
-      if (owner.disposed() || owner.ownerAccess.pending("import", "feature", "reset") || owner.retainedHold(expected) || owner.ownerState.canonical.kind === "lost")
+      if (owner.ownerDisposed() || owner.ownerAccess.pending("import", "feature", "reset") || owner.retainedHold(expected) || owner.ownerState.canonicalOwner.kind === "lost")
         return { kind: "unavailable", reason: "stale" }
-      if (owner.ownerState.canonical.kind === "active" && !(await owner.canonicalCurrent(await owner.storage.get(null)))) return { kind: "unavailable", reason: "stale" }
+      if (owner.ownerState.canonicalOwner.kind === "active" && !(await owner.canonicalCurrent(await owner.storage.get(null)))) return { kind: "unavailable", reason: "stale" }
       const current = await owner.storage.get(null)
       if (!isJsonObject(current) || !sameSyncJson(current, expected)) return { kind: "unavailable", reason: "stale" }
       const original = readKeySettingsProgress(expected[keySettingsProgressKey])
@@ -136,10 +136,10 @@ export function createOwnerConsent(owner: Owner) {
         async set(items) {
           const before = await owner.storage.get(null)
           if (
-            owner.disposed() ||
+            owner.ownerDisposed() ||
             !isJsonObject(before) ||
             !sameSyncJson(binding, { device: cacheDeviceAuthority(before.device), state: before["consent:state"] ?? null }) ||
-            (owner.ownerState.canonical.kind === "active" && !(await owner.canonicalCurrent(before)))
+            (owner.ownerState.canonicalOwner.kind === "active" && !(await owner.canonicalCurrent(before)))
           )
             throw Error("Key cleanup authority changed")
           if (Object.keys(items).some(name => name !== keySettingsProgressKey && name !== "sync" && !name.startsWith("doc:"))) throw Error("Key cleanup cannot write account authority")
@@ -148,7 +148,7 @@ export function createOwnerConsent(owner: Owner) {
       }
       owner.ownerAccess.enter("key")
       try {
-        const result = await recoverKeySettings({ local: exact, stopped: owner.disposed }, expected, async record => {
+        const result = await recoverKeySettings({ local: exact, stopped: owner.ownerDisposed }, expected, async record => {
           let history = record.before.sync
           if (consent.device.syncOn) {
             const remote = await owner.sync.get()
@@ -200,9 +200,9 @@ export function createOwnerConsent(owner: Owner) {
       }
     },
     async executeFeatureSettings(expected) {
-      if (owner.disposed() || owner.ownerAccess.pending("import", "reset") || owner.retainedHold(expected) || owner.ownerState.canonical.kind === "lost")
+      if (owner.ownerDisposed() || owner.ownerAccess.pending("import", "reset") || owner.retainedHold(expected) || owner.ownerState.canonicalOwner.kind === "lost")
         return { kind: "unavailable", reason: "stale" }
-      if (owner.ownerState.canonical.kind === "active" && !(await owner.canonicalCurrent(await owner.storage.get(null)))) return { kind: "unavailable", reason: "stale" }
+      if (owner.ownerState.canonicalOwner.kind === "active" && !(await owner.canonicalCurrent(await owner.storage.get(null)))) return { kind: "unavailable", reason: "stale" }
       const current = await owner.storage.get(null)
       if (!isJsonObject(current) || !sameSyncJson(current, expected)) return { kind: "unavailable", reason: "stale" }
       const agreement = readConsentDevice(expected)
@@ -213,10 +213,10 @@ export function createOwnerConsent(owner: Owner) {
         async set(items) {
           const before = await owner.storage.get(null)
           if (
-            owner.disposed() ||
+            owner.ownerDisposed() ||
             !isJsonObject(before) ||
             !sameSyncJson(consent, { device: cacheDeviceAuthority(before.device), state: before["consent:state"] ?? null }) ||
-            (owner.ownerState.canonical.kind === "active" && !(await owner.canonicalCurrent(before)))
+            (owner.ownerState.canonicalOwner.kind === "active" && !(await owner.canonicalCurrent(before)))
           )
             throw Error("Feature cleanup authority changed")
           await owner.storage.set(items)
@@ -224,7 +224,7 @@ export function createOwnerConsent(owner: Owner) {
       }
       owner.ownerAccess.enter("feature")
       try {
-        const result = await recoverFeatureProgress({ local: exact, stopped: owner.disposed }, expected)
+        const result = await recoverFeatureProgress({ local: exact, stopped: owner.ownerDisposed }, expected)
         if (result.kind === "committed") {
           owner.ownerAccess.settle("feature", false)
           // Recovery publishes a confirmed fact. Startup readiness remains held until reconstruction.
@@ -246,70 +246,70 @@ export function createOwnerConsent(owner: Owner) {
     },
     async executeSyncReset(input) {
       if (
-        owner.disposed() ||
+        owner.ownerDisposed() ||
         owner.ownerAccess.pending("import", "key", "feature") ||
-        (owner.ownerState.canonical.kind !== "inactive" && !(await owner.canonicalCurrent(await owner.storage.get(null))))
+        (owner.ownerState.canonicalOwner.kind !== "inactive" && !(await owner.canonicalCurrent(await owner.storage.get(null))))
       )
         return { kind: "reset-held", reason: "authority" }
-      if (classifyRetainedAuthority(input.current).kind === "canonical-archive" && owner.ownerState.canonical.kind !== "active") return { kind: "reset-held", reason: "authority" }
-      const authorized = await authorizeReceivedResetRecovery({ local: owner.storage, ...input, stopped: owner.disposed })
+      if (classifyRetainedAuthority(input.current).kind === "canonical-archive" && owner.ownerState.canonicalOwner.kind !== "active") return { kind: "reset-held", reason: "authority" }
+      const authorized = await authorizeReceivedResetRecovery({ local: owner.storage, ...input, stopped: owner.ownerDisposed })
       if (authorized !== "authorized") return { kind: "reset-held", reason: "authority" }
       owner.ownerAccess.protocolHeld = false
       owner.ownerAccess.protocolClassified = true
-      return owner.commands.receive.receiveResetInLane()
+      return owner.ownerCommands.receive.receiveResetInLane()
     },
     executeSettingsImport: permit => (importExecution ? owner.importTask(() => importExecution.recover(permit)) : Promise.resolve({ kind: "unavailable", reason: "cleanup-host" })),
     filterRecovery: {
-      host: owner.deps.recovery ?? { kind: "unavailable" },
+      host: owner.ownerDeps.recovery ?? { kind: "unavailable" },
       readSync: permit =>
         readExactFilterSync(permit, async () => {
-          if (owner.disposed()) throw new Error("Writer disposed")
-          const raw = await owner.deps.sync.get()
-          if (owner.disposed()) throw new Error("Writer disposed")
+          if (owner.ownerDisposed()) throw new Error("Writer disposed")
+          const raw = await owner.ownerDeps.sync.get()
+          if (owner.ownerDisposed()) throw new Error("Writer disposed")
           return raw
         }),
       execute: permit =>
         executeExactRetainedFilter(permit, {
           async setFilter(effect) {
-            if (owner.disposed()) throw new Error("Writer disposed")
+            if (owner.ownerDisposed()) throw new Error("Writer disposed")
             const items: JsonObject = { [documentKey(effect.key)]: effect.after }
             if (effect.history.after.kind === "present") items.sync = effect.history.after.raw
             await owner.storage.set(items)
           },
           async setLedger(ledger) {
-            if (owner.disposed()) throw new Error("Writer disposed")
+            if (owner.ownerDisposed()) throw new Error("Writer disposed")
             await owner.storage.set({ [consentJobsKey]: ledger })
           },
           async setCompleted(record) {
-            if (owner.disposed()) throw new Error("Writer disposed")
+            if (owner.ownerDisposed()) throw new Error("Writer disposed")
             await owner.storage.set({ [interimConversionKey]: record })
           }
         })
     },
     onFilterUncertainty: owner.agreementBarrier,
     playlistRecovery: {
-      host: owner.deps.recovery ?? { kind: "unavailable" },
+      host: owner.ownerDeps.recovery ?? { kind: "unavailable" },
       readSync: permit =>
         readExactPlaylistSync(permit, async () => {
-          if (owner.disposed()) throw new Error("Writer disposed")
-          const raw = await owner.deps.sync.get()
-          if (owner.disposed()) throw new Error("Writer disposed")
+          if (owner.ownerDisposed()) throw new Error("Writer disposed")
+          const raw = await owner.ownerDeps.sync.get()
+          if (owner.ownerDisposed()) throw new Error("Writer disposed")
           return raw
         }),
       execute: permit =>
         executeExactRetainedPlaylist(permit, {
           async setPlaylist(effect) {
-            if (owner.disposed()) throw new Error("Writer disposed")
+            if (owner.ownerDisposed()) throw new Error("Writer disposed")
             const items: JsonObject = { [documentKey(effect.key)]: effect.after }
             if (effect.history.after.kind === "present") items.sync = effect.history.after.raw
             await owner.storage.set(items)
           },
           async setLedger(ledger) {
-            if (owner.disposed()) throw new Error("Writer disposed")
+            if (owner.ownerDisposed()) throw new Error("Writer disposed")
             await owner.storage.set({ [consentJobsKey]: ledger })
           },
           async setCompleted(record) {
-            if (owner.disposed()) throw new Error("Writer disposed")
+            if (owner.ownerDisposed()) throw new Error("Writer disposed")
             await owner.storage.set({ [interimConversionKey]: record })
           }
         })
@@ -320,31 +320,31 @@ export function createOwnerConsent(owner: Owner) {
     executeRetainedV1Acceptance: permit =>
       executeExactRetainedV1Acceptance(permit, {
         async setAccepted(batch) {
-          if (owner.disposed()) throw new Error("Writer disposed")
+          if (owner.ownerDisposed()) throw new Error("Writer disposed")
           await owner.storage.set(owner.agreementJson(batch))
         }
       }),
     executeRetainedInstallation: permit =>
       executeExactRetainedInstallation(permit, {
         async setDocuments(effect) {
-          if (owner.disposed()) throw new Error("Writer disposed")
+          if (owner.ownerDisposed()) throw new Error("Writer disposed")
           const items: JsonObject = Object.fromEntries([...effect.documents.map(x => [x.path, x.document]), ...effect.caches.map(x => [x.path, x.data])])
           if (effect.schema.kind === "set") items.schema = effect.schema.value
           await owner.storage.set(items)
         },
         async setLedger(ledger) {
-          if (owner.disposed()) throw new Error("Writer disposed")
+          if (owner.ownerDisposed()) throw new Error("Writer disposed")
           await owner.storage.set({ [consentJobsKey]: ledger })
         },
         async setInstalled(record) {
-          if (owner.disposed()) throw new Error("Writer disposed")
+          if (owner.ownerDisposed()) throw new Error("Writer disposed")
           await owner.storage.set({ [interimConversionKey]: owner.agreementJson(record) })
         }
       }),
     executeRetainedInstallationAcceptance: permit =>
       executeExactRetainedInstallationAcceptance(permit, {
         async setAccepted(batch) {
-          if (owner.disposed()) throw new Error("Writer disposed")
+          if (owner.ownerDisposed()) throw new Error("Writer disposed")
           await owner.storage.set(owner.agreementJson(batch))
         }
       }),
@@ -352,16 +352,16 @@ export function createOwnerConsent(owner: Owner) {
     onRetainedV1Uncertainty: owner.agreementBarrier,
     observe: () => owner.local.get(null),
     revision: () => owner.ownerState.agreementRevision,
-    stopped: owner.disposed,
+    stopped: owner.ownerDisposed,
     async set(items) {
-      if (owner.disposed()) throw new Error("Writer disposed")
+      if (owner.ownerDisposed()) throw new Error("Writer disposed")
       await owner.storage.set(items)
     },
     async execute(permit) {
       const exactLocal: LocalWriteStorage = {
         get: keys => owner.local.get(keys),
         async set(items) {
-          if (owner.disposed()) throw new Error("Writer disposed")
+          if (owner.ownerDisposed()) throw new Error("Writer disposed")
           await owner.storage.set(items)
         }
       }
@@ -371,17 +371,17 @@ export function createOwnerConsent(owner: Owner) {
           : {
               ...removalPort,
               async removeLocal(keys) {
-                if (owner.disposed()) throw new Error("Writer disposed")
+                if (owner.ownerDisposed()) throw new Error("Writer disposed")
                 await removalPort.removeLocal(keys)
               },
               session: {
                 get: () => removalPort.session.get(),
                 async set(items) {
-                  if (owner.disposed()) throw new Error("Writer disposed")
+                  if (owner.ownerDisposed()) throw new Error("Writer disposed")
                   await removalPort.session.set(items)
                 },
                 async remove(keys) {
-                  if (owner.disposed()) throw new Error("Writer disposed")
+                  if (owner.ownerDisposed()) throw new Error("Writer disposed")
                   await removalPort.session.remove(keys)
                 }
               }
@@ -393,9 +393,9 @@ export function createOwnerConsent(owner: Owner) {
         host: exactRemoval,
         sync: {
           async get() {
-            if (owner.disposed()) throw new Error("Writer disposed")
-            const raw = await owner.deps.sync.get()
-            if (owner.disposed()) throw new Error("Writer disposed")
+            if (owner.ownerDisposed()) throw new Error("Writer disposed")
+            const raw = await owner.ownerDeps.sync.get()
+            if (owner.ownerDisposed()) throw new Error("Writer disposed")
             return raw
           }
         },

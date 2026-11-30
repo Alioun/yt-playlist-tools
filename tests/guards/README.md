@@ -64,7 +64,7 @@ The background build shortens the property names in [`build/owner-properties.ts`
 
 - a script outside `src/background/store/owner-*.ts` and `local-filter-writer.ts` contains a listed name as a word, comments included
 - an owner module spells a listed name as a string
-- an owner module reads a listed name from anything other than `owner`, `ownerState`, `owner.ownerState` or a command record under `commands`
+- an owner module reads a listed name from anything other than `owner`, `ownerState`, `owner.ownerState` or a command record under `ownerCommands`
 - an owner module destructures a listed name from anything other than `owner`
 - an owner module builds an object with a listed key, other than the `ownerState` initializer or the object a `createOwner…` function returns
 - no owner module uses a listed name any more
