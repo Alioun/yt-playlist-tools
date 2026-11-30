@@ -2,6 +2,7 @@ import type {} from "@wxt-dev/module-svelte"
 import tailwindcss from "@tailwindcss/vite"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "wxt"
+import { dropAutoImports } from "./build/auto-imports"
 import { keepActionTitle, perchlingManifest } from "./build/manifest"
 import { buildPagesApart, firstViewChunk } from "./build/extension-pages"
 import { createPageLink } from "./build/page-link"
@@ -42,7 +43,9 @@ export default defineConfig({
     "vite:build:extendConfig": (entries, config) => {
       link.hooks["vite:build:extendConfig"](entries, config)
       firstViewChunk(entries, config)
+      dropAutoImports(config)
     },
+    "vite:devServer:extendConfig": dropAutoImports,
     "build:manifestGenerated": keepActionTitle
   },
   vite: ({ mode }) => ({
