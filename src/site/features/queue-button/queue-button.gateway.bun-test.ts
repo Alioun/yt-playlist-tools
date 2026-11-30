@@ -57,7 +57,7 @@ test("a click queues the clicked video when YouTube gives its card another video
   await settleUi()
 
   expect(queued(world)).toEqual([a])
-  expect(ui.toast()?.content.text).toBe("Added “Video A” to queue")
+  expect(ui.toast()?.content.text).toBe("Added “Video A” to the queue")
   expect(labelOn(ui, card(a, "Video A"))).toBe("Added to queue")
   expect(labelOn(ui, clicked)).toBe("Add to queue")
 })
@@ -77,6 +77,6 @@ test("a click on a card that already holds another video adds nothing and says i
 
   expect(queued(world)).toEqual([])
   expect(world.calls).toHaveLength(0)
-  expect(ui.toast()?.content.text).toBe("Couldn't add “Video A”")
+  expect(ui.toast()?.content.text).toBe("Couldn't add “Video A” to the queue. Try YouTube's ⋮ menu.")
   expect(labelOn(ui, clicked)).toBe("Couldn't add")
 })

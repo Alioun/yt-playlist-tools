@@ -54,8 +54,9 @@ function piePath(share: number): string {
 }
 const skin = `
 :host { all: initial; display: inline-flex; margin-left: 8px; }
-button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; min-width: 36px;
-  padding: 0 6px; border-radius: 18px; cursor: pointer; background: rgba(0,0,0,.05); color: #0f0f0f; font: 500 14px/36px Roboto, Arial, sans-serif; }
+button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; min-width: 40px;
+  padding: 0 8px; border-radius: 20px; cursor: pointer; background: rgba(0,0,0,.05); color: #0f0f0f; font: 500 14px/20px Roboto, Arial, sans-serif; }
+:host(:not([fit=icon]):not([kind=shorts])) button:has(.label:not(:empty)) { padding: 0 16px 0 12px; }
 :host([dark]) button { background: rgba(255,255,255,.1); color: #f1f1f1; }
 button:hover { background: rgba(0,0,0,.1); }
 :host([dark]) button:hover { background: rgba(255,255,255,.2); }

@@ -2,7 +2,7 @@ import type { Site } from "../../../shared/contracts"
 import { Scope, type Dispose } from "../scope"
 import { createNoticeLayer, type NoticeLayer } from "./host"
 import type { NoticePresentation, NoticePresenter } from "./index"
-import { errorPath, outlineErrorPath } from "./skin"
+import { closePath, errorPath, outlineErrorPath } from "./skin"
 
 export function plainNoticePresenter(options: {
   readonly owner: Scope
@@ -34,9 +34,11 @@ export function plainNoticePresenter(options: {
         const glyph = document.createElementNS("http://www.w3.org/2000/svg", "svg")
         glyph.setAttribute("viewBox", "0 0 24 24"); glyph.setAttribute("aria-hidden", "true"); glyph.setAttribute("class", "glyph error"); glyph.setAttribute("data-glyph", "error")
         const path = document.createElementNS("http://www.w3.org/2000/svg", "path"); path.setAttribute("d", site === "music" ? outlineErrorPath : errorPath); glyph.append(path)
-        const text = document.createElement("span"); text.textContent = notice.text
+        const text = document.createElement("span"); text.className = "text"; text.textContent = notice.text
         const details = document.createElement("button"); details.type = "button"; details.textContent = notice.detailsLabel
-        const dismiss = document.createElement("button"); dismiss.type = "button"; dismiss.textContent = "×"; dismiss.setAttribute("aria-label", notice.dismissLabel)
+        const dismiss = document.createElement("button"); dismiss.type = "button"; dismiss.className = "dismiss"; dismiss.setAttribute("aria-label", notice.dismissLabel)
+        const cross = glyph.cloneNode(false) as SVGElement; cross.removeAttribute("class"); cross.removeAttribute("data-glyph")
+        const crossPath = document.createElementNS("http://www.w3.org/2000/svg", "path"); crossPath.setAttribute("d", closePath); cross.append(crossPath); dismiss.append(cross)
         next.scope.on(details, "click", () => { if (eligible() && version === epoch) notice.details() })
         next.scope.on(dismiss, "click", () => { if (eligible() && version === epoch) notice.dismiss() })
         toast.append(glyph, text, details, dismiss); next.root.append(toast); next.setActive(true)

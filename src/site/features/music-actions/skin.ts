@@ -33,7 +33,7 @@ svg { width: 24px; height: 24px; fill: currentColor; }
 :host([data-kind=wiz]) .split .more { border-radius: 0 16px 16px 0; }
 .spinner { width: 20px; height: 20px; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; opacity: .7; } :host([data-kind=card]) button:hover { transform: none; } }
 `
 /** YouTube's tooltip, drawn above the page so a carousel can't clip it (UI-YM-05). */
 export const tipSkin = `

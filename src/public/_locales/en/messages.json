@@ -2964,16 +2964,16 @@
     "message": "Couldn't add"
   },
   "queueButton_toast_added_untitled": {
-    "message": "Added to queue"
+    "message": "Added this video to the queue"
   },
   "queueButton_toast_unconfirmed_untitled": {
-    "message": "Couldn't confirm the add"
+    "message": "Couldn't confirm this video was added to the queue. Check the miniplayer."
   },
   "queueButton_toast_failed_untitled": {
-    "message": "Couldn't add to queue"
+    "message": "Couldn't add this video to the queue. Try YouTube's ⋮ menu."
   },
   "queueButton_toast_added_named": {
-    "message": "Added “$TITLE$” to queue",
+    "message": "Added “$TITLE$” to the queue",
     "placeholders": {
       "title": {
         "content": "$1"
@@ -2981,7 +2981,7 @@
     }
   },
   "queueButton_toast_unconfirmed_named": {
-    "message": "Couldn't confirm “$TITLE$”",
+    "message": "Couldn't confirm “$TITLE$” was added to the queue. Check the miniplayer.",
     "placeholders": {
       "title": {
         "content": "$1"
@@ -2989,7 +2989,7 @@
     }
   },
   "queueButton_toast_failed_named": {
-    "message": "Couldn't add “$TITLE$”",
+    "message": "Couldn't add “$TITLE$” to the queue. Try YouTube's ⋮ menu.",
     "placeholders": {
       "title": {
         "content": "$1"

@@ -13,6 +13,10 @@ export const overlaySkin = `
 .button:hover { background: rgba(0,0,0,.6); }
 .button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .button[aria-disabled=true] { cursor: default; }
+.split { display: inline-flex; pointer-events: auto; }
+.split .main:has(+ .more:not([hidden])) { width: 34px; border-radius: 16px 0 0 16px; }
+.split .more { width: 22px; box-shadow: inset 1px 0 rgba(255,255,255,.3); border-radius: 0 16px 16px 0; }
+.more .glyph { width: 20px; height: 20px; }
 .glyph { width: 24px; height: 24px; fill: currentColor; }
 .spinner { width: 20px; height: 20px; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: overlay-spin 1s linear infinite; }
 @keyframes overlay-spin { to { transform: rotate(360deg); } }
