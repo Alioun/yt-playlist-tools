@@ -70,3 +70,15 @@ The background build shortens the property names in [`build/owner-properties.ts`
 - no owner module uses a listed name any more
 
 The build adds the same word check for the bundled packages, which the guard does not read, and stops on a hit.
+
+## The fixture-control guard
+
+A mutation control under `tools/fixtures/` breaks source code on purpose, and a named test must then fail. [`fixture-controls.test.ts`](fixture-controls.test.ts) reads every runnable control inventory through [`fixture-controls.ts`](fixture-controls.ts) and fails when:
+
+- an anchor's file is missing, or the anchor occurs a different number of times than its record says
+- a control that replaces one line finds a different text on that line
+- a control's patch is missing or `git apply --check` refuses it
+- a file under `tools/fixtures/` whose name holds `control` or `mutation` and ends in `.json`, or any `.patch`, is neither read nor listed in `history`
+- a `history` entry no longer exists
+
+The guard checks no content hashes, so a recorded identity may lag the source. It does not run the named tests. When a refactor moves an anchor, repoint the control, run it red and green, and update its record. A new inventory gets a reader, and a record of the past gets a `history` entry with its reason.
