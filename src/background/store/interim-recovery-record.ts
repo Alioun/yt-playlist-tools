@@ -22,6 +22,7 @@ import { openInterimRecoveryReview, type RecoveryItemId, type RecoveryItem, type
 import { prepareFirstEditHistory, readFirstEditProvenance } from "./first-edit-provenance"
 import { prepareDocumentBody } from "./write-preparation"
 import { readSyncDocument } from "./sync-codec"
+import { isNatural } from "../../shared/model/codec"
 
 export type RecoveryScope = { readonly kind: "this-browser" } | { readonly kind: "syncing-browsers"; readonly joined: string }
 export type RecoveryUnavailable = {
@@ -232,7 +233,7 @@ export function validateDiscardResolution(raw: unknown, original: Snapshot<Retai
     !exactKeys(raw.item, ["sourceKey", "path"]) ||
     typeof raw.item.sourceKey !== "string" ||
     !Array.isArray(raw.item.path) ||
-    !raw.item.path.every(part => typeof part === "string" || (typeof part === "number" && Number.isSafeInteger(part) && part >= 0))
+    !raw.item.path.every(part => typeof part === "string" || isNatural(part))
   )
     return
   const item: RecoveryLocator = { sourceKey: raw.item.sourceKey, path: raw.item.path as (string | number)[] }

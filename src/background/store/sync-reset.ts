@@ -4,9 +4,9 @@ import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contr
 import { sameSyncJson } from "./sync-write-admission"
 import { syncMutationTime, type SyncMutationPace } from "./sync-mutation-pacing"
 import type { SyncClock } from "./local-filter-writer"
+import { isNatural } from "../../shared/model/codec"
 
 const markerKey = "pending:clear-all"
-const natural = (raw: unknown): raw is number => typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
 const text = (raw: unknown): raw is string => typeof raw === "string" && raw.length > 0
 export type ResetMetadata = { readonly v: 1; readonly reset: true; readonly id: string; readonly created: number }
 export type SyncedClearMarker = {
@@ -45,7 +45,7 @@ export type SyncResetPorts = {
 }
 export function resetMetadata(raw: unknown): ResetMetadata | undefined {
   try {
-    if (!objectShape(raw, { v: v => v === 1, reset: v => v === true, id: text, created: natural })) return
+    if (!objectShape(raw, { v: v => v === 1, reset: v => v === true, id: text, created: isNatural })) return
     const value = decodeSyncMeta(raw)
     if (value.v === 1 && value.reset === true) return { v: 1, reset: true, id: value.id, created: value.created }
   } catch {}
@@ -58,14 +58,20 @@ export function readSyncedClearMarker(raw: unknown): SyncedClearMarker | undefin
       scope: v => v === "synced",
       metadata: v => resetMetadata(v) !== undefined,
       phase: v => v === "set" || v === "remove" || v === "done",
-      notBefore: natural,
+      notBefore: isNatural,
       wait: v => v === "pace" || v === "opaque",
       diagnostic: isJsonValue
     })
   )
     return
   const metadata = resetMetadata(raw.metadata)
-  if (!metadata || !natural(raw.notBefore) || !isJsonValue(raw.diagnostic) || (raw.phase !== "set" && raw.phase !== "remove" && raw.phase !== "done") || (raw.wait !== "pace" && raw.wait !== "opaque"))
+  if (
+    !metadata ||
+    !isNatural(raw.notBefore) ||
+    !isJsonValue(raw.diagnostic) ||
+    (raw.phase !== "set" && raw.phase !== "remove" && raw.phase !== "done") ||
+    (raw.wait !== "pace" && raw.wait !== "opaque")
+  )
     return
   return { v: 2, kind: "clear-all", scope: "synced", metadata, phase: raw.phase, notBefore: raw.notBefore, wait: raw.wait, diagnostic: raw.diagnostic }
 }

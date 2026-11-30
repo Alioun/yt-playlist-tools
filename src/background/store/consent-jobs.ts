@@ -15,7 +15,8 @@ import {
   type RegisteredDocumentWitness,
   type RetainedPlaylistJobIdentity
 } from "./withdrawn-document-record"
-import { importCounter, importJson, parseAcceptedSettingsImport } from "./settings-import-persistence"
+import { importJson, parseAcceptedSettingsImport } from "./settings-import-persistence"
+import { isNatural } from "../../shared/model/codec"
 
 export const consentJobsKey = "consent:jobs"
 export type RemovalJobIdentity = {
@@ -87,10 +88,6 @@ export type ConsentJobs = ConsentJobsBase & {
   readonly retainedInstallation?: ConsentRetainedInstallationProposal
   readonly retainedDocuments?: RegisteredDocumentWitness[]
 }
-
-function integer(raw: unknown): raw is number {
-  return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
-}
 function exact(raw: JsonObject, keys: readonly string[]): boolean {
   return keys.length === Object.keys(raw).length && keys.every(key => Object.hasOwn(raw, key))
 }
@@ -102,7 +99,7 @@ export function parseConsentJobs(raw: unknown): ConsentJobs | undefined {
     raw.kind !== "consent-jobs" ||
     typeof raw.deviceId !== "string" ||
     !raw.deviceId ||
-    !integer(raw.next) ||
+    !isNatural(raw.next) ||
     !Array.isArray(raw.jobs)
   )
     return
@@ -116,7 +113,7 @@ export function parseConsentJobs(raw: unknown): ConsentJobs | undefined {
     if (
       !exact(id, ["deviceId", "occurrence", "operation", "original"]) ||
       id.deviceId !== raw.deviceId ||
-      !integer(id.occurrence) ||
+      !isNatural(id.occurrence) ||
       id.occurrence >= raw.next ||
       occurrences.has(id.occurrence) ||
       !isJsonObject(id.operation) ||
@@ -173,7 +170,7 @@ export function parseConsentJobs(raw: unknown): ConsentJobs | undefined {
     else if (
       (permission.kind === "prepared" || permission.kind === "armed" || permission.kind === "retiring") &&
       exact(permission, ["kind", "generation", "current"]) &&
-      integer(permission.generation) &&
+      isNatural(permission.generation) &&
       isAgreement(permission.current)
     )
       permit = { kind: permission.kind, generation: permission.generation, current: { ...permission.current } }
@@ -241,7 +238,7 @@ function parseInstallationProposal(raw: unknown, ledger: ConsentJobs): ConsentRe
     registration = raw.registration
   if (!exact(descriptor, ["kind", "deviceId", "accepted", "effect"]) || descriptor.kind !== "retained-installation" || descriptor.deviceId !== ledger.deviceId) return
   if (registration.kind === "registered") {
-    if (!exact(raw, ["descriptor", "registration"]) || !exact(registration, ["kind", "occurrence"]) || !integer(registration.occurrence) || registration.occurrence >= ledger.next) return
+    if (!exact(raw, ["descriptor", "registration"]) || !exact(registration, ["kind", "occurrence"]) || !isNatural(registration.occurrence) || registration.occurrence >= ledger.next) return
     const entry = ledger.jobs.find(job => job.identity.occurrence === registration.occurrence)
     if (
       !entry ||
@@ -265,11 +262,11 @@ function parseInstallationProposal(raw: unknown, ledger: ConsentJobs): ConsentRe
     if (
       !exact(raw, ["descriptor", "registration", "permission"]) ||
       !exact(registration, ["kind", "expectedNext"]) ||
-      !integer(registration.expectedNext) ||
+      !isNatural(registration.expectedNext) ||
       !isJsonObject(permission) ||
       !exact(permission, ["kind", "generation", "current"]) ||
       (permission.kind !== "prepared" && permission.kind !== "armed") ||
-      !integer(permission.generation) ||
+      !isNatural(permission.generation) ||
       !isAgreement(permission.current)
     )
       return
@@ -299,7 +296,7 @@ function parseV1Proposal(raw: unknown, ledger: ConsentJobs): ConsentRetainedV1Pr
     descriptor.deviceId !== ledger.deviceId ||
     !isJsonObject(under) ||
     !exact(under, ["generation", "current"]) ||
-    !integer(under.generation) ||
+    !isNatural(under.generation) ||
     !isAgreement(under.current) ||
     !isV1(descriptor.retained) ||
     !isAcceptedV2(descriptor.accepted)
@@ -318,11 +315,11 @@ function parseV1Proposal(raw: unknown, ledger: ConsentJobs): ConsentRetainedV1Pr
     if (
       !exact(raw, ["descriptor", "registration", "permission"]) ||
       !exact(registration, ["kind", "expectedNext"]) ||
-      !integer(registration.expectedNext) ||
+      !isNatural(registration.expectedNext) ||
       !isJsonObject(permission) ||
       !exact(permission, ["kind", "generation", "current"]) ||
       (permission.kind !== "prepared" && permission.kind !== "armed") ||
-      !integer(permission.generation) ||
+      !isNatural(permission.generation) ||
       !isAgreement(permission.current)
     )
       return
@@ -336,7 +333,7 @@ function parseV1Proposal(raw: unknown, ledger: ConsentJobs): ConsentRetainedV1Pr
     registration.kind !== "registered" ||
     !exact(raw, ["descriptor", "registration"]) ||
     !exact(registration, ["kind", "occurrence"]) ||
-    !integer(registration.occurrence) ||
+    !isNatural(registration.occurrence) ||
     registration.occurrence >= ledger.next
   )
     return
@@ -412,7 +409,7 @@ export function parseRegisteredDocumentWitnesses(raw: unknown, ledger: ConsentJo
       d.deviceId !== ledger.deviceId ||
       !exact(r, ["kind", "occurrence"]) ||
       r.kind !== "registered" ||
-      !integer(r.occurrence) ||
+      !isNatural(r.occurrence) ||
       occurrences.has(r.occurrence)
     )
       return
@@ -445,7 +442,7 @@ export function parseSettingsImportIdentity(raw: unknown): SettingsImportIdentit
     !isJsonObject(raw) ||
     Object.keys(raw).length !== 4 ||
     typeof raw.deviceId !== "string" ||
-    !importCounter(raw.occurrence) ||
+    !isNatural(raw.occurrence) ||
     !isJsonObject(raw.operation) ||
     Object.keys(raw.operation).length !== 2 ||
     raw.operation.kind !== "settings-import"

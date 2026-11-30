@@ -16,6 +16,10 @@ export function isRecord(raw: unknown): raw is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null
 }
 
+export function isNatural(raw: unknown): raw is number {
+  return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
+}
+
 export function checked<T>(guard: (raw: unknown) => raw is T, expected: string): Decoder<T> {
   return (raw, path = "value") => {
     if (!guard(raw)) throw new DecodeError(path, expected)
@@ -26,7 +30,7 @@ export function checked<T>(guard: (raw: unknown) => raw is T, expected: string):
 export const text = checked((raw): raw is string => typeof raw === "string", "a string")
 export const nonempty = checked((raw): raw is string => typeof raw === "string" && raw.length > 0, "a nonempty string")
 export const boolean = checked((raw): raw is boolean => typeof raw === "boolean", "a boolean")
-export const natural = checked((raw): raw is number => typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0, "a nonnegative safe integer")
+export const natural = checked(isNatural, "a nonnegative safe integer")
 export const positive = checked((raw): raw is number => typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0, "a positive safe integer")
 
 export function oneOf<const T extends string | number>(...choices: T[]): Decoder<T> {

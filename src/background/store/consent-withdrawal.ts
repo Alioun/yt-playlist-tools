@@ -1,6 +1,7 @@
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION, decodeDevice, type Device } from "../../shared/model"
 import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
 import { sameSyncJson } from "./sync-write-admission"
+import { isNatural } from "../../shared/model/codec"
 
 export type Agreement = NonNullable<Device["consent"]>
 export const consentStateKey = "consent:state"
@@ -29,9 +30,6 @@ function exact(raw: JsonObject, names: readonly string[]): boolean {
 export function isAgreement(raw: unknown): raw is Agreement {
   return isJsonObject(raw) && exact(raw, ["v", "at"]) && raw.v === CONSENT_VERSION && typeof raw.at === "number" && Number.isSafeInteger(raw.at) && raw.at >= 0
 }
-function counter(raw: unknown): raw is number {
-  return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
-}
 export function parseConsentState(raw: unknown): ConsentStateV1 | undefined {
   if (
     !isJsonObject(raw) ||
@@ -40,8 +38,8 @@ export function parseConsentState(raw: unknown): ConsentStateV1 | undefined {
     raw.kind !== "consent-state" ||
     typeof raw.deviceId !== "string" ||
     !raw.deviceId ||
-    !counter(raw.generation) ||
-    !counter(raw.lastAgreementAt) ||
+    !isNatural(raw.generation) ||
+    !isNatural(raw.lastAgreementAt) ||
     !isJsonObject(raw.legacyBasis) ||
     !isJsonObject(raw.state)
   )
@@ -121,9 +119,9 @@ export function withdrawalIntentItems(read: Extract<ConsentDeviceRead, { kind: "
 }
 export function agreementItems(read: Extract<ConsentDeviceRead, { kind: "supported" }>, now: number): ConsentItems | undefined {
   const previous = read.control
-  if (!previous || previous.state.kind === "withdrawing" || !counter(now) || previous.generation >= Number.MAX_SAFE_INTEGER) return
+  if (!previous || previous.state.kind === "withdrawing" || !isNatural(now) || previous.generation >= Number.MAX_SAFE_INTEGER) return
   const at = Math.max(now, previous.lastAgreementAt + 1, (read.device.consent?.at ?? 0) + 1)
-  if (!counter(at)) return
+  if (!isNatural(at)) return
   const current = { v: CONSENT_VERSION, at }
   return {
     device: { ...read.raw, consent: current },

@@ -4,6 +4,7 @@ import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contr
 import { isSite, isJobId, isFeatureId, type Site, type JobId, type FeatureId } from "../../shared/contracts/vocabulary"
 import { anchors, type AnchorId } from "../../shared/features/registry"
 import { MONITOR_TIMEOUTS, MONITOR_NO_EFFECTS, MONITOR_CANNOT_MEASURE, MONITOR_SIGNALS } from "../monitor/thresholds"
+import { isNatural } from "../../shared/model/codec"
 
 export type MonitorInstance = string & { readonly __brand: "MonitorInstance" }
 export function isMonitorInstance(value: unknown): value is MonitorInstance {
@@ -45,7 +46,6 @@ export type MonitorJournal = {
   readonly passed: readonly Passed[]
 }
 export const emptyMonitorJournal: MonitorJournal = { signals: [], counters: [], seen: {}, passed: [] }
-const natural = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const destination = (value: unknown): value is GatherDestination => value === "player" || value === "queue" || value === "playlist"
 const anchor = (value: unknown): value is AnchorId => typeof value === "string" && Object.hasOwn(anchors, value)
 export function isSignalEvidence(value: unknown): value is SignalEvidence {
@@ -57,7 +57,7 @@ export function isSignalEvidence(value: unknown): value is SignalEvidence {
   )
 }
 export function isMonitorOperation(value: unknown, vocabulary: DiagnosticVocabulary): value is MonitorOperation {
-  const common = { instance: isMonitorInstance, sequence: (v: unknown) => natural(v) && v > 0, tabId: natural, site: isSite }
+  const common = { instance: isMonitorInstance, sequence: (v: unknown) => isNatural(v) && v > 0, tabId: isNatural, site: isSite }
   if (objectShape(value, { ...common, kind: v => v === "signal", signal: v => isBreakageSignal(v, vocabulary), evidence: isSignalEvidence })) {
     return (
       isSite(value.site) &&
@@ -68,7 +68,7 @@ export function isMonitorOperation(value: unknown, vocabulary: DiagnosticVocabul
     )
   }
   return (
-    objectShape(value, { ...common, kind: v => v === "success", job: isJobId }, { at: natural }) ||
+    objectShape(value, { ...common, kind: v => v === "success", job: isJobId }, { at: isNatural }) ||
     objectShape(value, { ...common, kind: v => v === "interrupted", job: isJobId }) ||
     objectShape(value, { ...common, kind: v => v === "measured" || v === "reload-passed" })
   )
@@ -77,18 +77,18 @@ export function parseMonitorJournal(value: unknown, vocabulary: DiagnosticVocabu
   if (value === undefined) return structuredClone(emptyMonitorJournal)
   const counter = (v: unknown): v is MonitorCounter =>
     objectShape(v, {
-      tabId: natural,
+      tabId: isNatural,
       site: isSite,
       job: v => v === null || isJobId(v),
       feature: v => v === null || isFeatureId(v),
       destination: v => v === null || destination(v),
-      timeouts: v => natural(v) && v <= MONITOR_TIMEOUTS,
-      noEffects: v => natural(v) && v <= MONITOR_NO_EFFECTS,
-      cannotMeasure: v => natural(v) && v <= MONITOR_CANNOT_MEASURE
+      timeouts: v => isNatural(v) && v <= MONITOR_TIMEOUTS,
+      noEffects: v => isNatural(v) && v <= MONITOR_NO_EFFECTS,
+      cannotMeasure: v => isNatural(v) && v <= MONITOR_CANNOT_MEASURE
     })
   const record = (v: unknown): v is MonitorRecord =>
     objectShape(v, {
-      tabId: natural,
+      tabId: isNatural,
       signal: v => isBreakageSignal(v, vocabulary),
       evidence: isSignalEvidence,
       active: v => typeof v === "boolean"
@@ -97,9 +97,9 @@ export function parseMonitorJournal(value: unknown, vocabulary: DiagnosticVocabu
     !objectShape(value, {
       signals: v => Array.isArray(v) && v.length <= MONITOR_SIGNALS && v.every(record),
       counters: v => Array.isArray(v) && v.length <= MONITOR_SIGNALS && v.every(counter),
-      passed: v => Array.isArray(v) && v.length <= MONITOR_SIGNALS && v.every(row => objectShape(row, { tabId: natural, site: isSite, job: v => v === null || isJobId(v) }, { at: natural })),
+      passed: v => Array.isArray(v) && v.length <= MONITOR_SIGNALS && v.every(row => objectShape(row, { tabId: isNatural, site: isSite, job: v => v === null || isJobId(v) }, { at: isNatural })),
       seen: v =>
-        v !== null && typeof v === "object" && !Array.isArray(v) && Object.entries(v).length <= MONITOR_SIGNALS && Object.entries(v).every(([key, count]) => isMonitorInstance(key) && natural(count))
+        v !== null && typeof v === "object" && !Array.isArray(v) && Object.entries(v).length <= MONITOR_SIGNALS && Object.entries(v).every(([key, count]) => isMonitorInstance(key) && isNatural(count))
     }) ||
     !Array.isArray(value.signals) ||
     !value.signals.every(record) ||
@@ -110,15 +110,20 @@ export function parseMonitorJournal(value: unknown, vocabulary: DiagnosticVocabu
   const seen: Record<string, number> = {}
   if (value.seen === null || typeof value.seen !== "object") return
   for (const [key, count] of Object.entries(value.seen)) {
-    if (!isMonitorInstance(key) || !natural(count)) return
+    if (!isMonitorInstance(key) || !isNatural(count)) return
     seen[key] = count
   }
   const passed: Passed[] = []
   if (!Array.isArray(value.passed)) return
   for (const row of value.passed) {
-    if (!objectShape(row, { tabId: natural, site: isSite, job: v => v === null || isJobId(v) }, { at: natural }) || !natural(row.tabId) || !isSite(row.site) || (row.job !== null && !isJobId(row.job)))
+    if (
+      !objectShape(row, { tabId: isNatural, site: isSite, job: v => v === null || isJobId(v) }, { at: isNatural }) ||
+      !isNatural(row.tabId) ||
+      !isSite(row.site) ||
+      (row.job !== null && !isJobId(row.job))
+    )
       return
-    passed.push({ tabId: row.tabId, site: row.site, job: row.job, ...(natural(row.at) ? { at: row.at } : {}) })
+    passed.push({ tabId: row.tabId, site: row.site, job: row.job, ...(isNatural(row.at) ? { at: row.at } : {}) })
   }
   return structuredClone({ signals: value.signals, counters: value.counters, seen, passed })
 }
@@ -236,5 +241,5 @@ export function readMonitorBucket(bucket: JsonObject, vocabulary: DiagnosticVoca
   return parseMonitorJournal(bucket.monitor, vocabulary)
 }
 export function isMonitorWriteTime(value: JsonValue | undefined): value is number | undefined {
-  return value === undefined || natural(value)
+  return value === undefined || isNatural(value)
 }

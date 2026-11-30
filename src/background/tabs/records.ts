@@ -3,6 +3,7 @@ import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
 import { objectShape } from "../../shared/contracts/object-shape"
 import { isSite, type Site } from "../../shared/contracts/vocabulary"
 import type { AccountData } from "../../shared/contracts/jobs"
+import { isNatural } from "../../shared/model/codec"
 
 export const TAB_LIMIT = 200
 export type TabRecord = Readonly<
@@ -22,8 +23,8 @@ export function isTabRecord(value: unknown): value is TabRecord {
   const optional = {
     hidden: (v: unknown) => typeof v === "boolean",
     fresh: (v: unknown) => typeof v === "boolean",
-    at: (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0,
-    seenAt: (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0
+    at: isNatural,
+    seenAt: isNatural
   }
   return (
     objectShape(value, { site: isSite, signedIn: v => v === true, acct: isAccountKey }, optional) || objectShape(value, { site: isSite, signedIn: v => v === false, acct: v => v === null }, optional)

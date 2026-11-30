@@ -2,6 +2,7 @@ import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
 import { isSite, isFeatureId } from "../../shared/contracts/vocabulary"
 import { objectShape } from "../../shared/contracts/object-shape"
 import { MONITOR_DELIVERY_LEASE_MS } from "../monitor/thresholds"
+import { isNatural } from "../../shared/model/codec"
 
 export type MonitorNoticeChange = {
   readonly action: "claim" | "acknowledge" | "release"
@@ -13,7 +14,6 @@ export function isMonitorNoticeKey(value: unknown): value is string {
   const [prefix, site, feature, ...extra] = value.split(":")
   return !extra.length && prefix === "monitor" && isSite(site) && isFeatureId(feature)
 }
-const natural = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 export function noticeClaimToken(value: unknown): value is string {
   return typeof value === "string" && /^[a-f0-9]{16}:[1-9][0-9]*$/.test(value)
 }
@@ -23,13 +23,13 @@ export function noticeClaims(global: JsonObject): ReadonlyMap<string, { token: s
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return
   const result = new Map<string, { token: string; until: number }>()
   for (const [key, row] of Object.entries(raw)) {
-    if (!isMonitorNoticeKey(key) || !objectShape(row, { token: noticeClaimToken, until: natural }) || !noticeClaimToken(row.token) || !natural(row.until)) return
+    if (!isMonitorNoticeKey(key) || !objectShape(row, { token: noticeClaimToken, until: isNatural }) || !noticeClaimToken(row.token) || !isNatural(row.until)) return
     result.set(key, { token: row.token, until: row.until })
   }
   return result
 }
 export function applyMonitorNotice(global: JsonObject, edit: MonitorNoticeChange, now: number): JsonObject | undefined {
-  if (!natural(now) || !noticeClaimToken(edit.token) || !edit.keys.length || !edit.keys.every(isMonitorNoticeKey)) return
+  if (!isNatural(now) || !noticeClaimToken(edit.token) || !edit.keys.length || !edit.keys.every(isMonitorNoticeKey)) return
   const claims = noticeClaims(global)
   if (!claims || (global.once !== undefined && (!Array.isArray(global.once) || !global.once.every(value => typeof value === "string")))) return
   const once = new Set(Array.isArray(global.once) ? global.once.filter((value): value is string => typeof value === "string") : [])

@@ -4,6 +4,7 @@ import { createImportPlanner } from "../../shared/settings-file"
 import { isAgreement, parseConsentState, type Agreement, type ConsentStateV1 } from "./consent-withdrawal"
 import { planSettingsImport, type SettingsImportPlan } from "./settings-import-plan"
 import { sameSyncJson } from "./sync-write-admission"
+import { isNatural } from "../../shared/model/codec"
 
 export const settingsImportKey = "pending:settings-import"
 export type AcceptedSettingsImport = {
@@ -27,9 +28,6 @@ export type SettingsImportRead =
   | { readonly kind: "valid"; readonly continuation: SettingsImportContinuation }
   | { readonly kind: "retired"; readonly receipt: SettingsImportRetired }
   | { readonly kind: "invalid" | "newer-version"; readonly inspection: unknown }
-export function importCounter(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-}
 export function importJson(value: unknown): JsonObject {
   if (!isJsonObject(value)) throw new TypeError("Settings import must be JSON")
   return structuredClone(value)
@@ -41,7 +39,7 @@ export function parseAcceptedSettingsImport(raw: unknown): AcceptedSettingsImpor
       !exactKeys(raw, ["v", "kind", "occurrence", "original", "control", "source", "plan"]) ||
       raw.v !== 1 ||
       raw.kind !== "settings-import" ||
-      !importCounter(raw.occurrence) ||
+      !isNatural(raw.occurrence) ||
       !isAgreement(raw.original) ||
       typeof raw.source !== "string" ||
       !isJsonObject(raw.plan)
@@ -68,7 +66,7 @@ export function parseAcceptedSettingsImport(raw: unknown): AcceptedSettingsImpor
     for (const change of saved.documents.changes) {
       if (!isJsonObject(change) || !isJsonObject(change.key)) return
       if (change.kind !== "put") continue
-      if (!isJsonObject(change.document) || typeof change.document.gen !== "string" || !importCounter(change.document.at)) return
+      if (!isJsonObject(change.document) || typeof change.document.gen !== "string" || !isNatural(change.document.at)) return
       const key = change.key
       let name: string
       if (key.kind === "settings") name = "doc:settings"
@@ -113,10 +111,10 @@ export function parseAcceptedSettingsImport(raw: unknown): AcceptedSettingsImpor
 export function readSettingsImport(raw: unknown): SettingsImportRead {
   if (raw === undefined) return { kind: "absent" }
   if (isJsonObject(raw) && typeof raw.v === "number" && raw.v > 1) return { kind: "newer-version", inspection: structuredClone(raw) }
-  if (isJsonObject(raw) && raw.v === 1 && raw.kind === "settings-import-retired" && exactKeys(raw, ["v", "kind", "occurrence"]) && importCounter(raw.occurrence)) {
+  if (isJsonObject(raw) && raw.v === 1 && raw.kind === "settings-import-retired" && exactKeys(raw, ["v", "kind", "occurrence"]) && isNatural(raw.occurrence)) {
     return { kind: "retired", receipt: { v: 1, kind: "settings-import-retired", occurrence: raw.occurrence } }
   }
-  if (isJsonObject(raw) && raw.v === 1 && raw.kind === "settings-import-continuation" && exactKeys(raw, ["v", "kind", "accepted", "next"]) && importCounter(raw.next)) {
+  if (isJsonObject(raw) && raw.v === 1 && raw.kind === "settings-import-continuation" && exactKeys(raw, ["v", "kind", "accepted", "next"]) && isNatural(raw.next)) {
     if (isJsonObject(raw.accepted) && typeof raw.accepted.v === "number" && raw.accepted.v > 1) return { kind: "newer-version", inspection: structuredClone(raw) }
     const accepted = parseAcceptedSettingsImport(raw.accepted)
     if (accepted) {

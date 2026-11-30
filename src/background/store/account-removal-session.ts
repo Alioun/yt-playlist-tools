@@ -1,6 +1,7 @@
 import { isAccountKey, isPlaylistId, isVideoId, type AccountKey } from "../../shared/model"
 import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import { parseTabRecords, tabRecordsJson } from "../tabs/records"
+import { isNatural } from "../../shared/model/codec"
 
 export type RemovalSessionKey = { readonly kind: "skips" | "cooldown"; readonly acct: AccountKey }
 // Every name the session port may set. The removal executor's host port carries this name; removal itself sets only CleanedCollection.
@@ -8,9 +9,6 @@ export type RemovalSessionCollection = CleanedCollection | "paused" | `${Removal
 type CleanedCollection = "recent" | "recentAdds" | "shown" | "breakage" | "gather" | "tabs"
 export type RemovalSessionEffect = { readonly kind: "set"; readonly key: CleanedCollection; readonly value: JsonValue } | { readonly kind: "remove"; readonly key: RemovalSessionKey }
 export type RemovalSessionPlan = { readonly kind: "unsupported" } | { readonly kind: "supported"; readonly effects: readonly RemovalSessionEffect[]; readonly expected: JsonObject }
-function natural(value: unknown): boolean {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-}
 function titledVideo(value: unknown): boolean {
   return isJsonObject(value) && isVideoId(value.id) && typeof value.title === "string"
 }
@@ -18,13 +16,13 @@ function titledPlaylist(value: unknown): boolean {
   return isJsonObject(value) && isPlaylistId(value.id) && typeof value.title === "string"
 }
 function recent(value: JsonValue): boolean {
-  return isJsonObject(value) && isAccountKey(value.acct) && isPlaylistId(value.playlist) && isVideoId(value.video) && natural(value.at)
+  return isJsonObject(value) && isAccountKey(value.acct) && isPlaylistId(value.playlist) && isVideoId(value.video) && isNatural(value.at)
 }
 function recentAdd(value: JsonValue): boolean {
   if (
     !isJsonObject(value) ||
     !isAccountKey(value.acct) ||
-    !natural(value.at) ||
+    !isNatural(value.at) ||
     !Array.isArray(value.playlists) ||
     value.playlists.length === 0 ||
     !value.playlists.every(titledPlaylist) ||
@@ -63,7 +61,7 @@ export function planAccountSessionRemoval(acct: AccountKey, raw: unknown): Remov
     const value = raw[name]
     if (
       kind === "cooldown"
-        ? !natural(value)
+        ? !isNatural(value)
         : !isJsonObject(value) || !Object.entries(value).every(([video, playlists]) => isVideoId(video) && (playlists === "all" || (Array.isArray(playlists) && playlists.every(isPlaylistId))))
     )
       return { kind: "unsupported" }

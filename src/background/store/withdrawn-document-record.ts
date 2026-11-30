@@ -5,10 +5,7 @@ import type { ConfirmedRetainedAgreementV2 } from "./interim-installation"
 import { documentResolution, type RetainedRecoveryV4, type PlaylistRestoreEffect, type FilterReplacementEffect, type RecoveryStoredObject, type InstalledRetainedV3 } from "./interim-recovery-record"
 import { readRetainedRecovery } from "./interim-checkpoint"
 import { isJsonObject, exactKeys } from "../../shared/contracts/json"
-
-function integer(raw: unknown): raw is number {
-  return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
-}
+import { isNatural } from "../../shared/model/codec"
 
 export type AcceptedFilterRecord = Omit<RetainedRecoveryV4, "basis" | "pending"> & {
   readonly basis: { readonly checkpoint: ConfirmedRetainedAgreementV2; readonly history: RecoveryStoredObject }
@@ -79,7 +76,7 @@ export function parseRetainedFilterIdentity(raw: unknown): RetainedFilterJobIden
     !isJsonObject(raw) ||
     !exactKeys(raw, ["deviceId", "occurrence", "operation", "original"]) ||
     typeof raw.deviceId !== "string" ||
-    !integer(raw.occurrence) ||
+    !isNatural(raw.occurrence) ||
     !isJsonObject(raw.operation) ||
     !exactKeys(raw.operation, ["kind", "record"]) ||
     raw.operation.kind !== "retained-filter-replacement" ||
@@ -131,7 +128,7 @@ export function parseRetainedPlaylistIdentity(raw: unknown): RetainedPlaylistJob
     !isJsonObject(raw) ||
     !exactKeys(raw, ["deviceId", "occurrence", "operation", "original"]) ||
     typeof raw.deviceId !== "string" ||
-    !integer(raw.occurrence) ||
+    !isNatural(raw.occurrence) ||
     !isJsonObject(raw.operation) ||
     !exactKeys(raw.operation, ["kind", "record"]) ||
     raw.operation.kind !== "retained-playlist-restore" ||

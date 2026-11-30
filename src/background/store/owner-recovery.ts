@@ -5,6 +5,7 @@ import { isJsonValue, isJsonObject, copyJson } from "../../shared/contracts/json
 import type { RecoveryUnavailable } from "./interim-recovery-record"
 import { repairedHistory, type Owner } from "./owner-coordinator"
 import type { LocalFilterWriter } from "./local-filter-writer"
+import { isNatural } from "../../shared/model/codec"
 
 /** Interim recovery: reading held interim items, restoring playlists and replacing filters from them. */
 export function createOwnerRecovery(owner: Owner) {
@@ -77,7 +78,7 @@ export function createOwnerRecovery(owner: Owner) {
         typeof input.item.captureId !== "string" ||
         typeof input.item.sourceKey !== "string" ||
         !Array.isArray(input.item.path) ||
-        !input.item.path.every(part => typeof part === "string" || (typeof part === "number" && Number.isSafeInteger(part) && part >= 0))
+        !input.item.path.every(part => typeof part === "string" || isNatural(part))
       )
         return Promise.resolve({ kind: "refused", reason: "invalid" })
       const caller = copyJson(origin),
@@ -93,7 +94,7 @@ export function createOwnerRecovery(owner: Owner) {
         typeof input.item.captureId !== "string" ||
         typeof input.item.sourceKey !== "string" ||
         !Array.isArray(input.item.path) ||
-        !input.item.path.every(part => typeof part === "string" || (typeof part === "number" && Number.isSafeInteger(part) && part >= 0))
+        !input.item.path.every(part => typeof part === "string" || isNatural(part))
       )
         return Promise.resolve({ kind: "refused", reason: "invalid" })
       const caller = copyJson(origin),

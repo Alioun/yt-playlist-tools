@@ -8,6 +8,7 @@ import type { DiagnosticVocabulary } from "../../shared/contracts/diagnostics"
 import { isMonitorOperation, readMonitorBucket, applyMonitorOperation, monitorJson, isMonitorWriteTime, type MonitorOperation } from "./monitor-session"
 import { MONITOR_SIGNALS, MONITOR_WRITE_MS } from "../monitor/thresholds"
 import { applyMonitorNotice, noticeClaims, type MonitorNoticeChange } from "./monitor-notice"
+import { isNatural } from "../../shared/model/codec"
 
 export const RECENT_MS = 60_000
 export const PAUSE_MS = 60_000
@@ -180,9 +181,6 @@ export type SessionPort = {
   read(): Promise<SessionRead>
   change(change: SessionChange): Promise<SessionWrite>
 }
-function natural(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-}
 function copy(raw: JsonObject): JsonObject {
   const value: unknown = JSON.parse(JSON.stringify(raw))
   if (!isJsonObject(value)) throw new TypeError("Invalid session snapshot")
@@ -214,15 +212,15 @@ function entry(raw: JsonValue): GatherEntry | undefined {
   if (isSetVideoId(raw.setVideoId)) return { video: raw.video, setVideoId: raw.setVideoId }
 }
 function closedTab(raw: JsonValue): GatherClosedTab | undefined {
-  if (!isJsonObject(raw) || typeof raw.url !== "string" || !raw.url.startsWith("https://") || !natural(raw.index) || typeof raw.title !== "string") return
+  if (!isJsonObject(raw) || typeof raw.url !== "string" || !raw.url.startsWith("https://") || !isNatural(raw.index) || typeof raw.title !== "string") return
   return { url: raw.url, index: raw.index, title: raw.title }
 }
 function gatherRecord(raw: JsonValue, acct: AccountKey): GatherUndo | undefined {
   if (
     !isJsonObject(raw) ||
     typeof raw.id !== "string" ||
-    !natural(raw.seq) ||
-    !natural(raw.at) ||
+    !isNatural(raw.seq) ||
+    !isNatural(raw.at) ||
     typeof raw.auto !== "boolean" ||
     raw.to !== "playlist" ||
     raw.acct !== acct ||
@@ -233,7 +231,7 @@ function gatherRecord(raw: JsonValue, acct: AccountKey): GatherUndo | undefined 
   const added = raw.added.map(entry).filter((item): item is GatherEntry => item !== undefined)
   const [first, ...rest] = added
   if (!first || added.length !== raw.added.length || raw.count !== added.length) return
-  if (raw.windowId !== undefined && !natural(raw.windowId)) return
+  if (raw.windowId !== undefined && !isNatural(raw.windowId)) return
   if (raw.closed !== undefined && !Array.isArray(raw.closed)) return
   const closed = raw.closed?.map(closedTab).filter((item): item is GatherClosedTab => item !== undefined)
   if (Array.isArray(raw.closed) && closed?.length !== raw.closed.length) return
@@ -247,7 +245,7 @@ function gatherRecord(raw: JsonValue, acct: AccountKey): GatherUndo | undefined 
     acct,
     playlist: raw.playlist,
     added: [first, ...rest],
-    ...(natural(raw.windowId) ? { windowId: raw.windowId } : {}),
+    ...(isNatural(raw.windowId) ? { windowId: raw.windowId } : {}),
     ...(closed ? { closed } : {}),
     ...(closing ? { closing } : {})
   }
@@ -271,8 +269,8 @@ function reopenRecord(raw: JsonValue, acct: AccountKey): GatherReopen | undefine
   if (
     !isJsonObject(raw) ||
     typeof raw.id !== "string" ||
-    !natural(raw.seq) ||
-    !natural(raw.at) ||
+    !isNatural(raw.seq) ||
+    !isNatural(raw.at) ||
     typeof raw.auto !== "boolean" ||
     raw.to !== "playlist" ||
     raw.acct !== acct ||
@@ -280,7 +278,7 @@ function reopenRecord(raw: JsonValue, acct: AccountKey): GatherReopen | undefine
     !Array.isArray(raw.added) ||
     raw.added.length !== 0 ||
     raw.count !== 0 ||
-    !natural(raw.windowId)
+    !isNatural(raw.windowId)
   )
     return
   const closed = closedTabs(raw.closed),
@@ -292,12 +290,12 @@ function sentRecord(raw: JsonValue): GatherSent | undefined {
   if (
     !isJsonObject(raw) ||
     typeof raw.id !== "string" ||
-    !natural(raw.seq) ||
-    !natural(raw.at) ||
+    !isNatural(raw.seq) ||
+    !isNatural(raw.at) ||
     typeof raw.auto !== "boolean" ||
     (raw.to !== "player" && raw.to !== "queue") ||
-    !natural(raw.windowId) ||
-    !natural(raw.count) ||
+    !isNatural(raw.windowId) ||
+    !isNatural(raw.count) ||
     raw.count === 0 ||
     raw.acct !== undefined ||
     raw.added !== undefined ||
@@ -324,7 +322,7 @@ function gatherMemory(outer: { global: JsonObject; accounts: JsonObject }): Gath
     if (!isJsonObject(global.paced)) return
     for (const [windowId, at] of Object.entries(global.paced)) {
       const id = Number(windowId)
-      if (String(id) !== windowId || !isTabId(id) || !natural(at)) return
+      if (String(id) !== windowId || !isTabId(id) || !isNatural(at)) return
       paced.set(id, at)
     }
   }
@@ -433,7 +431,7 @@ export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
   if (raw.recent !== undefined) {
     if (!Array.isArray(raw.recent)) return
     for (const row of raw.recent) {
-      if (!isJsonObject(row) || !isAccountKey(row.acct) || !isPlaylistId(row.playlist) || !isVideoId(row.video) || !natural(row.at)) return
+      if (!isJsonObject(row) || !isAccountKey(row.acct) || !isPlaylistId(row.playlist) || !isVideoId(row.video) || !isNatural(row.at)) return
       recent.push({ acct: row.acct, playlist: row.playlist, video: row.video, at: row.at })
     }
   }
@@ -444,7 +442,7 @@ export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
     if (extra.length || acct === undefined || (kind !== "skips" && kind !== "cooldown")) continue
     if (!isAccountKey(acct)) return
     if (kind === "cooldown") {
-      if (!natural(value)) return
+      if (!isNatural(value)) return
       cooldowns.set(acct, value)
       continue
     }
@@ -591,14 +589,14 @@ export function planSessionChange(raw: unknown, change: Omit<SessionChange, "rev
       case "forget": {
         const match = edit.kind === "recent" ? edit.tuple : edit
         const kept = (Array.isArray(next.recent) ? next.recent : []).filter(
-          row => isJsonObject(row) && natural(row.at) && live(row.at, RECENT_MS, change.now) && !(row.acct === match.acct && row.playlist === match.playlist && row.video === match.video)
+          row => isJsonObject(row) && isNatural(row.at) && live(row.at, RECENT_MS, change.now) && !(row.acct === match.acct && row.playlist === match.playlist && row.video === match.video)
         )
         set("recent", edit.kind === "recent" ? [...kept, { acct: match.acct, playlist: match.playlist, video: match.video, at: edit.tuple.at }] : kept)
         break
       }
       case "cooldown": {
         const previous = next[`cooldown:${edit.acct}`]
-        const until = natural(previous) && live(previous - PAUSE_MS, PAUSE_MS, change.now) ? Math.max(edit.until, previous) : edit.until
+        const until = isNatural(previous) && live(previous - PAUSE_MS, PAUSE_MS, change.now) ? Math.max(edit.until, previous) : edit.until
         set(`cooldown:${edit.acct}`, until)
         break
       }
