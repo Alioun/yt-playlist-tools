@@ -594,7 +594,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 
 | File | Contents | Loads | Budget | Measured, rough builds |
 |---|---|---|---|---|
-| `popovers.js` | the playlist picker and the watch-page button's menu, with its own Svelte copy and Bits UI; never linked to the kit's Svelte (R29) | on first open, or on hover intent over a Save ▾ or the watch-page pill, by `scripting.executeScript` | 50 | 48.92 (YouTube build, picker only); **54.5, over** (YouTube Music build): Q-PERF-42 applies |
+| `popovers.js` | the playlist picker and the watch-page button's menu, with its own Svelte copy and Bits UI; never linked to the kit's Svelte (R29) | on first open, or on hover intent over a Save ▾ or the watch-page pill, by `scripting.executeScript` | 50 | 48.92 (YouTube build, picker only); **54.5, over** (YouTube Music build): Q-PERF-42 applies. 2026-11-30: **50.71, over**, after step 1 took Bits UI out of the picker's rows |
 | `page-jobs-www.js` (MAIN) | The gateway's jobs: requests, route table, lanes, account guard, playlist and queue parsers, the live request and queue adapters, the reads of a pointed card and of a video's channel, and the diagnostic probe (R200) | once per page, on that page's first job, by `Registrar.ensure` | 20 | 19.20 (2026-11-03) |
 | `page-jobs-music.js` (MAIN) | As `page-jobs-www.js`, with YouTube Music's handlers, queue-state code and item reads (R200) | same | 18 | 17.60 (2026-11-03) |
 

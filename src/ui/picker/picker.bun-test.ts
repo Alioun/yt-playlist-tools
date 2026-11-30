@@ -106,6 +106,8 @@ test("ArrowDown, Home, End, arrows, Space and Enter activate only their intended
   await settle()
   flushSync()
   expect(ledger.calls("choose")).toEqual([[alpha, true]])
+  await user.keyboard("{Shift>} {/Shift}{Control>}{Enter}{/Control}")
+  expect(ledger.calls("choose")).toEqual([[alpha, true]])
   await user.keyboard(" ")
   expect(ledger.calls("choose")).toEqual([
     [alpha, true],

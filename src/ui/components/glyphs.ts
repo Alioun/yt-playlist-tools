@@ -37,8 +37,6 @@ export const glyphs = {
   plus: [path("M5 12h14"), path("M12 5v14")],
   trash: [path("M3 6h18"), path("M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"), path("M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2")],
   user: [path("M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"), { kind: "circle", cx: 12, cy: 7, r: 4 }],
-  copy: [path("M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z"), path("M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2")],
-  download: [path("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"), path("m7 10 5 5 5-5"), path("M12 15V3")],
   upload: [path("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"), path("m17 8-5-5-5 5"), path("M12 3v12")],
   "list-plus": [path("M11 12H3"), path("M16 6H3"), path("M16 18H3"), path("M18 9v6"), path("M21 12h-6")],
   keyboard: [

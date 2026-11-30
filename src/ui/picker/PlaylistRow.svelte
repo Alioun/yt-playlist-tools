@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Checkbox } from "bits-ui"
   import { display } from "../../shared/keys"
   import type { Platform } from "../../shared/keys"
   import type { PickerModel, PickerRow } from "../../shared/picker/model.svelte"
@@ -44,26 +43,24 @@
     }
   })
 
+  // Enter and Space choose the row on keydown, as a checkbox does. A modified, composing or repeated press does nothing.
   function keydown(event: KeyboardEvent) {
-    if ((event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) && (event.key === " " || event.key === "Enter")) {
-      event.preventDefault()
-      return
-    }
-    if (event.repeat && (event.key === " " || event.key === "Enter")) {
-      event.preventDefault()
-      return
-    }
-    if (event.key === "Enter" && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      event.preventDefault()
-      if (!row.busy && !picker.closed) onactivate()
-    }
+    if (event.key !== " " && event.key !== "Enter") return
+    event.preventDefault()
+    if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing && !event.repeat) choose()
+  }
+  function choose() {
+    if (!row.busy && !picker.closed) onactivate()
   }
 </script>
 
 <li class="playlist-row" data-mode={picker.mode} data-busy={row.busy} data-check={check}>
-  <Checkbox.Root
-    bind:checked={() => check === "on", () => { if (!row.busy && !picker.closed) onactivate() }}
-    readonly={row.busy || picker.closed}
+  <!-- A native checkbox button, so popovers.js carries no Bits UI (UI-RULE-39). -->
+  <button
+    type="button"
+    role="checkbox"
+    aria-checked={check === "on"}
+    aria-readonly={row.busy || picker.closed}
     aria-disabled={row.busy || picker.closed || undefined}
     aria-busy={row.busy || check === "loading" || undefined}
     aria-labelledby="{uid}-title"
@@ -71,6 +68,7 @@
     class="row-choice"
     data-picker-row={row.id}
     onkeydown={keydown}
+    onclick={choose}
   >
     <span class="thumbnail" aria-hidden="true">
       {#if row.thumb}<img src={row.thumb} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<PickerIcon name="playlist" />{/if}
@@ -90,7 +88,7 @@
       {#if row.busy}<Glyph name="loader" class="motion-safe:animate-spin" />{:else if check === "on"}<Glyph name="check" />{:else if check === "unknown"}?{/if}
     </span>
     {#if check === "unknown"}<span class="sr-only" id="{uid}-unknown">{text.label("uncheckedRow")}</span>{/if}
-  </Checkbox.Root>
+  </button>
   {#if picker.pins !== "none"}
     <button
       type="button" class="pin" class:pinned={row.pinned}
