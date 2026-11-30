@@ -74,6 +74,7 @@ import { createOwnerInstallation } from "./owner-installation"
 import { createOwnerJoin } from "./owner-join"
 import { createOwnerAuthority } from "./owner-authority"
 import { createOwnerRecovery } from "./owner-recovery"
+import { sameJson } from "./sync-write-admission"
 
 export type SettingsRead = SettingsView | { readonly kind: "unavailable"; readonly reason: "consent-held" | "startup" | "newer-layout" | "disposed" | "stale" }
 export type SettingsEvent = { readonly kind: "settings-changed"; readonly source: "local" | "sync" }
@@ -462,13 +463,13 @@ function startReadiness(owner: Owner) {
     if (
       !isJsonObject(second) ||
       !isJsonValue(raw) ||
-      !owner.agreementSame(second[interimConversionKey], full[interimConversionKey]) ||
+      !sameJson(second[interimConversionKey], full[interimConversionKey]) ||
       !coversArchivedSource(second, checkpoint) ||
-      !owner.agreementSame(selected(isInterimSourceKey), raw.source) ||
-      !owner.agreementSame(selected(isInterimCanonicalKey), raw.canonical) ||
-      !owner.agreementSame({ kind: "present", value: second[interimConversionKey] }, raw.checkpoint) ||
-      !owner.agreementSame(original.historicalAuthorization, raw.historicalAuthorization) ||
-      !owner.agreementSame(original.priorCredentialPresence, raw.priorCredentialPresence)
+      !sameJson(selected(isInterimSourceKey), raw.source) ||
+      !sameJson(selected(isInterimCanonicalKey), raw.canonical) ||
+      !sameJson({ kind: "present", value: second[interimConversionKey] }, raw.checkpoint) ||
+      !sameJson(original.historicalAuthorization, raw.historicalAuthorization) ||
+      !sameJson(original.priorCredentialPresence, raw.priorCredentialPresence)
     )
       return hold("stale", owned)
     if ((await owned.assertCurrent()) !== "current" || owner.ownerDisposed()) return hold("controller", owned)

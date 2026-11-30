@@ -1,11 +1,11 @@
-import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
+import { type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { decodeSyncState } from "../../shared/model"
 import type { Snapshot } from "../../shared/model/settings-view"
 import { readInterimInstallationHistory } from "./interim-installation"
 import { interimConversionKey, isInterimCanonicalKey, isInterimSourceKey } from "./interim-persistence"
 import { LEGACY_DELETE_KEYS } from "./legacy"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameJson } from "./sync-write-admission"
 import {
   archiveRetained,
   type InstalledRetainedV3,
@@ -80,9 +80,6 @@ export type CanonicalAuthorityResult =
       readonly write: CanonicalAuthorityWrite
       readonly cause: { readonly kind: "authority" | "readback" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown }
     }
-function same(a: unknown, b: unknown): boolean {
-  return isJsonValue(a) && isJsonValue(b) && sameSyncJson(a, b)
-}
 const markerKeys = ["savedAccountKeys", "sessionConsent", "sessionGeneration", "legacyClaimed"]
 export function isRetainedMarkerKey(key: string): boolean {
   return key === interimConversionKey || key.startsWith("account:") || markerKeys.includes(key)
@@ -106,7 +103,7 @@ export function classifyRetainedAuthority(records: Readonly<Record<string, unkno
 }
 export function coversArchivedSource(records: Readonly<Record<string, unknown>>, checkpoint: Snapshot<RetainedCanonicalAuthorityV5>): boolean {
   const source = archiveRetained(checkpoint.archive).source
-  return same(selectRecords(records, isInterimSourceKey), source) && !LEGACY_DELETE_KEYS.some(key => Object.hasOwn(records, key) && !Object.hasOwn(source, key))
+  return sameJson(selectRecords(records, isInterimSourceKey), source) && !LEGACY_DELETE_KEYS.some(key => Object.hasOwn(records, key) && !Object.hasOwn(source, key))
 }
 export function archivedKeys(checkpoint: Snapshot<RetainedCanonicalAuthorityV5>): ReadonlySet<string> {
   const source: object = archiveRetained(checkpoint.archive).source

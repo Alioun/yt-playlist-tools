@@ -15,7 +15,7 @@ import {
 } from "../../shared/model"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
 import type { JsonValue } from "../../shared/contracts/json"
-import { sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
+import { sameSyncJson, type SyncDocumentRecord, sameJson } from "./sync-write-admission"
 import { readSyncInventory } from "./sync-inventory"
 import { readSettingsView } from "../../shared/model/settings-view"
 import { cleanReceivedSetupRemoval } from "./received-setup-removal"
@@ -252,11 +252,11 @@ export function createOwnerReceive(owner: Owner) {
       if (key.kind === "settings") {
         const left = readSettingsView(before),
           right = readSettingsView(after)
-        return left.kind === "value" && right.kind === "value" && owner.sameViewValue(left.settings, right.settings)
+        return left.kind === "value" && right.kind === "value" && sameJson(left.settings, right.settings)
       }
       const left = key.kind === "setup" ? decodeDocument(before, decodeSetup) : decodeDocument(before, decodeFilter)
       const right = key.kind === "setup" ? decodeDocument(after, decodeSetup) : decodeDocument(after, decodeFilter)
-      if (left.kind === "value" && right.kind === "value") return owner.sameViewValue(left.document.data, right.document.data)
+      if (left.kind === "value" && right.kind === "value") return sameJson(left.document.data, right.document.data)
       return (left.kind === "absent" || left.kind === "deleted") && (right.kind === "absent" || right.kind === "deleted")
     } catch {
       return false

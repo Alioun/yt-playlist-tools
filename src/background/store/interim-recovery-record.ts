@@ -1,5 +1,5 @@
-import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
-import { sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
+import { type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
+import { type SyncDocumentRecord, sameJson } from "./sync-write-admission"
 import {
   DOCUMENT_VERSION,
   decodeDevice,
@@ -124,9 +124,6 @@ function json(raw: unknown): JsonObject {
   if (!isJsonObject(raw)) throw new TypeError("Recovery requires a JSON object")
   return copyJson(raw)
 }
-function same(a: unknown, b: unknown): boolean {
-  return isJsonValue(a) && isJsonValue(b) && sameSyncJson(a, b)
-}
 function exact(raw: JsonObject, keys: readonly string[]): boolean {
   return Object.keys(raw).length === keys.length && keys.every(key => Object.hasOwn(raw, key))
 }
@@ -198,7 +195,7 @@ export function selectedOccurrence(original: Snapshot<RetainedInterim>, canonica
   const current = observation(original, canonical, "validated-occurrence"),
     read = openInterimRecoveryReview(current).read(current)
   if (read.kind !== "review") return
-  const row = read.view.items.find(row => same({ sourceKey: row.id.sourceKey, path: row.id.path }, item))
+  const row = read.view.items.find(row => sameJson({ sourceKey: row.id.sourceKey, path: row.id.path }, item))
   const source: unknown = original.source
   if (!row || !isJsonObject(source) || !Object.hasOwn(source, item.sourceKey)) return
   let raw: unknown = source[item.sourceKey]
@@ -216,7 +213,7 @@ export function selectedOccurrence(original: Snapshot<RetainedInterim>, canonica
       !isJsonObject(raw) ||
       raw.mode !== row.facts.mode ||
       raw.enabled !== row.facts.on ||
-      !same(
+      !sameJson(
         raw.channels,
         row.facts.channels.map(channel => channel[0])
       )
@@ -244,14 +241,14 @@ export function selectedFilter(original: Snapshot<RetainedInterim>, canonical: J
   const current = observation(original, canonical, "validated-occurrence"),
     read = openInterimRecoveryReview(current).read(current)
   if (read.kind !== "review") return
-  const row = read.view.items.find(row => same({ sourceKey: row.id.sourceKey, path: row.id.path }, item))
+  const row = read.view.items.find(row => sameJson({ sourceKey: row.id.sourceKey, path: row.id.path }, item))
   if (
     row?.kind !== "filter" ||
     row.source.kind !== "account-body" ||
     row.destination.kind !== "account-filter" ||
     row.source.account !== row.destination.account ||
     row.id.sourceKey !== `account:${row.source.account}` ||
-    !same(row.id.path, ["filters", row.facts.playlist]) ||
+    !sameJson(row.id.path, ["filters", row.facts.playlist]) ||
     row.destination.path !== `doc:filter:${row.source.account}:${row.facts.playlist}` ||
     row.destination.parentPath !== `doc:setup:${row.source.account}`
   )
@@ -278,9 +275,9 @@ export function replacement(original: Snapshot<RetainedInterim>, canonical: Json
     if (setup.kind !== "value" || filter.kind !== "value") return unavailable("destination")
     const retained: Filter = { mode: row.facts.mode, on: row.facts.on, channels: copyJson(row.facts.channels) }
     const current = known(filter.document.data)
-    if (same(current, retained)) return unavailable("already-present")
+    if (sameJson(current, retained)) return unavailable("already-present")
     const prepared = prepareDocumentBody({ kind: "filter", data: { ...before.data, ...retained } })
-    if (prepared.kind !== "prepared" || !same(known(decodeFilter(prepared.data)), retained)) return unavailable("unsupported-item")
+    if (prepared.kind !== "prepared" || !sameJson(known(decodeFilter(prepared.data)), retained)) return unavailable("unsupported-item")
     return { kind: "replacement" as const, key, parent, before, body: prepared.data, current, retained }
   } catch {
     return unavailable("destination")
@@ -316,7 +313,7 @@ export function restoreDestination(original: Snapshot<RetainedInterim>, canonica
       }
     })
     const exactBody = { ...before.data, autoAdd: [...before.data.autoAdd, { pl: row.facts.playlist, takes: "videos" }] }
-    if (prepared.kind !== "prepared" || !same(prepared.data, exactBody)) return { kind: "destination" as const, status: "invalid" as const }
+    if (prepared.kind !== "prepared" || !sameJson(prepared.data, exactBody)) return { kind: "destination" as const, status: "invalid" as const }
     return { kind: "restore" as const, key, before, body: prepared.data, playlist: row.facts.playlist }
   } catch {
     return { kind: "destination" as const, status: "invalid" as const }
@@ -376,9 +373,9 @@ export function validateEffect(raw: unknown, original: Snapshot<RetainedInterim>
   const candidate = raw.kind === "playlist-restore" && parsed?.kind === "setup" ? restoreDestination(original, overlay.canonical, item, parsed.acct) : replacement(original, overlay.canonical, item)
   if (
     (candidate.kind !== "replacement" && candidate.kind !== "restore") ||
-    !same(raw.key, candidate.key) ||
-    (candidate.kind === "replacement" && !same(raw.parent, candidate.parent)) ||
-    !same(raw.before, candidate.before) ||
+    !sameJson(raw.key, candidate.key) ||
+    (candidate.kind === "replacement" && !sameJson(raw.parent, candidate.parent)) ||
+    !sameJson(raw.before, candidate.before) ||
     !isJsonObject(raw.after)
   )
     return
@@ -394,16 +391,16 @@ export function validateEffect(raw: unknown, original: Snapshot<RetainedInterim>
     after.at < 0 ||
     after.by !== device.id ||
     Object.values(overlay.canonical).some(value => isJsonObject(value) && value.gen === after.gen) ||
-    !same(after, { ...candidate.before, v: DOCUMENT_VERSION, gen: after.gen, at: after.at, by: device.id, data: candidate.body })
+    !sameJson(after, { ...candidate.before, v: DOCUMENT_VERSION, gen: after.gen, at: after.at, by: device.id, data: candidate.body })
   )
     return
   if (!isJsonObject(raw.history) || !exact(raw.history, ["before", "after"])) return
   const beforeHistory = stored(raw.history.before),
     afterHistory = stored(raw.history.after)
-  if (!beforeHistory || !afterHistory || !same(beforeHistory, overlay.history) || !isJsonObject(raw.scope) || !isJsonObject(raw.admission)) return
+  if (!beforeHistory || !afterHistory || !sameJson(beforeHistory, overlay.history) || !isJsonObject(raw.scope) || !isJsonObject(raw.admission)) return
   let scope: RecoveryScope, admission: RecoveryAdmission
   if (!device.syncOn) {
-    if (!same(raw.scope, { kind: "this-browser" }) || !same(raw.admission, { kind: "off" })) return
+    if (!sameJson(raw.scope, { kind: "this-browser" }) || !sameJson(raw.admission, { kind: "off" })) return
     scope = { kind: "this-browser" }
     admission = { kind: "off" }
   } else {
@@ -412,7 +409,7 @@ export function validateEffect(raw: unknown, original: Snapshot<RetainedInterim>
     if (
       state.joined === null ||
       !["ok", "full", "update-needed"].includes(state.status) ||
-      !same(raw.scope, { kind: "syncing-browsers", joined: state.joined }) ||
+      !sameJson(raw.scope, { kind: "syncing-browsers", joined: state.joined }) ||
       !exact(raw.admission, ["kind", "joined", "requiredRepairs"]) ||
       raw.admission.kind !== "synced" ||
       raw.admission.joined !== state.joined ||
@@ -426,11 +423,11 @@ export function validateEffect(raw: unknown, original: Snapshot<RetainedInterim>
       const key = parseDocumentKey(repair.name)
       if (
         !key ||
-        !same(key, repair.key) ||
+        !sameJson(key, repair.key) ||
         documentKey(key) !== repair.name ||
         names.has(repair.name) ||
         repair.document.gen !== repair.gen ||
-        !same(overlay.canonical[repair.name], repair.document) ||
+        !sameJson(overlay.canonical[repair.name], repair.document) ||
         state.pushed[repair.name] === repair.gen
       )
         return
@@ -442,7 +439,7 @@ export function validateEffect(raw: unknown, original: Snapshot<RetainedInterim>
     scope = { kind: "syncing-browsers", joined: state.joined }
     admission = { kind: "synced", joined: state.joined, requiredRepairs: repairs }
   }
-  if (!same(deriveHistory(beforeHistory, device.syncOn, admission.kind === "off" ? [] : admission.requiredRepairs), afterHistory)) return
+  if (!sameJson(deriveHistory(beforeHistory, device.syncOn, admission.kind === "off" ? [] : admission.requiredRepairs), afterHistory)) return
   const common = { before: candidate.before, after, history: { before: beforeHistory, after: afterHistory }, scope, admission }
   return candidate.kind === "restore"
     ? { kind: "playlist-restore", item, key: candidate.key, ...common }
@@ -465,12 +462,12 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
     const item: RecoveryLocator = { sourceKey: raw.item.sourceKey, path: raw.item.path as (string | number)[] }
     const row = selectedFilter(original, anchor, item),
       key = row && parseDocumentKey(row.destination.path)
-    if (!row || key?.kind !== "filter" || !same(raw.key, key) || !isJsonObject(raw.before) || !isJsonObject(raw.before.data) || !isJsonObject(raw.parent) || !isJsonObject(raw.after)) return
+    if (!row || key?.kind !== "filter" || !sameJson(raw.key, key) || !isJsonObject(raw.before) || !isJsonObject(raw.before.data) || !isJsonObject(raw.parent) || !isJsonObject(raw.after)) return
     const setup = decodeDocument(raw.parent, decodeSetup),
       filter = decodeDocument(raw.before, decodeFilter)
     if (setup.kind !== "value" || filter.kind !== "value") return
     const retained: Filter = { mode: row.facts.mode, on: row.facts.on, channels: copyJson(row.facts.channels) }
-    if (same(known(filter.document.data), retained)) return
+    if (sameJson(known(filter.document.data), retained)) return
     const prepared = prepareDocumentBody({ kind: "filter", data: { ...raw.before.data, ...retained } })
     const after = raw.after
     if (
@@ -484,7 +481,7 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
       after.at < 0 ||
       typeof after.by !== "string" ||
       !after.by.trim() ||
-      !same(after, { ...raw.before, v: DOCUMENT_VERSION, gen: after.gen, at: after.at, by: after.by, data: prepared.data })
+      !sameJson(after, { ...raw.before, v: DOCUMENT_VERSION, gen: after.gen, at: after.at, by: after.by, data: prepared.data })
     )
       return
     if (!isJsonObject(raw.history) || !exact(raw.history, ["before", "after"]) || !isJsonObject(raw.scope) || !isJsonObject(raw.admission)) return
@@ -492,7 +489,7 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
       afterHistory = stored(raw.history.after)
     if (!beforeHistory || !afterHistory) return
     let scope: RecoveryScope, admission: RecoveryAdmission
-    if (same(raw.scope, { kind: "this-browser" }) && same(raw.admission, { kind: "off" })) {
+    if (sameJson(raw.scope, { kind: "this-browser" }) && sameJson(raw.admission, { kind: "off" })) {
       scope = { kind: "this-browser" }
       admission = { kind: "off" }
     } else {
@@ -500,7 +497,7 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
       const state = decodeSyncState(beforeHistory.raw)
       if (
         state.joined === null ||
-        !same(raw.scope, { kind: "syncing-browsers", joined: state.joined }) ||
+        !sameJson(raw.scope, { kind: "syncing-browsers", joined: state.joined }) ||
         !exact(raw.admission, ["kind", "joined", "requiredRepairs"]) ||
         raw.admission.kind !== "synced" ||
         raw.admission.joined !== state.joined ||
@@ -512,14 +509,14 @@ export function validateArchivedReplacement(raw: unknown, original: Snapshot<Ret
       for (const repair of raw.admission.requiredRepairs) {
         if (!isJsonObject(repair) || !exact(repair, ["key", "name", "gen", "document"]) || typeof repair.name !== "string" || typeof repair.gen !== "string" || !isJsonObject(repair.document)) return
         const repairKey = parseDocumentKey(repair.name)
-        if (!repairKey || !same(repairKey, repair.key) || documentKey(repairKey) !== repair.name || names.has(repair.name) || repair.document.gen !== repair.gen) return
+        if (!repairKey || !sameJson(repairKey, repair.key) || documentKey(repairKey) !== repair.name || names.has(repair.name) || repair.document.gen !== repair.gen) return
         names.add(repair.name)
         repairs.push({ key: repairKey, name: repair.name, gen: repair.gen, document: repair.document })
       }
       scope = { kind: "syncing-browsers", joined: state.joined }
       admission = { kind: "synced", joined: state.joined, requiredRepairs: repairs }
     }
-    if (!same(deriveHistory(beforeHistory, scope.kind === "syncing-browsers", admission.kind === "off" ? [] : admission.requiredRepairs), afterHistory)) return
+    if (!sameJson(deriveHistory(beforeHistory, scope.kind === "syncing-browsers", admission.kind === "off" ? [] : admission.requiredRepairs), afterHistory)) return
     return {
       kind: "filter-replacement",
       item,
@@ -541,7 +538,7 @@ function validateRestoreHistory(raw: JsonObject, item: RecoveryLocator, key: Rec
     afterHistory = stored(raw.history.after)
   if (!beforeHistory || !afterHistory) return
   let scope: RecoveryScope, admission: RecoveryAdmission
-  if (same(raw.scope, { kind: "this-browser" }) && same(raw.admission, { kind: "off" })) {
+  if (sameJson(raw.scope, { kind: "this-browser" }) && sameJson(raw.admission, { kind: "off" })) {
     scope = { kind: "this-browser" }
     admission = { kind: "off" }
   } else {
@@ -549,7 +546,7 @@ function validateRestoreHistory(raw: JsonObject, item: RecoveryLocator, key: Rec
     const state = decodeSyncState(beforeHistory.raw)
     if (
       state.joined === null ||
-      !same(raw.scope, { kind: "syncing-browsers", joined: state.joined }) ||
+      !sameJson(raw.scope, { kind: "syncing-browsers", joined: state.joined }) ||
       !exact(raw.admission, ["kind", "joined", "requiredRepairs"]) ||
       raw.admission.kind !== "synced" ||
       raw.admission.joined !== state.joined ||
@@ -561,14 +558,14 @@ function validateRestoreHistory(raw: JsonObject, item: RecoveryLocator, key: Rec
     for (const repair of raw.admission.requiredRepairs) {
       if (!isJsonObject(repair) || !exact(repair, ["key", "name", "gen", "document"]) || typeof repair.name !== "string" || typeof repair.gen !== "string" || !isJsonObject(repair.document)) return
       const repairKey = parseDocumentKey(repair.name)
-      if (!repairKey || !same(repairKey, repair.key) || documentKey(repairKey) !== repair.name || names.has(repair.name) || repair.document.gen !== repair.gen) return
+      if (!repairKey || !sameJson(repairKey, repair.key) || documentKey(repairKey) !== repair.name || names.has(repair.name) || repair.document.gen !== repair.gen) return
       names.add(repair.name)
       repairs.push({ key: repairKey, name: repair.name, gen: repair.gen, document: repair.document })
     }
     scope = { kind: "syncing-browsers", joined: state.joined }
     admission = { kind: "synced", joined: state.joined, requiredRepairs: repairs }
   }
-  if (!same(deriveHistory(beforeHistory, scope.kind === "syncing-browsers", admission.kind === "off" ? [] : admission.requiredRepairs), afterHistory)) return
+  if (!sameJson(deriveHistory(beforeHistory, scope.kind === "syncing-browsers", admission.kind === "off" ? [] : admission.requiredRepairs), afterHistory)) return
   if (!isJsonObject(raw.before) || !isJsonObject(raw.after)) return
   return { kind: "playlist-restore", item, key, before: copyJson(raw.before), after: copyJson(raw.after), history: { before: beforeHistory, after: afterHistory }, scope, admission }
 }
@@ -598,7 +595,7 @@ export function validateArchivedRestore(raw: unknown, original: Snapshot<Retaine
     const key = parseDocumentKey(`doc:setup:${raw.key.acct}`),
       item: RecoveryLocator = { sourceKey: "playlists", path: [raw.item.path[0]] }
     const row = selectedPlaylist(original, anchor, item)
-    if (!row || key?.kind !== "setup" || !same(key, raw.key) || decodeDocument(raw.before, decodeSetup).kind !== "value") return
+    if (!row || key?.kind !== "setup" || !sameJson(key, raw.key) || decodeDocument(raw.before, decodeSetup).kind !== "value") return
     const setup = decodeSetup(raw.before.data),
       after = raw.after
     if (
@@ -612,7 +609,7 @@ export function validateArchivedRestore(raw: unknown, original: Snapshot<Retaine
       after.at < 0 ||
       typeof after.by !== "string" ||
       !after.by.trim() ||
-      !same(after, {
+      !sameJson(after, {
         ...raw.before,
         v: DOCUMENT_VERSION,
         gen: after.gen,
@@ -692,9 +689,9 @@ export function retainedRecoveryDifference(input: {
 }): "source" | "canonical" | "history" | "checkpoint" | undefined {
   const { checkpoint, current, history } = input,
     original = recoveryRetained(checkpoint)
-  if (!same(current.source, original.source)) return "source"
-  if (current.checkpoint.kind !== "present" || !same(current.checkpoint.value, checkpoint)) return "checkpoint"
-  if (!same(current.historicalAuthorization, original.historicalAuthorization) || !same(current.priorCredentialPresence, original.priorCredentialPresence)) return "history"
+  if (!sameJson(current.source, original.source)) return "source"
+  if (current.checkpoint.kind !== "present" || !sameJson(current.checkpoint.value, checkpoint)) return "checkpoint"
+  if (!sameJson(current.historicalAuthorization, original.historicalAuthorization) || !sameJson(current.priorCredentialPresence, original.priorCredentialPresence)) return "history"
   const canonical = startingCanonical(checkpoint.basis.checkpoint)
   if (!canonical) return "canonical"
   let expectedHistory = checkpoint.basis.history
@@ -706,9 +703,9 @@ export function retainedRecoveryDifference(input: {
   if (checkpoint.pending.kind !== "none") {
     const effect = checkpoint.pending.effect,
       name = documentKey(effectKey(effect.key))
-    if (!same(current.canonical[name], effect.before) && !same(current.canonical[name], effect.after)) return "canonical"
+    if (!sameJson(current.canonical[name], effect.before) && !sameJson(current.canonical[name], effect.after)) return "canonical"
     canonical[name] = json(current.canonical[name])
-    if (!same(history, effect.history.before) && !same(history, effect.history.after)) return "history"
-  } else if (!same(history, expectedHistory)) return "history"
-  if (!same(current.canonical, canonical)) return "canonical"
+    if (!sameJson(history, effect.history.before) && !sameJson(history, effect.history.after)) return "history"
+  } else if (!sameJson(history, expectedHistory)) return "history"
+  if (!sameJson(current.canonical, canonical)) return "canonical"
 }

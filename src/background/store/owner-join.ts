@@ -19,7 +19,7 @@ import {
 } from "./sync-join-execution"
 import { agreementOrigin } from "./consent-agreement"
 import type { JsonObject } from "../../shared/contracts/json"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameSyncJson, sameJson } from "./sync-write-admission"
 import { pendingAccountRemovalKey } from "./account-removal-record"
 import type { UiOrigin, LocalFilterWriter } from "./local-filter-writer"
 import { snapshot, type Owner } from "./owner-coordinator"
@@ -198,7 +198,7 @@ export function createOwnerJoin(owner: Owner) {
   }
   async function validateJoinCapture(origin: JsonObject, review: SyncJoinReview, agreementOnly: boolean) {
     const capture = joinReviews.get(review)
-    if (!capture || capture.consumed || capture.cancelled() || capture.agreementOnly !== agreementOnly || !owner.agreementSame(origin, capture.origin)) return
+    if (!capture || capture.consumed || capture.cancelled() || capture.agreementOnly !== agreementOnly || !sameJson(origin, capture.origin)) return
     const current = await owner.ownerLocal.get(null),
       remote = await owner.ownerCommands.flush.readJoinSync()
     if (
@@ -331,9 +331,7 @@ export function createOwnerJoin(owner: Owner) {
         if (
           effect.kind === "join" &&
           effect.agreement.kind !== "none" &&
-          (!owner.agreementCreation ||
-            !owner.agreementSame(effect.agreement.context.platform, owner.agreementCreation.platform) ||
-            !owner.agreementSame(effect.agreement.context.commands, owner.agreementCreation.commands))
+          (!owner.agreementCreation || !sameJson(effect.agreement.context.platform, owner.agreementCreation.platform) || !sameJson(effect.agreement.context.commands, owner.agreementCreation.commands))
         )
           return joinUnavailable("stale")
         const result = await finishJoinEffect(owner.joinDeps, raw, accepted, [], waiting)

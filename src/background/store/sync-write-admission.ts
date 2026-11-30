@@ -201,3 +201,7 @@ export function deferSyncDocument(history: JsonObject, name: string, gen: string
   const deferred = isJsonObject(history.deferred) ? history.deferred : {}
   return { ...history, deferred: { ...deferred, [name]: gen } }
 }
+
+export function sameJson(left: unknown, right: unknown): boolean {
+  return isJsonValue(left) && isJsonValue(right) && sameSyncJson(left, right)
+}

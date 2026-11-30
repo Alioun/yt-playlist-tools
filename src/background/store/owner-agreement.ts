@@ -20,7 +20,7 @@ import {
 } from "./consent-agreement"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
-import { planSyncWrite, sameSyncJson } from "./sync-write-admission"
+import { planSyncWrite, sameSyncJson, sameJson } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import { interimConversionKey, retainedAgreementDevice, isInterimCanonicalKey, isInterimSourceKey, type RetainedAgreementV2, type InterimPersistenceSnapshot } from "./interim-persistence"
 import { pendingAccountRemovalKey } from "./account-removal-record"
@@ -84,7 +84,7 @@ export function createOwnerAgreement(owner: Owner) {
       if (current.kind === "recovery") {
         const history = readRecoveryHistory(records)
         if (!history || retainedRecoveryDifference({ checkpoint: current.checkpoint, current: retained, history })) return { kind: "unavailable", reason: "retention" }
-        if (!owner.agreementSame(owner.ownerState.interimResult.checkpoint, current.checkpoint)) return { kind: "unavailable", reason: "stale" }
+        if (!sameJson(owner.ownerState.interimResult.checkpoint, current.checkpoint)) return { kind: "unavailable", reason: "stale" }
         return agreementUnavailable() ?? { kind: "observation", records, retained }
       }
       const history = current.kind === "installation" ? readInterimInstallationHistory(records) : undefined
@@ -96,7 +96,7 @@ export function createOwnerAgreement(owner: Owner) {
         owner.ownerState.agreementRevision++
         return { kind: "unavailable", reason: "retention" }
       }
-      if (!owner.agreementSame(owner.ownerState.interimResult.checkpoint, current.checkpoint)) {
+      if (!sameJson(owner.ownerState.interimResult.checkpoint, current.checkpoint)) {
         owner.ownerState.agreementRevision++
         return { kind: "unavailable", reason: "stale" }
       }
@@ -159,7 +159,7 @@ export function createOwnerAgreement(owner: Owner) {
     const device = owner.agreementJson(Object.getOwnPropertyDescriptor(checkpoint.agreement.effect, "device")?.value)
     if (checkpoint.agreement.kind === "confirmed") return { kind: "unchanged", reason: "already-agreed", consent: { ...consent }, activation: "held" }
 
-    if (!Object.hasOwn(baseline, "device") || !owner.agreementSame(baseline.device, device)) {
+    if (!Object.hasOwn(baseline, "device") || !sameJson(baseline.device, device)) {
       const write = await agreementSet("device", baseline, { device: snapshot(device) })
       if (write.kind !== "resolved" && write.kind !== "rejected") return write
       mutations.push({ stage: "device", write })
@@ -198,7 +198,7 @@ export function createOwnerAgreement(owner: Owner) {
             const next = await observeAgreement()
             const stopped = agreementUnavailable()
             if (stopped) return stopped
-            if (next.kind !== "observation" || !owner.agreementSame(current, next)) return { kind: "unavailable", reason: "stale" }
+            if (next.kind !== "observation" || !sameJson(current, next)) return { kind: "unavailable", reason: "stale" }
           }
           if (read.kind !== "valid" && read.kind !== "agreement" && read.kind !== "installation") return { kind: "unavailable", reason: "retention" }
           if (read.kind === "agreement" && read.checkpoint.agreement.kind === "accepted")
@@ -327,7 +327,7 @@ export function createOwnerAgreement(owner: Owner) {
                 next = await observeAgreement()
               const stopped = agreementUnavailable()
               if (stopped) return stopped
-              if (next.kind !== "observation" || revision !== owner.ownerState.agreementRevision || !owner.agreementSame(current, next)) return { kind: "unavailable", reason: "stale" }
+              if (next.kind !== "observation" || revision !== owner.ownerState.agreementRevision || !sameJson(current, next)) return { kind: "unavailable", reason: "stale" }
               return read.checkpoint.installation.kind === "installed"
                 ? { kind: "unchanged", reason: "already-agreed", consent: freezeAgreement(read.checkpoint.agreed.agreement.effect.consent), activation: "held" }
                 : { kind: "unavailable", reason: "retention" }
@@ -487,7 +487,7 @@ export function createOwnerAgreement(owner: Owner) {
           const next = await observeAgreement()
           const stopped = agreementUnavailable()
           if (stopped) return stopped
-          if (next.kind !== "observation" || !owner.agreementSame(current, next)) return { kind: "unavailable", reason: "stale" }
+          if (next.kind !== "observation" || !sameJson(current, next)) return { kind: "unavailable", reason: "stale" }
           return read.checkpoint.installation.kind === "installed"
             ? { kind: "unchanged", reason: "already-agreed", consent: freezeAgreement(read.checkpoint.agreed.agreement.effect.consent), activation: "held" }
             : { kind: "unavailable", reason: "retention" }

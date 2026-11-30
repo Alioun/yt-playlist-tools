@@ -1,5 +1,5 @@
 import { isJsonValue } from "../../shared/contracts/json"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameJson } from "./sync-write-admission"
 import type { LegacyKey } from "./legacy"
 import { planLegacyStartup, type MigrationContext, type StartupPlan, type StartupSnapshot } from "./legacy-startup"
 import type { LocalWriteStorage } from "./local-filter-writer"
@@ -19,7 +19,7 @@ export type StartupExecutionResult =
   | { readonly kind: "unconfirmed"; readonly stage: "canonical-batch" | "local-remove" | "schema" }
 
 function sameValue(left: unknown, right: unknown): boolean {
-  return left === undefined || right === undefined ? left === right : isJsonValue(left) && isJsonValue(right) && sameSyncJson(left, right)
+  return left === undefined || right === undefined ? left === right : sameJson(left, right)
 }
 
 function sameCanonical(left: StartupSnapshot, right: StartupSnapshot): boolean {

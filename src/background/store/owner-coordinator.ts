@@ -9,7 +9,7 @@ import type { SyncJoinHost } from "./sync-join-execution"
 import { type AgreementResult, type AgreementReview } from "./consent-agreement"
 import { readFirstEditProvenance } from "./first-edit-provenance"
 import { isJsonValue, type JsonObject, type JsonValue, isJsonObject, copyJson } from "../../shared/contracts/json"
-import { sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
+import { sameSyncJson, type SyncDocumentRecord, sameJson } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { AutoAddChoiceChange, AutoAddLifetime } from "../../shared/contracts/auto-add-choice"
 import type { SetupEvent } from "./setup-edit"
@@ -216,7 +216,7 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
           return raw
         }
         const current = copyJson(raw)
-        if (observedInterimSnapshot && !agreementSame(observedInterimSnapshot, current)) ownerState.agreementRevision++
+        if (observedInterimSnapshot && !sameJson(observedInterimSnapshot, current)) ownerState.agreementRevision++
         observedInterimSnapshot = copyJson(current)
         return current
       }
@@ -234,11 +234,11 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
       const read = readRetainedCheckpoint(full[interimConversionKey])
       valid =
         expectedAuthorityRecord !== undefined &&
-        agreementSame(full[interimConversionKey], expectedAuthorityRecord) &&
+        sameJson(full[interimConversionKey], expectedAuthorityRecord) &&
         read.kind === "authority" &&
         read.checkpoint.handoff.kind === "canonical" &&
-        agreementSame(read.checkpoint.archive, active.checkpoint.archive) &&
-        agreementSame(read.checkpoint.handoff, active.checkpoint.handoff) &&
+        sameJson(read.checkpoint.archive, active.checkpoint.archive) &&
+        sameJson(read.checkpoint.handoff, active.checkpoint.handoff) &&
         coversArchivedSource(full, read.checkpoint)
       if (valid && read.kind === "authority") {
         active.record = copyJson(full[interimConversionKey] as JsonValue)
@@ -251,13 +251,13 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
         original = archiveRetained(active.checkpoint.archive)
       valid =
         isJsonValue(raw) &&
-        agreementSame(raw.source, original.source) &&
-        agreementSame(raw.canonical, Object.fromEntries(Object.entries(full).filter(([key]) => isInterimCanonicalKey(key)))) &&
-        agreementSame(raw.checkpoint, { kind: "present", value: full[interimConversionKey] }) &&
-        agreementSame(raw.historicalAuthorization, original.historicalAuthorization) &&
-        agreementSame(raw.priorCredentialPresence, original.priorCredentialPresence)
+        sameJson(raw.source, original.source) &&
+        sameJson(raw.canonical, Object.fromEntries(Object.entries(full).filter(([key]) => isInterimCanonicalKey(key)))) &&
+        sameJson(raw.checkpoint, { kind: "present", value: full[interimConversionKey] }) &&
+        sameJson(raw.historicalAuthorization, original.historicalAuthorization) &&
+        sameJson(raw.priorCredentialPresence, original.priorCredentialPresence)
     }
-    if (valid && (await active.capability.assertCurrent()) === "current" && ownerState.canonicalOwner === active && agreementSame(full, await storage.get(null)) && !disposed()) return true
+    if (valid && (await active.capability.assertCurrent()) === "current" && ownerState.canonicalOwner === active && sameJson(full, await storage.get(null)) && !disposed()) return true
     loseCanonical()
     return false
   }
@@ -620,9 +620,6 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
       } catch {}
     }
   }
-  function sameViewValue(left: unknown, right: unknown): boolean {
-    return isJsonValue(left) && isJsonValue(right) && sameSyncJson(left, right)
-  }
   function emitView(event: ConfirmedViewChange) {
     for (const listener of [...viewListeners]) {
       if (disposed() || ownerAccess.protocolHeld || ownerState.claimConfirmation === "unconfirmed") break
@@ -690,9 +687,6 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
   function agreementJson(raw: unknown): JsonObject {
     if (!isJsonObject(raw)) throw new TypeError("Invalid agreement JSON")
     return snapshot(raw)
-  }
-  function agreementSame(left: unknown, right: unknown): boolean {
-    return isJsonValue(left) && isJsonValue(right) && sameSyncJson(left, right)
   }
   function agreementBarrier() {
     importExecution?.revoke()
@@ -772,7 +766,6 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
     ownerEnqueue: enqueue,
     emitSettings,
     revokeViews,
-    sameViewValue,
     emitView,
     ownerEmit: emit,
     cancelTicket,
@@ -781,7 +774,6 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
     ownerDisposed: disposed,
     removalOrigin,
     agreementJson,
-    agreementSame,
     agreementBarrier,
     writer
   }

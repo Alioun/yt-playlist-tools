@@ -8,7 +8,7 @@ import { decodeDocument, type DecodedDocument } from "../../shared/model/documen
 import type { Filter, Settings, Shortcut } from "../../shared/model/types"
 import { parseDocumentKey, type AccountKey, type PlaylistId, type ShortcutId } from "../../shared/model/validation"
 import type { InterimConversionInput, InterimConversionPlan, ReviewInspection } from "./interim-conversion"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameSyncJson, sameJson } from "./sync-write-admission"
 
 export type RecoveryItemId = {
   readonly captureId: string
@@ -369,9 +369,7 @@ function project(initial: RecoveryObservation): RecoveryReviewView {
                   kind: "filter",
                   filter: canonical.fact,
                   parentSetup: setup.fact,
-                  current: current
-                    ? { kind: "live", value: displayFilter(current), currentChoiceMatch: isJsonValue(current) && isJsonValue(value) && sameSyncJson(current, value) }
-                    : { kind: "unavailable" }
+                  current: current ? { kind: "live", value: displayFilter(current), currentChoiceMatch: sameJson(current, value) } : { kind: "unavailable" }
                 }
               : unknown
         })

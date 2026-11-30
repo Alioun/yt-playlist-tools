@@ -1,6 +1,6 @@
-import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
+import { type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { freezeAgreement } from "./consent-agreement"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameJson } from "./sync-write-admission"
 import { readRetainedInterim, jsonObject, dataRecord, retainedAgreementDevice, type RetainedInterimRead, type RetainedAgreementV2, type RetainedInterim } from "./interim-persistence"
 import { deriveInterimInstallationEffect, readInterimInstallationHistory, retainedInstallationDifference, type RetainedInstallationV3, type ConfirmedRetainedAgreementV2 } from "./interim-installation"
 import { isRecord } from "../../shared/model/codec"
@@ -35,9 +35,6 @@ import { readSyncJoinCheckpoint } from "./sync-join-persistence"
 function json(raw: unknown): JsonObject {
   if (!isJsonObject(raw)) throw new TypeError("Recovery requires a JSON object")
   return copyJson(raw)
-}
-function same(a: unknown, b: unknown): boolean {
-  return isJsonValue(a) && isJsonValue(b) && sameSyncJson(a, b)
 }
 function exact(raw: JsonObject, keys: readonly string[]): boolean {
   return Object.keys(raw).length === keys.length && keys.every(key => Object.hasOwn(raw, key))
@@ -115,7 +112,7 @@ export function readRetainedCheckpoint(raw: unknown): RetainedCheckpointRead {
     return { kind: "invalid" }
   const consent = { v: CONSENT_VERSION, at: effect.consent.at }
   const device = retainedAgreementDevice(original.checkpoint, consent)
-  if (!device || !same(device, effect.device)) return { kind: "invalid" }
+  if (!device || !sameJson(device, effect.device)) return { kind: "invalid" }
   const checkpoint: RetainedAgreementV2 = {
     ...raw,
     v: 2,
@@ -254,7 +251,7 @@ function readArchive(raw: unknown): Snapshot<RetainedArchiveV5> | undefined {
 function readAnchor(raw: unknown, archive: Snapshot<RetainedArchiveV5>): AuthorityAnchorV5 | undefined {
   if (!isJsonObject(raw) || !exact(raw, ["canonical", "history", "join"]) || !isJsonObject(raw.canonical) || !isJsonObject(raw.history) || !isJsonObject(raw.join)) return
   const historical = historicalAnchor(archive)
-  if (!historical || !same(raw.canonical, historical.canonical) || !same(raw.history, historical.history)) return
+  if (!historical || !sameJson(raw.canonical, historical.canonical) || !sameJson(raw.history, historical.history)) return
   const history: JsonObject | undefined =
     raw.history.kind === "absent" && exact(raw.history, ["kind"])
       ? {}

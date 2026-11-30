@@ -8,7 +8,7 @@ import { isShortcutId, parseDocumentKey } from "../../shared/model/validation"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { StartupHost } from "./legacy-execution"
 import { planInterimConversion, type HistoricalFact, type InterimConversionContext, type InterimConversionInput, type InterimConversionPlan } from "./interim-conversion"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameJson } from "./sync-write-admission"
 import { freezeAgreement } from "./consent-agreement"
 
 export const interimConversionKey = "interimConversion"
@@ -74,10 +74,6 @@ export type RetainedAgreementV2 = {
 }
 export type AcceptedRetainedAgreementV2 = Omit<RetainedAgreementV2, "agreement"> & {
   readonly agreement: { readonly kind: "accepted"; readonly effect: RetainedAgreementEffect }
-}
-
-function same(left: unknown, right: unknown): boolean {
-  return isJsonValue(left) && isJsonValue(right) && sameSyncJson(left, right)
 }
 export function dataRecord(raw: unknown): raw is Record<string, unknown> {
   return (
@@ -157,7 +153,7 @@ export function readRetainedInterim(raw: unknown): RetainedInterimRead {
   const outcome = planInterimConversion(inputFor(base), raw.context)
   if (outcome.kind !== "blocked" && outcome.kind !== "inactive-proposal") return { kind: "invalid" }
   const recovery = outcome.reviewFacts.conversionShortcut.kind === "validated-context" ? "available" : "unavailable"
-  if (!isJsonValue(outcome) || !same(outcome, raw.outcome) || raw.recovery !== recovery) return { kind: "invalid" }
+  if (!isJsonValue(outcome) || !sameJson(outcome, raw.outcome) || raw.recovery !== recovery) return { kind: "invalid" }
   // Full current-converter equality above validates the stored outcome, including reviewFacts.
   const context: InterimConversionContext = raw.context
   const checkpoint: RetainedInterim = { ...raw, ...base, v: 1, kind: "retained-interim", context, outcome, recovery }

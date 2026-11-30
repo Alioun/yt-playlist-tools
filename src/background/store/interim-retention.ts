@@ -1,5 +1,5 @@
 import { isJsonValue, copyJson } from "../../shared/contracts/json"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameJson } from "./sync-write-admission"
 import {
   dataRecord,
   fact,
@@ -34,10 +34,6 @@ import type { LocalWriteStorage } from "./local-filter-writer"
 import { planInterimConversion, type InterimConversionContext } from "./interim-conversion"
 import { recoveryHistory, archiveRetained, retainedRecoveryDifference, type RetainedRecoveryV4, type RetainedCanonicalAuthorityV5 } from "./interim-recovery-record"
 import { readRetainedCheckpoint } from "./interim-checkpoint"
-
-function same(left: unknown, right: unknown): boolean {
-  return isJsonValue(left) && isJsonValue(right) && sameSyncJson(left, right)
-}
 
 type WriteObservation = { readonly kind: "resolved" } | { readonly kind: "rejected"; readonly error: unknown }
 export type InterimRetentionResult =
@@ -110,9 +106,9 @@ function difference(
   saved: { readonly source: unknown; readonly canonical: unknown; readonly historicalAuthorization: unknown; readonly priorCredentialPresence: unknown },
   current: InterimPersistenceSnapshot
 ): "source" | "canonical" | "history" | undefined {
-  if (!same(saved.source, current.source)) return "source"
-  if (!same(saved.canonical, current.canonical)) return "canonical"
-  if (!same(saved.historicalAuthorization, current.historicalAuthorization) || !same(saved.priorCredentialPresence, current.priorCredentialPresence)) return "history"
+  if (!sameJson(saved.source, current.source)) return "source"
+  if (!sameJson(saved.canonical, current.canonical)) return "canonical"
+  if (!sameJson(saved.historicalAuthorization, current.historicalAuthorization) || !sameJson(saved.priorCredentialPresence, current.priorCredentialPresence)) return "history"
 }
 export function retainedCheckpointDifference(checkpoint: Snapshot<RetainedInterim | RetainedAgreementV2>, current: InterimPersistenceSnapshot): InterimInstallationDifference
 export function retainedCheckpointDifference(checkpoint: Snapshot<RetainedInstallationV3>, current: InterimPersistenceSnapshot, history: RetainedInstallationHistory): InterimInstallationDifference
@@ -123,13 +119,13 @@ export function retainedCheckpointDifference(
 ): "source" | "canonical" | "history" | "checkpoint" | undefined {
   if (checkpoint.v === 3) return history === undefined ? "history" : retainedInstallationDifference({ checkpoint, current, history })
   if (snapshotIssue(current)) return "source"
-  if (current.checkpoint.kind !== "present" || !same(checkpoint, current.checkpoint.value)) return "checkpoint"
+  if (current.checkpoint.kind !== "present" || !sameJson(checkpoint, current.checkpoint.value)) return "checkpoint"
   if (checkpoint.v === 1) return difference(checkpoint, current)
   const original = checkpoint.retained
   const canonical: unknown = original.canonical
   if (!jsonObject(canonical)) return "canonical"
   const after = { ...canonical, device: Object.getOwnPropertyDescriptor(checkpoint.agreement.effect, "device")?.value }
-  if (checkpoint.agreement.kind === "accepted" && same(original.canonical, current.canonical)) return difference(original, current)
+  if (checkpoint.agreement.kind === "accepted" && sameJson(original.canonical, current.canonical)) return difference(original, current)
   return difference({ ...original, canonical: after }, current)
 }
 export function recoveredRetainedAgreementDifference(
@@ -141,7 +137,7 @@ export function recoveredRetainedAgreementDifference(
   if (snapshotIssue(current)) return "source"
   if (checkpoint.agreement.kind !== "accepted") return "checkpoint"
   const confirmed = { ...checkpoint, agreement: { ...checkpoint.agreement, kind: "confirmed" } }
-  if (current.checkpoint.kind !== "present" || !(same(checkpoint, current.checkpoint.value) || (progress === "terminal" && same(confirmed, current.checkpoint.value)))) return "checkpoint"
+  if (current.checkpoint.kind !== "present" || !(sameJson(checkpoint, current.checkpoint.value) || (progress === "terminal" && sameJson(confirmed, current.checkpoint.value)))) return "checkpoint"
   const original = checkpoint.retained
   const effectDevice: unknown = checkpoint.agreement.effect.device,
     canonical: unknown = original.canonical
@@ -158,9 +154,9 @@ export function recoveredRetainedV1AgreementDifference(
   if (snapshotIssue(current)) return "source"
   const original = readRetainedInterim(retained),
     parsed = readRetainedCheckpoint(accepted)
-  if (original.kind !== "valid" || parsed.kind !== "agreement" || parsed.checkpoint.agreement.kind !== "accepted" || !same(accepted.retained, retained)) return "checkpoint"
+  if (original.kind !== "valid" || parsed.kind !== "agreement" || parsed.checkpoint.agreement.kind !== "accepted" || !sameJson(accepted.retained, retained)) return "checkpoint"
   const expected = checkpoint === "v1" ? retained : checkpoint === "accepted" ? accepted : { ...accepted, agreement: { ...accepted.agreement, kind: "confirmed" } }
-  if (current.checkpoint.kind !== "present" || !same(expected, current.checkpoint.value)) return "checkpoint"
+  if (current.checkpoint.kind !== "present" || !sameJson(expected, current.checkpoint.value)) return "checkpoint"
   const device = retainedAgreementDevice(retained, currentAgreement),
     canonical: unknown = retained.canonical
   if (!device || !jsonObject(canonical) || !Object.hasOwn(canonical, "device")) return "canonical"
@@ -172,10 +168,10 @@ export function projectInterimNote(input: { readonly checkpoint: unknown; readon
   const read = readRetainedCheckpoint(input.checkpoint)
   if (read.kind === "authority") {
     if (read.checkpoint.handoff.kind !== "canonical") return { kind: "held", reason: "history" }
-    if (input.current.checkpoint.kind !== "present" || !same(input.checkpoint, input.current.checkpoint.value)) return { kind: "held", reason: "checkpoint" }
+    if (input.current.checkpoint.kind !== "present" || !sameJson(input.checkpoint, input.current.checkpoint.value)) return { kind: "held", reason: "checkpoint" }
     const original = archiveRetained(read.checkpoint.archive)
-    if (!same(original.source, input.current.source)) return { kind: "held", reason: "source" }
-    if (!same(original.historicalAuthorization, input.current.historicalAuthorization) || !same(original.priorCredentialPresence, input.current.priorCredentialPresence))
+    if (!sameJson(original.source, input.current.source)) return { kind: "held", reason: "source" }
+    if (!sameJson(original.historicalAuthorization, input.current.historicalAuthorization) || !sameJson(original.priorCredentialPresence, input.current.priorCredentialPresence))
       return { kind: "held", reason: "history" }
     if (original.outcome.kind !== "inactive-proposal") return { kind: "held", reason: "invalid" }
     return { kind: "canonical-archive", checkpoint: read.checkpoint, note: original.outcome.note, activation: "canonical", recovery: "retained-inactive" }
@@ -186,7 +182,7 @@ export function projectInterimNote(input: { readonly checkpoint: unknown; readon
   const present = readRetainedCheckpoint(input.current.checkpoint.value)
   if (present.kind === "installation" || present.kind === "recovery" || present.kind === "authority") return { kind: "held", reason: "history" }
   if (present.kind !== "valid" && present.kind !== "agreement") return { kind: "held", reason: present.kind }
-  if (!same(input.checkpoint, input.current.checkpoint.value)) return { kind: "held", reason: "checkpoint" }
+  if (!sameJson(input.checkpoint, input.current.checkpoint.value)) return { kind: "held", reason: "checkpoint" }
   const changed = retainedCheckpointDifference(read.checkpoint, input.current)
   if (changed) return { kind: "held", reason: changed }
   if (read.kind === "agreement" && read.checkpoint.agreement.kind === "accepted") return Object.freeze({ kind: "pending-agreement", checkpoint: read.checkpoint, activation: "held" })
@@ -243,21 +239,21 @@ export async function executeInterimRetention(deps: {
         if (snapshotIssue(current)) return { kind: "invalid", reason: "snapshot" }
         const selectedMap = (keep: (key: string) => boolean) => Object.fromEntries(Object.entries(records).filter(([key]) => keep(key)))
         if (
-          !same(initial, current) ||
-          !same(selectedMap(isInterimSourceKey), current.source) ||
-          !same(selectedMap(isInterimCanonicalKey), current.canonical) ||
-          !same({ kind: "present", value: records[interimConversionKey] }, current.checkpoint)
+          !sameJson(initial, current) ||
+          !sameJson(selectedMap(isInterimSourceKey), current.source) ||
+          !sameJson(selectedMap(isInterimCanonicalKey), current.canonical) ||
+          !sameJson({ kind: "present", value: records[interimConversionKey] }, current.checkpoint)
         )
           return { kind: "stale", reason: "checkpoint" }
         const checkpoint = read.checkpoint,
           original = archiveRetained(checkpoint.archive)
         if (!coversArchivedSource(records, checkpoint)) return { kind: "stale", reason: "source" }
-        if (!same(original.historicalAuthorization, current.historicalAuthorization) || !same(original.priorCredentialPresence, current.priorCredentialPresence))
+        if (!sameJson(original.historicalAuthorization, current.historicalAuthorization) || !sameJson(original.priorCredentialPresence, current.priorCredentialPresence))
           return { kind: "stale", reason: "history" }
         if (checkpoint.handoff.kind === "canonical") return { kind: "canonical-authority", checkpoint, owner: "required" }
         const anchor = currentAuthorityAnchor(records)
-        if (!anchor || !same(anchor.history, checkpoint.handoff.anchor.history) || !same(anchor.join, checkpoint.handoff.anchor.join)) return { kind: "stale", reason: "history" }
-        if (!same(anchor.canonical, checkpoint.handoff.anchor.canonical)) return { kind: "stale", reason: "canonical" }
+        if (!anchor || !sameJson(anchor.history, checkpoint.handoff.anchor.history) || !sameJson(anchor.join, checkpoint.handoff.anchor.join)) return { kind: "stale", reason: "history" }
+        if (!sameJson(anchor.canonical, checkpoint.handoff.anchor.canonical)) return { kind: "stale", reason: "canonical" }
         return { kind: "pending-authority", checkpoint }
       } catch (error) {
         return { kind: "failed", stage: "snapshot", error }
@@ -275,10 +271,10 @@ export async function executeInterimRetention(deps: {
         if (snapshotIssue(current)) return { kind: "invalid", reason: "snapshot" }
         const selectedMap = (keep: (key: string) => boolean) => Object.fromEntries(Object.entries(records).filter(([key]) => keep(key)))
         if (
-          !same(initial, current) ||
-          !same(selectedMap(isInterimSourceKey), current.source) ||
-          !same(selectedMap(isInterimCanonicalKey), current.canonical) ||
-          !same({ kind: "present", value: records[interimConversionKey] }, current.checkpoint)
+          !sameJson(initial, current) ||
+          !sameJson(selectedMap(isInterimSourceKey), current.source) ||
+          !sameJson(selectedMap(isInterimCanonicalKey), current.canonical) ||
+          !sameJson({ kind: "present", value: records[interimConversionKey] }, current.checkpoint)
         )
           return { kind: "stale", reason: "checkpoint" }
         const changed = retainedRecoveryDifference({ checkpoint: read.checkpoint, current, history })
@@ -300,7 +296,12 @@ export async function executeInterimRetention(deps: {
         const current = await deps.snapshot()
         if (deps.isStopped()) return { kind: "stale", reason: "stopped" }
         if (snapshotIssue(current)) return { kind: "invalid", reason: "snapshot" }
-        if (!same(initial, current) || !same(selectedMap(isInterimSourceKey), current.source) || !same(selectedMap(isInterimCanonicalKey), current.canonical) || !same(present, current.checkpoint))
+        if (
+          !sameJson(initial, current) ||
+          !sameJson(selectedMap(isInterimSourceKey), current.source) ||
+          !sameJson(selectedMap(isInterimCanonicalKey), current.canonical) ||
+          !sameJson(present, current.checkpoint)
+        )
           return { kind: "stale", reason: "checkpoint" }
         const changed = retainedInstallationDifference({ checkpoint: read.checkpoint, current, history: history.history })
         if (changed) return { kind: "stale", reason: changed }
@@ -361,7 +362,7 @@ export async function executeInterimRetention(deps: {
   }
   if (deps.isStopped()) return { kind: "unconfirmed", observation, cause: { kind: "stopped" } }
   if (snapshotIssue(observed) || difference(checkpoint, observed)) return { kind: "unconfirmed", observation, cause: { kind: "readback" } }
-  if (observed.checkpoint.kind === "present" && same(observed.checkpoint.value, intended)) return { kind: "retained-but-held", checkpoint, observation }
+  if (observed.checkpoint.kind === "present" && sameJson(observed.checkpoint.value, intended)) return { kind: "retained-but-held", checkpoint, observation }
   if (observation.kind === "rejected" && observed.checkpoint.kind === "absent") return { kind: "failed", stage: "set", observation }
   return { kind: "unconfirmed", observation, cause: { kind: "readback" } }
 }

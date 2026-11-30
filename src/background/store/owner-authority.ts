@@ -2,7 +2,7 @@ import { readInterimInstallationHistory, retainedInstallationDifference, type Re
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
 import { agreementOrigin, freezeAgreement } from "./consent-agreement"
 import { isJsonValue, type JsonObject, isJsonObject, copyJson } from "../../shared/contracts/json"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameSyncJson, sameJson } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import {
   coversArchivedSource,
@@ -90,11 +90,7 @@ export function createOwnerAuthority(owner: Owner) {
     const retained = copyJson(raw)
     const selected = (keep: (key: string) => boolean) => Object.fromEntries(Object.entries(records).filter(([key]) => keep(key)))
     const present = Object.hasOwn(records, interimConversionKey) ? { kind: "present", value: records[interimConversionKey] } : { kind: "absent" }
-    if (
-      !owner.agreementSame(selected(isInterimSourceKey), retained.source) ||
-      !owner.agreementSame(selected(isInterimCanonicalKey), retained.canonical) ||
-      !owner.agreementSame(present, retained.checkpoint)
-    )
+    if (!sameJson(selected(isInterimSourceKey), retained.source) || !sameJson(selected(isInterimCanonicalKey), retained.canonical) || !sameJson(present, retained.checkpoint))
       return authorityUnavailable("stale")
     if (Object.hasOwn(records, pendingAccountRemovalKey)) return authorityUnavailable("pending-removal")
     const join = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
@@ -124,18 +120,18 @@ export function createOwnerAuthority(owner: Owner) {
     if (!archive) return authorityUnavailable("retention")
     const frozenArchive = freezeAgreement(archive),
       original = archiveRetained(frozenArchive)
-    if (!owner.agreementSame(original.historicalAuthorization, retained.historicalAuthorization) || !owner.agreementSame(original.priorCredentialPresence, retained.priorCredentialPresence))
+    if (!sameJson(original.historicalAuthorization, retained.historicalAuthorization) || !sameJson(original.priorCredentialPresence, retained.priorCredentialPresence))
       return authorityUnavailable("stale")
     if (LEGACY_DELETE_KEYS.some(key => Object.hasOwn(records, key) && !Object.hasOwn(original.source, key))) return authorityUnavailable("inventory")
     const ready = authority(records)
     if (ready.kind !== "ready") return authorityUnavailable(ready.reason === "newer-layout" || ready.reason === "sync-writer-required" ? ready.reason : "retention")
     if (ready.device.syncOn) return authorityUnavailable("sync-writer-required")
-    if (!owner.agreementSame(ready.device.consent, archiveConsent(frozenArchive))) return authorityUnavailable("retention")
+    if (!sameJson(ready.device.consent, archiveConsent(frozenArchive))) return authorityUnavailable("retention")
     const anchor = currentAuthorityAnchor(records)
     if (!anchor) return authorityUnavailable("history")
     if (read.kind === "authority") {
       if (read.checkpoint.handoff.kind === "canonical") stage = { kind: "canonical" }
-      else if (!owner.agreementSame(anchor, read.checkpoint.handoff.anchor)) return authorityUnavailable("stale")
+      else if (!sameJson(anchor, read.checkpoint.handoff.anchor)) return authorityUnavailable("stale")
       else stage = { kind: "accepted", handoffId: read.checkpoint.handoff.handoffId, sourceEpoch: read.checkpoint.handoff.sourceEpoch }
     } else stage = { kind: "archive", archive }
     return authorityBlocked() ?? { kind: "authority-observation", records, retained, anchor, stage }
@@ -146,7 +142,7 @@ export function createOwnerAuthority(owner: Owner) {
     if (first.kind !== "authority-observation") return first
     const second = await observeAuthority()
     if (second.kind !== "authority-observation") return second
-    return revision !== owner.ownerState.agreementRevision || !owner.agreementSame(first, second) ? authorityUnavailable("stale") : second
+    return revision !== owner.ownerState.agreementRevision || !sameJson(first, second) ? authorityUnavailable("stale") : second
   }
   async function abandonController() {
     const controller = owner.ownerState.retainedController
@@ -186,11 +182,11 @@ export function createOwnerAuthority(owner: Owner) {
       if (
         !isJsonObject(observed) ||
         !isJsonValue(host) ||
-        !owner.agreementSame(Object.fromEntries(Object.entries(observed).filter(([key]) => isInterimSourceKey(key))), host.source) ||
-        !owner.agreementSame(Object.fromEntries(Object.entries(observed).filter(([key]) => isInterimCanonicalKey(key))), host.canonical) ||
-        !owner.agreementSame(Object.hasOwn(observed, interimConversionKey) ? { kind: "present", value: observed[interimConversionKey] } : { kind: "absent" }, host.checkpoint) ||
-        !owner.agreementSame(original.historicalAuthorization, host.historicalAuthorization) ||
-        !owner.agreementSame(original.priorCredentialPresence, host.priorCredentialPresence)
+        !sameJson(Object.fromEntries(Object.entries(observed).filter(([key]) => isInterimSourceKey(key))), host.source) ||
+        !sameJson(Object.fromEntries(Object.entries(observed).filter(([key]) => isInterimCanonicalKey(key))), host.canonical) ||
+        !sameJson(Object.hasOwn(observed, interimConversionKey) ? { kind: "present", value: observed[interimConversionKey] } : { kind: "absent" }, host.checkpoint) ||
+        !sameJson(original.historicalAuthorization, host.historicalAuthorization) ||
+        !sameJson(original.priorCredentialPresence, host.priorCredentialPresence)
       )
         return unconfirmed({ kind: "readback" })
     } catch (error) {
@@ -200,7 +196,7 @@ export function createOwnerAuthority(owner: Owner) {
     if (owner.ownerState.retainedController !== controller || (await controller.capability.assertCurrent()) !== "current") return unconfirmed({ kind: "authority" })
     if (owner.ownerDisposed()) return unconfirmed({ kind: "stopped" })
     try {
-      if (!owner.agreementSame(observed, await owner.ownerStorage.get(null))) return unconfirmed({ kind: "readback" })
+      if (!sameJson(observed, await owner.ownerStorage.get(null))) return unconfirmed({ kind: "readback" })
     } catch (error) {
       return unconfirmed({ kind: "read-failed", error })
     }
@@ -246,11 +242,11 @@ export function createOwnerAuthority(owner: Owner) {
       return unconfirmed({ kind: "read-failed", error })
     }
     if (owner.ownerDisposed()) return unconfirmed({ kind: "stopped" })
-    if (after.kind !== "authority-observation" || revision !== owner.ownerState.agreementRevision || !owner.agreementSame(after, current)) return unconfirmed({ kind: "readback" })
+    if (after.kind !== "authority-observation" || revision !== owner.ownerState.agreementRevision || !sameJson(after, current)) return unconfirmed({ kind: "readback" })
     if (owner.ownerState.retainedController !== controller || (await controller.capability.assertCurrent()) !== "current") return unconfirmed({ kind: "authority" })
     if (write.kind === "rejected") return { kind: "failed", stage: "retire", write }
     const receipt = { kind: "fixture-producers-retired", handoffId, sourceEpoch }
-    if (retired?.kind !== "retired" || !owner.agreementSame(retired.receipt, receipt)) return unconfirmed({ kind: "authority" })
+    if (retired?.kind !== "retired" || !sameJson(retired.receipt, receipt)) return unconfirmed({ kind: "authority" })
     mutations.push({ stage: "retire", write })
     const accepted = owner.agreementJson(baseline[interimConversionKey])
     const recorded = { ...accepted, handoff: { ...owner.agreementJson(accepted.handoff), kind: "canonical", retirement: receipt } }
@@ -283,7 +279,7 @@ export function createOwnerAuthority(owner: Owner) {
         if (epoch.kind !== "source-epoch" || typeof epoch.sourceEpoch !== "string" || !epoch.sourceEpoch.trim()) return authorityUnavailable("authority-host")
         const after = await stableAuthority()
         if (after.kind !== "authority-observation") return after
-        if (revision !== owner.ownerState.agreementRevision || !owner.agreementSame(after, current)) return authorityUnavailable("stale")
+        if (revision !== owner.ownerState.agreementRevision || !sameJson(after, current)) return authorityUnavailable("stale")
         const review: CanonicalAuthorityReview = Object.freeze({ kind: "canonical-authority-review" })
         authorityReviews.set(review, { origin: caller, observation: after, revision: owner.ownerState.agreementRevision, sourceEpoch: epoch.sourceEpoch, consumed: false })
         const inventory: unknown = freezeAgreement<unknown>(after.anchor.canonical)
@@ -306,7 +302,7 @@ export function createOwnerAuthority(owner: Owner) {
         if (captured.consumed || captured.revision !== owner.ownerState.agreementRevision) return authorityUnavailable("stale")
         const current = await stableAuthority()
         if (current.kind !== "authority-observation") return current
-        if (current.stage.kind !== "archive" || captured.revision !== owner.ownerState.agreementRevision || !owner.agreementSame(current, captured.observation)) return authorityUnavailable("stale")
+        if (current.stage.kind !== "archive" || captured.revision !== owner.ownerState.agreementRevision || !sameJson(current, captured.observation)) return authorityUnavailable("stale")
         captured.consumed = true
         const host = owner.ownerDeps.canonicalAuthority
         if (host?.kind !== "fixture") return authorityUnavailable("authority-host")
@@ -322,7 +318,7 @@ export function createOwnerAuthority(owner: Owner) {
           return authorityUnavailable("controller")
         }
         const checked = await stableAuthority()
-        if (checked.kind !== "authority-observation" || captured.revision !== owner.ownerState.agreementRevision || !owner.agreementSame(checked, captured.observation)) {
+        if (checked.kind !== "authority-observation" || captured.revision !== owner.ownerState.agreementRevision || !sameJson(checked, captured.observation)) {
           await abandonController()
           return checked.kind === "authority-observation" ? authorityUnavailable("stale") : checked
         }

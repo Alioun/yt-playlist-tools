@@ -18,7 +18,7 @@ import {
 } from "../../shared/model"
 import type { JobData, JobOf } from "../../shared/contracts/jobs"
 import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameJson } from "./sync-write-admission"
 import type { TabProjectionInvalid, TabProjectionUnavailable } from "./tab-projection"
 
 export class PlaylistCacheCapture<A extends AccountKey = AccountKey> {
@@ -136,10 +136,7 @@ export function planCacheAbsorption(cache: AccountCache | null, input: CacheAbso
   const order = input.kind === "membership" ? { ...previous.order, [input.site]: playlists.map(row => row.id) } : previous.order
   const next = decodeAccountCache({ ...previous, playlists, order, created: previous.created.filter(row => !seen.has(row.id)) })
   // DATA-57 forbids a stamp-only write. DATA-20/21 stamp either read when it changes cache facts.
-  return cache !== null && sameCache(previous, next) ? previous : { ...next, listAt: input.at }
-}
-export function sameCache(left: AccountCache, right: AccountCache): boolean {
-  return isJsonValue(left) && isJsonValue(right) && sameSyncJson(left, right)
+  return cache !== null && sameJson(previous, next) ? previous : { ...next, listAt: input.at }
 }
 export function cacheJson(cache: AccountCache): JsonObject {
   if (!isJsonValue(cache) || cache === null || typeof cache !== "object" || Array.isArray(cache)) throw new DecodeError("cache", "JSON data")

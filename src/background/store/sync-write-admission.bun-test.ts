@@ -8,7 +8,7 @@ type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ?
 type Check<T extends true> = T
 export type AdmissionProofs = [
   Check<Equal<typeof planSyncWrite, (input: SyncWritePlanInput) => SyncWritePlan>>,
-  Check<Equal<keyof typeof import("./sync-write-admission"), "planSyncWrite" | "sameSyncJson" | "deferSyncDocument">>,
+  Check<Equal<keyof typeof import("./sync-write-admission"), "planSyncWrite" | "sameSyncJson" | "sameJson" | "deferSyncDocument">>,
   Check<
     Equal<
       SyncWritePlanInput,

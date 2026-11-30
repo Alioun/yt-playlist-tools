@@ -14,7 +14,7 @@ import {
 } from "./interim-installation"
 import { agreementOrigin, freezeAgreement } from "./consent-agreement"
 import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameSyncJson, sameJson } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import { coversArchivedSource } from "./interim-canonical-authority"
 import { interimConversionKey, isInterimCanonicalKey, isInterimSourceKey, type InterimPersistenceSnapshot } from "./interim-persistence"
@@ -105,7 +105,7 @@ export function createOwnerInstallation(owner: Owner) {
     if (first.kind !== "installation-observation") return first
     const second = await observeInstallation()
     if (second.kind !== "installation-observation") return second
-    if (revision !== owner.ownerState.agreementRevision || !owner.agreementSame(first, second)) return { kind: "unavailable", reason: "stale" }
+    if (revision !== owner.ownerState.agreementRevision || !sameJson(first, second)) return { kind: "unavailable", reason: "stale" }
     return installationUnavailable() ?? second
   }
   async function readInterimInstallation(origin: UiOrigin): Promise<InterimInstallationStatus> {
@@ -166,11 +166,11 @@ export function createOwnerInstallation(owner: Owner) {
       if (
         !isJsonObject(observed) ||
         !isJsonValue(host) ||
-        !owner.agreementSame(Object.fromEntries(Object.entries(observed).filter(([key]) => isInterimSourceKey(key))), host.source) ||
-        !owner.agreementSame(Object.fromEntries(Object.entries(observed).filter(([key]) => isInterimCanonicalKey(key))), host.canonical) ||
-        !owner.agreementSame(Object.hasOwn(observed, interimConversionKey) ? { kind: "present", value: observed[interimConversionKey] } : { kind: "absent" }, host.checkpoint) ||
-        !owner.agreementSame(original.historicalAuthorization, host.historicalAuthorization) ||
-        !owner.agreementSame(original.priorCredentialPresence, host.priorCredentialPresence)
+        !sameJson(Object.fromEntries(Object.entries(observed).filter(([key]) => isInterimSourceKey(key))), host.source) ||
+        !sameJson(Object.fromEntries(Object.entries(observed).filter(([key]) => isInterimCanonicalKey(key))), host.canonical) ||
+        !sameJson(Object.hasOwn(observed, interimConversionKey) ? { kind: "present", value: observed[interimConversionKey] } : { kind: "absent" }, host.checkpoint) ||
+        !sameJson(original.historicalAuthorization, host.historicalAuthorization) ||
+        !sameJson(original.priorCredentialPresence, host.priorCredentialPresence)
       ) {
         owner.agreementBarrier()
         return { kind: "unconfirmed", stage, write, cause: { kind: "readback" } }
@@ -205,14 +205,14 @@ export function createOwnerInstallation(owner: Owner) {
     let baseline = current.records
     const items: JsonObject = Object.fromEntries([...current.effect.documents.map(x => [x.path, x.document]), ...current.effect.caches.map(x => [x.path, x.data])])
     if (current.effect.schema.kind === "set") items.schema = current.effect.schema.value
-    if (Object.entries(items).some(([key, value]) => !Object.hasOwn(baseline, key) || !owner.agreementSame(baseline[key], value))) {
+    if (Object.entries(items).some(([key, value]) => !Object.hasOwn(baseline, key) || !sameJson(baseline[key], value))) {
       const write = await installationSet("install", baseline, items)
       if (write.kind !== "resolved" && write.kind !== "rejected") return write
       mutations.push({ stage: "install", write })
       baseline = { ...baseline, ...items }
     } else {
       const checked = await stableInstallation()
-      if (checked.kind !== "installation-observation" || !owner.agreementSame(checked.records, baseline)) return { kind: "unavailable", reason: "stale" }
+      if (checked.kind !== "installation-observation" || !sameJson(checked.records, baseline)) return { kind: "unavailable", reason: "stale" }
     }
     const installed = { ...owner.agreementJson(checkpoint), installation: { kind: "installed", history: owner.agreementJson(checkpoint.installation.history) } }
     const write = await installationSet("confirm", baseline, { [interimConversionKey]: installed })
@@ -240,7 +240,7 @@ export function createOwnerInstallation(owner: Owner) {
           return captured.terminal.revision === owner.ownerState.agreementRevision && sameSyncJson(captured.terminal.after, current.records)
             ? { kind: "unchanged", reason: "already-installed", activation: "held" }
             : { kind: "unavailable", reason: "stale" }
-        if (captured.consumed || captured.revision !== owner.ownerState.agreementRevision || !owner.agreementSame(current, captured.observation)) return { kind: "unavailable", reason: "stale" }
+        if (captured.consumed || captured.revision !== owner.ownerState.agreementRevision || !sameJson(current, captured.observation)) return { kind: "unavailable", reason: "stale" }
         if (current.checkpoint.v !== 2) return { kind: "unavailable", reason: "pending-installation" }
         const accepted: RetainedInstallationV3 = {
           v: 3,

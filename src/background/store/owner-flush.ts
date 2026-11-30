@@ -11,7 +11,7 @@ import {
 } from "./sync-join-persistence"
 import { readJoinLocal, readJoinRemote, prepareReconcileEffect, projectJoinDebt, finishJoinEffect, setJoinStage, retireJoin, type SyncJoinResult } from "./sync-join-execution"
 import type { JsonObject } from "../../shared/contracts/json"
-import { planSyncWrite, sameSyncJson } from "./sync-write-admission"
+import { planSyncWrite, sameSyncJson, sameJson } from "./sync-write-admission"
 import { projectSyncWrite, readSyncDocument } from "./sync-codec"
 import { readSyncInventory } from "./sync-inventory"
 import { planSupersededChunkCleanup, planSyncTombstoneCleanup } from "./tombstone-expiry"
@@ -414,7 +414,7 @@ export function createOwnerFlush(owner: Owner) {
       return (
         device.syncOn &&
         device.id === debt.deviceId &&
-        owner.agreementSame(device.consent, debt.consent) &&
+        sameJson(device.consent, debt.consent) &&
         history.joined === decodeSyncMeta(debt.target.metadata).id &&
         debt.selectedDocuments.length === state.documents.length &&
         debt.selectedDocuments.every(x => sameJoinStored(records, documentKey(x.key), { kind: "present", value: x.document }))

@@ -14,7 +14,7 @@ import {
 } from "./playlist-cache"
 import { agreementOrigin } from "./consent-agreement"
 import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameSyncJson, sameJson } from "./sync-write-admission"
 import {
   createProgressPruneClock,
   planProgressSave,
@@ -192,7 +192,7 @@ export function createOwnerAccounts(owner: Owner) {
       }
       const latest = await readProjectionRecordsInLane()
       if (latest.kind !== "records") return latest
-      if (!labelCaptureCurrent(capture, latest.records) || !owner.agreementSame(current.records, latest.records)) return { kind: "refused", reason: "revoked" }
+      if (!labelCaptureCurrent(capture, latest.records) || !sameJson(current.records, latest.records)) return { kind: "refused", reason: "revoked" }
       let write: "resolved" | "rejected" = "resolved"
       if (Object.keys(items).length) {
         try {
@@ -206,9 +206,8 @@ export function createOwnerAccounts(owner: Owner) {
         } catch {
           after = undefined
         }
-        if (after?.kind === "records" && write === "rejected" && labelCaptureCurrent(capture, after.records) && owner.agreementSame(after.records, current.records))
-          return { kind: "failed", stage: "set" }
-        if (after?.kind !== "records" || write === "rejected" || !labelCaptureCurrent(capture, after.records) || !owner.agreementSame(after.records, { ...current.records, ...items })) {
+        if (after?.kind === "records" && write === "rejected" && labelCaptureCurrent(capture, after.records) && sameJson(after.records, current.records)) return { kind: "failed", stage: "set" }
+        if (after?.kind !== "records" || write === "rejected" || !labelCaptureCurrent(capture, after.records) || !sameJson(after.records, { ...current.records, ...items })) {
           owner.ownerState.claimConfirmation = "unconfirmed"
           owner.deactivate("stopped")
           return { kind: "unconfirmed", write }
@@ -336,7 +335,7 @@ export function createOwnerAccounts(owner: Owner) {
     if (
       cacheSetupState(latest.records, request.acct) !== "live" ||
       !sameSyncJson(cacheDeviceAuthority(first.records.device), cacheDeviceAuthority(latest.records.device)) ||
-      !owner.agreementSame(first.records[`cache:${request.acct}`] ?? null, latest.records[`cache:${request.acct}`] ?? null)
+      !sameJson(first.records[`cache:${request.acct}`] ?? null, latest.records[`cache:${request.acct}`] ?? null)
     )
       return { kind: "unavailable", reason: "stale" }
     if (request.private) return { kind: "cache", cache, authority: { kind: "caller-owned", reason: "private" } }
@@ -370,7 +369,7 @@ export function createOwnerAccounts(owner: Owner) {
       !sessionAccountCurrent(saved.revision, owner.sessionRevisionView(), saved.acct) ||
       !sameSyncJson(saved.device, cacheDeviceAuthority(latest.records.device)) ||
       cacheSetupState(latest.records, saved.acct) !== "live" ||
-      !owner.agreementSame(current.records[key] ?? null, latest.records[key] ?? null)
+      !sameJson(current.records[key] ?? null, latest.records[key] ?? null)
     )
       return { kind: "refused", reason: "revoked" }
     let write: "resolved" | "rejected" = "resolved"
@@ -383,7 +382,7 @@ export function createOwnerAccounts(owner: Owner) {
     if (
       after.kind === "records" &&
       write === "rejected" &&
-      owner.agreementSame(current.records[key] ?? null, after.records[key] ?? null) &&
+      sameJson(current.records[key] ?? null, after.records[key] ?? null) &&
       sessionAccountCurrent(saved.revision, owner.sessionRevisionView(), saved.acct) &&
       cacheSetupState(after.records, saved.acct) === "live" &&
       sameSyncJson(saved.device, cacheDeviceAuthority(after.records.device))
@@ -395,7 +394,7 @@ export function createOwnerAccounts(owner: Owner) {
       !sessionAccountCurrent(saved.revision, owner.sessionRevisionView(), saved.acct) ||
       cacheSetupState(after.records, saved.acct) !== "live" ||
       !sameSyncJson(saved.device, cacheDeviceAuthority(after.records.device)) ||
-      !owner.agreementSame(after.records[key], value)
+      !sameJson(after.records[key], value)
     ) {
       owner.ownerState.claimConfirmation = "unconfirmed"
       owner.deactivate("stopped")
@@ -520,7 +519,7 @@ export function createOwnerAccounts(owner: Owner) {
       const accounts = new Set(change.edits.flatMap(edit => (edit.kind === "skip" || edit.kind === "unskip" ? [edit.acct] : [])))
       for (const acct of accounts) {
         const entries = (rows: typeof memory.skips) => [...(rows.get(acct) ?? [])].sort(([left], [right]) => left.localeCompare(right))
-        if (!owner.sameViewValue(entries(previous.skips), entries(memory.skips))) owner.emitView({ kind: "skips-changed", acct, scope: "normal" })
+        if (!sameJson(entries(previous.skips), entries(memory.skips))) owner.emitView({ kind: "skips-changed", acct, scope: "normal" })
       }
     }
     return { kind: "committed", memory, revision: owner.sessionRevisionView(), sequence: ++sessionSequence }

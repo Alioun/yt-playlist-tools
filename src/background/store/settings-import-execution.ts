@@ -1,6 +1,6 @@
 import { documentKey, LAST_ACCOUNT_KEY, type AccountKey } from "../../shared/model"
 import type { Origin } from "../../shared/contracts/results"
-import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
+import { type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { createImportPlanner, type ImportPlan } from "../../shared/settings-file"
 import { agreementOrigin } from "./consent-agreement"
 import { readConsentDevice } from "./consent-withdrawal"
@@ -9,7 +9,7 @@ import type { RemovalSessionEffect } from "./account-removal-session"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
 import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
 import { planSettingsImport, type ImportSyncFacts, type SettingsImportPlan } from "./settings-import-plan"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameSyncJson, sameJson } from "./sync-write-admission"
 import { importJson, readSettingsImport, settingsImportKey, type AcceptedSettingsImport, type SettingsImportContinuation } from "./settings-import-persistence"
 import { consumeSettingsImportPermit, importJob, type ExactSettingsImportPermit } from "./settings-import-recovery"
 import { pendingAccountRemovalKey, removalProgressShards } from "./account-removal-record"
@@ -140,9 +140,6 @@ function joinClear(records: JsonObject): boolean {
   const join = readSyncJoinCheckpoint(records[pendingSyncJoinKey])
   return join.kind === "absent" || (join.kind === "valid" && join.checkpoint.phase === "off")
 }
-function same(a: unknown, b: unknown): boolean {
-  return isJsonValue(a) && isJsonValue(b) && sameSyncJson(a, b)
-}
 
 export function createSettingsImportExecution(deps: SettingsImportDependencies) {
   const captures = new WeakMap<SettingsImportConfirmation, Capture>()
@@ -168,8 +165,8 @@ export function createSettingsImportExecution(deps: SettingsImportDependencies) 
     return original &&
       original.next === record.occurrence &&
       job &&
-      same(job.identity.operation.record, record) &&
-      same(observed.ledger, { ...original, next: record.occurrence + 1, jobs: [...original.jobs, job] })
+      sameJson(job.identity.operation.record, record) &&
+      sameJson(observed.ledger, { ...original, next: record.occurrence + 1, jobs: [...original.jobs, job] })
       ? job
       : undefined
   }
@@ -180,7 +177,7 @@ export function createSettingsImportExecution(deps: SettingsImportDependencies) 
   async function writeExact(stage: SettingsImportStage, before: Observed, expected: Inventory, run: () => Promise<void>, record?: AcceptedSettingsImport): Promise<Observed | SettingsImportResult> {
     if (deps.stopped()) return { kind: "unavailable", reason: "disposed" }
     const current = await observe()
-    if (!current || !same(current.local, before.local) || !same(current.session, before.session)) return { kind: "unavailable", reason: "stale" }
+    if (!current || !sameJson(current.local, before.local) || !sameJson(current.session, before.session)) return { kind: "unavailable", reason: "stale" }
     if (record && !allowed(record, current)) return { kind: "held", occurrence: record.occurrence, stage }
     let write: "resolved" | "rejected" = "resolved",
       error: unknown
@@ -202,8 +199,8 @@ export function createSettingsImportExecution(deps: SettingsImportDependencies) 
       return { kind: "unconfirmed", stage, cause: "authority", write }
     }
     if (record && !allowed(record, after)) return { kind: "held", occurrence: record.occurrence, stage }
-    const applied = same(after.local, expected.local) && same(after.session, expected.session)
-    if (write === "rejected" && (applied || (same(after.local, before.local) && same(after.session, before.session)))) {
+    const applied = sameJson(after.local, expected.local) && sameJson(after.session, expected.session)
+    if (write === "rejected" && (applied || (sameJson(after.local, before.local) && sameJson(after.session, before.session)))) {
       return { kind: "failed", stage, applied, error }
     }
     if (!applied) {
@@ -301,7 +298,7 @@ export function createSettingsImportExecution(deps: SettingsImportDependencies) 
       read.control.state.kind !== "agreed" ||
       job.permission.kind !== "retiring" ||
       read.control.generation !== job.permission.generation ||
-      !same(read.device.consent, job.permission.current) ||
+      !sameJson(read.device.consent, job.permission.current) ||
       !matches(terminal, record.plan.expected)
     ) {
       return { kind: "held", occurrence: record.occurrence, stage: "receipt" }
@@ -391,15 +388,15 @@ export function createSettingsImportExecution(deps: SettingsImportDependencies) 
       const current = await observe()
       if (
         !current ||
-        !same(current.local, capture.plan.capture.local) ||
-        !same(current.session, capture.plan.capture.session) ||
-        !same(origin, capture.origin) ||
+        !sameJson(current.local, capture.plan.capture.local) ||
+        !sameJson(current.session, capture.plan.capture.session) ||
+        !sameJson(origin, capture.origin) ||
         current.ledger.next >= Number.MAX_SAFE_INTEGER
       )
         return { kind: "unavailable", reason: "stale" }
       const read = readConsentDevice(current.local)
       if (read.kind !== "supported" || !read.control || read.control.state.kind !== "agreed" || !read.device.consent) return { kind: "refused", reason: "not-agreed" }
-      if (capture.plan.capture.sync.kind === "on" && !same(await deps.sync.get(), capture.plan.capture.sync.records)) return { kind: "unavailable", reason: "stale" }
+      if (capture.plan.capture.sync.kind === "on" && !sameJson(await deps.sync.get(), capture.plan.capture.sync.records)) return { kind: "unavailable", reason: "stale" }
       const accepted: AcceptedSettingsImport = {
         v: 1,
         kind: "settings-import",
@@ -432,17 +429,17 @@ export function createSettingsImportExecution(deps: SettingsImportDependencies) 
     const binding = consumeSettingsImportPermit(permit)
     if (!binding) return { kind: "unavailable", reason: "stale" }
     const current = await observe()
-    if (!current || !same(current.local, binding.records)) return { kind: "unavailable", reason: "stale" }
+    if (!current || !sameJson(current.local, binding.records)) return { kind: "unavailable", reason: "stale" }
     const read = readConsentDevice(current.local),
       job = exactJob(binding.accepted, current)
     if (
       !job ||
-      !same(job.identity.operation.record, binding.accepted) ||
+      !sameJson(job.identity.operation.record, binding.accepted) ||
       read.kind !== "supported" ||
       !read.control ||
       read.control.state.kind !== "agreed" ||
       read.control.generation !== binding.generation ||
-      !same(read.device.consent, binding.current)
+      !sameJson(read.device.consent, binding.current)
     )
       return { kind: "unavailable", reason: "stale" }
     const marker = readSettingsImport(current.local[settingsImportKey]),

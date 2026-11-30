@@ -1,4 +1,4 @@
-import { isJsonValue, type JsonObject, isJsonObject } from "../../shared/contracts/json"
+import { type JsonObject, isJsonObject } from "../../shared/contracts/json"
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION } from "../../shared/model/documents"
 import { decodeDevice } from "../../shared/model/decodeDevice"
 import { decodeSyncState } from "../../shared/model/decodeSyncState"
@@ -7,7 +7,7 @@ import type { Device } from "../../shared/model/types"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { RetainedInterim, RetainedAgreementV2, InterimPersistenceSnapshot } from "./interim-persistence"
 import { readFirstEditProvenance } from "./first-edit-provenance"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameJson } from "./sync-write-admission"
 import type { Agreement } from "./consent-withdrawal"
 
 export type ConfirmedRetainedAgreementV2 = Omit<RetainedAgreementV2, "agreement"> & {
@@ -85,9 +85,6 @@ export type InterimInstallationResult =
       readonly write: InterimInstallationWrite
       readonly cause: { readonly kind: "readback" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown }
     }
-function same(a: unknown, b: unknown): boolean {
-  return isJsonValue(a) && isJsonValue(b) && sameSyncJson(a, b)
-}
 
 export function deriveInterimInstallationEffect(agreed: Snapshot<ConfirmedRetainedAgreementV2>): InterimInstallationDerivation {
   if (agreed.agreement.kind !== "confirmed" || agreed.agreement.effect.consent.v !== CONSENT_VERSION) return { kind: "unavailable", reason: "retention" }
@@ -97,7 +94,7 @@ export function deriveInterimInstallationEffect(agreed: Snapshot<ConfirmedRetain
   try {
     const device = decodeDevice(agreed.agreement.effect.device)
     if (device.syncOn) return { kind: "unavailable", reason: "sync-writer-required" }
-    if (!same(device.consent, agreed.agreement.effect.consent)) return { kind: "unavailable", reason: "retention" }
+    if (!sameJson(device.consent, agreed.agreement.effect.consent)) return { kind: "unavailable", reason: "retention" }
   } catch {
     return { kind: "unavailable", reason: "retention" }
   }
@@ -148,13 +145,13 @@ export function retainedInstallationDifference(input: {
 }): InterimInstallationDifference {
   const { checkpoint, current, history } = input
   if (!validSnapshot(current)) return "source"
-  if (current.checkpoint.kind !== "present" || Object.keys(current.checkpoint).length !== 2 || !same(checkpoint, current.checkpoint.value)) return "checkpoint"
+  if (current.checkpoint.kind !== "present" || Object.keys(current.checkpoint).length !== 2 || !sameJson(checkpoint, current.checkpoint.value)) return "checkpoint"
   const original = checkpoint.agreed.retained
-  if (!same(original.source, current.source)) return "source"
-  if (!same(original.historicalAuthorization, current.historicalAuthorization) || !same(original.priorCredentialPresence, current.priorCredentialPresence)) return "history"
-  if (!same(checkpoint.installation.history, history)) return "history"
+  if (!sameJson(original.source, current.source)) return "source"
+  if (!sameJson(original.historicalAuthorization, current.historicalAuthorization) || !sameJson(original.priorCredentialPresence, current.priorCredentialPresence)) return "history"
+  if (!sameJson(checkpoint.installation.history, history)) return "history"
   const readHistory = readInterimInstallationHistory(history.kind === "absent" ? {} : { sync: history.raw })
-  if (readHistory.kind !== "history" || !same(readHistory.history, history)) return "history"
+  if (readHistory.kind !== "history" || !sameJson(readHistory.history, history)) return "history"
   const derived = deriveInterimInstallationEffect(checkpoint.agreed)
   if (derived.kind !== "effect") return "canonical"
   const canonical: unknown = original.canonical,
@@ -165,9 +162,9 @@ export function retainedInstallationDifference(input: {
   if (derived.effect.schema.kind === "set") owned.schema = derived.effect.schema.value
   for (const key of new Set([...Object.keys(before), ...Object.keys(owned), ...Object.keys(current.canonical)])) {
     const present = Object.hasOwn(current.canonical, key)
-    if (Object.hasOwn(owned, key) && present && same(current.canonical[key], owned[key])) continue
+    if (Object.hasOwn(owned, key) && present && sameJson(current.canonical[key], owned[key])) continue
     if (Object.hasOwn(owned, key) && checkpoint.installation.kind === "installed") return "canonical"
-    if (present !== Object.hasOwn(before, key) || (present && !same(current.canonical[key], before[key]))) return "canonical"
+    if (present !== Object.hasOwn(before, key) || (present && !sameJson(current.canonical[key], before[key]))) return "canonical"
   }
 }
 
@@ -188,16 +185,16 @@ export function recoveredRetainedInstallationDifference(input: {
   if (
     current.checkpoint.kind !== "present" ||
     Object.keys(current.checkpoint).length !== 2 ||
-    !same(current.checkpoint.value, expected.checkpoint === "agreed" ? accepted.agreed : expected.checkpoint === "accepted" ? accepted : receipt)
+    !sameJson(current.checkpoint.value, expected.checkpoint === "agreed" ? accepted.agreed : expected.checkpoint === "accepted" ? accepted : receipt)
   )
     return "checkpoint"
   const original = accepted.agreed.retained
-  if (!same(original.source, current.source)) return "source"
-  if (!same(original.historicalAuthorization, current.historicalAuthorization) || !same(original.priorCredentialPresence, current.priorCredentialPresence)) return "history"
+  if (!sameJson(original.source, current.source)) return "source"
+  if (!sameJson(original.historicalAuthorization, current.historicalAuthorization) || !sameJson(original.priorCredentialPresence, current.priorCredentialPresence)) return "history"
   const checkedHistory = readInterimInstallationHistory(history.kind === "absent" ? {} : { sync: history.raw })
-  if (checkedHistory.kind !== "history" || !same(accepted.installation.history, history) || !same(checkedHistory.history, history)) return "history"
+  if (checkedHistory.kind !== "history" || !sameJson(accepted.installation.history, history) || !sameJson(checkedHistory.history, history)) return "history"
   const derived = deriveInterimInstallationEffect(accepted.agreed)
-  if (derived.kind !== "effect" || !same(derived.effect, effect)) return "canonical"
+  if (derived.kind !== "effect" || !sameJson(derived.effect, effect)) return "canonical"
   const canonical: unknown = original.canonical,
     device: unknown = accepted.agreed.agreement.effect.device
   if (!isJsonObject(canonical) || !isJsonObject(device) || agreement.v !== CONSENT_VERSION || !Number.isSafeInteger(agreement.at) || agreement.at < 0) return "canonical"
@@ -206,8 +203,8 @@ export function recoveredRetainedInstallationDifference(input: {
   if (effect.schema.kind === "set") owned.schema = effect.schema.value
   for (const key of new Set([...Object.keys(before), ...Object.keys(owned), ...Object.keys(current.canonical)])) {
     const present = Object.hasOwn(current.canonical, key)
-    if (expected.progress !== "draft" && Object.hasOwn(owned, key) && present && same(current.canonical[key], owned[key])) continue
+    if (expected.progress !== "draft" && Object.hasOwn(owned, key) && present && sameJson(current.canonical[key], owned[key])) continue
     if (Object.hasOwn(owned, key) && expected.progress === "terminal") return "canonical"
-    if (present !== Object.hasOwn(before, key) || (present && !same(current.canonical[key], before[key]))) return "canonical"
+    if (present !== Object.hasOwn(before, key) || (present && !sameJson(current.canonical[key], before[key]))) return "canonical"
   }
 }

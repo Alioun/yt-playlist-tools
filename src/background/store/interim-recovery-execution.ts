@@ -20,7 +20,7 @@ import { retainedInstallationDifference } from "./interim-installation"
 import { interimConversionKey, isInterimCanonicalKey, isInterimSourceKey, type InterimPersistenceSnapshot, type StoreStartupHost } from "./interim-persistence"
 import { openInterimRecoveryReview, type RecoveryItemId, type RecoveryReviewView } from "./interim-recovery-review"
 import { prepareFirstEditHistory, type StoredEditHistory } from "./first-edit-provenance"
-import { planSyncWrite, sameSyncJson, type SyncDocumentRecord } from "./sync-write-admission"
+import { planSyncWrite, type SyncDocumentRecord, sameJson } from "./sync-write-admission"
 import { readSyncDocument } from "./sync-codec"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
 import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
@@ -141,9 +141,6 @@ function json(raw: unknown): JsonObject {
   if (!isJsonObject(raw)) throw new TypeError("Recovery requires a JSON object")
   return copyJson(raw)
 }
-function same(a: unknown, b: unknown): boolean {
-  return isJsonValue(a) && isJsonValue(b) && sameSyncJson(a, b)
-}
 
 function resolvedItems(checkpoint: RecoveryCheckpoint): readonly RecoveryLocator[] {
   return resolutions(checkpoint).map(resolutionItem)
@@ -199,7 +196,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     if (deps.blocked()) return { kind: "unavailable" }
     if (host.kind !== "fixture") return { kind: "unavailable" }
     const raw = await host.authority.read()
-    if (authorityObserved !== undefined && !same(authorityObserved, raw)) authorityRevision++
+    if (authorityObserved !== undefined && !sameJson(authorityObserved, raw)) authorityRevision++
     authorityObserved = isJsonValue(raw) ? copyJson(raw) : null
     if (!isJsonObject(raw) || raw.kind !== "ready" || !isJsonObject(raw.authority)) return { kind: "unavailable" }
     const a = raw.authority
@@ -244,7 +241,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
       }
     accounts.sort((a, b) => (a.acct < b.acct ? -1 : a.acct > b.acct ? 1 : 0))
     const observed = valid ? accounts : null
-    if (accountsObserved !== undefined && !same(accountsObserved, observed)) authorityRevision++
+    if (accountsObserved !== undefined && !sameJson(accountsObserved, observed)) authorityRevision++
     accountsObserved = copyJson(observed)
     return valid ? accounts : unavailable("authority")
   }
@@ -265,13 +262,13 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     const owned = await host.ownership.lookup(copyJson(captured))
     const evidence =
       owned.kind === "fixture-owned" ? { authority: copyJson(owned.authority), ids: [...owned.ownedPlaylistIds].sort(), lineage: Object.hasOwn(owned, "lineage") } : { kind: "unavailable" }
-    const authorized = owned.kind === "fixture-owned" && !Object.hasOwn(owned, "lineage") && same(evidence.authority, captured) && evidence.ids?.includes(playlist)
-    if (ownershipObserved.has(acct) && !same(ownershipObserved.get(acct), evidence)) authorityRevision++
+    const authorized = owned.kind === "fixture-owned" && !Object.hasOwn(owned, "lineage") && sameJson(evidence.authority, captured) && evidence.ids?.includes(playlist)
+    if (ownershipObserved.has(acct) && !sameJson(ownershipObserved.get(acct), evidence)) authorityRevision++
     ownershipObserved.set(acct, copyJson(evidence))
     const second = await accountAuthority(acct, plural),
       afterLookup = blocked()
     if (afterLookup) return afterLookup
-    if (second.kind !== "ready" || !same(second.authority, captured)) return unavailable("authority")
+    if (second.kind !== "ready" || !sameJson(second.authority, captured)) return unavailable("authority")
     if (!authorized) return unavailable("ownership")
     return { kind: "authorized", authority: captured, revision: revision() }
   }
@@ -297,10 +294,10 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     const history = recoveryHistory(records)
     if (
       !history ||
-      !same(explicit, { retained, history }) ||
-      !same(selected(isInterimSourceKey), retained.source) ||
-      !same(selected(isInterimCanonicalKey), retained.canonical) ||
-      !same(present, retained.checkpoint)
+      !sameJson(explicit, { retained, history }) ||
+      !sameJson(selected(isInterimSourceKey), retained.source) ||
+      !sameJson(selected(isInterimCanonicalKey), retained.canonical) ||
+      !sameJson(present, retained.checkpoint)
     )
       return unavailable("stale")
     if (Object.hasOwn(records, pendingAccountRemovalKey)) return unavailable("pending-removal")
@@ -308,7 +305,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     if (join.kind !== "absent" && !(join.kind === "valid" && join.checkpoint.phase === "off")) return unavailable("pending-join")
     const read = readRetainedCheckpoint(records[interimConversionKey])
     if (read.kind === "newer-version") return unavailable("newer-version")
-    if (!same(deps.checkpoint(), records[interimConversionKey])) return unavailable("stale")
+    if (!sameJson(deps.checkpoint(), records[interimConversionKey])) return unavailable("stale")
     let checkpoint: RecoveryCheckpoint
     if (read.kind === "agreement") {
       if (read.checkpoint.agreement.kind !== "confirmed") return unavailable("pending-agreement")
@@ -324,14 +321,14 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     } else if (read.kind === "authority") {
       if (read.checkpoint.handoff.kind !== "canonical" || !coversArchivedSource(records, read.checkpoint)) return unavailable("retention")
       const original = archiveRetained(read.checkpoint.archive)
-      if (!same(original.historicalAuthorization, retained.historicalAuthorization) || !same(original.priorCredentialPresence, retained.priorCredentialPresence)) return unavailable("stale")
+      if (!sameJson(original.historicalAuthorization, retained.historicalAuthorization) || !sameJson(original.priorCredentialPresence, retained.priorCredentialPresence)) return unavailable("stale")
       if (read.checkpoint.pending.kind !== "none") {
         const effect = read.checkpoint.pending.effect,
           key = effectKey(effect.key)
         if (
-          (effect.kind === "filter-replacement" && !same(records[documentKey({ kind: "setup", acct: key.acct })], effect.parent)) ||
-          !(same(records[documentKey(key)], effect.before) || same(records[documentKey(key)], effect.after)) ||
-          !(same(history, effect.history.before) || same(history, effect.history.after))
+          (effect.kind === "filter-replacement" && !sameJson(records[documentKey({ kind: "setup", acct: key.acct })], effect.parent)) ||
+          !(sameJson(records[documentKey(key)], effect.before) || sameJson(records[documentKey(key)], effect.after)) ||
+          !(sameJson(history, effect.history.before) || sameJson(history, effect.history.after))
         )
           return unavailable("stale")
       }
@@ -353,7 +350,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
       at = revision()
     if (first.kind !== "observation") return first
     const second = await observe()
-    return second.kind !== "observation" ? second : at !== revision() || !same(first, second) ? unavailable("stale") : second
+    return second.kind !== "observation" ? second : at !== revision() || !sameJson(first, second) ? unavailable("stale") : second
   }
   async function authorizeOwner(): Promise<Authorized | RecoveryUnavailable> {
     const current = await readAuthority(),
@@ -368,10 +365,10 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
       auth = await authorizeOwner()
     if (auth.kind !== "authorized") return auth
     const current = await stable()
-    if (current.kind !== "observation" || at !== revision() || !same(current, observed)) return unavailable("stale")
+    if (current.kind !== "observation" || at !== revision() || !sameJson(current, observed)) return unavailable("stale")
     const final = await authorizeOwner()
     if (final.kind !== "authorized") return final
-    if (!same(final.authority, auth.authority) || (expectedAuthority && !same(expectedAuthority, auth.authority)) || auth.revision !== revision()) return unavailable("authority")
+    if (!sameJson(final.authority, auth.authority) || (expectedAuthority && !sameJson(expectedAuthority, auth.authority)) || auth.revision !== revision()) return unavailable("authority")
     return auth
   }
   async function fresh(
@@ -388,11 +385,11 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
       auth = await authorize(acct, playlist, plural)
     if (auth.kind !== "authorized") return auth
     const current = await stable()
-    if (current.kind !== "observation" || at !== revision() || !same(current, observed)) return unavailable("stale")
+    if (current.kind !== "observation" || at !== revision() || !sameJson(current, observed)) return unavailable("stale")
     const final = await accountAuthority(acct, plural),
       afterAuthority = blocked()
     if (afterAuthority) return afterAuthority
-    if (final.kind !== "ready" || !same(final.authority, auth.authority) || (expectedAuthority && !same(expectedAuthority, auth.authority)) || auth.revision !== revision())
+    if (final.kind !== "ready" || !sameJson(final.authority, auth.authority) || (expectedAuthority && !sameJson(expectedAuthority, auth.authority)) || auth.revision !== revision())
       return unavailable("authority")
     return auth
   }
@@ -411,14 +408,14 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     if (plan.kind === "refused") return plan
     if (plan.kind !== "planned") return unavailable("sync-writer-required")
     if (pending) {
-      if (pending.admission.kind !== "synced" || !same(pending.scope, current.scope)) return unavailable("admission-debt")
+      if (pending.admission.kind !== "synced" || !sameJson(pending.scope, current.scope)) return unavailable("admission-debt")
       const effective = deriveHistory(pending.history.before, true, plan.repairs)
-      if (!same(effective, pending.history.after)) return unavailable("admission-debt")
+      if (!sameJson(effective, pending.history.after)) return unavailable("admission-debt")
       for (const repair of pending.admission.requiredRepairs) {
         const repairKey = parseDocumentKey(repair.name)
         if (!repairKey) return unavailable("admission-debt")
         const observed = readSyncDocument({ key: repairKey, items: Object.entries(remote).map(([key, value]) => ({ key, value })) })
-        if ((observed.kind !== "value" && observed.kind !== "deleted") || !same(observed.json, repair.document) || observed.json.gen !== repair.gen) return unavailable("admission-debt")
+        if ((observed.kind !== "value" && observed.kind !== "deleted") || !sameJson(observed.json, repair.document) || observed.json.gen !== repair.gen) return unavailable("admission-debt")
       }
     }
     return { kind: "admitted" as const, admission: { kind: "synced", joined: current.scope.joined, requiredRepairs: plan.repairs } as const, repairs: plan.repairs }
@@ -464,28 +461,28 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
       const checkpoint = Object.hasOwn(observed, interimConversionKey) ? { kind: "present", value: observed[interimConversionKey] } : { kind: "absent" }
       const original = recoveryRetained(baseline.checkpoint)
       if (
-        !same(explicit, { retained, history: recoveryHistory(observed) }) ||
-        !same(retained.source, selected(isInterimSourceKey)) ||
-        !same(retained.canonical, selected(isInterimCanonicalKey)) ||
-        !same(retained.checkpoint, checkpoint) ||
-        !same(retained.historicalAuthorization, original.historicalAuthorization) ||
-        !same(retained.priorCredentialPresence, original.priorCredentialPresence)
+        !sameJson(explicit, { retained, history: recoveryHistory(observed) }) ||
+        !sameJson(retained.source, selected(isInterimSourceKey)) ||
+        !sameJson(retained.canonical, selected(isInterimCanonicalKey)) ||
+        !sameJson(retained.checkpoint, checkpoint) ||
+        !sameJson(retained.historicalAuthorization, original.historicalAuthorization) ||
+        !sameJson(retained.priorCredentialPresence, original.priorCredentialPresence)
       )
         return unconfirmed({ kind: "readback" })
       const granted = proof.kind !== "discard" ? await authorize(auth.acct, proof.playlist, proof.kind === "playlist") : await authorizeOwner()
-      if (granted.kind !== "authorized" || !same(granted.authority, auth) || authorityAt !== authorityRevision) return unconfirmed({ kind: "authority" })
+      if (granted.kind !== "authorized" || !sameJson(granted.authority, auth) || authorityAt !== authorityRevision) return unconfirmed({ kind: "authority" })
       const final = await deps.local.get(null),
         finalAuthority = await accountAuthority(auth.acct, proof.kind === "playlist")
-      if (!same(final, observed)) return unconfirmed({ kind: "readback" })
-      if (finalAuthority.kind !== "ready" || !same(finalAuthority.authority, auth) || authorityAt !== authorityRevision) return unconfirmed({ kind: "authority" })
+      if (!sameJson(final, observed)) return unconfirmed({ kind: "readback" })
+      if (finalAuthority.kind !== "ready" || !sameJson(finalAuthority.authority, auth) || authorityAt !== authorityRevision) return unconfirmed({ kind: "authority" })
       if (deps.blocked()) return unconfirmed({ kind: deps.blocked()?.reason === "disposed" ? "stopped" : "authority" })
-      if (same(observed, { ...baseline.records, ...items })) {
+      if (sameJson(observed, { ...baseline.records, ...items })) {
         const read = readRetainedCheckpoint(observed[interimConversionKey])
         if (read.kind !== "recovery" && read.kind !== "authority") return unconfirmed({ kind: "readback" })
         deps.save(read.checkpoint)
         return write
       }
-      if (write.kind === "rejected" && same(observed, baseline.records)) return { kind: "failed", stage, write }
+      if (write.kind === "rejected" && sameJson(observed, baseline.records)) return { kind: "failed", stage, write }
       return unconfirmed({ kind: "readback" })
     } catch (error) {
       return unconfirmed({ kind: "read-failed", error })
@@ -524,7 +521,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
               })()
       const admitted = await admission(current, key, json(effect.after), effect)
       if (admitted.kind !== "admitted") return interrupted(admitted)
-      if (!same(current.records[name], effect.after) || !same(current.history, effect.history.after)) {
+      if (!sameJson(current.records[name], effect.after) || !sameJson(current.history, effect.history.after)) {
         const items: JsonObject = { [name]: json(effect.after) }
         if (effect.history.after.kind === "present") items.sync = json(effect.history.after.raw)
         const write = await set("documents", current, items, origin, auth, proof)
@@ -567,7 +564,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
       if (at !== revision()) return unavailable("stale")
     }
     const after = await readAccounts()
-    return at !== revision() || !same(accounts, after) ? unavailable("stale") : owners
+    return at !== revision() || !sameJson(accounts, after) ? unavailable("stale") : owners
   }
   function consumeChoice(token: PlaylistDestinationChoice): Choice | undefined {
     const choice = choices.get(token)
@@ -602,7 +599,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         const hidden = current.checkpoint.v === 5 ? resolved : discarded
         const view = {
           ...read.view,
-          items: read.view.items.filter(item => !hidden.some(done => same({ sourceKey: done.sourceKey, path: done.path }, { sourceKey: item.id.sourceKey, path: item.id.path })))
+          items: read.view.items.filter(item => !hidden.some(done => sameJson({ sourceKey: done.sourceKey, path: done.path }, { sourceKey: item.id.sourceKey, path: item.id.path })))
         }
         return { kind: "review", capture, view: freezeAgreement(view) as unknown as RecoveryReviewView, activation: current.checkpoint.v === 5 ? "canonical" : "held", resolved, discarded }
       } catch {
@@ -619,9 +616,9 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
           locator = { sourceKey: item.sourceKey, path: item.path }
         const current = await stable()
         if (current.kind !== "observation") return current
-        if (captured.revision !== revision() || !same(current, captured.observation)) return unavailable("stale")
+        if (captured.revision !== revision() || !sameJson(current, captured.observation)) return unavailable("stale")
         if ((current.checkpoint.v === 4 || current.checkpoint.v === 5) && current.checkpoint.pending.kind !== "none") return unavailable("pending-recovery")
-        if (resolvedItems(current.checkpoint).some(done => same(done, locator))) return unavailable("already-present")
+        if (resolvedItems(current.checkpoint).some(done => sameJson(done, locator))) return unavailable("already-present")
         if (!selectedOccurrence(recoveryRetained(current.checkpoint), json(current.retained.canonical), locator)) return unavailable("unsupported-item")
         const auth = await freshOwner(current, origin)
         if (auth.kind !== "authorized") return auth
@@ -651,18 +648,18 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         if (!captured || captured.captureId !== input.item.captureId) return unavailable("stale")
         const current = await stable()
         if (current.kind !== "observation") return current
-        if (captured.revision !== revision() || !same(current, captured.observation)) return unavailable("stale")
+        if (captured.revision !== revision() || !sameJson(current, captured.observation)) return unavailable("stale")
         if ((current.checkpoint.v === 4 || current.checkpoint.v === 5) && current.checkpoint.pending.kind !== "none") return unavailable("pending-recovery")
         const item = copyJson(input.item),
           locator = { sourceKey: item.sourceKey, path: item.path }
-        if (resolvedItems(current.checkpoint).some(done => same(done, locator))) return unavailable("already-present")
+        if (resolvedItems(current.checkpoint).some(done => sameJson(done, locator))) return unavailable("already-present")
         const original = recoveryRetained(current.checkpoint),
           row = selectedPlaylist(original, json(current.retained.canonical), locator)
         if (!row) return unavailable("unsupported-item")
         const owners = await ownersFor(row.facts.playlist)
         if (!Array.isArray(owners)) return unavailable("authority")
         const after = await stable()
-        if (after.kind !== "observation" || captured.revision !== revision() || !same(current, after)) return unavailable("stale")
+        if (after.kind !== "observation" || captured.revision !== revision() || !sameJson(current, after)) return unavailable("stale")
         const destinations = owners.map(owner => {
           const destination = restoreDestination(original, json(current.retained.canonical), locator, owner.acct)
           return { acct: owner.acct, status: destination.kind === "restore" ? ("available" as const) : destination.status }
@@ -690,15 +687,15 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
       try {
         const invalid = originRefusal(origin)
         if (invalid) return invalid
-        if (!captured || !same(captured.origin, origin)) return unavailable("stale")
+        if (!captured || !sameJson(captured.origin, origin)) return unavailable("stale")
         const current = await stable()
         if (current.kind !== "observation") return current
-        if (captured.revision !== revision() || !same(current, captured.observation)) return unavailable("stale")
+        if (captured.revision !== revision() || !sameJson(current, captured.observation)) return unavailable("stale")
         const item = { sourceKey: captured.item.sourceKey, path: captured.item.path }
         const selected = restoreDestination(recoveryRetained(current.checkpoint), json(current.retained.canonical), item, acct)
         if (selected.kind !== "restore") return unavailable(selected.status === "already-present" ? "already-present" : "destination")
         const owners = await ownersFor(selected.playlist)
-        if (!Array.isArray(owners) || !same(captured.owners, owners) || captured.revision !== revision()) return unavailable("authority")
+        if (!Array.isArray(owners) || !sameJson(captured.owners, owners) || captured.revision !== revision()) return unavailable("authority")
         const chosen = owners.find(owner => owner.acct === acct)
         if (!chosen) return unavailable("ownership")
         const auth = await fresh(current, origin, acct, selected.playlist, chosen, true)
@@ -757,7 +754,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         if (!captured || input.item.captureId !== captured.captureId) return unavailable("stale")
         const current = await stable()
         if (current.kind !== "observation") return current
-        if (captured.revision !== revision() || !same(current, captured.observation)) return unavailable("stale")
+        if (captured.revision !== revision() || !sameJson(current, captured.observation)) return unavailable("stale")
         if ((current.checkpoint.v === 4 || current.checkpoint.v === 5) && current.checkpoint.pending.kind !== "none") return unavailable("pending-recovery")
         const item = copyJson(input.item),
           locator = { sourceKey: item.sourceKey, path: item.path }
@@ -768,7 +765,7 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
         const auth = await fresh(current, origin, row.destination.account, row.facts.playlist)
         if (auth.kind !== "authorized") return auth
         if (captured.revision !== revision()) return unavailable("stale")
-        if (resolvedItems(current.checkpoint).some(x => same(x, locator))) return unavailable("already-present")
+        if (resolvedItems(current.checkpoint).some(x => sameJson(x, locator))) return unavailable("already-present")
         const selected = replacement(original, current.retained.canonical, locator)
         if (selected.kind !== "replacement") return selected
         const confirmation: FilterReplacementConfirmation = Object.freeze({ kind: "interim-filter-replacement-confirmation" })
@@ -789,18 +786,18 @@ export function createInterimRecoveryExecution(deps: ExecutionDependencies) {
     },
     cancel(origin: UiOrigin, token: FilterReplacementConfirmation): void {
       const captured = confirmations.get(token)
-      if (captured && agreementOrigin(origin) && same(origin, captured.origin)) confirmations.delete(token)
+      if (captured && agreementOrigin(origin) && sameJson(origin, captured.origin)) confirmations.delete(token)
     },
     async replace(origin: UiOrigin, token: FilterReplacementConfirmation): Promise<RecoveryTransactionResult> {
       const invalid = originRefusal(origin)
       if (invalid) return invalid
       const captured = confirmations.get(token)
-      if (!captured || !same(origin, captured.origin)) return unavailable("stale")
+      if (!captured || !sameJson(origin, captured.origin)) return unavailable("stale")
       confirmations.delete(token)
       try {
         const current = await stable()
         if (current.kind !== "observation") return current
-        if (captured.revision !== revision() || !same(current, captured.observation)) return unavailable("stale")
+        if (captured.revision !== revision() || !sameJson(current, captured.observation)) return unavailable("stale")
         const item = { sourceKey: captured.item.sourceKey, path: captured.item.path }
         if (!isJsonObject(current.retained.canonical)) return unavailable("inventory")
         const selected = replacement(recoveryRetained(current.checkpoint), current.retained.canonical, item)
