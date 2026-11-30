@@ -56,8 +56,7 @@
       <FeatureDetails {pageState} feature="shortcuts" variant="settings" />
       <div class="mt-3 flex flex-col gap-1">
         {#await keys.ready then}
-          <div class="flex items-center justify-between gap-3 text-[13.5px]"><span>{i18n.message("shortcuts_pickerKey")}</span>
-            <KeyRecorder controller={keys.recorder({ kind: "picker" })} text={keyText} title={i18n.message("shortcuts_pickerKey")} showTitle={false} targetName={() => i18n.message("shortcuts_pickerKey")} os={platform.os} {browser} /></div>
+          <KeyRecorder controller={keys.recorder({ kind: "picker" })} text={keyText} title={i18n.message("shortcuts_pickerKey")} showTitle targetName={() => i18n.message("shortcuts_pickerKey")} os={platform.os} {browser} />
         {/await}
         <OptionSwitch {pageState} field="shortcuts.feedback" checked={settings.shortcuts.feedback} label={i18n.message("set_feedback")} />
         <p class="text-muted-foreground text-[12.5px]">{i18n.message("shortcuts_whereKeysWork")}</p>

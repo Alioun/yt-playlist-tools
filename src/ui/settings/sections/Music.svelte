@@ -51,8 +51,7 @@
           <ul class="flex flex-col gap-1.5">
             {#each actions as action (action)}
               {@const title = action === "picker" ? i18n.message("musicButton_picker") : i18n.message(musicActionName[action])}
-              <li class="flex items-center justify-between gap-3 text-[13.5px]"><span>{title}</span>
-                <KeyRecorder controller={keys.recorder({ kind: "music", action })} text={keyText} {title} showTitle={false} targetName={() => title} os={platform.os} {browser} /></li>
+              <li><KeyRecorder controller={keys.recorder({ kind: "music", action })} text={keyText} {title} showTitle targetName={() => title} os={platform.os} {browser} /></li>
             {/each}
           </ul>
         {/await}
