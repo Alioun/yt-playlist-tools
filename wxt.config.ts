@@ -5,6 +5,7 @@ import { defineConfig } from "wxt"
 import { dropAutoImports } from "./build/auto-imports"
 import { keepActionTitle, perchlingManifest } from "./build/manifest"
 import { buildPagesApart, firstViewChunk } from "./build/extension-pages"
+import { mangleOwnerProperties } from "./build/owner-properties"
 import { createPageLink } from "./build/page-link"
 import packageJson from "./package.json"
 import { pageLinkEntries } from "./src/shared/features/registration"
@@ -44,6 +45,7 @@ export default defineConfig({
       link.hooks["vite:build:extendConfig"](entries, config)
       firstViewChunk(entries, config)
       dropAutoImports(config)
+      mangleOwnerProperties(entries, config)
     },
     "vite:devServer:extendConfig": dropAutoImports,
     "build:manifestGenerated": keepActionTitle

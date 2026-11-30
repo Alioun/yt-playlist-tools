@@ -57,3 +57,16 @@ bun tests/guards/import-cycles.ts
 An edge is a static import, a re-export, a side-effect import, an import-equals or a literal dynamic `import()` that names a file in `src/`, through a relative path or a `tsconfig.json` alias. `import type`, `export type` and an import or export whose specifiers are all marked `type` add no edge, and neither does an `import("…")` type. Svelte template expressions are not scanned.
 
 [`import-cycles.test.ts`](import-cycles.test.ts) fails on any runtime import cycle under `src/`, and its message lists the files of each cycle. Break one by moving the shared types, decoders or validators into a module that both sides can import.
+
+## The owner-property guard
+
+The background build shortens the property names in [`build/owner-properties.ts`](../../build/owner-properties.ts) the way the minifier shortens local names. A renamed property must never reach storage, a message or the page world, and code that spells it in full must not run beside the renamed code. [`owner-properties.test.ts`](owner-properties.test.ts) checks the production scripts with [`owner-properties.ts`](owner-properties.ts) and fails when:
+
+- a script outside `src/background/store/owner-*.ts` and `local-filter-writer.ts` contains a listed name as a word, comments included
+- an owner module spells a listed name as a string
+- an owner module reads a listed name from anything other than `owner`, `ownerState`, `owner.ownerState` or a command record under `commands`
+- an owner module destructures a listed name from anything other than `owner`
+- an owner module builds an object with a listed key, other than the `ownerState` initializer or the object a `createOwner…` function returns
+- no owner module uses a listed name any more
+
+The build adds the same word check for the bundled packages, which the guard does not read, and stops on a hit.
