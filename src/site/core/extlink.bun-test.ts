@@ -27,7 +27,8 @@ test("one page hello waits for trusted PageLink and ignores navigation and visib
     for (const type of ["pointerover", "focusin", "timeupdate", "keydown"]) document.dispatchEvent(new Event(type))
     await settle()
     expect(h.hellos).toHaveLength(1)
-    expect(h.network.trace().filter(event => event.event === "sent")).toHaveLength(1)
+    expect(h.lastViews).toEqual([{ signedIn: true, acct, site: "www", build }])
+    expect(h.network.trace().filter(event => event.event === "sent")).toHaveLength(2)
     stop()
   } finally { h.dispose() }
 })
@@ -131,6 +132,55 @@ test("a hello answered after a suspended background wakes still gives the page i
     expect(h.ext.view).toEqual(view)
     expect(h.hellos).toHaveLength(1)
   } finally { h.dispose() }
+})
+
+test("the last view starts the page while the hello waits, and the hello's answer replaces it", async () => {
+  const answer = deferred<FixtureView | null>()
+  const account = { signedIn: true, acct: expectedKey(rawIdentity) } as const
+  const h = extlinkHarness({ hello: () => answer.promise, lastView: async () => fixtureView(account, 1) })
+  try {
+    await h.page.link.hello
+    await settle()
+    expect(h.ext.view).toEqual(fixtureView(account, 1))
+    answer.resolve(fixtureView(account, 2))
+    await settle()
+    expect(h.ext.view).toEqual(fixtureView(account, 2))
+  } finally { h.dispose() }
+})
+
+test("a hello answered with no view withdraws the last view, and a hello that never answers keeps it", async () => {
+  const account = { signedIn: true, acct: expectedKey(rawIdentity) } as const
+  for (const mode of ["null", "timeout"] as const) {
+    const answer = deferred<FixtureView | null>()
+    const h = extlinkHarness({ hello: () => answer.promise, lastView: async () => fixtureView(account, 1) })
+    try {
+      await h.page.link.hello
+      await settle()
+      if (mode === "null") answer.resolve(null)
+      else h.page.clock.advance(helloTimeoutMs)
+      await settle()
+      expect(h.ext.view).toEqual(mode === "null" ? null : fixtureView(account, 1))
+    } finally { h.dispose() }
+  }
+})
+
+test("a last view arriving after the hello's answer or a push is ignored", async () => {
+  const account = { signedIn: true, acct: expectedKey(rawIdentity) } as const
+  for (const mode of ["answered", "pushed"] as const) {
+    const last = deferred<FixtureView | null>()
+    const answer = deferred<FixtureView | null>()
+    const h = extlinkHarness({ hello: () => answer.promise, lastView: () => last.promise })
+    try {
+      await h.page.link.hello
+      await settle()
+      if (mode === "answered") answer.resolve(fixtureView(account, 2))
+      else expect(await h.view(fixtureView(account, 2))).toEqual({ kind: "answered", result: null })
+      await settle()
+      last.resolve(fixtureView(account, 1))
+      await settle()
+      expect(h.ext.view).toEqual(fixtureView(account, 2))
+    } finally { h.dispose() }
+  }
 })
 
 test("a hello timeout and disposal never retry or publish a later answer", async () => {

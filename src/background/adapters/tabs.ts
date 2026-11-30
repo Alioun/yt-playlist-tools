@@ -3,17 +3,21 @@ import {
   isTabPing,
   tabHelloMessages,
   tabJobMessages,
+  tabLastViewMessages,
   tabMessages,
   tabPingMessages,
   type TabHello,
   type TabHelloMessages,
   type TabJobMessages,
+  type TabLastViewMessages,
   type TabMessages,
   type TabPingMessages,
   type TabPing,
   type TabViewScope
 } from "../../shared/contracts/tabs"
 import type { Job, JobInvocation, JobResult } from "../../shared/contracts/jobs"
+import { isTabView, type TabView } from "../../shared/contracts/tab-view"
+import { recallLastView, type LastViewArea } from "../tab-view/last-view"
 import { createRpc, createRpcCaller, type Deadline, type RpcOutcome } from "../../shared/rpc/rpc"
 import { authenticateTab, runtimeTransport, tabTarget, type RuntimePort, type TabsPort } from "./runtime"
 import { resolveSenderOrigin, type NativeSender, type SenderOriginPorts } from "./sender-origin"
@@ -228,4 +232,28 @@ export function createBrowserTabs(browser: TabsBrowser, options: { readonly buil
     return stop
   }
   return { port, requester, bindHello, dispose: port.dispose }
+}
+
+/**
+ * Answers `tab.lastView` from session storage. It listens on the native runtime, outside the gate that holds every other
+ * message until the store is ready, so it joins the first turn. A private tab gets no last view.
+ */
+export function bindLastView(
+  browser: SenderOriginPorts & { readonly runtime: RuntimePort },
+  options: { readonly build: BuildId; readonly deadline: Deadline; readonly area: Pick<LastViewArea, "get"> }
+): () => void {
+  const rpc = createRpc<TabLastViewMessages<TabView>, NativeSender>(runtimeTransport(browser.runtime), { build: options.build, deadline: options.deadline, contract: tabLastViewMessages(isTabView) })
+  const unbind = rpc.handle({
+    authenticate: authenticateTab(browser),
+    handlers: {
+      async "tab.lastView"(ping, context) {
+        if (ping.site !== context.site || ping.build !== options.build || context.origin.incognito) return null
+        return recallLastView(options.area, ping)
+      }
+    }
+  })
+  return () => {
+    unbind()
+    rpc.dispose()
+  }
 }

@@ -2,7 +2,8 @@ import { openFirstRun, openNoteTab, releaseBrowserMenu, type NativeBrowser } fro
 import { openUpgradeNote } from "./compose/note-opener"
 import { timerDeadline } from "./adapters/runtime"
 import { createRuntimeGate } from "./adapters/runtime-gate"
-import { createBrowserTabs } from "./adapters/tabs"
+import { bindLastView, createBrowserTabs } from "./adapters/tabs"
+import { createLastViews } from "./tab-view/last-view"
 import { createClearAllTeardown } from "./adapters/store-lifecycle"
 import { composeRegistrar, registrarOwner } from "./compose/registrar"
 import { composeHeldRoutes, composeServices, type Services } from "./compose/services"
@@ -21,6 +22,16 @@ export type Background = { readonly lifecycle: StoreLifecycle; readonly ready: P
 
 export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiagnostics): Background {
   const gate = createRuntimeGate(native.runtime)
+  // A page's hello waits behind the gate while the store's IndexedDB opens, which took 0.8 to 4.4 s after a wake in
+  // Firefox. Its last view answers from session storage in the meantime, so the page's features start at once.
+  const lastViews = createLastViews(native.storage.session)
+  const unbindLastView = bindLastView(
+    {
+      ...native,
+      runtime: { sendMessage: message => native.runtime.sendMessage(message), onMessage: native.runtime.onMessage, id: native.runtime.id, getURL: path => native.runtime.getURL(path as never) }
+    },
+    { build: platform.build, deadline: timerDeadline, area: native.storage.session }
+  )
   native.runtime.onInstalled.addListener(details => {
     if (details.reason === "install") void openFirstRun(native)
   })
@@ -133,6 +144,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       registrar: current.registrar,
       consented,
       menuClicksHeard,
+      lastViews,
       sites,
       lifecycle: routed
     })
@@ -146,6 +158,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
   }
   // Every lifecycle event means the owner the routes and services use is gone.
   lifecycle.subscribe(() => {
+    void lastViews.forget()
     stopOwner()
     services?.dispose()
     services = undefined
@@ -167,6 +180,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
     lifecycle,
     ready,
     async dispose() {
+      unbindLastView()
       stopOwner()
       services?.dispose()
       held?.dispose()

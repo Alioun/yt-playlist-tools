@@ -17,3 +17,9 @@ AddFlow emits `PrivateSkipChange` only after a successful fresh session read, cu
 Direct sync receive and Setup tombstone cleanup remain separate incomplete work. Join tombstones already use the completed-effect hooks. Private skip authoring does not complete ARC-MSG-13 or 2.0.
 
 The fixture README lists future gates, complete EOF expectations, intended-line type probes and mutation proposals. The exact917 installation retains accepted verification repairs and native starting-owner paths. No runtime lease was granted to this unit. Historical Monitor child-wait limitations, privacy approval, native guarantees, rendering, axe, picker decisions and activation remain held.
+
+## Last views
+
+Firefox keeps `storage.local` in IndexedDB. After its background slept, opening IndexedDB took 0.8 to 4.4 s while a YouTube page loaded, and the gate holds every message until then. `createLastViews(area)` therefore keeps, in `storage.session`, the last view produced for a normal tab, one per site and account under `view:<site>:<account>`, without its due notices. `bindLastView` answers a page's `tab.lastView` from that copy, on the native runtime and outside the gate, so the page's features start within milliseconds of a wake.
+
+Every owner view change, Monitor view change and lifecycle event removes the copies. A view whose production overlapped such a change is not kept. Private tabs keep and get none. Session storage ends with the browser session and with Clear all data.

@@ -1,7 +1,7 @@
 import type { AccountData, Job } from "../../shared/contracts/jobs"
 import {
-  sameTabAccount, tabHelloMessages, tabJobReceiverMessages, tabMessages,
-  type TabHelloMessages, type TabJobMessages, type TabMessages, type TabViewScope
+  sameTabAccount, tabHelloMessages, tabJobReceiverMessages, tabLastViewMessages, tabMessages,
+  type TabHelloMessages, type TabJobMessages, type TabLastViewMessages, type TabMessages, type TabViewScope
 } from "../../shared/contracts/tabs"
 import type { BuildId, Site } from "../../shared/contracts/vocabulary"
 import { createRpc, createRpcCaller, type Deadline } from "../../shared/rpc/rpc"
@@ -45,7 +45,9 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
   function isView(value: unknown): value is View {
     try { return options.isView(value) } catch { return false }
   }
-  const hello = createRpcCaller<TabHelloMessages<View>>(runtime.transport, { build, deadline, contract: tabHelloMessages(isView) })
+  const hello = createRpcCaller<TabHelloMessages<View> & TabLastViewMessages<View>>(runtime.transport, {
+    build, deadline, contract: { ...tabHelloMessages(isView), ...tabLastViewMessages(isView) }
+  })
   type Incoming = TabMessages<View> & TabJobMessages<Job>
   const incoming = createRpc<Incoming, Sender>(runtime.transport, {
     build, deadline, contract: { ...tabMessages(isView), ...tabJobReceiverMessages() }
@@ -135,13 +137,21 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
     const trusted = page.state
     if (trusted.kind !== "ready" || !sameTabAccount(answer.snapshot, trusted.snapshot)) return
     const ticket = epoch
+    // The last view starts the features while a woken background still opens its store. The hello's answer replaces it.
+    let answered = false, recalled = false
+    void hello.call("tab.lastView", { ...account(), site, build }).then(last => {
+      if (answered || !live() || epoch !== ticket || pushed !== 0) return
+      if (last.kind === "answered" && last.result !== null) recalled = apply(last.result)
+    }, () => {})
     const response = await hello.call("tab.hello", {
       ...account(), site, build,
       hidden: answer.snapshot.startedHidden && hiddenAtStart,
       fresh: answer.snapshot.navType === "navigate"
     })
+    answered = true
     if (!live() || epoch !== ticket || pushed !== 0) return
     if (response.kind === "answered" && response.result !== null) apply(response.result)
+    else if (response.kind === "answered" && recalled) publish(null)
   }).catch(() => { stop("page") })
 
   function result(): ExtLink<View> {

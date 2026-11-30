@@ -24,6 +24,7 @@ import type { SiteDiagnostics } from "../monitor/ports"
 import type { TabContext, TabLookup } from "../tabs/ports"
 import type { StartingOwner, StoreLifecycle } from "../store/store-lifecycle"
 import { createTabViewProducer, enabledTabFeatures } from "../tab-view/producer"
+import type { LastViews } from "../tab-view/last-view"
 import { decodeSettings } from "../../shared/model/decodeSettings"
 import { createViewPublication } from "../tab-view/publication"
 import { createTabs } from "../tabs/tabs"
@@ -121,6 +122,7 @@ export function composeServices(deps: {
   readonly registrar: Registrar
   readonly consented: () => boolean
   readonly menuClicksHeard: boolean
+  readonly lastViews: LastViews
   /** Each site's shipped routes and diagnostics vocabulary, from the page halves (HEALTH-01). */
   readonly sites?: SiteDiagnostics
 }): Services {
@@ -238,7 +240,10 @@ export function composeServices(deps: {
     i18n: siteI18n,
     flash: (tabId, ok, title) => badge.flash(tabId, ok, title)
   })
-  const producer = createTabViewProducer({ owner, addFlow: actions.flow, statuses: monitor.statusProducer, notices: monitor.noticeProducer, build })
+  const produced = createTabViewProducer({ owner, addFlow: actions.flow, statuses: monitor.statusProducer, notices: monitor.noticeProducer, build })
+  const producer = deps.lastViews.remember(produced)
+  const forget = () => void deps.lastViews.forget()
+  const stopForgetting = [owner.subscribeView(forget), monitor.subscribeView(forget)]
   // A hello starts a page load, since each site core says hello once.
   // A new page load whose probe passed clears its tab's earlier breakage, but only a tab with evidence costs a write (HEALTH-12).
   async function pageLoaded(context: TabContext) {
@@ -387,7 +392,8 @@ export function composeServices(deps: {
         () => publication.dispose(),
         () => monitor.dispose(),
         unbindHello,
-        () => producer.dispose(),
+        ...stopForgetting,
+        () => produced.dispose(),
         () => tabs.dispose(),
         () => browserTabs.dispose()
       ]) {

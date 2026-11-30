@@ -59,15 +59,15 @@
     },
     {
       "row": "www/core",
-      "kb": 29.28,
+      "kb": 29.4,
       "since": "2026-11-22",
-      "why": "The shared site core validates picker membership and timestamped health reports, delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. The membership messages carry the YouTube Music picker's second read, which asks a YouTube tab for check marks."
+      "why": "The shared site core validates picker membership and timestamped health reports, delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. The membership messages carry the YouTube Music picker's second read, which asks a YouTube tab for check marks. It also asks the background for the last view it kept, so the features start while a woken background still opens its store."
     },
     {
       "row": "music/core",
-      "kb": 29.76,
+      "kb": 29.9,
       "since": "2026-11-22",
-      "why": "The Music picker asks the background for membership so the fallback uses a tab with the same account and privacy mode. It asks in two parts, so the rows show before the YouTube tab answers. The core delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again."
+      "why": "The Music picker asks the background for membership so the fallback uses a tab with the same account and privacy mode. It asks in two parts, so the rows show before the YouTube tab answers. The core delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. It also asks the background for the last view it kept, so the features start while a woken background still opens its store."
     },
     {
       "row": "popup/www/js",

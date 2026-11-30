@@ -49,6 +49,16 @@ export const helloTimeoutMs = 30_000
 export function tabHelloMessages<View extends TabViewScope>(isView: (value: unknown) => value is View) {
   return { "tab.hello": { payload: isTabHello, result: (v: unknown): v is View | null => v === null || isView(v), timeoutMs: helloTimeoutMs } }
 }
+/**
+ * The view the background last sent to a normal tab of this site and account. Its answer comes from session storage,
+ * outside the gate that holds the hello, so a page starts its features without waiting for the store.
+ */
+export type TabLastViewMessages<View extends TabViewScope> = {
+  "tab.lastView": { payload: TabPing; result: View | null }
+}
+export function tabLastViewMessages<View extends TabViewScope>(isView: (value: unknown) => value is View) {
+  return { "tab.lastView": { payload: isTabPing, result: (v: unknown): v is View | null => v === null || isView(v), timeoutMs: 2_000 } }
+}
 export function tabJobMessages<J extends Job>(invocation: JobInvocation<J>, timeoutMs: number) {
   return {
     "bg.job": {

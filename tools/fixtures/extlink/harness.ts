@@ -6,11 +6,14 @@ import type { AccountData, Job, JobInvocation } from "../../../src/shared/contra
 import {
   tabHelloMessages,
   tabJobMessages,
+  tabLastViewMessages,
   tabMessages,
   tabPingMessages,
   type TabHello,
+  type TabPing,
   type TabHelloMessages,
   type TabJobMessages,
+  type TabLastViewMessages,
   type TabMessages,
   type TabPingMessages,
   type TabViewScope
@@ -54,6 +57,8 @@ export function extlinkHarness(
     readonly hiddenAtStart?: boolean
     readonly delivery?: "immediate" | "queued"
     readonly hello?: (hello: TabHello) => Promise<FixtureView | null>
+    /** The background's session copy of the last view. Without one the page hears none. */
+    readonly lastView?: (ping: TabPing) => Promise<FixtureView | null>
     readonly isView?: (value: unknown) => value is FixtureView
   } = {}
 ) {
@@ -64,10 +69,11 @@ export function extlinkHarness(
   let identity: string | undefined = extensionId
   let throws = false
   const hellos: TabHello[] = []
-  const hello = createRpc<TabHelloMessages<FixtureView>, FixtureSender>(background, {
+  const lastViews: TabPing[] = []
+  const hello = createRpc<TabHelloMessages<FixtureView> & TabLastViewMessages<FixtureView>, FixtureSender>(background, {
     build,
     deadline: page.clock.after.bind(page.clock),
-    contract: tabHelloMessages(isFixtureView)
+    contract: { ...tabHelloMessages(isFixtureView), ...tabLastViewMessages(isFixtureView) }
   })
   hello.handle({
     authenticate: ({ sender }) => (sender.id === extensionId ? { kind: "accepted", context: null } : { kind: "rejected" }),
@@ -75,6 +81,10 @@ export function extlinkHarness(
       "tab.hello": value => {
         hellos.push(value)
         return options.hello ? options.hello(value) : fixtureView(value)
+      },
+      "tab.lastView": value => {
+        lastViews.push(value)
+        return options.lastView ? options.lastView(value) : null
       }
     }
   })
@@ -126,6 +136,7 @@ export function extlinkHarness(
     background,
     ext,
     hellos,
+    lastViews,
     ping,
     view,
     run,
