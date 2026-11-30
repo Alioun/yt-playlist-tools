@@ -181,6 +181,23 @@ test("a claim that skipped the deleted 1.x shortcut says it checked the choices 
   expect(await screen.findByText("Perchling checked your choices from 1.x for Alex Morgan. Your 1.x shortcut was deleted, so Perchling left it out.", {}, { timeout: 5000 })).toBeTruthy()
 })
 
+test("a claim that kept the account's own shortcut target says so (REL-MIG-37)", async () => {
+  await agreeThen([], {
+    records: claimedRecords,
+    respond: { "ui.claimSeen": () => ({ kind: "noted" }) },
+    after: {
+      device: { ...agreedDevice, claimNotice: { acct, dropped: 0, claim: { autoAddAdded: 1, filtersAdded: 0, shortcut: { kind: "skipped", reason: "target-filled" }, playlists: ["PLideas"] } } }
+    }
+  })
+  expect(
+    await screen.findByText(
+      "Perchling checked your choices from 1.x for Alex Morgan. Your shortcut already saved to another playlist on this account, so Perchling kept that one.",
+      {},
+      { timeout: 5000 }
+    )
+  ).toBeTruthy()
+})
+
 test("a claim notice from before the note named playlists still says the choices are set up, without titles", async () => {
   await agreeThen([], {
     records: claimedRecords,

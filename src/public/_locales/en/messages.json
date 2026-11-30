@@ -4603,6 +4603,9 @@
   "note_outcome_shortcutUnknown": {
     "message": "Perchling couldn't identify your original 1.x shortcut, so it left it out."
   },
+  "note_outcome_shortcutKept": {
+    "message": "Your shortcut already saved to another playlist on this account, so Perchling kept that one."
+  },
   "note_outcome_dropped_one": {
     "message": "Perchling left out $COUNT$ of them, because it wasn't on this account.",
     "placeholders": {

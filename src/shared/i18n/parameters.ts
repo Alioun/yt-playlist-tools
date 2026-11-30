@@ -751,6 +751,7 @@ export type MessageParameters = {
   "note_outcome_checked": readonly ["account"]
   "note_outcome_shortcutDeleted": readonly []
   "note_outcome_shortcutUnknown": readonly []
+  "note_outcome_shortcutKept": readonly []
   "note_outcome_dropped_one": readonly ["count"]
   "note_outcome_dropped_other": readonly ["count"]
   "note_outcome_signedOut": readonly []
