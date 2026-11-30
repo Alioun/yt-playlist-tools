@@ -278,8 +278,8 @@ test("non-owning Settings execution preserves raw records and confirms exact loc
   expect((await executionAcceptance(executeSharedSetting, { device: decodeDevice, sync: decodeSyncState })).checks).toBeGreaterThan(40)
 })
 
-test("a shared Settings edit keeps stored shortcut rows exactly, untrimmed labels and row extensions included", async () => {
-  const row = { id: "save01", key: null, label: "  Padded shortcut  ", watchLaterOnEveryAccount: false, futureRow: ["keep"] }
+test("a shared Settings edit stores shortcut labels trimmed and cut to 40 characters, keeping row extensions", async () => {
+  const row = { id: "save01", key: null, label: `  ${"x".repeat(45)}  `, watchLaterOnEveryAccount: false, futureRow: ["keep"] }
   const settings = structuredClone(optionInitial["doc:settings"]) as JsonObject & { data: { shortcuts: { list: unknown[] } } }
   settings.data.shortcuts.list = [row]
   let records: Record<string, unknown> = { ...structuredClone(optionInitial), "doc:settings": settings }
@@ -307,5 +307,5 @@ test("a shared Settings edit keeps stored shortcut rows exactly, untrimmed label
     { kind: "theme", value: "dark" }
   )
   expect(answer).toEqual({ kind: "committed" })
-  expect(records["doc:settings"]).toMatchObject({ gen: "executor-1", data: { theme: "dark", shortcuts: { list: [row] } } })
+  expect(records["doc:settings"]).toMatchObject({ gen: "executor-1", data: { theme: "dark", shortcuts: { list: [{ ...row, label: "x".repeat(40) }] } } })
 })

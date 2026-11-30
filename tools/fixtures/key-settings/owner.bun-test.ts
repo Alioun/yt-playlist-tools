@@ -279,7 +279,7 @@ for (const route of routes) {
     }
   })
 
-  test(`${route} unrelated untrimmed row and key extensions survive a field edit`, async () => {
+  test(`${route} a field edit stores an unrelated row's label trimmed and keeps row and key extensions`, async () => {
     const initial = seed(),
       settings = object(object(initial["doc:settings"]).data)
     const row = object((object(settings.shortcuts).list as unknown[])[0])
@@ -288,7 +288,7 @@ for (const route of routes) {
     try {
       await w.owner.ready()
       await w.assign({ kind: "undo" }, chord("z"))
-      expect(w.settings().shortcuts.list[0]).toEqual<unknown>(row)
+      expect(w.settings().shortcuts.list[0]).toEqual<unknown>({ ...row, label: "Leave me alone" })
       const stale = { kind: "key", target: { kind: "undo" }, expected: null, key: chord("x"), confirmation: { kind: "none" } } as const
       const before = w.h.records()
       expect(await w.change(stale)).toEqual({ kind: "refused", reason: "stale" })
