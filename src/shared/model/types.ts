@@ -130,6 +130,8 @@ export type ClaimNoticeDetails = {
   autoAddAdded: number
   filtersAdded: number
   shortcut: ClaimShortcutOutcome
+  /** The playlists this claim set up, auto-add's first, so the upgrade note can name them (REL-CON-10). Older notices lack it. */
+  playlists?: string[]
 }
 export type ClaimNotice = { acct: string; dropped: number; claim?: ClaimNoticeDetails }
 

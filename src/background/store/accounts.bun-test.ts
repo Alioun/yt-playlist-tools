@@ -499,7 +499,7 @@ describe("bulk unclaimed choices", () => {
     const before = JSON.stringify(input)
     expect<unknown>(operations.mergeUnclaimedChoices(input)).toEqual({
       kind: "matched",
-      notice: { acct, dropped: 1, claim: { autoAddAdded: 1, filtersAdded: 1, shortcut: { kind: "filled", shortcut: keep } } },
+      notice: { acct, dropped: 1, claim: { autoAddAdded: 1, filtersAdded: 1, shortcut: { kind: "filled", shortcut: keep }, playlists: [two] } },
       account: {
         kind: "retain",
         setup: {
@@ -540,7 +540,7 @@ describe("bulk unclaimed choices", () => {
     })
     expect(result).toEqual({
       kind: "matched",
-      notice: { acct, dropped: 1, claim: { autoAddAdded: 0, filtersAdded: 0, shortcut: outcome } },
+      notice: { acct, dropped: 1, claim: { autoAddAdded: 0, filtersAdded: 0, shortcut: outcome, playlists: [] } },
       account: { kind: "retain", setup: { kind: "unchanged" }, filtersToAdd: [] }
     })
   })
@@ -549,7 +549,7 @@ describe("bulk unclaimed choices", () => {
     const result = operations.mergeUnclaimedChoices({ ...base, unclaimed })
     expect(result.kind).toBe("matched")
     if (result.kind !== "matched") throw new Error("Expected match")
-    expect(result.notice).toEqual({ acct, dropped: 1, claim: { autoAddAdded: 2, filtersAdded: 2, shortcut: { kind: "skipped", reason } } })
+    expect(result.notice).toEqual({ acct, dropped: 1, claim: { autoAddAdded: 2, filtersAdded: 2, shortcut: { kind: "skipped", reason }, playlists: [one, two] } })
     expect(result.account.kind).toBe("retain")
     if (result.account.kind === "retain" && result.account.setup.kind === "save") expect(result.account.setup.data.targets).toEqual({})
   })
@@ -572,14 +572,14 @@ describe("bulk unclaimed choices", () => {
   test("filter-only match creates a retained setup; skipped-only match does not", () => {
     expect(operations.mergeUnclaimedChoices({ ...base, unclaimed: { ...carried, autoAdd: [], shortcutPlaylist: null, filters: { [two]: offFilter } } })).toEqual({
       kind: "matched",
-      notice: { acct, dropped: 0, claim: { autoAddAdded: 0, filtersAdded: 1, shortcut: { kind: "not-carried" } } },
+      notice: { acct, dropped: 0, claim: { autoAddAdded: 0, filtersAdded: 1, shortcut: { kind: "not-carried" }, playlists: [] } },
       account: { kind: "retain", setup: { kind: "save", data: defaultSetup() }, filtersToAdd: [{ playlist: two, data: offFilter }] }
     })
     const unclaimed = { ...carried, autoAdd: [], shortcutPlaylist: two, originalShortcutId: "gone01", filters: {} }
     expect(operations.mergeUnclaimedChoices({ ...base, unclaimed })).toEqual({
       kind: "matched",
       account: { kind: "empty-absent" },
-      notice: { acct, dropped: 0, claim: { autoAddAdded: 0, filtersAdded: 0, shortcut: { kind: "skipped", reason: "deleted-original" } } }
+      notice: { acct, dropped: 0, claim: { autoAddAdded: 0, filtersAdded: 0, shortcut: { kind: "skipped", reason: "deleted-original" }, playlists: [] } }
     })
     const removed = operations.mergeUnclaimedChoices({ ...base, unclaimed, current: present({ ...defaultSetup(), marks: { WL: "full" } }) })
     expect(removed.kind === "matched" && removed.account).toEqual({ kind: "remove", removal: removal(acct) })
@@ -588,7 +588,7 @@ describe("bulk unclaimed choices", () => {
     const currentSetup = { ...defaultSetup(), autoAdd: [{ pl: one, takes: "videos" as const }], targets: { gone01: orphan }, marks: { [orphan]: "missing" as const } }
     expect(operations.mergeUnclaimedChoices({ ...base, unclaimed: { ...carried, autoAdd: [one], shortcutPlaylist: null, filters: {} }, current: present(currentSetup) })).toEqual({
       kind: "matched",
-      notice: { acct, dropped: 0, claim: { autoAddAdded: 0, filtersAdded: 0, shortcut: { kind: "not-carried" } } },
+      notice: { acct, dropped: 0, claim: { autoAddAdded: 0, filtersAdded: 0, shortcut: { kind: "not-carried" }, playlists: [] } },
       account: { kind: "retain", setup: { kind: "unchanged" }, filtersToAdd: [] }
     })
   })

@@ -212,13 +212,14 @@ export function mergeUnclaimedChoices(input: {
   const current = input.current.kind === "present" ? input.current.bodies : undefined
   const setup = current ? decodeSetup(current.setup) : defaultSetup()
   const selected = new Set(setup.autoAdd.map(entry => entry.pl))
-  let autoAddAdded = 0
+  const claimed: string[] = []
   for (const playlist of source.autoAdd) {
     if (!owned(playlist) || selected.has(playlist)) continue
     setup.autoAdd.push({ pl: playlist, takes: "videos" })
     selected.add(playlist)
-    autoAddAdded++
+    claimed.push(playlist)
   }
+  const autoAddAdded = claimed.length
   const filtersToAdd: { playlist: PlaylistId; data: Filter }[] = []
   for (const [playlist, data] of Object.entries(source.filters)) {
     if (isPlaylistId(playlist) && owned(playlist) && !Object.hasOwn(current?.filters ?? {}, playlist)) {
@@ -241,11 +242,12 @@ export function mergeUnclaimedChoices(input: {
       writable: true
     })
     shortcut = { kind: "filled", shortcut: source.originalShortcutId }
+    if (!claimed.includes(source.shortcutPlaylist)) claimed.push(source.shortcutPlaylist)
   }
   const notice: ClaimMergeNotice = {
     acct: input.acct,
     dropped: [...sources].filter(playlist => !owned(playlist)).length,
-    claim: { autoAddAdded, filtersAdded: filtersToAdd.length, shortcut }
+    claim: { autoAddAdded, filtersAdded: filtersToAdd.length, shortcut, playlists: claimed }
   }
   const shortcutIds = new Set(input.settings.shortcuts.list.map(row => row.id))
   const liveTargets = Object.fromEntries(Object.entries(setup.targets).filter(([id]) => shortcutIds.has(id)))

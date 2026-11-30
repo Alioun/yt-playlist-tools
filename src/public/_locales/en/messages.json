@@ -4581,6 +4581,14 @@
       }
     }
   },
+  "note_outcome_claimedUntitled": {
+    "message": "Your auto-add playlists and shortcut from 1.x are now set up for $ACCOUNT$.",
+    "placeholders": {
+      "account": {
+        "content": "$1"
+      }
+    }
+  },
   "note_outcome_checked": {
     "message": "Perchling checked your choices from 1.x for $ACCOUNT$.",
     "placeholders": {

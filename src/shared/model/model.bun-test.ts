@@ -695,6 +695,12 @@ describe("stored claim compatibility", () => {
     for (const autoAddAdded of [-1, 1.5, "1", null]) {
       expect(() => decodeDevice({ id: "fixture", claimNotice: { ...old, claim: { autoAddAdded, filtersAdded: 0, shortcut: { kind: "not-carried" } } } })).toThrow(DecodeError)
     }
+    // The playlists a claim set up, for the upgrade note's titles (REL-CON-10).
+    const named = { ...old, claim: { autoAddAdded: 1, filtersAdded: 0, shortcut: { kind: "not-carried" as const }, playlists: ["PLideas"] } }
+    expect(decodeDevice({ id: "fixture", claimNotice: named }).claimNotice).toEqual(named)
+    for (const playlists of [["not a playlist"], "PLideas", [null]]) {
+      expect(() => decodeDevice({ id: "fixture", claimNotice: { ...named, claim: { ...named.claim, playlists } } })).toThrow(DecodeError)
+    }
   })
 })
 

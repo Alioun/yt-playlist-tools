@@ -747,6 +747,7 @@ export type MessageParameters = {
   "held_done_on": readonly []
   "held_done_held": readonly []
   "note_outcome_claimed": readonly ["account", "titles"]
+  "note_outcome_claimedUntitled": readonly ["account"]
   "note_outcome_checked": readonly ["account"]
   "note_outcome_shortcutDeleted": readonly []
   "note_outcome_shortcutUnknown": readonly []
@@ -1602,6 +1603,7 @@ export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: Me
   "held_paused_one": ["count"],
   "held_paused_other": ["count"],
   "note_outcome_claimed": ["account", "titles"],
+  "note_outcome_claimedUntitled": ["account"],
   "note_outcome_checked": ["account"],
   "note_outcome_dropped_one": ["count"],
   "note_outcome_dropped_other": ["count"],
