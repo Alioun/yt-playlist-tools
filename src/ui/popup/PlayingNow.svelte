@@ -56,8 +56,8 @@
       {#if playing.song.artwork}<img src={playing.song.artwork} alt="" class="size-12 shrink-0 rounded-md object-cover" />{/if}
       <div class="min-w-0 flex-1">
         <p class="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{i18n.message("playing_title")}</p>
-        <p class="truncate text-[13.5px] font-medium">{playing.song.title}</p>
-        <p class="text-muted-foreground truncate text-[12px]">{playing.song.artist}</p>
+        <p class="truncate text-[13.5px] font-medium" title={playing.song.title}>{playing.song.title}</p>
+        <p class="text-muted-foreground truncate text-[12px]" title={playing.song.artist}>{playing.song.artist}</p>
       </div>
       <span class="flex shrink-0">
         {#if target && title}

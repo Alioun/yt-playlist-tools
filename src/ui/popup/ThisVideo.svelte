@@ -85,7 +85,7 @@
 {#if tab === null || shown}
 <section class="bg-card min-h-[86px] rounded-xl border p-3" aria-label={i18n.message("thisVideo_heading")} data-this-video>
   {#if shown}
-    <p class="truncate text-[13px]"><span class="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{i18n.message("thisVideo_heading")}</span>
+    <p class="truncate text-[13px]" title={shown.video.title || undefined}><span class="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">{i18n.message("thisVideo_heading")}</span>
       {#if shown.video.title}<span class="text-muted-foreground">{" · "}</span><span class="font-medium">{shown.video.title}</span>{/if}</p>
     <p class="mt-1 text-[12.5px]" role="status">{line}
       {#if shown.video.state.kind === "paused"}<Button variant="link" size="sm" disabled={busy} onclick={resume}>{i18n.message("pop_resume")}</Button>{/if}
@@ -110,7 +110,7 @@
       <div class="mt-2 flex flex-col gap-2 text-[12.5px]" data-this-video-details>
         <ul class="flex flex-col gap-1">
           {#each shown.video.playlists as row (row.pl)}
-            <li class="flex justify-between gap-2"><span class="truncate">{name(row.pl)}</span><span class="text-muted-foreground shrink-0">{outcome(row)}</span></li>
+            <li class="flex justify-between gap-2"><span class="truncate" title={name(row.pl)}>{name(row.pl)}</span><span class="text-muted-foreground shrink-0">{outcome(row)}</span></li>
           {/each}
         </ul>
         {#if shown.video.playlists.length}
@@ -123,7 +123,7 @@
             {#each shown.video.playlists as row (row.pl)}
               {@const controls = channelControls(entry?.filters.get(row.pl), found?.id ?? (lookingUp ? "looking-up" : "unknown"))}
               <div class="flex flex-wrap items-center gap-1.5" data-channel-row={row.pl}>
-                <span class="min-w-0 flex-1 truncate">{name(row.pl)}</span>
+                <span class="min-w-0 flex-1 truncate" title={name(row.pl)}>{name(row.pl)}</span>
                 {#each controls as control (control.mode)}
                   <Button size="sm" variant={control.state === "listed" ? "default" : "outline"} disabled={busy || !("send" in control)} aria-pressed={control.state === "listed"}
                     title={control.state === "greyed" ? i18n.message(control.mode === "allow" ? "channelFilter_usesDeny" : "channelFilter_usesAllow", { playlist: name(row.pl) }) : undefined}

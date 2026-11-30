@@ -95,7 +95,7 @@
               {#if ticked}<Glyph name="check" class="size-3" strokeWidth={3} />{/if}
             </span>
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-sm font-medium">{title}</span>
+              <span class="block truncate text-sm font-medium" title={title}>{title}</span>
               <span id="{uid}-{row.id}-line" class="text-muted-foreground block truncate text-[12px]">
                 {#if row.busy}{text.label("busy")}{:else if ticked && row.mark}{text.label(row.mark === "missing" ? "missing" : "full")}{:else if ticked}{summary(row.id)}{/if}
               </span>

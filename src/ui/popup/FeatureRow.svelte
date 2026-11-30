@@ -43,7 +43,7 @@
       {:else}
         <span class="block text-[13.5px] font-medium">{name}</span>
       {/if}
-      {#if summary}<p class="text-muted-foreground truncate text-[12px]">{summary}</p>{/if}
+      {#if summary}<p class="text-muted-foreground truncate text-[12px]" title={summary}>{summary}</p>{/if}
       {#if held}<p class="text-warning text-[12px]"><span id="{uid}-held">{held}</span>{#if heldAction} {@render heldAction()}{/if}</p>{/if}
       {#if line}<p class={clsx("text-[12px]", lineTone === "warning" ? "text-warning" : lineTone === "destructive" ? "text-destructive" : "text-muted-foreground")} role="status">{line}{#if lineAction} {@render lineAction()}{/if}</p>{/if}
     </div>

@@ -151,7 +151,8 @@ test("after consent the YouTube tab lists the eight rows in order, with summarie
     "Save from the browser's menu",
     "Gather tabs"
   ])
-  expect(screen.getByText("One click saves to Later")).toBeTruthy()
+  // A summary is cut to one line, so its tooltip carries it whole (UI-RULE-43).
+  expect(screen.getByText("One click saves to Later")).toHaveAttribute("title", "One click saves to Later")
   expect(screen.getByText("Ann")).toBeTruthy()
   await userEvent.click(screen.getByRole("switch", { name: "Watch-page button" }))
   expect(sent).toEqual([{ kind: "feature", feature: "watch-button", value: true }])
