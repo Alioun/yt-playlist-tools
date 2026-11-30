@@ -18,6 +18,14 @@
   const purpose = untrack((): PickerPurpose => picker?.mode === "many" ? { kind: "many" } : picker?.mode === "choose" ? { kind: "quickSave" } : { kind: "save" })
   const sourceFactory = () => choiceSource("chooser", markSrc).source
 
+  // Keep the host's other parameters, such as the review fixture's view=picker.
+  function scenarioHref(name: Scenario): string {
+    const params = new URLSearchParams(location.search)
+    params.set("scenario", name)
+    params.set("theme", document.documentElement.classList.contains("dark") ? "dark" : "light")
+    return `?${params}`
+  }
+
   function outcome(event: PickerEvent) {
     latest = JSON.stringify(event, (key, value: unknown) => key === "undo" ? "synthetic callable" : value)
   }
@@ -28,7 +36,7 @@
   <header class="fixture-heading"><img src={markSrc} alt="" /><h1>Synthetic picker fixture</h1></header>
   <p>Deterministic synthetic data. No YouTube, Backend, storage, or account connection.</p>
   <nav aria-label="Synthetic scenarios">
-    {#each scenarios as name}<a href="?scenario={name}&theme={document.documentElement.classList.contains('dark') ? 'dark' : 'light'}">{name}</a>{/each}
+    {#each scenarios as name}<a href={scenarioHref(name)}>{name}</a>{/each}
   </nav>
   {#if scenario === "chooser"}
     <PlaylistChooser
