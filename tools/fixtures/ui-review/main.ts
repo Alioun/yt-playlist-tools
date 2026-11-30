@@ -76,6 +76,22 @@ const stamp = (data: object) => {
   if (!isJsonValue(value)) throw Error("Invalid review fixture record")
   return value
 }
+// Upgrade-note scenarios for ?view=onboarding-host: what 1.4.5 left behind, in the shapes the note branches on.
+const legacyKey = { code: "KeyW", char: "w", ctrl: false, alt: true, shift: false, meta: false }
+const upgradeDetails = {
+  note: { autoAdd: { kept: 3, dropped: 1 }, pct: { value: 75, wasUnset: false, authorised: true }, feedback: false, shortcut: { raw: "Alt+W", key: legacyKey, playlist: true, note: "ok" } },
+  "note-question": { autoAdd: { kept: 1, dropped: 0 }, pct: { value: 50, wasUnset: true, authorised: true }, feedback: true, shortcut: { raw: "", key: null, playlist: true, note: "no-key" } },
+  "note-never": {
+    autoAdd: { kept: 2, dropped: 0 },
+    pct: { value: 50, wasUnset: true, authorised: false },
+    feedback: false,
+    shortcut: { raw: "Ctrl+W", key: { ...legacyKey, ctrl: true, alt: false }, playlist: true, note: "ctrl-never-fired" }
+  }
+}[scenario]
+const upgradeNote =
+  view === "onboarding-host" && upgradeDetails
+    ? { state: "pending", opened: true, seen: false, reopened: false, details: { from: "1.4.5", credentialsDeleted: scenario !== "note-never", ...upgradeDetails } }
+    : null
 const scripted = createScriptedBackend({
   build,
   deadline: (ms, expire) => {
@@ -84,12 +100,12 @@ const scripted = createScriptedBackend({
   },
   records: {
     schema: 1,
-    device: { id: "review-device", consent: scenario === "fresh" ? null : { v: 1, at: 1_700_000_000_000 }, syncOn: false },
+    device: { id: "review-device", consent: scenario === "fresh" || upgradeNote ? null : { v: 1, at: 1_700_000_000_000 }, syncOn: false, upgradeNote },
     "doc:settings": stamp(settings),
     [`doc:setup:${acct}`]: stamp(setup),
     [`cache:${acct}`]: { listAt: Date.now(), playlists: reviewPlaylists, order: {}, created: [], labelAt: null }
   },
-  grants: { www: scenario !== "held", music: scenario !== "held", browserMenu: scenario !== "held" },
+  grants: { www: scenario !== "held" && scenario !== "note-question", music: scenario !== "held", browserMenu: scenario !== "held" },
   answers: [],
   respond: {
     "ui.accountInView": () =>
@@ -194,7 +210,9 @@ const scripted = createScriptedBackend({
           ? { kind: "open", operation: payload.operation, cached: { rows: reviewPlaylists, at: Date.now() }, freshness: "fresh", refresh: null }
           : { kind: "unavailable", reason: "collaborator" },
     "ui.recentAdds": () => ({ kind: "recent", entries: [] }),
-    "ui.heldAgree": () => ({ kind: "not-held" }),
+    "ui.heldAgree": payload => (scenario !== "held-agreement" ? { kind: "not-held" } : payload.action === "read" ? { kind: "held", paused: 2 } : { kind: "agreed", paused: 2, features: true }),
+    "ui.noteSeen": () => ({ kind: "noted" }),
+    "ui.noteAgree": payload => ({ kind: "agreed", attempt: payload.change.attempt, applications: [] }),
     "ui.syncedChoices": () => ({ kind: "not-found" }),
     "ui.gathers": () => ({ kind: "gathers", running: false, line: null }),
     "ui.playingNow": () => ({ kind: "no-tab" }),
