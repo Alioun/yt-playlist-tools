@@ -119,6 +119,49 @@ test("a continuation page adds its entries, and only the list's last item can ca
   expect(parseLibraryOwnership(appended([continuation("early"), ...first]))).toBeUndefined()
 })
 
+test("a page that also pages the older way is unrecognised, so later pages can't hide owned playlists", () => {
+  const addTo = specimen()
+  object(at(addTo.addTo, "contents", 0, "addToPlaylistRenderer")).continuations = [{ nextContinuationData: { continuation: "older" } }]
+  expect(parseAddToOwnership(addTo.addTo)).toBeUndefined()
+  const library = specimen()
+  object(at(library.library, "contents", "twoColumnBrowseResultsRenderer", "tabs", 0, "tabRenderer", "content", "richGridRenderer")).continuations = [
+    { nextContinuationData: { continuation: "older" } }
+  ]
+  expect(parseLibraryOwnership(library.library)).toBeUndefined()
+})
+
+test("a next-page marker anywhere but the list's last item, or a reload command, leaves the page unrecognised", () => {
+  const withReload = (body: Json, items: unknown[]) => ({ ...body, onResponseReceivedActions: [{ reloadContinuationItemsCommand: { continuationItems: items } }] })
+  const s = specimen()
+  expect(parseAddToOwnership(withReload(s.addTo, [continuation("hidden")]))).toBeUndefined()
+  expect(parseLibraryOwnership(withReload(s.library, [continuation("hidden")]))).toBeUndefined()
+  // A reload that replaces the list with other entries, and no marker at all.
+  expect(parseAddToOwnership(withReload(s.addTo, s.options.slice(0, 1)))).toBeUndefined()
+  expect(parseLibraryOwnership(withReload(s.library, s.grid.slice(0, 1)))).toBeUndefined()
+  const elsewhere = specimen()
+  object(at(elsewhere.addTo, "contents", 0)).footer = continuation("hidden")
+  expect(parseAddToOwnership(elsewhere.addTo)).toBeUndefined()
+  object(at(elsewhere.library, "contents", "twoColumnBrowseResultsRenderer")).footer = continuation("hidden")
+  expect(parseLibraryOwnership(elsewhere.library)).toBeUndefined()
+})
+
+test("an entry outside the list read, in any other list or command, leaves the page unrecognised", () => {
+  for (const key of ["onResponseReceivedEndpoints", "onResponseReceivedCommands"]) {
+    const s = specimen()
+    const option = s.options.splice(-1, 1)
+    expect(parseAddToOwnership({ ...s.addTo, [key]: [{ appendContinuationItemsAction: { continuationItems: option } }] })).toBeUndefined()
+    const item = s.grid.splice(0, 1)
+    expect(parseLibraryOwnership({ ...s.library, [key]: [{ appendContinuationItemsAction: { continuationItems: item } }] })).toBeUndefined()
+  }
+  const stray = specimen()
+  const [option] = stray.options.splice(-1, 1)
+  object(at(stray.addTo, "contents", 0)).elsewhere = option
+  expect(parseAddToOwnership(stray.addTo)).toBeUndefined()
+  const [item] = stray.grid.splice(0, 1)
+  object(at(stray.library, "contents", "twoColumnBrowseResultsRenderer")).elsewhere = item
+  expect(parseLibraryOwnership(stray.library)).toBeUndefined()
+})
+
 test("a playlist listed twice counts once, unless its two entries disagree", () => {
   const s = specimen()
   const addTo = parseAddToOwnership(s.addTo)?.rows ?? [],
