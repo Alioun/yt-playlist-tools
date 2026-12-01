@@ -2031,7 +2031,7 @@
                     "playlistId": "WL",
                     "title": { "accessibility": { "accessibilityData": { "label": "text" } }, "simpleText": "text" },
                     "privacy": "PRIVATE",
-                    "containsSelectedVideos": "text",
+                    "containsSelectedVideos": "NONE",
                     "privacyIcon": { "iconType": "PRIVACY_PRIVATE" },
                     "addToPlaylistServiceEndpoint": {
                       "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
@@ -2063,7 +2063,7 @@
                         { "text": "text" }
                       ]
                     },
-                    "containsSelectedVideos": "text",
+                    "containsSelectedVideos": "NONE",
                     "privacyIcon": { "iconType": "PRIVACY_UNLISTED" },
                     "addToPlaylistServiceEndpoint": {
                       "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
@@ -2080,7 +2080,7 @@
                     "playlistId": "PLsynthetic0003",
                     "title": { "accessibility": { "accessibilityData": { "label": "text" } }, "simpleText": "text" },
                     "privacy": "PRIVATE",
-                    "containsSelectedVideos": "text",
+                    "containsSelectedVideos": "NONE",
                     "privacyIcon": { "iconType": "PRIVACY_PRIVATE" },
                     "addToPlaylistServiceEndpoint": {
                       "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
@@ -2097,7 +2097,7 @@
                     "playlistId": "PLsynthetic0004",
                     "title": { "accessibility": { "accessibilityData": { "label": "text" } }, "simpleText": "text" },
                     "privacy": "PRIVATE",
-                    "containsSelectedVideos": "text",
+                    "containsSelectedVideos": "NONE",
                     "privacyIcon": { "iconType": "PRIVACY_PRIVATE" },
                     "addToPlaylistServiceEndpoint": {
                       "commandMetadata": { "webCommandMetadata": { "sendPost": true, "apiUrl": "/youtubei/v1/browse/edit_playlist" } },
