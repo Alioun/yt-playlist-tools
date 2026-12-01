@@ -5,6 +5,7 @@ import { readWatches } from "../read-port"
 import { field, parseChannel, parseTargetVideo } from "../read-parsers"
 import { wwwRoutes } from "../routes/www"
 import type { PageUiRoute, RequestRoute } from "./port"
+import { readOwnedPlaylists } from "./owned"
 import { needsAccount } from "./requests"
 import { createWwwQueue } from "./www-queue"
 import type { WwwQueuePort } from "./www-queue"
@@ -30,6 +31,7 @@ export function wwwGateway(port?: WwwQueuePort): SiteGateway {
     id: "www",
     table: wwwRoutes,
     paged: port !== undefined,
+    owned: readOwnedPlaylists,
     jobs({ reads, clock, lanes, guard, rejects, signal }) {
       const routes = queueRoutes()
       const queue =

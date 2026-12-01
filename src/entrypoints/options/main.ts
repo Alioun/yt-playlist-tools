@@ -1,7 +1,7 @@
 import "../../ui/settings/settings.css"
 import { mount } from "svelte"
 import { browser } from "wxt/browser"
-import markSrc from "../../assets/brand/icon.svg"
+import markSrc from "../../assets/brand/icon.svg?no-inline"
 import Settings from "../../ui/settings/Settings.svelte"
 import { startExtensionPage } from "../../ui/shell/start"
 

@@ -13,7 +13,7 @@ import { createAccountGuard } from "./gateway/account"
 import { requestFor, isWrite, needsAccount } from "./gateway/requests"
 import { attempt } from "./gateway/attempt"
 import { requestAnswer } from "./gateway/answers"
-import type { AnswerStep, ParsedJob } from "./gateway/answers"
+import type { AnswerStep, OwnedRead, ParsedJob } from "./gateway/answers"
 import { answerFailure, parseLabel } from "./parsers/playlists"
 import type { Jobs, JobContext } from "./jobs-port"
 
@@ -46,6 +46,8 @@ export type SiteGateway = {
   readonly table: RouteTable
   /** Whether the site holds its page port. */
   readonly paged: boolean
+  /** How the site reads `ownedPlaylists`, on YouTube only. */
+  readonly owned?: OwnedRead
   jobs(host: SiteJobsHost): SiteJobs
 }
 
@@ -173,7 +175,8 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
           return step
         },
         privacy: lastPrivacy,
-        unrecognised: (route, body) => requestSignal("unrecognised", route, job.kind, body)
+        unrecognised: (route, body) => requestSignal("unrecognised", route, job.kind, body),
+        ...(options.site.owned ? { owned: options.site.owned } : {})
       })
     } catch {
       return { ok: false, reason: isWrite(job) ? "unconfirmed" : "unavailable" }

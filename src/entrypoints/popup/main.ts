@@ -1,7 +1,7 @@
 import "../../ui/popup/popup.css"
 import { mount } from "svelte"
 import { browser } from "wxt/browser"
-import markSrc from "../../assets/brand/icon.svg"
+import markSrc from "../../assets/brand/icon.svg?no-inline"
 import Popup from "../../ui/popup/Popup.svelte"
 import { startExtensionPage } from "../../ui/shell/start"
 
