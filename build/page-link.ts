@@ -15,8 +15,11 @@ const specifiers = new Map<string, LinkedSpecifier>([
   ["svelte", { kind: "namespace", namespace: "root" }],
   ["svelte/internal/client", { kind: "namespace", namespace: "client" }],
   ["$kit", { kind: "library", global: "globalThis.__pp.kit.lib" }],
+  ["$core", { kind: "library", global: "globalThis.__pp.core.lib" }],
   [disclose, { kind: "side-effect" }]
 ])
+// Features link to everything above. The kit carries Svelte and links only to the core's library.
+const links = (bundle: PageBundle, id: string) => specifiers.has(id) && (bundle.kind === "feature" || (bundle.kind === "kit" && id === "$core"))
 const virtualId = "virtual:page-link-svelte"
 const resolvedVirtualId = `\0${virtualId}`
 const clean = (id: string) => id.replace(/\?.*$/, "").replaceAll("\\", "/")
@@ -232,13 +235,13 @@ export function createPageLink(options: { siteRoot: string; kitIndex: string; ev
     const composedExternals = new Set<string>()
     const renderedImports = new Map<string | null, Set<string>>()
     config.plugins ??= []
-    if (bundle.kind === "feature") {
+    if (bundle.kind === "feature" || bundle.kind === "kit") {
       config.build ??= {}
       const rollup = (config.build.rollupOptions ??= {})
       const external = rollup.external
       rollup.external = (id, importer, resolved) => {
-        if (specifiers.has(id)) return true
-        if (id.startsWith("svelte/")) throw Error(`knownSvelteSpecifier ${importer}: ${id}`)
+        if (links(bundle, id)) return true
+        if (bundle.kind === "feature" && id.startsWith("svelte/")) throw Error(`knownSvelteSpecifier ${importer}: ${id}`)
         const inherited =
           typeof external === "function"
             ? external(id, importer, resolved)

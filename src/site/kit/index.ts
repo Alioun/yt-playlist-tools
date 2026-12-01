@@ -3,5 +3,5 @@
 export { toastPlan } from "../../shared/rules/outcomes"
 export { display } from "../../shared/keys/policy"
 export { explicitAdd, explicitContent } from "../explicit"
-export { Scope } from "../core/scope"
+export { Scope } from "$core"
 export { pickerAnchor } from "../popovers/types"

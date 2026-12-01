@@ -7,7 +7,8 @@
       "@/*": ["./src/*"],
       "~": ["./src"],
       "~/*": ["./src/*"],
-      "$kit": ["./src/site/kit/index.ts"]
+      "$kit": ["./src/site/kit/index.ts"],
+      "$core": ["./src/site/core/lib.ts"]
     }
   },
   "exclude": ["**/node_modules", ".output", "tools/fixtures/site-core-lifecycle/svelte-props.ts"]

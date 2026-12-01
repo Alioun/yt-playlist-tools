@@ -1243,10 +1243,10 @@ type FeatureDef = {
 
 ### 6.7.2 Linking Svelte
 
-The eager page scripts share one Svelte copy: the kit carries the runtime, and features link to it.
+The eager page scripts share one copy of each module: the kit carries the Svelte runtime and features link to it, and the kit links to the core's modules.
 
-- **ARC-MOD-11.** The kit bundles Svelte and installs its module namespaces on `globalThis.__pp.svelte`, and its own library on `__pp.kit.lib`.
-- **ARC-MOD-12.** Feature builds mark `svelte`, `svelte/*` and `$kit` as external, mapped to those globals with `output.globals`, through WXT's `vite:build:extendConfig` hook (`build/page-link.ts`). An unknown Svelte specifier fails the build.
+- **ARC-MOD-11.** The kit bundles Svelte and installs its module namespaces on `globalThis.__pp.svelte`, and its own library on `__pp.kit.lib`. The core lends the kit its `Scope` and notice layer host as `__pp.core.lib` (`src/site/core/lib.ts`), so neither runs twice in the isolated world.
+- **ARC-MOD-12.** Feature builds mark `svelte`, `svelte/*`, `$kit` and `$core` as external, and kit builds mark `$core`, mapped to those globals with `output.globals`, through WXT's `vite:build:extendConfig` hook (`build/page-link.ts`). An unknown Svelte specifier fails the build.
 - **ARC-MOD-13.** A transform hook records every name the linked builds import from `svelte` and `svelte/internal/client`.
   - `entrypoints:grouped` moves both kit groups to the end of the build.
   - The kit imports a generated virtual module that exports exactly those names, using property access, because some runtime names are reserved words.

@@ -1,4 +1,4 @@
-import { Scope } from "../../core/scope"
+import { Scope } from "$core"
 import { createFeedback, type Feedback } from "./index"
 import { renderToaster } from "../toaster/render"
 

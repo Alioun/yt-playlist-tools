@@ -167,13 +167,13 @@ describe("check:budget", () => {
     expect(checkBudget([directory], stray).failures).toEqual([expect.stringContaining("names no gated row: www/nothing")])
   })
 
-  test("fails Svelte's runtime outside the kits and popovers, Bits UI outside popovers, kit code in a feature, page CSS and manifest injection", async () => {
+  test("fails Svelte's runtime outside the kits and popovers, Bits UI outside popovers, kit code in a feature, core code in a kit, page CSS and manifest injection", async () => {
     const directory = await build("chrome", {
       manifest: { manifest_version: 3, content_scripts: [], web_accessible_resources: [] },
       files: { "assets/page-www-IIIIIIII.css": "a{}" },
       evidence: {
         "core-www": ["/repo/node_modules/svelte/src/internal/client/runtime.js"],
-        "kit-www": ["/repo/node_modules/bits-ui/dist/index.js"],
+        "kit-www": ["/repo/node_modules/bits-ui/dist/index.js", "/repo/src/site/core/notice/host.ts"],
         "feature-quick-save": ["/repo/src/site/kit/overlay/index.ts"]
       }
     })
@@ -183,7 +183,8 @@ describe("check:budget", () => {
       "chrome: assets/page-www-IIIIIIII.css belongs to no extension page; page scripts inject their CSS (Q-PERF-21)",
       "chrome: core-www.js carries Svelte's runtime (/repo/node_modules/svelte/src/internal/client/runtime.js)",
       "chrome: feature-quick-save.js carries kit code instead of linking it (/repo/src/site/kit/overlay/index.ts)",
-      "chrome: kit-www.js carries Bits UI (/repo/node_modules/bits-ui/dist/index.js)"
+      "chrome: kit-www.js carries Bits UI (/repo/node_modules/bits-ui/dist/index.js)",
+      "chrome: kit-www.js carries core code instead of linking it (/repo/src/site/core/notice/host.ts)"
     ])
   })
 

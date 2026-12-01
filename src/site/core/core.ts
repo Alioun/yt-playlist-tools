@@ -15,6 +15,8 @@ import { createFeatureHost, type FeatureDefinition, type SiteFeatureId } from ".
 import type { MusicItems, MusicItemsOptions } from "./items-music"
 import type { WwwItems, WwwItemsOptions } from "./items-www"
 import { Keys, type KeyBlockers } from "./keys"
+import type * as lib from "./lib"
+import { createNoticeLayer } from "./notice/host"
 import { createNoticeOwner, type NoticePresenter } from "./notice"
 import { plainNoticePresenter } from "./notice/plain"
 import { createPageLink, type PageLink } from "./page-link"
@@ -49,6 +51,8 @@ export type SiteCore<S extends Site> = CoreServices<S> & {
   readonly pointer: Pointer
   readonly link: ExtLink<TabView>
   readonly disposed: boolean
+  /** The `$core` library the kit links to, so one copy of its modules runs per page (ARC-MOD-11). */
+  readonly lib: typeof lib
   define(definition: FeatureDefinition<S, CoreServices<S>>): void
   /** The kit lends Svelte mounting to feature scopes and takes over the not-working notice (ARC-MOD-32). */
   attachKit(kit: { readonly mount: ScopeMountPort; readonly notices: NoticePresenter; readonly asks?: TabAsks }): void
@@ -219,6 +223,7 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   for (const event of ["visibilitychange", "fullscreenchange"] as const) root.on(document, event, () => void deliver())
   return {
     ...services, site, build, root, pointer, link,
+    lib: { Scope, createNoticeLayer },
     get disposed() { return disposed },
     define: definition => host.define(definition),
     attachKit(kit) {

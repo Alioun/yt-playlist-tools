@@ -1,4 +1,5 @@
-import { Scope, type Dispose } from "../../core/scope"
+import type { Dispose } from "../../core/scope"
+import { Scope } from "$core"
 import { thumbnailCorners, type ThumbnailCorner } from "../../../shared/model/validation"
 import { overlaySkin } from "./skin"
 

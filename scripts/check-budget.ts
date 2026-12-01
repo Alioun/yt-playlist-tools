@@ -32,6 +32,8 @@ const sites = Object.keys(siteBundles) as Site[]
 const libraries = ["page", "core", "kit"] as const
 const lazyFiles: readonly LazyFile[] = [popoversBundle, ...sites.map(site => siteBundles[site].jobs)]
 const slackKb = 0.5
+/** The modules the core lends the kit through `$core` (ARC-MOD-11), read from the core's library file. */
+const coreLibrary = [...readFileSync(new URL("../src/site/core/lib.ts", import.meta.url), "utf8").matchAll(/ from "\.\/([^"]+)"/g)].map(match => `/src/site/core/${match[1]}.ts`)
 const kbOf = (bytes: number) => bytes / 1024
 const round = (kb: Kb) => Math.round(kb * 100) / 100
 
@@ -189,6 +191,7 @@ function provenanceProblems(directory: string, browser: Browser): string[] {
       if (module.includes("/node_modules/svelte/") && !kits.has(label) && label !== popoversBundle) problems.push(`${browser}: ${label}.js carries Svelte's runtime (${module})`)
       if (module.includes("/node_modules/bits-ui/") && label !== popoversBundle) problems.push(`${browser}: ${label}.js carries Bits UI (${module})`)
       if (featureFiles.has(label) && module.includes("/src/site/kit/")) problems.push(`${browser}: ${label}.js carries kit code instead of linking it (${module})`)
+      if (kits.has(label) && coreLibrary.some(path => module.endsWith(path))) problems.push(`${browser}: ${label}.js carries core code instead of linking it (${module})`)
     }
   }
   return problems

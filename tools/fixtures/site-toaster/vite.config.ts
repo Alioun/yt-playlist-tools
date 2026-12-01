@@ -14,6 +14,7 @@ export default defineConfig(({ command, mode }) => {
         }
       })
     ],
+    resolve: { alias: { $core: file("../../../src/site/core/lib.ts") } },
     build: {
       outDir: file(`.output/${mode}`),
       emptyOutDir: false,

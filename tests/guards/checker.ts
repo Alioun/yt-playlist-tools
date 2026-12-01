@@ -84,6 +84,7 @@ export function moduleTargets(file: string, specifier: string, aliases: Aliases)
     return targets.map(target => posix.normalize(target.replace("*", middle)))
   }
   if (clean === "$kit") return ["src/site/kit/index.ts"]
+  if (clean === "$core") return ["src/site/core/lib.ts"]
   return []
 }
 

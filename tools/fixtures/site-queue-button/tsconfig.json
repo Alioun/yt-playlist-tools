@@ -21,6 +21,9 @@
   "paths": {
    "$kit": [
     "../../../src/site/kit/index.ts"
+   ],
+   "$core": [
+    "../../../src/site/core/lib.ts"
    ]
   }
  },

@@ -1,5 +1,6 @@
 import type { Site } from "../../../shared/contracts"
-import { Scope, type Dispose } from "../../core/scope"
+import type { Dispose } from "../../core/scope"
+import { Scope } from "$core"
 import { svelteScopeMount } from "../scope-mount"
 import { createLayerHost, type LayerHost } from "../layer-host"
 import type { Toaster } from "./model"

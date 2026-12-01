@@ -13,7 +13,8 @@ import { features } from "./src/shared/features/registry"
 
 const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url))
 const kitIndex = path("./src/site/kit/index.ts")
-// Page scripts share one Svelte copy: the kit carries it, features link to it (06 §6.7.2).
+const coreLib = path("./src/site/core/lib.ts")
+// Page scripts share one copy of each module: features link to the kit, which carries Svelte, and the kit links to the core (06 §6.7.2).
 const link = createPageLink({ siteRoot: path("./src/site"), kitIndex, evidenceDir: path("./.output/page-link"), entries: pageLinkEntries(features) })
 
 export default defineConfig({
@@ -56,7 +57,7 @@ export default defineConfig({
     // An inline PostCSS config stops Vite from walking up into a parent checkout's config.
     css: { postcss: {} },
     build: { sourcemap: process.env.PP_SOURCEMAP === "1" },
-    resolve: { alias: { $kit: kitIndex } }
+    resolve: { alias: { $kit: kitIndex, $core: coreLib } }
   }),
   manifest: ({ browser, mode }) => perchlingManifest({ browser, mode })
 })
