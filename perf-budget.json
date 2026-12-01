@@ -131,15 +131,15 @@
     },
     {
       "row": "page-jobs-www",
-      "kb": 20.35,
+      "kb": 20.48,
       "since": "2026-12-01",
-      "why": "The ownedPlaylists job for the 1.x setup claim (ACC-35) reads YouTube's add-to list and Playlists page through their continuations and answers only when both agree on the account's own playlists, which adds 0.74 KB."
+      "why": "The ownedPlaylists job for the 1.x setup claim (ACC-35) reads YouTube's add-to list and Playlists page through their continuations and answers only when both agree on the account's own playlists, which adds 0.74 KB. Refusing any answer that holds an entry or a next page the reading didn't use, so a partial list can't drop owned playlists, adds 0.12 KB more."
     },
     {
       "row": "page-jobs-music",
-      "kb": 18.05,
+      "kb": 18.17,
       "since": "2026-12-01",
-      "why": "Both sites share the request answers module, so the ownership parser for the 1.x setup claim (ACC-35) is bundled here too although YouTube Music never runs the ownedPlaylists job. It adds 0.74 KB."
+      "why": "Both sites share the request answers module, so the ownership parser for the 1.x setup claim (ACC-35) is bundled here too although YouTube Music never runs the ownedPlaylists job. It adds 0.74 KB, and its check that an answer holds no unread entry or next page adds 0.12 KB more."
     }
   ]
 }
