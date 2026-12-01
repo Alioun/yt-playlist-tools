@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync } from "node:fs"
+import { readdirSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import catalogue from "../../../src/public/_locales/en/messages.json"
 import { messagePlaceholders } from "../../../src/shared/i18n/parameters"
 import { richParts } from "../../../src/shared/i18n"
+import { feedbackKeys } from "../../../src/shared/copy/messages"
 
 const fail = (code: string): never => {
   throw new Error(code)
@@ -44,6 +45,6 @@ for (const [key, value] of Object.entries(catalogue)) {
     rich++
   }
 }
-const renderers = readFileSync(new URL("../../../src/shared/copy/messages.ts", import.meta.url), "utf8")
-for (const match of renderers.matchAll(/i18n\.message\("([^"]+)"/g)) if (!Object.hasOwn(catalogue, match[1] ?? "")) fail("E_FEEDBACK_KEY")
+const feedback = Object.keys(catalogue).filter(key => key.startsWith("feedback_"))
+if (!equal(feedback.toSorted(), feedbackKeys().toSorted())) fail("E_FEEDBACK_KEY")
 console.log(JSON.stringify({ messages: Object.keys(catalogue).length, parameterized, rich, shippedLocales: ["en"] }))

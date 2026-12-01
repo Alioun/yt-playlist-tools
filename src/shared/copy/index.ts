@@ -1,9 +1,9 @@
 import type { Site } from "../contracts"
 import type { DueNotice, PageFeatureId } from "../contracts/tab-view"
 import type { PlaylistId } from "../model"
-import type { ToastPlan } from "../rules/outcomes"
+import type { Failure, ToastPlan } from "../rules/outcomes"
 import type { I18n, SimpleMessageKey } from "../i18n"
-import { feedbackMessages, type FeedbackValues } from "./messages"
+import { feedbackKey } from "./messages"
 
 export type Titles = {
   video?: string
@@ -29,6 +29,10 @@ export function cut(title: string): string {
 export { list } from "./list"
 import { list } from "./list"
 
+/** Failures whose messages name no playlist, because the reason holds for every playlist alike. */
+const failedAlone: readonly Failure[] = ["signed-out", "refused", "rate-limited", "paused", "account-changed", "account-refused", "membership-unreadable"]
+const savedFailedAlone: readonly Failure[] = ["signed-out", "account-changed", "account-refused", "membership-unreadable"]
+
 export function toastText(plan: ToastPlan, titles: Titles, site: Site, i18n: I18n): string {
   const known = (text: string | undefined) => (text !== undefined && text.trim() !== "" ? text : undefined)
   const video = known(titles.video)
@@ -37,46 +41,42 @@ export function toastText(plan: ToastPlan, titles: Titles, site: Site, i18n: I18
     return title === undefined ? i18n.message("copy_missingPlaylist") : cut(title)
   }
   const names = (ids: readonly PlaylistId[]) => list(ids.map(playlist), i18n)
-  const messages = feedbackMessages[`${site}_${plan.auto ? "auto" : "manual"}_${video === undefined ? "untitled" : "named"}`]
-  const values: FeedbackValues = {
-    video: video === undefined ? "" : cut(video),
-    targets: "",
-    target: "",
-    success: "",
-    saved: "",
-    filtered: "",
-    shortcut: known(titles.shortcut) ?? i18n.message("copy_shortcut"),
-    account: known(titles.account) ?? i18n.message("copy_account"),
-    channel: known(titles.channel) ?? i18n.message("copy_channel")
+  const shortcut = () => known(titles.shortcut) ?? i18n.message("copy_shortcut")
+  // The key is chosen at run time, so the catalogue test checks each one takes exactly these values. Only a named message quotes the video.
+  const message = i18n.message as unknown as (key: string, values: Readonly<Record<string, string>>) => string
+  const text = (slot: string, values: Readonly<Record<string, string>>) => {
+    const key = feedbackKey(site, plan.auto, video !== undefined, slot.replaceAll("-", "_"))
+    return message(key, video !== undefined && key.includes("_named_") ? { ...values, video: cut(video) } : values)
   }
-  const message = plan.message
-  switch (message.kind) {
+  const shown = plan.message
+  switch (shown.kind) {
     case "pending":
     case "saved":
     case "first-pick":
     case "already-in":
-    case "filtered":
     case "unknown-channel":
-      return messages[message.kind](i18n, { ...values, targets: names(message.playlists) })
+      return text(shown.kind, { targets: names(shown.playlists) })
+    case "filtered":
+      return text(shown.kind, { channel: known(titles.channel) ?? i18n.message("copy_channel"), targets: names(shown.playlists) })
     case "removed":
+      return text(shown.kind, { target: playlist(shown.playlist) })
     case "shortcut-set":
-      return messages[message.kind](i18n, { ...values, target: playlist(message.playlist) })
+      return text(shown.kind, { shortcut: shortcut(), target: playlist(shown.playlist) })
     case "undo-failed":
+      return text(shown.kind, {})
     case "no-playlist":
-      return messages[message.kind](i18n, values)
+      return text(shown.kind, { shortcut: shortcut(), account: known(titles.account) ?? i18n.message("copy_account") })
     case "saved-filtered":
-      return messages[`saved-filtered_${i18n.plural(message.saved)}_${i18n.plural(message.filtered)}`](i18n, {
-        ...values,
-        saved: i18n.number(message.saved),
-        filtered: i18n.number(message.filtered)
+      return text(`saved-filtered_${i18n.plural(shown.saved)}_${i18n.plural(shown.filtered)}`, {
+        saved: i18n.number(shown.saved),
+        filtered: i18n.number(shown.filtered)
       })
     case "failed":
-      return messages[`failed_${message.failure}_${i18n.plural(message.playlists.length)}`](i18n, { ...values, targets: names(message.playlists) })
+      return text(`failed_${shown.failure}_${i18n.plural(shown.playlists.length)}`, failedAlone.includes(shown.failure) ? {} : { targets: names(shown.playlists) })
     case "saved-failed":
-      return messages[`saved-failed_${message.failure}_${i18n.plural(message.playlists.length)}`](i18n, {
-        ...values,
-        success: names(message.saved),
-        targets: names(message.playlists)
+      return text(`saved-failed_${shown.failure}_${i18n.plural(shown.playlists.length)}`, {
+        success: names(shown.saved),
+        ...(savedFailedAlone.includes(shown.failure) ? {} : { targets: names(shown.playlists) })
       })
   }
 }

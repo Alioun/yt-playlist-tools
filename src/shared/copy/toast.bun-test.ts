@@ -1,7 +1,7 @@
 import { englishI18n } from "../../../tools/fixtures/localization/scripted"
 import { describe, expect, test } from "bun:test"
 import { isPlaylistId, type PlaylistId } from "../model"
-import { toastPlan, type Report } from "../rules/outcomes"
+import { toastPlan, type Failure, type Report, type ToastPlan } from "../rules/outcomes"
 import { toastText, type Titles } from "./index"
 
 const i18n = englishI18n()
@@ -99,5 +99,33 @@ describe("toast copy rules", () => {
 
   test("titles keep their own text and quotes", () => {
     expect(text(saved(c), { video: "\"Live\" at 'Wembley'", playlists: { [c]: "Watch later" } })).toBe("Saved “\"Live\" at 'Wembley'” to Watch later")
+  })
+
+  test("every toast reads a catalogue message given exactly its own values", () => {
+    const failures = Object.keys({
+      "signed-out": 0,
+      "not-sent": 0,
+      "unconfirmed": 0,
+      "missing": 0,
+      "full": 0,
+      "refused": 0,
+      "rate-limited": 0,
+      "paused": 0,
+      "account-changed": 0,
+      "account-refused": 0,
+      "membership-unreadable": 0,
+      "unrecognised": 0
+    } satisfies Record<Failure, 0>) as Failure[]
+    const messages: ToastPlan["message"][] = [{ kind: "undo-failed" }, { kind: "no-playlist" }, { kind: "removed", playlist: a }, { kind: "shortcut-set", playlist: a }]
+    for (const playlists of [[a], [a, b]]) {
+      for (const kind of ["pending", "saved", "first-pick", "already-in", "filtered", "unknown-channel"] as const) messages.push({ kind, playlists })
+      for (const failure of failures) messages.push({ kind: "failed", failure, playlists }, { kind: "saved-failed", failure, saved: [c], playlists })
+    }
+    for (const saved of [1, 2]) for (const filtered of [1, 2]) messages.push({ kind: "saved-filtered", saved, filtered })
+    const base = toastPlan(saved(a), true)
+    if (!base) throw new Error("Expected a toast")
+    for (const site of ["www", "music"] as const)
+      for (const auto of [false, true])
+        for (const video of [undefined, "Song"]) for (const message of messages) expect(toastText({ ...base, auto, message }, { video, playlists: names }, site, i18n)).not.toBe("")
   })
 })
