@@ -13,6 +13,10 @@ export function text(raw: unknown): string | undefined {
   if (Array.isArray(runs) && runs.every(run => typeof field(run, "text") === "string")) return runs.map(run => field(run, "text")).join("")
   return undefined
 }
+/**
+ * Every object in an answer, depth first. The bounds stop a runaway answer. They sit well above the live Playlists page of
+ * 2026-12-01, whose lockups carry their menu sheets 39 levels deep and about 150 objects each.
+ */
 export function nodes(raw: unknown): unknown[] {
   const result: unknown[] = [],
     pending = [{ raw, depth: 0 }],
@@ -22,7 +26,7 @@ export function nodes(raw: unknown): unknown[] {
     if (!next) break
     const { raw: value, depth } = next
     if (value === null || typeof value !== "object" || seen.has(value)) continue
-    if (depth > 32 || result.length >= 10_000) throw new Error("Answer shape exceeds bound")
+    if (depth > 64 || result.length >= 50_000) throw new Error("Answer shape exceeds bound")
     seen.add(value)
     result.push(value)
     const children = Array.isArray(value)
