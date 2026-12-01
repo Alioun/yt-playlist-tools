@@ -64,7 +64,7 @@ export type CatalogueRelationships = [
   Assert<Equal<Extract<PageAccountData, { signedIn: true }>["datasyncId"], string>>,
   Assert<Equal<Extract<JobData<JobOf<"account">>, { signedIn: true }>["acct"], AccountKey>>,
   Assert<Equal<JobFailureReason, "signedOut" | "accountChanged" | "unavailable" | "unconfirmed" | "failed">>,
-  Assert<Equal<AccountJobId, "accountLabel" | "membership" | "playlists" | "add" | "remove" | "addBatch" | "removeBatch" | "save" | "unsave" | "create" | "like" | "library">>
+  Assert<Equal<AccountJobId, "accountLabel" | "membership" | "playlists" | "ownedPlaylists" | "add" | "remove" | "addBatch" | "removeBatch" | "save" | "unsave" | "create" | "like" | "library">>
 ]
 
 declare const video: VideoId

@@ -122,6 +122,7 @@ const fixtures = {
   accountLabel: { job: { kind: "accountLabel" }, data: { name: "", handle: "", avatar: "synthetic-avatar" } },
   membership: { job: { kind: "membership", videoId: video }, data: [{ id: playlist, title: "", privacy: "PRIVATE", count: 0, contains: true }] },
   playlists: { job: { kind: "playlists" }, data: [{ id: playlist, title: "", thumb: "synthetic-thumb", count: 0 }] },
+  ownedPlaylists: { job: { kind: "ownedPlaylists" }, data: [playlist] },
   add: { job: { kind: "add", playlistId: playlist, videoId: video }, data: { setVideoId: setId } },
   remove: { job: { kind: "remove", playlistId: playlist, setVideoId: setId }, data: null },
   addBatch: {
@@ -539,8 +540,8 @@ describe("media facts without invented capabilities", () => {
 })
 
 describe("account boundary and catalogue support", () => {
-  test("requires a pin on precisely the twelve account jobs", () => {
-    const accountJobs = new Set(["accountLabel", "membership", "playlists", "add", "remove", "addBatch", "removeBatch", "save", "unsave", "create", "like", "library"])
+  test("requires a pin on precisely the thirteen account jobs", () => {
+    const accountJobs = new Set(["accountLabel", "membership", "playlists", "ownedPlaylists", "add", "remove", "addBatch", "removeBatch", "save", "unsave", "create", "like", "library"])
     for (const [kind, { job }] of Object.entries(fixtures)) {
       expect(isJobInvocation({ job, acct })).toBe(accountJobs.has(kind))
       expect(isJobInvocation({ job })).toBe(!accountJobs.has(kind))
@@ -572,7 +573,22 @@ describe("account boundary and catalogue support", () => {
   })
   test("reports catalogue support independently of routes and availability", () => {
     const both = new Set(["account", "accountLabel", "membership", "create"])
-    const www = new Set(["playlists", "add", "remove", "addBatch", "removeBatch", "channelOf", "resolveChannel", "videoInfo", "queueAdd", "queueUndo", "queuePlayNext", "queueAddList", "openCardMenu"])
+    const www = new Set([
+      "playlists",
+      "ownedPlaylists",
+      "add",
+      "remove",
+      "addBatch",
+      "removeBatch",
+      "channelOf",
+      "resolveChannel",
+      "videoInfo",
+      "queueAdd",
+      "queueUndo",
+      "queuePlayNext",
+      "queueAddList",
+      "openCardMenu"
+    ])
     for (const { job } of Object.values(fixtures)) {
       expect(supportsJob("www", job.kind)).toBe(both.has(job.kind) || www.has(job.kind))
       expect(supportsJob("music", job.kind)).toBe(both.has(job.kind) || !www.has(job.kind))

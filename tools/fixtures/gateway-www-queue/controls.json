@@ -86,7 +86,7 @@
    "id": "N08",
    "category": "wrong-undo-removal",
    "file": "src/page/gateway/requests.ts",
-   "line": 55,
+   "line": 69,
    "original": "  return { endpoint: edit(listId, [{ action: \"ACTION_REMOVE_VIDEO\", setVideoId }]).endpoint }",
    "mutant": "  return { endpoint: edit(listId, [{ action: \"ACTION_REMOVE_VIDEO\", removedVideoId: setVideoId }]).endpoint }",
    "expectedRed": {
@@ -98,7 +98,7 @@
    "id": "N09",
    "category": "account-exemption",
    "file": "src/page/gateway/requests.ts",
-   "line": 113,
+   "line": 127,
    "original": "    \"queueAdd\",",
    "mutant": "<delete line>",
    "expectedRed": {
@@ -236,7 +236,7 @@
    "of": "N08",
    "category": "wrong-undo-removal",
    "file": "src/page/gateway/requests.ts",
-   "line": 55,
+   "line": 69,
    "original": "  return { endpoint: edit(listId, [{ action: \"ACTION_REMOVE_VIDEO\", setVideoId }]).endpoint }",
    "mutant": "  return { endpoint: edit(listId, [{ action: \"ACTION_REMOVE_VIDEO\", removedVideoId: setVideoId }]).endpoint }",
    "expectedRed": {
@@ -249,7 +249,7 @@
    "of": "N09",
    "category": "account-exemption",
    "file": "src/page/gateway/requests.ts",
-   "line": 113,
+   "line": 127,
    "original": "    \"queueAdd\",",
    "mutant": "<delete line>",
    "expectedRed": {

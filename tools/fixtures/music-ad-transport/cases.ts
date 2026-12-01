@@ -11,6 +11,7 @@ const rawJobs = {
   accountLabel: { kind: "accountLabel" },
   membership: { kind: "membership", videoId: "synthetic01" },
   playlists: { kind: "playlists" },
+  ownedPlaylists: { kind: "ownedPlaylists" },
   add: { kind: "add", playlistId: "WL", videoId: "synthetic01" },
   remove: { kind: "remove", playlistId: "WL", videoId: "synthetic01" },
   addBatch: { kind: "addBatch", playlistId: "WL", videoIds: ["synthetic01"] },

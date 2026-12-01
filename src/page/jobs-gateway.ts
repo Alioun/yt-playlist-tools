@@ -142,7 +142,7 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
         continue
       }
       const { http, body } = result.answer
-      const identityFailure = guard.response(needsAccount(job), body, site === "music" || (job.kind !== "membership" && job.kind !== "playlists"))
+      const identityFailure = guard.response(needsAccount(job), body, site === "music" || (job.kind !== "membership" && job.kind !== "playlists" && job.kind !== "ownedPlaylists"))
       if (identityFailure) return fail(identityFailure)
       const failure = answerFailure(http, body)
       const correlatedBatch = job.kind === "addBatch" && http >= 200 && http < 300 && field(body, "error") === undefined && Array.isArray(field(body, "playlistEditResults"))

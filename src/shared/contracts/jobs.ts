@@ -22,6 +22,7 @@ export type JobInputById = {
   accountLabel: EmptyInput
   membership: { videoId: VideoId }
   playlists: EmptyInput
+  ownedPlaylists: EmptyInput
   add: { playlistId: PlaylistId; videoId: VideoId }
   remove: { playlistId: PlaylistId } & RemovalIdentity
   addBatch: { playlistId: PlaylistId; videoIds: VideoId[] }
@@ -65,6 +66,8 @@ export type JobDataById = {
   accountLabel: AccountLabel
   membership: MembershipRow[]
   playlists: PlaylistRow[]
+  /** The playlists the tab's account owns, when YouTube's add-to list and Playlists page agree. Always holds Watch later (ACC-35). */
+  ownedPlaylists: PlaylistId[]
   // Success confirms a new entry. Null normalizes only its missing returned ID, never an uncertain write.
   add: { setVideoId: SetVideoId | null }
   remove: null
@@ -98,7 +101,7 @@ export type JobData<J extends Job> = JobDataById[J["kind"]]
 type JobFailureDetailById = { [K in JobId]: K extends "nowPlaying" ? MusicAdFailure : never }
 export type JobFailureFor<J extends Job = Job> = JobFailure | JobFailureDetailById[J["kind"]]
 export type JobResult<J extends Job = Job> = { ok: true; data: JobData<J>; route: RouteId } | JobFailureFor<J>
-export type AccountJobId = "accountLabel" | "membership" | "playlists" | "add" | "remove" | "addBatch" | "removeBatch" | "save" | "unsave" | "create" | "like" | "library"
+export type AccountJobId = "accountLabel" | "membership" | "playlists" | "ownedPlaylists" | "add" | "remove" | "addBatch" | "removeBatch" | "save" | "unsave" | "create" | "like" | "library"
 export type AccountJob = JobOf<AccountJobId>
 export type JobInvocation<J extends Job = Job> = {
   [K in J["kind"]]: K extends AccountJobId ? { job: J & JobOf<K>; acct: AccountKey } : { job: J & JobOf<K>; acct?: never }
@@ -134,6 +137,7 @@ const inputFields = {
   accountLabel: {},
   membership: { videoId: isVideoId },
   playlists: {},
+  ownedPlaylists: {},
   add: { playlistId: isPlaylistId, videoId: isVideoId },
   remove: { playlistId: isPlaylistId, setVideoId: isSetVideoId },
   addBatch: { playlistId: isPlaylistId, videoIds: v => list(v, isVideoId, 1, 50) },
@@ -194,6 +198,7 @@ const dataGuards = {
   accountLabel: v => shape(v, { name: text }, { handle: text, avatar: nonempty }),
   membership: v => list(v, isMembershipRow),
   playlists: v => list(v, playlistRow),
+  ownedPlaylists: v => list(v, isPlaylistId, 1) && new Set(v).size === v.length && v.includes("WL"),
   add: v => shape(v, { setVideoId: addedIdentity }),
   remove: noData,
   addBatch: (v, job) =>
@@ -265,6 +270,7 @@ const accountJobs = {
   accountLabel: true,
   membership: true,
   playlists: true,
+  ownedPlaylists: true,
   add: true,
   remove: true,
   addBatch: true,
@@ -288,6 +294,7 @@ const jobSites = {
   accountLabel: ["www", "music"],
   membership: ["www", "music"],
   playlists: ["www"],
+  ownedPlaylists: ["www"],
   add: ["www"],
   remove: ["www"],
   addBatch: ["www"],

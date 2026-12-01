@@ -8,6 +8,7 @@ export const musicRoutes = {
   accountLabel: [accountLabelRoute, requestRoute("music", "accountLabel")],
   membership: [requestRoute("music", "membership")],
   playlists: [],
+  ownedPlaylists: [],
   add: [],
   remove: [],
   addBatch: [],

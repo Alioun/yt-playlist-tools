@@ -5,14 +5,28 @@ import type { RequestPath, RequestSpec } from "./port"
 function spec(path: RequestPath, body: Record<string, unknown>, endpoint: string): RequestSpec {
   return { path, body, endpoint: { commandMetadata: { webCommandMetadata: { apiUrl: `/youtubei/v1/${path}`, sendPost: true } }, [endpoint]: body } }
 }
+/**
+ * The video the ownership read asks for the add-to list. The list names every playlist the account can add to, whatever the video,
+ * so any public video does. This one is YouTube's first upload, "Me at the zoo", public since 2005.
+ */
+export const ownershipVideo = "jNQXAC9IVRw"
+function addToList(videoId: string): RequestSpec {
+  return spec("playlist/get_add_to_playlist", { videoIds: [videoId], excludeWatchLater: false }, "addToPlaylistServiceEndpoint")
+}
+export function playlistsPage(): RequestSpec {
+  return spec("browse", { browseId: "FEplaylist_aggregation" }, "browseEndpoint")
+}
 export function requestFor(job: Job, shorts: boolean): RequestSpec | undefined {
   switch (job.kind) {
     case "accountLabel":
       return spec("account/account_menu", {}, "accountMenuEndpoint")
     case "membership":
-      return spec("playlist/get_add_to_playlist", { videoIds: [job.videoId], excludeWatchLater: false }, "addToPlaylistServiceEndpoint")
+      return addToList(job.videoId)
     case "playlists":
-      return spec("browse", { browseId: "FEplaylist_aggregation" }, "browseEndpoint")
+      return playlistsPage()
+    // The add-to list first, then the Playlists page (`answers.ts`).
+    case "ownedPlaylists":
+      return addToList(ownershipVideo)
     case "add":
     case "save":
       return edit(job.playlistId, [{ action: "ACTION_ADD_VIDEO", addedVideoId: job.videoId }])

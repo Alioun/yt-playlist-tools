@@ -24,7 +24,7 @@ The gateway is a read half and a jobs half, joined by `composeGateway` in `compo
 | `nowPlaying` | music | Read mediaSession metadata, largest artwork, counting player identity and native video progress. Use one selected queue item as the fallback. |
 | `castState` | music | Read an explicitly bound raw app state, then an explicitly bound player value. Only boolean test conditions are implemented. |
 
-The same `createGateway.run` now connects `accountLabel`, `membership`, `playlists`, `add`, `remove`, `addBatch`, `removeBatch`, `save`, `unsave`, `create`, and `resolveChannel` to request routes.
+The same `createGateway.run` now connects `accountLabel`, `membership`, `playlists`, `ownedPlaylists`, `add`, `remove`, `addBatch`, `removeBatch`, `save`, `unsave`, `create`, and `resolveChannel` to request routes.
 `channelOf` joins the playlist lane when its direct read needs a request.
 Site support still comes from the shared contracts.
 Queue edits, likes, library changes, navigation, and opening a card menu remain unavailable.
@@ -84,7 +84,7 @@ Account jobs recheck configuration before admission, after awaited work, and bef
 The www signer rechecks after each awaited hash and immediately before native fetch.
 Response identities are observed before status interpretation, including errors and continuations.
 A mismatch stays latched until reload, including a late answer after expiry.
-Signed-in www membership and aggregation answers require their response identity.
+Signed-in www membership, aggregation and ownership answers require their response identity.
 Music's missing-response-identity behavior remains provisional under M2 and relies on the configuration check.
 Raw identity is never hashed or stored by the request module.
 
@@ -99,6 +99,15 @@ Recognised empty membership containers remain valid.
 Playlist aggregation uses `FEplaylist_aggregation`, keeps optional metadata, and adds Watch Later once.
 Membership privacy fills omitted listing privacy for the same playlist in this page.
 Pagination permits at most 20 answers and refuses repeated or ambiguous continuation tokens.
+
+`ownedPlaylists` answers which playlists the tab's account owns, for the 1.x setup claim (ACC-35), on www only.
+It reads two lists in the playlist lane, each through all its continuation pages.
+The first is the add-to list for one fixed public video, YouTube's first upload, since that list names every playlist the account can add to.
+The second is the Playlists page, `FEplaylist_aggregation`.
+An add-to entry with no maker's byline counts as owned, and so does a Playlists page entry whose menu offers Delete for its own ID.
+The job answers those playlists plus Watch Later only when both lists name the same ones and the add-to list holds Watch Later.
+Any disagreement, unknown entry, unsigned page or unfinished continuation answers `unavailable`.
+`parsers/ownership.ts` holds the rule, and `tools/live-checks/claim-ownership/specimen.json` is a redacted capture of both lists.
 Channel resolution follows at most three URL hops, checks the channel page type, and browses for title and handle.
 The title's existing 150-character limit, trimming, angle-bracket refusal, and privacy values remain provisional and unchanged.
 

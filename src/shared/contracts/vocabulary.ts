@@ -8,6 +8,7 @@ export type JobId =
   | "accountLabel"
   | "membership"
   | "playlists"
+  | "ownedPlaylists"
   | "add"
   | "remove"
   | "addBatch"
@@ -72,6 +73,7 @@ const jobs = {
   accountLabel: true,
   membership: true,
   playlists: true,
+  ownedPlaylists: true,
   add: true,
   remove: true,
   addBatch: true,
