@@ -2,7 +2,7 @@ import { isAccountKey, type AccountKey } from "../../shared/model"
 import { consentDeviceKeys, readConsentDevice } from "../store/consent-withdrawal"
 import type { ClaimAuthority, ClaimAuthorityState, ClaimHost, ClaimOwnership, ClaimTransactionResult } from "../store/local-claim-writer"
 import type { TabContext, TabNativePort } from "../tabs/ports"
-import { CANDIDATE_MS } from "../tabs/tabs"
+import { CANDIDATE_MS, JOB_MS } from "../tabs/tabs"
 
 /**
  * The `storage.session` record that names this browser session and lists the accounts whose playlists it already read (ACC-46).
@@ -18,10 +18,23 @@ type ClaimLookups = { readonly session: string; readonly looked: readonly Accoun
 export type OwnedPlaylistsRead = (authority: ClaimAuthority, tab: TabContext["tab"], signal: AbortSignal) => Promise<ClaimOwnership>
 
 /**
- * Production has no ownership read yet, so every claim ends `unavailable/ownership` and leaves `unclaimed` as it is. ACC-35 and
- * `tools/live-checks/claim-ownership/README.md` describe the live capture that fills this function. Filling it turns claiming on.
+ * Production's ownership read: the tab's `ownedPlaylists` job, pinned to the claim's account, so a tab that switched account answers
+ * `accountChanged`. The page owns the rule (ACC-35, `src/page/parsers/ownership.ts`). Any answer but the owned list, an abort
+ * included, is `unavailable`, which leaves `unclaimed` as it is.
  */
-export const readOwnedPlaylists: OwnedPlaylistsRead = async () => ({ kind: "unavailable" })
+export function readOwnedPlaylists(native: Pick<TabNativePort, "run">): OwnedPlaylistsRead {
+  const unavailable: ClaimOwnership = { kind: "unavailable" }
+  return async (authority, tab, signal) => {
+    if (signal.aborted || tab.site !== "www") return unavailable
+    try {
+      const reply = await native.run(tab.tabId, { job: { kind: "ownedPlaylists" }, acct: authority.acct }, JOB_MS, signal)
+      if (signal.aborted || reply.kind !== "answered" || !reply.result.ok) return unavailable
+      return { kind: "owned", authority, ownedPlaylistIds: new Set(reply.result.data) }
+    } catch {
+      return unavailable
+    }
+  }
+}
 
 export type ClaimingPorts = {
   readonly owner: { claim(host: ClaimHost): Promise<ClaimTransactionResult> }
@@ -70,7 +83,8 @@ export function createClaiming(ports: ClaimingPorts): ClaimingRun {
   }
   async function authority(context: TabContext): Promise<ClaimAuthorityState> {
     const { tab, info } = context
-    if (stopped.signal.aborted || !info.signedIn || tab.incognito) return none
+    // Only YouTube's www pages answer the ownership read, so a Music tab never spends the account's one lookup (ACC-46).
+    if (stopped.signal.aborted || !info.signedIn || tab.incognito || tab.site !== "www") return none
     const consent = await consentGeneration()
     if (!consent) return none
     const current = await ports.native.get(tab.tabId)

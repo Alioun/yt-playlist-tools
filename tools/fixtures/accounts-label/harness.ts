@@ -123,8 +123,8 @@ export function world(initial = seed(), claim?: Claiming) {
     }
   }
   const engine = createTabs(ports)
-  // Production claiming over the same store and tabs. Ownership starts as production's unavailable read until a test swaps it.
-  let ownership: OwnedPlaylistsRead = readOwnedPlaylists,
+  // Production claiming over the same store and tabs. Ownership starts as production's read through the scripted tab until a test swaps it.
+  let ownership: OwnedPlaylistsRead = readOwnedPlaylists(native),
     sessions = 0
   const claiming = createClaiming({
     owner,

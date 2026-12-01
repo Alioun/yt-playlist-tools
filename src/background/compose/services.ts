@@ -232,7 +232,7 @@ export function composeServices(deps: {
     native: browserTabs.port,
     local: { get: keys => native.storage.local.get([...keys]) },
     session: { get: key => native.storage.session.get(key), set: items => native.storage.session.set(items) },
-    ownership: readOwnedPlaylists,
+    ownership: readOwnedPlaylists(browserTabs.port),
     newSession: () => crypto.randomUUID()
   })
   const accounts = createAccounts({ owner, tabs, claim: claiming, now: () => Date.now() })

@@ -13,6 +13,8 @@ An account with 56 playlists it made, 1 collaborative playlist and 7 playlists s
 - On the Playlists page (`FEplaylist_aggregation`), each playlist the account made has a `deletePlaylistEndpoint` for its own ID in its menu. Collaborative and saved playlists have none. They carry the other channel's byline instead.
 - The add-to-playlist list (`playlist/get_add_to_playlist`) holds only the playlists the account can add to: the 56 it made, Watch later and the collaborative one. Only the collaborative one has a `shortBylineText`, which names the channel that made it.
 
+Perchling's `ownedPlaylists` job applies both readings (`src/page/parsers/ownership.ts`). It counts a playlist as owned only when both say so, and answers nothing when they disagree.
+
 `specimen.json` keeps those responses' shape for tests. It has two playlists the account made, the collaborative one, two saved ones, a mix, Liked and Watch later. Every ID, title, name and handle in it is synthetic.
 
 The capture holds the account's playlist titles and channel data, so it stays out of the repository. Delete it after the report. The report prints value classes such as `CHANNEL:account` or `NAME:account`, never a title, name or ID. The script signs its requests from the tab's cookies as Perchling's page gateway does, and no cookie value enters the file.

@@ -3,7 +3,9 @@ import { defaultDevice, isPlaylistId, type AccountKey, type PlaylistId } from ".
 import type { ClaimAuthority } from "../store/local-claim-writer"
 import { claimLookupsKey, readOwnedPlaylists, type OwnedPlaylistsRead } from "./claiming"
 import { seeOpenTabs } from "./open-tabs"
-import { a, b, object, seed, signedIn, world } from "../../../tools/fixtures/accounts-label/harness"
+import { a, b, object, seed, signedIn, success, world } from "../../../tools/fixtures/accounts-label/harness"
+import { identity, recorded, response } from "../../../tools/fixtures/gateway-playlists/specimens"
+import captured from "../../../tools/live-checks/claim-ownership/specimen.json"
 
 type World = ReturnType<typeof world>
 const owned = playlist("PLclaimed")
@@ -15,27 +17,77 @@ function playlist(value: string): PlaylistId {
   return value
 }
 /** The accounts-label world after a 1.x upgrade and Agree: complete Device with consent, and a pending `unclaimed` setup. */
-function claimable() {
+function claimable(unclaimed: object = source) {
   const initial = seed()
   initial.local.device = object(JSON.parse(JSON.stringify({ ...defaultDevice("fixture"), consent: { v: 1, at: 1 } })))
-  initial.local.unclaimed = object(structuredClone(source))
+  initial.local.unclaimed = object(structuredClone(unclaimed))
   return initial
 }
 const claimOf = async (h: World, context = h.context()) => (await h.accounts.onSeen(context)).claim
+/** Answers the tab's jobs as the world's tab does, except `ownedPlaylists`, which `answer` gives. */
+function ownedPlaylistsAnswer(h: World, answer: () => Promise<unknown>) {
+  h.script(async (_tab, invocation) => (invocation.job.kind === "ownedPlaylists" ? answer() : success({ name: "Original" })))
+}
+const ownershipRuns = (h: World) => h.calls.filter(call => call.kind === "run" && call.invocation.job.kind === "ownedPlaylists")
 
-test("production ownership answers unavailable, so the claim leaves the 1.x setup unclaimed", async () => {
+test("production's read claims the 1.x setup through the tab's ownership job and drops the collaborative playlist", async () => {
+  // The 2026-12-01 capture with synthetic IDs: PLsynthetic0003 is a playlist the account made, PLsynthetic0005… a collaborative one.
+  const made = playlist("PLsynthetic0003"),
+    collaborative = playlist("PLsynthetic0005aaaaaaaaaaaaaaaaaaa")
+  const h = world(claimable({ ...source, autoAdd: [made, collaborative] })),
+    page = recorded()
+  page.scripts.push(response({ ...identity(), ...captured.addTo[0]?.body }), response({ ...identity(), ...captured.library[0]?.body }))
+  ownedPlaylistsAnswer(h, () => page.gateway.run({ kind: "ownedPlaylists" }))
+  try {
+    const claim = await claimOf(h)
+    expect(claim).toMatchObject({ kind: "owner", result: { kind: "committed", write: { kind: "resolved" } } })
+    expect(ownershipRuns(h)).toEqual([{ kind: "run", tabId: 1, invocation: { job: { kind: "ownedPlaylists" }, acct: a }, milliseconds: 10_000 }])
+    expect(page.calls.map(call => call.spec.path)).toEqual(["playlist/get_add_to_playlist", "browse"])
+    expect(h.stored().unclaimed).toBeNull()
+    expect(object(h.stored().device).claimNotice).toMatchObject({ acct: a, dropped: 1, claim: { autoAddAdded: 1, playlists: [made] } })
+    const setup = JSON.stringify(object(h.stored()[`doc:setup:${a}`]).data)
+    expect(setup).toContain(made)
+    expect(setup).not.toContain(collaborative)
+  } finally {
+    page.gateway.dispose()
+    await h.dispose()
+  }
+})
+
+const noOwnership: readonly (readonly [string, () => Promise<unknown>])[] = [
+  ["the page has no answer", async () => ({ ok: false, reason: "unavailable" })],
+  ["the tab switched account", async () => ({ ok: false, reason: "accountChanged" })],
+  ["the answer lacks Watch later", async () => success({ name: "Original" })],
+  ["the tab stops answering", () => Promise.reject(Error("Synthetic lost tab"))]
+]
+for (const [change, answer] of noOwnership)
+  test(`production's read leaves the 1.x setup unclaimed when ${change}`, async () => {
+    const h = world(claimable())
+    ownedPlaylistsAnswer(h, answer)
+    try {
+      expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
+      expect(ownershipRuns(h)).toHaveLength(1)
+      expect(h.stored().unclaimed).toEqual(source)
+      expect(object(h.stored().device).claimNotice).toBeNull()
+      expect(h.removal.state().session[claimLookupsKey]).toEqual({ session: "browser-session-1", looked: [a] })
+    } finally {
+      await h.dispose()
+    }
+  })
+
+test("a YouTube Music tab or a stopped claim never asks the tab, so the account keeps its lookup", async () => {
   const h = world(claimable())
   try {
-    const context = h.context()
-    expect(await readOwnedPlaylists({ acct: a, lease: "tab:1", browserSession: "s", consentGeneration: "c", signedIn: true, incognito: false }, context.tab, AbortSignal.timeout(1000))).toEqual({
-      kind: "unavailable"
-    })
-    expect(await claimOf(h, context)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
-    expect(h.stored().unclaimed).toEqual(source)
-    expect(object(h.stored().device).claimNotice).toBeNull()
-    expect(h.removal.state().session[claimLookupsKey]).toEqual({ session: "browser-session-1", looked: [a] })
-    expect(await claimOf(h, context)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "checked-this-session" } })
-    expect(h.stored().unclaimed).toEqual(source)
+    const context = h.context(),
+      music = { ...context, tab: { ...context.tab, site: "music" as const } },
+      authority: ClaimAuthority = { acct: a, lease: "tab:1", browserSession: "s", consentGeneration: "c", signedIn: true, incognito: false },
+      read = readOwnedPlaylists(h.native)
+    h.tabs.set(1, music.tab)
+    expect(await h.claiming.onSeen(music)).toEqual({ kind: "unavailable", reason: "authority" })
+    expect(await read(authority, music.tab, new AbortController().signal)).toEqual({ kind: "unavailable" })
+    expect(await read(authority, context.tab, AbortSignal.abort())).toEqual({ kind: "unavailable" })
+    expect(ownershipRuns(h)).toEqual([])
+    expect(h.removal.state().session).not.toHaveProperty(claimLookupsKey)
   } finally {
     await h.dispose()
   }
