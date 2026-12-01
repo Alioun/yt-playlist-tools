@@ -10,11 +10,24 @@ import FootprintTag from "./FootprintTag.svelte"
 import StepIndicator from "./StepIndicator.svelte"
 import Switch from "./Switch.svelte"
 import RichText from "./RichText.svelte"
+import Glyph from "./Glyph.svelte"
+import { checkGlyph, circleCheckGlyph } from "./glyphs"
 import { richParts } from "../../shared/i18n"
 
 const localized = englishFirstRunText()
 
 const text = (value: string) => createRawSnippet(() => ({ render: () => `<span>${value}</span>` }))
+
+test("glyphs preserve SVG markup and update their shapes", async () => {
+  const view = render(Glyph, { glyph: circleCheckGlyph, class: "sample", strokeWidth: 1.9 })
+  const svg = view.container.querySelector("svg")!
+  expect(svg.outerHTML).toBe(
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" class="sample" stroke-width="1.9"><!----><circle cx="12" cy="12" r="10"></circle><!----><path d="m9 12 2 2 4-4"></path></svg>'
+  )
+  await view.rerender({ glyph: checkGlyph })
+  expect(svg.querySelector("circle")).toBeNull()
+  expect(svg.querySelector("path")?.getAttribute("d")).toBe("M20 6 9 17l-5-5")
+})
 
 test("structured emphasis escapes markup and preserves text spacing", () => {
   const view = render(RichText, { parts: richParts("[[strong]]<img src=x onerror=bad>[[/strong]] rest") })

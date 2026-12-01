@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte"
   import clsx from "clsx"
   import Glyph from "./Glyph.svelte"
+  import { externalLinkGlyph } from "./glyphs"
   import type { DisclosureContext } from "../onboarding/copy"
   import type { DisclosureText } from "../onboarding/text"
   import RichText from "./RichText.svelte"
@@ -69,7 +70,7 @@
       target="_blank"
       rel="noopener noreferrer"
     >
-      {disclosure.policyLabel}<Glyph name="external-link" class="size-3.5" />
+      {disclosure.policyLabel}<Glyph glyph={externalLinkGlyph} class="size-3.5" />
     </a>
   </div>
 </section>

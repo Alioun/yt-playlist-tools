@@ -10,6 +10,7 @@
   import type { PickerHelp } from "../picker/types"
   import NewPlaylist from "../picker/NewPlaylist.svelte"
   import Glyph from "./Glyph.svelte"
+  import { checkGlyph, settingsGlyph } from "./glyphs"
   import PercentField from "./PercentField.svelte"
 
   export type AutoAddOptions = { readonly takes: AutoAddPlaylist["takes"]; readonly pct: number | null }
@@ -92,7 +93,7 @@
           >
             <span aria-hidden="true" class={clsx("inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.5px]",
               ticked ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background")}>
-              {#if ticked}<Glyph name="check" class="size-3" strokeWidth={3} />{/if}
+              {#if ticked}<Glyph glyph={checkGlyph} class="size-3" strokeWidth={3} />{/if}
             </span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-medium" title={title}>{title}</span>
@@ -109,7 +110,7 @@
             {:else}
               <button type="button" aria-expanded={open === row.id} aria-controls="{uid}-{row.id}-options" aria-label={i18n.message("autoAddList_options", { playlist: title })}
                 class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/40 inline-flex size-7 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-3"
-                onclick={() => { open = open === row.id ? null : row.id }}><Glyph name="settings" class="size-4" /></button>
+                onclick={() => { open = open === row.id ? null : row.id }}><Glyph glyph={settingsGlyph} class="size-4" /></button>
             {/if}
           {/if}
         </div>

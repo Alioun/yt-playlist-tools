@@ -18,3 +18,7 @@ The later browser `Backend` adapter implements `FirstRunOwner` over the accepted
 ## Copy
 
 All first-run text is in `onboarding/copy.ts` and `onboarding/features.ts`, never inline in a component. ARC-MOD-35 moves it to `_locales/en/messages.json` through `shared/i18n` once that catalogue exists. The disclosure's cookie line is marked `provisional: "ticket-25-cookie"` and renders with `data-provisional`, because R48 may remove it. Privacy wording approval is still pending.
+
+## Icons
+
+`components/Glyph.svelte` renders a `glyph` prop of type `readonly GlyphShape[]`. Import each shape constant, such as `checkGlyph`, directly from `components/glyphs.ts` so each bundle includes only the icons it draws. `featureGlyph` maps feature IDs to their shape constants for the popup and Settings.

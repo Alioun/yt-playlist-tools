@@ -4,6 +4,7 @@
   import clsx from "clsx"
   import FootprintTag from "./FootprintTag.svelte"
   import Glyph from "./Glyph.svelte"
+  import { checkGlyph } from "./glyphs"
   import type { Footprint } from "../onboarding/features"
 
   // A whole-card checkbox. The function binding keeps it controlled: Bits UI shows only what the caller holds.
@@ -60,6 +61,6 @@
       checked ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background group-hover/pick:border-foreground/35"
     )}
   >
-    {#if checked}<Glyph name="check" class="size-3.5" strokeWidth={3} />{/if}
+    {#if checked}<Glyph glyph={checkGlyph} class="size-3.5" strokeWidth={3} />{/if}
   </span>
 </Checkbox.Root>

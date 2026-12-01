@@ -4,6 +4,7 @@
   import FeatureChoice from "../components/FeatureChoice.svelte"
   import FootprintTag from "../components/FootprintTag.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { arrowRightGlyph, circleAlertGlyph, circleCheckGlyph, eyeOffGlyph, infoGlyph, loaderGlyph, refreshGlyph } from "../components/glyphs"
   import Switch from "../components/Switch.svelte"
   import type { FirstRunText } from "./text"
   import RichText from "../components/RichText.svelte"
@@ -30,7 +31,7 @@
         aria-hidden="true"
         class={clsx("inline-flex size-[34px] shrink-0 items-center justify-center rounded-[10px]", flow.syncOn ? "bg-accent text-primary" : "bg-muted text-muted-foreground")}
       >
-        <Glyph name="refresh" class={clsx("size-[18px]", flow.lookup === "looking" && "motion-safe:animate-spin")} strokeWidth={1.9} />
+        <Glyph glyph={refreshGlyph} class={clsx("size-[18px]", flow.lookup === "looking" && "motion-safe:animate-spin")} strokeWidth={1.9} />
       </span>
       <div class="min-w-0 flex-1">
         <p id="{uid}-sync" class="text-[15px] leading-6 font-semibold">{features.syncFeature.name}</p>
@@ -50,16 +51,16 @@
           )}
         >
           {#if flow.lookup === "looking"}
-            <Glyph name="loader" class="text-muted-foreground mt-px size-4 shrink-0 motion-safe:animate-spin" />
+            <Glyph glyph={loaderGlyph} class="text-muted-foreground mt-px size-4 shrink-0 motion-safe:animate-spin" />
             <span>{copy.looking}</span>
           {:else if flow.lookup === "found"}
-            <Glyph name="circle-check" class="text-success mt-px size-4 shrink-0" />
+            <Glyph glyph={circleCheckGlyph} class="text-success mt-px size-4 shrink-0" />
             <span><RichText parts={copy.found} /></span>
           {:else if flow.lookup === "not-found"}
-            <Glyph name="info" class="text-muted-foreground mt-px size-4 shrink-0" />
+            <Glyph glyph={infoGlyph} class="text-muted-foreground mt-px size-4 shrink-0" />
             <span>{copy.notFound}</span>
           {:else}
-            <Glyph name="circle-alert" class="text-warning mt-px size-4 shrink-0" />
+            <Glyph glyph={circleAlertGlyph} class="text-warning mt-px size-4 shrink-0" />
             <span>{flow.lookup === "update-needed" ? copy.updateNeeded : copy.lookupFailed}</span>
           {/if}
         </div>
@@ -70,7 +71,7 @@
   {#each groups as group (group)}
     <h2 class="text-muted-foreground mt-9 text-xs font-semibold tracking-[0.08em] uppercase">{features.groupHeading[group]}</h2>
     {#if group === "youtube"}
-      <p class="text-muted-foreground mt-1.5 flex items-center gap-2 text-[13px]"><Glyph name="eye-off" class="size-3.5 shrink-0" />{copy.pageHint}</p>
+      <p class="text-muted-foreground mt-1.5 flex items-center gap-2 text-[13px]"><Glyph glyph={eyeOffGlyph} class="size-3.5 shrink-0" />{copy.pageHint}</p>
     {/if}
     <div class="mt-3 grid gap-2.5">
       {#each features.firstRunFeatures.filter((feature) => feature.group === group) as feature (feature.id)}
@@ -95,12 +96,12 @@
     <div class="bg-card/90 shadow-float rounded-2xl border py-3 pr-3 pl-5 backdrop-blur-md">
       <div aria-live="polite">
         {#if flow.asksMusicAccess}
-          <p class="text-muted-foreground mb-3 flex items-start gap-2 border-b pr-2 pb-3 text-[13px] leading-[1.45]"><Glyph name="info" class="mt-px size-4 shrink-0" />{copy.musicAccess[browser]}</p>
+          <p class="text-muted-foreground mb-3 flex items-start gap-2 border-b pr-2 pb-3 text-[13px] leading-[1.45]"><Glyph glyph={infoGlyph} class="mt-px size-4 shrink-0" />{copy.musicAccess[browser]}</p>
         {/if}
       </div>
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <p class="text-muted-foreground max-w-[330px] text-[13px] leading-[1.45]">{copy.footer}</p>
-        <Button size="lg" onclick={() => flow.continue()}>{copy.continue(n)}<Glyph name="arrow-right" /></Button>
+        <Button size="lg" onclick={() => flow.continue()}>{copy.continue(n)}<Glyph glyph={arrowRightGlyph} /></Button>
       </div>
     </div>
   </div>

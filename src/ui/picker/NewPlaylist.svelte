@@ -6,6 +6,7 @@
   import type { PickerText } from "./text"
   import Button from "../components/Button.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { loaderGlyph } from "../components/glyphs"
   import { buttonClass } from "../components/button"
   import PickerIcon from "./PickerIcon.svelte"
 
@@ -101,7 +102,7 @@
       <div class="form-actions">
         <Button variant="ghost" disabled={pending} onclick={cancel}>{text.label("cancel")}</Button>
         <button type="submit" class={buttonClass()} aria-disabled={pending || picker.closed || undefined} aria-busy={pending || undefined} disabled={picker.titleCheck.problem !== null || picker.creation !== "available" || picker.closed}>
-          {#if pending}<Glyph name="loader" class="motion-safe:animate-spin" />{/if}{text.label("create")}
+          {#if pending}<Glyph glyph={loaderGlyph} class="motion-safe:animate-spin" />{/if}{text.label("create")}
         </button>
       </div>
     </form>

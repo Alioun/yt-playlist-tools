@@ -2,6 +2,7 @@
   import Button from "../components/Button.svelte"
   import Disclosure from "../components/Disclosure.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { arrowLeftGlyph, circleAlertGlyph, moonGlyph } from "../components/glyphs"
   import type { FirstRunText } from "./text"
   import type { BrowserKind } from "./features"
   import type { FirstRunFlow } from "./flow.svelte"
@@ -18,11 +19,11 @@
 {#if flow.step === "not-now"}
   <section class="bg-card rounded-2xl border p-8 text-center" aria-labelledby="{uid}-not-now">
     <span class="bg-muted text-muted-foreground mx-auto inline-flex size-12 items-center justify-center rounded-full" aria-hidden="true">
-      <Glyph name="moon" class="size-6" />
+      <Glyph glyph={moonGlyph} class="size-6" />
     </span>
     <h1 id="{uid}-not-now" tabindex="-1" data-step-heading class="mt-4 text-[22px] font-semibold tracking-[-0.015em] outline-none">{firstRunCopy.notNow.strong}</h1>
     <p class="text-muted-foreground mx-auto mt-2 max-w-[440px] text-[14.5px] leading-relaxed">{firstRunCopy.notNow.rest}</p>
-    <Button class="mt-6" variant="outline" size="lg" onclick={() => flow.back()}><Glyph name="arrow-left" />{firstRunCopy.notNow.back}</Button>
+    <Button class="mt-6" variant="outline" size="lg" onclick={() => flow.back()}><Glyph glyph={arrowLeftGlyph} />{firstRunCopy.notNow.back}</Button>
   </section>
 {:else}
   <Disclosure context="first-run" {browser} text={text.disclosure}>
@@ -41,7 +42,7 @@
   <div aria-live="polite">
     {#if flow.agreement.kind === "failed"}
       <p role="alert" class="border-warning-border bg-warning-soft mt-6 flex items-start gap-2 rounded-xl border p-4 text-[13.5px] leading-[1.5]">
-        <Glyph name="circle-alert" class="text-warning mt-0.5 size-4 shrink-0" />{copy.refused[flow.agreement.reason]}
+        <Glyph glyph={circleAlertGlyph} class="text-warning mt-0.5 size-4 shrink-0" />{copy.refused[flow.agreement.reason]}
       </p>
     {:else if pending}
       <p class="sr-only">{copy.agreeing}</p>
@@ -53,7 +54,7 @@
     <Button variant="outline" size="lg" disabled={pending} onclick={() => flow.notNow()}>{copy.notNow}</Button>
     <div class="max-sm:basis-full sm:ml-auto">
       <Button variant="ghost" size="lg" class="max-sm:-ml-4" disabled={pending} onclick={() => flow.changeFeatures()}>
-        <Glyph name="arrow-left" />{copy.change}
+        <Glyph glyph={arrowLeftGlyph} />{copy.change}
       </Button>
     </div>
   </div>

@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from "svelte"
   import Button from "../components/Button.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { circleAlertGlyph, circleCheckGlyph, externalLinkGlyph, logInGlyph, settingsGlyph, triangleAlertGlyph } from "../components/glyphs"
   import type { FirstRunText } from "./text"
   import type { FirstRunOwner, SetupRow } from "./owner"
   import { createSetup } from "./setup.svelte"
@@ -48,7 +49,7 @@
     </div>
   {:else if view.kind === "unavailable"}
     <p role="alert" class="border-warning-border bg-warning-soft mt-7 flex items-start gap-2 rounded-xl border p-4 text-[13.5px]">
-      <Glyph name="circle-alert" class="text-warning mt-0.5 size-4 shrink-0" />{copy.unavailable}
+      <Glyph glyph={circleAlertGlyph} class="text-warning mt-0.5 size-4 shrink-0" />{copy.unavailable}
     </p>
   {:else}
     <p class="text-muted-foreground mt-2 text-[15px]">{!view.rows.length ? copy.leadOff : view.rows.some(row => row.target) ? copy.leadOn : copy.leadReady}</p>
@@ -56,7 +57,7 @@
     <div class="mt-7 grid gap-3">
       {#if view.youtube.kind === "no-access"}
         <div class="border-warning-border bg-warning-soft grid grid-cols-[auto_1fr] items-start gap-3 rounded-xl border p-4 sm:flex sm:items-center">
-          <Glyph name="triangle-alert" class="text-warning size-5 shrink-0" />
+          <Glyph glyph={triangleAlertGlyph} class="text-warning size-5 shrink-0" />
           <div class="min-w-0 flex-1">
             <p class="text-[14.5px] font-semibold">{copy.noAccess}</p>
             <p class="text-foreground/75 text-[13.5px]">{copy.noAccessRest}</p>
@@ -65,7 +66,7 @@
         </div>
       {:else if view.youtube.kind === "no-tab"}
         <div class="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4">
-          <span class="bg-info-soft text-info inline-flex size-9 shrink-0 items-center justify-center rounded-full"><Glyph name="external-link" class="size-[18px]" /></span>
+          <span class="bg-info-soft text-info inline-flex size-9 shrink-0 items-center justify-center rounded-full"><Glyph glyph={externalLinkGlyph} class="size-[18px]" /></span>
           <div class="min-w-0 flex-1">
             <p class="text-[14.5px] font-semibold">{copy.noTab}</p>
             <p class="text-muted-foreground text-[13.5px]">{copy.noTabRest}</p>
@@ -78,7 +79,7 @@
             <p class="text-[14.5px] font-semibold">{copy.signedOut}</p>
             <p class="text-muted-foreground text-[13.5px]">{copy.signedOutRest}</p>
           </div>
-          <Button onclick={() => owner.open("sign-in")}><Glyph name="log-in" />{copy.signIn}</Button>
+          <Button onclick={() => owner.open("sign-in")}><Glyph glyph={logInGlyph} />{copy.signIn}</Button>
         </div>
       {:else}
         <div class="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4">
@@ -94,7 +95,7 @@
 
       {#if view.musicAccess === "missing"}
         <div class="border-warning-border bg-warning-soft grid grid-cols-[auto_1fr] items-start gap-3 rounded-xl border p-4 sm:flex sm:items-center">
-          <Glyph name="triangle-alert" class="text-warning size-5 shrink-0" />
+          <Glyph glyph={triangleAlertGlyph} class="text-warning size-5 shrink-0" />
           <div class="min-w-0 flex-1">
             <p class="text-[14.5px] font-semibold">{copy.noMusicAccess}</p>
             <p class="text-foreground/75 text-[13.5px]">{copy.noMusicAccessRest}</p>
@@ -106,7 +107,7 @@
     </div>
     <div aria-live="polite">
       {#if setup.accessDenied}
-        <p role="alert" class="text-warning mt-3 flex items-center gap-2 text-[13px]"><Glyph name="circle-alert" class="size-4 shrink-0" />{copy.accessDenied}</p>
+        <p role="alert" class="text-warning mt-3 flex items-center gap-2 text-[13px]"><Glyph glyph={circleAlertGlyph} class="size-4 shrink-0" />{copy.accessDenied}</p>
       {/if}
     </div>
 
@@ -119,12 +120,12 @@
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <p class="text-[15px] leading-[34px] font-semibold">{feature.name}</p>
               {#if row.held === "site-access"}
-                <span class="text-warning inline-flex items-center gap-1.5 text-[13px] font-medium"><Glyph name="triangle-alert" class="size-4" />{copy.needsAccess}</span>
+                <span class="text-warning inline-flex items-center gap-1.5 text-[13px] font-medium"><Glyph glyph={triangleAlertGlyph} class="size-4" />{copy.needsAccess}</span>
               {:else if row.held === "browser-menu-permission"}
-                <span class="text-warning inline-flex items-center gap-1.5 text-[13px] font-medium"><Glyph name="triangle-alert" class="size-4" />{copy.needsBrowserMenu}</span>
+                <span class="text-warning inline-flex items-center gap-1.5 text-[13px] font-medium"><Glyph glyph={triangleAlertGlyph} class="size-4" />{copy.needsBrowserMenu}</span>
               {:else if !row.target}
                 <span class="text-success inline-flex items-center gap-1.5 text-[13px] font-medium">
-                  <Glyph name="circle-check" class="size-4" />{row.feature === "gather" ? copy.gatherReady : copy.ready}
+                  <Glyph glyph={circleCheckGlyph} class="size-4" />{row.feature === "gather" ? copy.gatherReady : copy.ready}
                 </span>
               {:else if !hasAccount}
                 <span class="text-muted-foreground text-[13px]">{copy.needsAccount}</span>
@@ -141,7 +142,7 @@
               </p>
             {/if}
             {#if row.alsoOnMusicHeld}
-              <p class="text-warning mt-1 flex items-center gap-1.5 text-[13px]"><Glyph name="triangle-alert" class="size-4 shrink-0" />{copy.alsoOnMusicHeld}</p>
+              <p class="text-warning mt-1 flex items-center gap-1.5 text-[13px]"><Glyph glyph={triangleAlertGlyph} class="size-4 shrink-0" />{copy.alsoOnMusicHeld}</p>
             {/if}
             {#if row.target?.purpose === "auto-add" && hasAccount && !row.held}
               <div class="mt-3 max-h-[340px] overflow-y-auto overscroll-contain rounded-lg border p-2" data-selection>
@@ -159,7 +160,7 @@
                 <p class="text-muted-foreground mt-1 text-[13px]">{copy.choosing}</p>
               {:else if choice.kind === "failed"}
                 <p role="alert" class="text-warning mt-1 flex items-center gap-1.5 text-[13px]">
-                  <Glyph name="circle-alert" class="size-4 shrink-0" />{copy.choiceFailed[choice.reason]}
+                  <Glyph glyph={circleAlertGlyph} class="size-4 shrink-0" />{copy.choiceFailed[choice.reason]}
                 </p>
               {/if}
             </div>
@@ -170,7 +171,7 @@
   {/if}
 
   <div class="mt-8 flex flex-wrap items-center gap-3">
-    <Button size="lg" onclick={() => owner.open("youtube")}>{copy.openYouTube}<Glyph name="external-link" /></Button>
-    <Button variant="outline" size="lg" onclick={() => owner.open("settings")}><Glyph name="settings" />{copy.openSettings}</Button>
+    <Button size="lg" onclick={() => owner.open("youtube")}>{copy.openYouTube}<Glyph glyph={externalLinkGlyph} /></Button>
+    <Button variant="outline" size="lg" onclick={() => owner.open("settings")}><Glyph glyph={settingsGlyph} />{copy.openSettings}</Button>
   </div>
 </section>

@@ -34,7 +34,7 @@
 <section id="feature-{feature}" data-feature-card={feature} aria-labelledby="{uid}-name" class={clsx("bg-card scroll-mt-28 rounded-2xl border p-4 transition-shadow sm:p-5 md:scroll-mt-20")}>
   <div class="flex items-start gap-3.5">
     <span aria-hidden="true" class={clsx("inline-flex size-9 shrink-0 items-center justify-center rounded-xl", on ? "bg-accent text-primary" : "bg-muted text-muted-foreground")}>
-      <Glyph name={featureGlyph[feature]} class="size-[18px]" />
+      <Glyph glyph={featureGlyph[feature]} class="size-[18px]" />
     </span>
     <div class="min-w-0 flex-1">
       <div class="flex flex-wrap items-center gap-2">

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { checkGlyph, userGlyph } from "../components/glyphs"
   import type { AccountKey } from "../../shared/model/validation"
   import type { PageState } from "../lib/page-state.svelte"
 
@@ -45,9 +46,9 @@
     {@const checked = entry.acct === pageState.acct}
     <button type="button" role="menuitemradio" aria-checked={checked} class="hover:bg-muted focus-visible:bg-muted flex min-h-9 items-center gap-2 rounded-lg px-2 text-left outline-none"
       onclick={() => show(entry.acct)}>
-      {#if entry.setup.label?.avatar}<img src={entry.setup.label.avatar} alt="" class="size-5 rounded-full" />{:else}<Glyph name="user" class="text-muted-foreground size-4" />{/if}
+      {#if entry.setup.label?.avatar}<img src={entry.setup.label.avatar} alt="" class="size-5 rounded-full" />{:else}<Glyph glyph={userGlyph} class="text-muted-foreground size-4" />{/if}
       <span class="min-w-0 flex-1 truncate font-medium" title={entry.setup.label?.handle ? `${pageState.accountName(entry.acct)} ${entry.setup.label.handle}` : pageState.accountName(entry.acct)}>{pageState.accountName(entry.acct)}{#if entry.setup.label?.handle}<span class="text-muted-foreground ml-1.5 font-normal">{entry.setup.label.handle}</span>{/if}</span>
-      {#if checked}<Glyph name="check" class="text-primary size-4" />{/if}
+      {#if checked}<Glyph glyph={checkGlyph} class="text-primary size-4" />{/if}
     </button>
   {/each}
   <p class="text-muted-foreground px-2 py-1.5 text-[12px]">{i18n.message("pop_setupMenuNote")}</p>

@@ -4,6 +4,7 @@
   import Button from "../components/Button.svelte"
   import Modal from "../components/Modal.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { xGlyph } from "../components/glyphs"
   import { display } from "../../shared/keys"
   import type { RecentEntry } from "../../shared/contracts/ui-pages"
   import type { AccountKey } from "../../shared/model/validation"
@@ -39,7 +40,7 @@
       <h2 id="recent-heading" class="text-[15px] font-semibold">{i18n.message("recent_title")}</h2>
       <p class="text-muted-foreground text-[12px]">{i18n.message("recent_lead", { account: pageState.accountName(acct) })}</p>
     </div>
-    <Button variant="ghost" size="sm" aria-label={i18n.message("recent_close")} onclick={onclose}><Glyph name="x" /></Button>
+    <Button variant="ghost" size="sm" aria-label={i18n.message("recent_close")} onclick={onclose}><Glyph glyph={xGlyph} /></Button>
   </div>
   {#if entries === "failed"}
     <p role="status" class="text-muted-foreground mt-4 text-sm">{i18n.message("recent_unavailable")}</p>

@@ -8,6 +8,7 @@
   import type { PageState } from "../lib/page-state.svelte"
   import type { SheetTarget } from "../features/source"
   import Glyph from "../components/Glyph.svelte"
+  import { chevronDownGlyph } from "../components/glyphs"
 
   // Playing now (UI-POP-17): the playing song with Save to the YouTube Music quick-save playlist, answered inline.
   let { pageState, onsave }: { pageState: PageState; onsave?: (target: SheetTarget) => void } = $props()
@@ -66,7 +67,7 @@
         {#if onsave}
           {@const song = playing}
           <Button size="sm" variant={target && title ? "default" : "outline"} class={target && title ? "rounded-l-none border-l border-l-white/30 px-1.5" : ""} aria-label={i18n.message("musicAction_savePicker")}
-            onclick={() => onsave({ tabId: song.tabId, acct: song.acct, site: "music", video: song.song.videoId, title: song.song.title, opener: "playing-now" })}><Glyph name="chevron-down" /></Button>
+            onclick={() => onsave({ tabId: song.tabId, acct: song.acct, site: "music", video: song.song.videoId, title: song.song.title, opener: "playing-now" })}><Glyph glyph={chevronDownGlyph} /></Button>
         {/if}
       </span>
     </div>

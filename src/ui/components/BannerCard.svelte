@@ -5,6 +5,7 @@
   import { bannerTone, type Banner } from "../lib/notices"
   import Button from "./Button.svelte"
   import Glyph from "./Glyph.svelte"
+  import { circleAlertGlyph, circleCheckGlyph, infoGlyph } from "./glyphs"
 
   export type BannerAction = "review" | "give-access" | "sign-in" | "open-youtube" | "details" | "show" | "switch-account" | "discard" | "ok"
   // One banner (UI-POP-10) as an inset card with its tone icon, title, one line and actions.
@@ -62,7 +63,7 @@
     tone === "attention" ? "border-warning-border bg-warning-soft" : tone === "info" ? "bg-info-soft border-transparent" : "bg-success-soft border-transparent")}
 >
   <span class={clsx("mt-0.5 shrink-0", tone === "attention" ? "text-warning" : tone === "info" ? "text-info" : "text-success")}>
-    <Glyph name={tone === "attention" ? "circle-alert" : tone === "info" ? "info" : "circle-check"} class="size-4" />
+    <Glyph glyph={tone === "attention" ? circleAlertGlyph : tone === "info" ? infoGlyph : circleCheckGlyph} class="size-4" />
   </span>
   <div class="min-w-0 flex-1">
     <p class="font-semibold">{copy.title}</p>

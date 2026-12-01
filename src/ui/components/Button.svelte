@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte"
   import clsx from "clsx"
   import Glyph from "./Glyph.svelte"
+  import { loaderGlyph } from "./glyphs"
   import { buttonClass, type ButtonSize, type ButtonVariant } from "./button"
 
   let {
@@ -47,6 +48,6 @@
   onclick={click}
   {...rest}
 >
-  {#if pending}<Glyph name="loader" class="motion-safe:animate-spin" />{/if}
+  {#if pending}<Glyph glyph={loaderGlyph} class="motion-safe:animate-spin" />{/if}
   {@render children()}
 </button>

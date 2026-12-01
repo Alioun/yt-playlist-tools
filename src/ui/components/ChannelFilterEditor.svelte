@@ -5,6 +5,7 @@
   import type { Snapshot } from "../../shared/model/settings-view"
   import Button from "./Button.svelte"
   import Glyph from "./Glyph.svelte"
+  import { xGlyph } from "./glyphs"
   import Switch from "./Switch.svelte"
 
   export type FilterSetting = { readonly mode: Filter["mode"]; readonly on: boolean }
@@ -102,7 +103,7 @@
           {#if onremove && !readOnly}
             <button type="button" aria-label={i18n.message("filter_removeChannel", { channel: title })} disabled={busy}
               class="text-muted-foreground hover:text-foreground inline-flex size-5 items-center justify-center rounded-full"
-              onclick={() => run(() => onremove(id))}><Glyph name="x" class="size-3" /></button>
+              onclick={() => run(() => onremove(id))}><Glyph glyph={xGlyph} class="size-3" /></button>
           {/if}
         </li>
       {/each}

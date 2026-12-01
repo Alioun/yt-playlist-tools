@@ -5,6 +5,7 @@
   import FeatureChoice from "../components/FeatureChoice.svelte"
   import FootprintTag from "../components/FootprintTag.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { circleAlertGlyph, externalLinkGlyph, moonGlyph, settingsGlyph } from "../components/glyphs"
   import Mark from "../components/Mark.svelte"
   import RichText from "../components/RichText.svelte"
   import { display } from "../../shared/keys/policy"
@@ -195,8 +196,8 @@
           <Button variant="outline" size="sm" class="self-start" onclick={() => pageState.page.open("https://www.youtube.com/channel_switcher")}>{i18n.message("note_switchAccount")}</Button>
         {/if}
         <div class="mt-2 flex flex-wrap gap-3">
-          <Button size="lg" onclick={() => pageState.page.open("https://www.youtube.com/")}>{i18n.message("firstRun_finish_openYouTube")}<Glyph name="external-link" /></Button>
-          <Button variant="outline" size="lg" onclick={() => pageState.page.openSettings()}><Glyph name="settings" />{i18n.message("firstRun_finish_openSettings")}</Button>
+          <Button size="lg" onclick={() => pageState.page.open("https://www.youtube.com/")}>{i18n.message("firstRun_finish_openYouTube")}<Glyph glyph={externalLinkGlyph} /></Button>
+          <Button variant="outline" size="lg" onclick={() => pageState.page.openSettings()}><Glyph glyph={settingsGlyph} />{i18n.message("firstRun_finish_openSettings")}</Button>
         </div>
       </section>
     {:else}
@@ -225,12 +226,12 @@
         <Disclosure context="upgrade-note" text={text.disclosure} browser={platform.browser} level={2} />
         {#if failure}
           <p role="alert" class="border-warning-border bg-warning-soft flex items-start gap-2 rounded-xl border p-4 text-[13.5px] leading-[1.5]">
-            <Glyph name="circle-alert" class="text-warning mt-0.5 size-4 shrink-0" />{failure}
+            <Glyph glyph={circleAlertGlyph} class="text-warning mt-0.5 size-4 shrink-0" />{failure}
           </p>
         {/if}
         {#if phase === "not-now"}
           <p role="status" class="bg-muted/70 flex items-start gap-2 rounded-lg px-3 py-2.5 text-[14px] leading-[1.5]">
-            <Glyph name="moon" class="text-muted-foreground mt-0.5 size-4 shrink-0" />{i18n.message("note_notNow")}
+            <Glyph glyph={moonGlyph} class="text-muted-foreground mt-0.5 size-4 shrink-0" />{i18n.message("note_notNow")}
           </p>
         {/if}
         <div class="flex flex-wrap gap-2">

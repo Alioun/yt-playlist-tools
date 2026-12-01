@@ -3,6 +3,7 @@
   import Button from "../components/Button.svelte"
   import Disclosure from "../components/Disclosure.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { circleAlertGlyph } from "../components/glyphs"
   import Mark from "../components/Mark.svelte"
   import { FIRST_RUN_DISCLOSURE_VERSION, matchesRenderedDisclosure } from "../backend/rendered-disclosure"
   import type { PageState } from "../lib/page-state.svelte"
@@ -52,7 +53,7 @@
       </Disclosure>
       {#if failure}
         <p role="alert" class="border-warning-border bg-warning-soft flex items-start gap-2 rounded-xl border p-4 text-[13.5px] leading-[1.5]">
-          <Glyph name="circle-alert" class="text-warning mt-0.5 size-4 shrink-0" />{failure}
+          <Glyph glyph={circleAlertGlyph} class="text-warning mt-0.5 size-4 shrink-0" />{failure}
         </p>
       {/if}
       <div class="flex flex-wrap gap-2">

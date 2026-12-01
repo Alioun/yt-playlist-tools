@@ -1,5 +1,6 @@
 <script lang="ts">
   import Glyph from "../components/Glyph.svelte"
+  import { arrowRightGlyph, bookmarkGlyph, chevronDownGlyph, chevronRightGlyph, circleCheckGlyph, circlePlayGlyph, keyboardGlyph, listEndGlyph, listPlusGlyph, musicGlyph, pointerGlyph } from "../components/glyphs"
   import type { PageFeatureId } from "./features"
   import type { createFeatureExamples } from "./examples"
 
@@ -10,24 +11,24 @@
   <span class="scene" aria-hidden="true">
     {#if id === "quick-save" || id === "queue-button" || id === "card-menu"}
       <span class="thumbnail">
-        <Glyph name="circle-play" class="play" />
-        {#if id !== "card-menu"}<span class="thumbnail-action" class:queue={id === "queue-button"}><Glyph name={id === "quick-save" ? "bookmark" : "list-end"} class="icon" />{#if id === "quick-save"}<Glyph name="chevron-down" class="caret" />{/if}</span>{/if}
+        <Glyph glyph={circlePlayGlyph} class="play" />
+        {#if id !== "card-menu"}<span class="thumbnail-action" class:queue={id === "queue-button"}><Glyph glyph={id === "quick-save" ? bookmarkGlyph : listEndGlyph} class="icon" />{#if id === "quick-save"}<Glyph glyph={chevronDownGlyph} class="caret" />{/if}</span>{/if}
       </span>
       {#if id === "card-menu"}
-        <span class="mini-menu"><span><Glyph name="list-end" class="icon" />{text.queue}</span><span><Glyph name="bookmark" class="icon" />{text.save}</span></span>
-      {:else}<span class="scene-copy">{text.video}<span class="action-hint"><Glyph name={id === "quick-save" ? "bookmark" : "list-end"} class="icon" />{id === "quick-save" ? text.save : text.queue}</span></span>{/if}
+        <span class="mini-menu"><span><Glyph glyph={listEndGlyph} class="icon" />{text.queue}</span><span><Glyph glyph={bookmarkGlyph} class="icon" />{text.save}</span></span>
+      {:else}<span class="scene-copy">{text.video}<span class="action-hint"><Glyph glyph={id === "quick-save" ? bookmarkGlyph : listEndGlyph} class="icon" />{id === "quick-save" ? text.save : text.queue}</span></span>{/if}
     {:else if id === "auto-add" || id === "watch-button"}
-      <span class="mini-watch"><span class="watch-screen"><Glyph name="circle-play" class="play" /><span class="progress"></span></span><span class="watch-title">{text.video}</span></span>
-      <span class="action-pill"><Glyph name={id === "auto-add" ? "circle-check" : "bookmark"} class="icon" />{id === "auto-add" ? text.playlist : text.save}</span>
+      <span class="mini-watch"><span class="watch-screen"><Glyph glyph={circlePlayGlyph} class="play" /><span class="progress"></span></span><span class="watch-title">{text.video}</span></span>
+      <span class="action-pill"><Glyph glyph={id === "auto-add" ? circleCheckGlyph : bookmarkGlyph} class="icon" />{id === "auto-add" ? text.playlist : text.save}</span>
     {:else if id === "browser-menu"}
-      <span class="thumbnail compact"><Glyph name="pointer" class="play" /></span>
-      <span class="mini-menu"><span>{text.save}<Glyph name="chevron-right" class="icon" /></span><span class="menu-selection"><Glyph name="bookmark" class="icon" />{text.playlist}</span></span>
+      <span class="thumbnail compact"><Glyph glyph={pointerGlyph} class="play" /></span>
+      <span class="mini-menu"><span>{text.save}<Glyph glyph={chevronRightGlyph} class="icon" /></span><span class="menu-selection"><Glyph glyph={bookmarkGlyph} class="icon" />{text.playlist}</span></span>
     {:else if id === "gather"}
-      <span class="tab-stack"><span>▶</span><span>▶</span><span>▶</span></span><Glyph name="arrow-right" class="arrow" /><span class="action-pill"><Glyph name="list-plus" class="icon" />{text.playlist}</span>
+      <span class="tab-stack"><span>▶</span><span>▶</span><span>▶</span></span><Glyph glyph={arrowRightGlyph} class="arrow" /><span class="action-pill"><Glyph glyph={listPlusGlyph} class="icon" />{text.playlist}</span>
     {:else if id === "music-actions"}
-      <span class="album"><Glyph name="music" class="play" /></span><span class="scene-copy">{text.song}<span class="music-actions"><span><Glyph name="list-plus" class="icon" />{text.playNext}</span><span><Glyph name="bookmark" class="icon" /></span><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z" /></svg></span></span></span>
+      <span class="album"><Glyph glyph={musicGlyph} class="play" /></span><span class="scene-copy">{text.song}<span class="music-actions"><span><Glyph glyph={listPlusGlyph} class="icon" />{text.playNext}</span><span><Glyph glyph={bookmarkGlyph} class="icon" /></span><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z" /></svg></span></span></span>
     {:else}
-      <span class="key"><Glyph name="keyboard" class="icon" />{id === "shortcuts" ? "Alt + W" : text.yourKey}</span><Glyph name="arrow-right" class="arrow" /><span class="action-pill"><Glyph name={id === "music-keys" ? "list-plus" : "bookmark"} class="icon" />{id === "music-keys" ? text.playNext : id === "shortcuts" ? text.playlist : text.save}</span>
+      <span class="key"><Glyph glyph={keyboardGlyph} class="icon" />{id === "shortcuts" ? "Alt + W" : text.yourKey}</span><Glyph glyph={arrowRightGlyph} class="arrow" /><span class="action-pill"><Glyph glyph={id === "music-keys" ? listPlusGlyph : bookmarkGlyph} class="icon" />{id === "music-keys" ? text.playNext : id === "shortcuts" ? text.playlist : text.save}</span>
     {/if}
   </span>
   <span class="example"><span class="example-label">{text.label}</span> {example}</span>

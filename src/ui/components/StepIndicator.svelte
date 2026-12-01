@@ -1,6 +1,7 @@
 <script lang="ts">
   import clsx from "clsx"
   import Glyph from "./Glyph.svelte"
+  import { checkGlyph } from "./glyphs"
 
   let { steps, current, label, formatNumber }: { steps: readonly string[]; current: number; label: string; formatNumber: (value: number) => string } = $props()
 </script>
@@ -16,7 +17,7 @@
           n < current ? "bg-success dark:text-background text-white" : n === current ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground border"
         )}
       >
-        {#if n < current}<Glyph name="check" class="size-3.5" strokeWidth={3} />{:else}{formatNumber(n)}{/if}
+        {#if n < current}<Glyph glyph={checkGlyph} class="size-3.5" strokeWidth={3} />{:else}{formatNumber(n)}{/if}
       </span>
       <span class={clsx("font-medium text-balance sm:whitespace-nowrap", n === current ? "text-foreground" : "text-muted-foreground")}>{step}</span>
     </li>

@@ -4,6 +4,7 @@
   import type { PickerModel, PickerRow } from "../../shared/picker/model.svelte"
   import type { PickerText } from "./text"
   import Glyph from "../components/Glyph.svelte"
+  import { checkGlyph, loaderGlyph } from "../components/glyphs"
   import PickerIcon from "./PickerIcon.svelte"
 
   let {
@@ -85,7 +86,7 @@
     </span>
     {#if key}<kbd aria-label={text.shortcutLabel(key)}>{key}</kbd>{/if}
     <span aria-hidden="true" class="check" class:checking={check === "loading"} title={check === "unknown" ? text.label("uncheckedRow") : undefined}>
-      {#if row.busy}<Glyph name="loader" class="motion-safe:animate-spin" />{:else if check === "on"}<Glyph name="check" />{:else if check === "unknown"}?{/if}
+      {#if row.busy}<Glyph glyph={loaderGlyph} class="motion-safe:animate-spin" />{:else if check === "on"}<Glyph glyph={checkGlyph} />{:else if check === "unknown"}?{/if}
     </span>
     {#if check === "unknown"}<span class="sr-only" id="{uid}-unknown">{text.label("uncheckedRow")}</span>{/if}
   </button>

@@ -3,6 +3,7 @@
   import type { BannerAction } from "../components/BannerCard.svelte"
   import Button from "../components/Button.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { chevronDownGlyph, clockGlyph, gearGlyph, triangleAlertGlyph, userGlyph } from "../components/glyphs"
   import Mark from "../components/Mark.svelte"
   import SiteTabs from "../components/SiteTabs.svelte"
   import type { Site } from "../../shared/contracts/vocabulary"
@@ -170,7 +171,7 @@
           {#snippet who()}
             {@const label = pageState.label()}
             {@const name = pageState.accountName()}
-            {#if label?.avatar}<img src={label.avatar} alt="" class="size-5 shrink-0 rounded-full" />{:else}<Glyph name="user" class="text-muted-foreground size-4 shrink-0" />{/if}
+            {#if label?.avatar}<img src={label.avatar} alt="" class="size-5 shrink-0 rounded-full" />{:else}<Glyph glyph={userGlyph} class="text-muted-foreground size-4 shrink-0" />{/if}
             <!-- The name never shrinks, so the @handle gives up its room first. The name is cut only when it alone is too long. -->
             <span class="flex min-w-0 gap-1.5" title={label?.handle ? `${name} ${label.handle}` : name}>
               <span class="max-w-full shrink-0 truncate font-medium">{name}</span>
@@ -180,7 +181,7 @@
           {#if menuable}
             <button bind:this={menuButton} type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-label={i18n.message("pop_showSetupFor")}
               class="hover:bg-muted focus-visible:ring-ring/40 -ml-1 flex max-w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-[12.5px] outline-none focus-visible:ring-3"
-              onclick={() => { menuOpen = !menuOpen }}>{@render who()}<Glyph name="chevron-down" class="text-muted-foreground size-3.5 shrink-0" /></button>
+              onclick={() => { menuOpen = !menuOpen }}>{@render who()}<Glyph glyph={chevronDownGlyph} class="text-muted-foreground size-3.5 shrink-0" /></button>
           {:else}
             <span class="flex min-w-0 items-center gap-1.5 text-[12.5px]">{@render who()}</span>
           {/if}
@@ -188,14 +189,14 @@
       {/if}
     </span>
     {#if recentButton}
-      <Button variant="ghost" size="sm" aria-label={i18n.message("pop_recentAdds")} onclick={() => { sheet = { kind: "recent" } }}><Glyph name="clock" /></Button>
+      <Button variant="ghost" size="sm" aria-label={i18n.message("pop_recentAdds")} onclick={() => { sheet = { kind: "recent" } }}><Glyph glyph={clockGlyph} /></Button>
     {/if}
-    <Button variant="ghost" size="sm" aria-label={i18n.message("pop_openSettings")} onclick={() => page.openSettings()}><Glyph name="gear" /></Button>
+    <Button variant="ghost" size="sm" aria-label={i18n.message("pop_openSettings")} onclick={() => page.openSettings()}><Glyph glyph={gearGlyph} /></Button>
   </header>
 
   {#if strip}
     <div class="border-warning-border bg-warning-soft flex items-center gap-2 border-b px-3 py-2 text-[12.5px]" role="status" data-strip>
-      <Glyph name="triangle-alert" class="text-warning size-4 shrink-0" />
+      <Glyph glyph={triangleAlertGlyph} class="text-warning size-4 shrink-0" />
       <span class="min-w-0 flex-1">{strip}</span>
       <Button variant="link" size="sm" onclick={() => page.openSettings("diagnostics")}>{i18n.message("strip_details")}</Button>
     </div>

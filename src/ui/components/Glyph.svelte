@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { glyphs, type GlyphName } from "./glyphs"
+  import type { GlyphShape } from "./glyphs"
 
-  let { name, class: className = "size-4", strokeWidth = 2 }: { name: GlyphName; class?: string; strokeWidth?: number } = $props()
+  let { glyph, class: className = "size-4", strokeWidth = 2 }: { glyph: readonly GlyphShape[]; class?: string; strokeWidth?: number } = $props()
 </script>
 
 <svg
@@ -15,7 +15,7 @@
   aria-hidden="true"
   focusable="false"
 >
-  {#each glyphs[name] as shape, index (index)}
+  {#each glyph as shape, index (index)}
     {#if shape.kind === "path"}<path d={shape.d} />{:else}<circle cx={shape.cx} cy={shape.cy} r={shape.r} />{/if}
   {/each}
 </svg>

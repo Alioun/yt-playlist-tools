@@ -6,6 +6,7 @@
   import { recorderEvents } from "./dom"
   import Button from "../components/Button.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { xGlyph } from "../components/glyphs"
   let { controller: owned, text, title, showTitle = true, commandsNote = true, note = null, targetName, os, browser }: {
     controller: KeyRecorderController
     text: KeyRecorderText
@@ -59,7 +60,7 @@
         disabled={view.busy}
         class="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:bg-muted focus-visible:text-foreground inline-flex size-6 items-center justify-center rounded-md outline-none disabled:opacity-60"
         onclick={() => controller.dispatch({ kind: "clear" })}
-      ><Glyph name="x" class="size-3.5" /></button>
+      ><Glyph glyph={xGlyph} class="size-3.5" /></button>
     {/if}
   </span>
   {#if note && !recording}<p id="{uid}-note" class="text-muted-foreground basis-full text-[12px]">{note}</p>{/if}

@@ -6,6 +6,7 @@
   import type { PickerPanelProps, PickerEvent } from "./types"
   import Button from "../components/Button.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { refreshGlyph } from "../components/glyphs"
   import Switch from "../components/Switch.svelte"
   import PlaylistRow from "./PlaylistRow.svelte"
   import NewPlaylist from "./NewPlaylist.svelte"
@@ -194,7 +195,7 @@
     <div class="heading-row">
       <h2 id="{uid}-heading">{heading.title}</h2>
       <div class="tools">
-        <Button variant="ghost" size="sm" pending={picker.list.refreshing} disabled={!picker.list.refreshable || picker.closed} onclick={refresh} aria-label={text.label("refresh")} aria-describedby={!picker.list.refreshable ? `${uid}-no-tab` : undefined}><Glyph name="refresh" /></Button>
+        <Button variant="ghost" size="sm" pending={picker.list.refreshing} disabled={!picker.list.refreshable || picker.closed} onclick={refresh} aria-label={text.label("refresh")} aria-describedby={!picker.list.refreshable ? `${uid}-no-tab` : undefined}><Glyph glyph={refreshGlyph} /></Button>
         <!-- The visible words toggle the switch too. The switch keeps its own aria-label. -->
         <label class="sort">{text.label("sort")}<Switch checked={sortPending ? sortBefore : picker.sortAZ} onchange={sort} label={text.label("sort")} describedby="{uid}-sort-status" disabled={picker.closed} /></label>
       </div>

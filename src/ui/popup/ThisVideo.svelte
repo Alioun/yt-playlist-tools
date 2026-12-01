@@ -4,6 +4,7 @@
   import { onDestroy, untrack } from "svelte"
   import Button from "../components/Button.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { chevronDownGlyph, chevronRightGlyph } from "../components/glyphs"
   import type { PlaylistProgress, ThisTab } from "../../shared/contracts/this-video"
   import { watchStateText } from "../../shared/copy/watch"
   import { channelControls, type ChannelControl } from "../../shared/rules/channel-filter"
@@ -104,7 +105,7 @@
     {/if}
     {#if shown.video.state.kind !== "not-tracked" || shown.video.playlists.length || onsave}
       <button type="button" aria-expanded={open} class="text-primary mt-2 flex items-center gap-0.5 text-[12.5px] font-medium" onclick={() => { open = !open }}>
-        {i18n.message("thisVideo_details")}<Glyph name={open ? "chevron-down" : "chevron-right"} class="size-3.5" /></button>
+        {i18n.message("thisVideo_details")}<Glyph glyph={open ? chevronDownGlyph : chevronRightGlyph} class="size-3.5" /></button>
     {/if}
     {#if open}
       <div class="mt-2 flex flex-col gap-2 text-[12.5px]" data-this-video-details>

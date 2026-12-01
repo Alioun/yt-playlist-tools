@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from "svelte"
   import Button from "../components/Button.svelte"
   import Glyph from "../components/Glyph.svelte"
+  import { plusGlyph, trashGlyph } from "../components/glyphs"
   import KeyRecorder from "../keys/KeyRecorder.svelte"
   import { createKeySettingsClient } from "../keys/client"
   import { keyRecorderText, keyTargetName, presetNoKey } from "../keys/text"
@@ -76,7 +77,7 @@
     purpose={{ kind: "named", title: i18n.message("picker_shortcutTitle"), subtitle: null }} everyAccount={row.watchLaterOnEveryAccount} />
 {/snippet}
 {#snippet removeButton(row: Row, name: string)}
-  <Button variant="ghost" size="sm" aria-label={i18n.message("shortcuts_remove")} disabled={!pageState.editable} onclick={() => remove(row.id as ShortcutId, name)}><Glyph name="trash" /></Button>
+  <Button variant="ghost" size="sm" aria-label={i18n.message("shortcuts_remove")} disabled={!pageState.editable} onclick={() => remove(row.id as ShortcutId, name)}><Glyph glyph={trashGlyph} /></Button>
 {/snippet}
 {#snippet removedLine()}
   <span class="flex-1">{i18n.message("shortcuts_removed")}</span>
@@ -127,7 +128,7 @@
     </ul>
   {/if}
   {#if list.length < 20}
-    <Button size="sm" variant="outline" class="self-start" disabled={!pageState.editable} onclick={add}><Glyph name="plus" />{i18n.message("shortcuts_add")}</Button>
+    <Button size="sm" variant="outline" class="self-start" disabled={!pageState.editable} onclick={add}><Glyph glyph={plusGlyph} />{i18n.message("shortcuts_add")}</Button>
   {:else}
     <p class="text-muted-foreground text-[12px]">{i18n.message("shortcuts_limit")}</p>
   {/if}
