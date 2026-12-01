@@ -14,6 +14,8 @@ import { svelteScopeMount } from "./scope-mount"
 
 export type Kit = {
   readonly site: Site
+  /** The core this kit attached to. A newer build's core gets its own kit (ARC-MAN-17). */
+  readonly core: AnySiteCore
   readonly feedback: ReturnType<typeof createFeedbackSession>
   readonly overlay: OverlayKit | null
   readonly lib: object
@@ -69,5 +71,5 @@ export function installKit(core: AnySiteCore, lib: object, { quick, overlay: mak
     } } : asks,
     notices: toaster ? toasterNoticePresenter({ source: toaster, scope: own, document }) : { present: () => ignore }
   })
-  return { site, feedback, overlay, lib, music }
+  return { site, core, feedback, overlay, lib, music }
 }

@@ -563,3 +563,17 @@ test("a broken queue button tells the background at the first hover and draws no
   expect(tab.button()).toBeNull()
   expect(heard).toEqual(["would-act queue-button"])
 })
+
+test("a core that replaces a retired one gets a kit of its own", async () => {
+  const first = await startTab(queueView())
+  startKit("www", {}, {}, { overlay: createOverlayKit })
+  expect(pageGlobal().kit?.core).toBe(first.core)
+  startKit("www", {}, {}, { overlay: createOverlayKit })
+  const kit = pageGlobal().kit
+  expect(kit?.core).toBe(first.core)
+  first.core.dispose()
+  const second = await startTab(queueView())
+  startKit("www", {}, {}, { overlay: createOverlayKit })
+  expect(pageGlobal().kit).not.toBe(kit)
+  expect(pageGlobal().kit?.core).toBe(second.core)
+})

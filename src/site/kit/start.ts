@@ -6,7 +6,8 @@ import { installKit, type KitParts } from "./install"
 export function startKit(site: Site, namespaces: unknown, lib: object, parts: KitParts = {}): void {
   const global = pageGlobal()
   const core = global.core
-  if (!core || core.site !== site || core.disposed || global.kit) return
+  // A kit left by an older build's core retired with that core, so the core that replaced it gets a kit of its own.
+  if (!core || core.site !== site || core.disposed || global.kit?.core === core) return
   global.svelte = namespaces
   global.kit = installKit(core, lib, parts)
   global.loaded.set(`kit-${site}`, core.build)
