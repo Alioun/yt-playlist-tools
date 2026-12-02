@@ -61,6 +61,25 @@ test("signed-out first add resolves the card's own queue command and confirms a 
   released(w)
 })
 
+test("a first add confirms when YouTube says its queue data changed, without waiting for the next check", async () => {
+  const w = queueWorld({ signedIn: false })
+  w.scripts.push(pending(() => undefined))
+  let result: unknown
+  void queueAdd(w).then(value => {
+    result = value
+  })
+  await settle(w, 500)
+  w.add(videoB, listA)
+  w.panelChanged()
+  await settle(w, 0)
+  expect(result).toBeUndefined()
+  w.add(videoA, listA)
+  w.panelChanged()
+  await settle(w, 0)
+  expect(result).toEqual(success("queueAdd", { confirmed: true, quiet: true, undo: undoOf("entry-2") }))
+  released(w)
+})
+
 test("a display-only current video does not hide the newly queued entry or its Undo identity", async () => {
   const w = queueWorld({ signedIn: false })
   w.port.panel = () => {

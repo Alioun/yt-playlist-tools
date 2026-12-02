@@ -32,6 +32,12 @@ export function createLiveWwwQueue(options: { window: Window; document: Document
       doc.addEventListener("yt-action", listener, true)
       return () => doc.removeEventListener("yt-action", listener, true)
     },
+    onPanel(changed) {
+      // YouTube's playlist manager raises this after it stores new queue data, so the data is readable inside the listener.
+      const listener = () => changed()
+      doc.addEventListener("yt-playlist-data-updated", listener, true)
+      return () => doc.removeEventListener("yt-playlist-data-updated", listener, true)
+    },
     onMenu(target, at, opened) {
       // YouTube marks a dropdown opened before it places it, so moving its anchor here draws it once, at the pointer.
       const listener = (event: Event) => {

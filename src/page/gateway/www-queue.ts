@@ -16,6 +16,8 @@ export interface WwwQueuePort {
   panel(): unknown
   connected(target: Element): boolean
   onAction(seen: (detail: unknown) => void): () => void
+  /** Calls changed each time YouTube says its queue data changed. The new data is readable inside the call. */
+  onPanel(changed: () => void): () => void
   /** Moves the next menu YouTube opens from the card's own button to the viewport point, and reports that it opened. */
   onMenu(target: Element, at: { x: number; y: number }, opened: () => void): () => void
   openMenu(target: Element): unknown
@@ -160,13 +162,14 @@ export function createWwwQueue(options: {
       }
     })
   }
-  /** Looks at each check offset, and again once wake settles, so an answer never waits for the next offset. */
+  /** Looks at each check offset, and again when wake settles or the queue's data changes, so neither waits for the next offset. */
   function observe(scope: JobScope, checks: readonly number[], limit: number, look: () => boolean, wake?: Promise<unknown>): Promise<boolean> {
     return new Promise(resolve => {
       const start = clock.now()
       let active = true
       let stopTimer = () => {}
       let stopScope = () => {}
+      let stopPanel = () => {}
       const end = Math.max(0, Math.min(limit, scope.remaining() - laneMargin))
       const offsets = checks.filter(offset => offset < end).concat(end)
       const finish = (found: boolean) => {
@@ -174,6 +177,9 @@ export function createWwwQueue(options: {
         active = false
         stopTimer()
         stopScope()
+        try {
+          stopPanel()
+        } catch {}
         resolve(found)
       }
       stopScope = scope.onClose(() => finish(false))
@@ -203,13 +209,16 @@ export function createWwwQueue(options: {
         }
         stopTimer = clock.after(Math.max(0, next - (clock.now() - start)), step)
       }
-      step()
       // An extra look keeps the same next offset.
       const early = () => {
         stopTimer()
         index--
         step()
       }
+      try {
+        stopPanel = port.onPanel(early)
+      } catch {}
+      step()
       void wake?.then(early, early)
     })
   }

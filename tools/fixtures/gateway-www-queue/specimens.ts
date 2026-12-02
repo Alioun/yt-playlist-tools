@@ -113,6 +113,7 @@ export function queueWorld(options: { signedIn?: boolean | "missing"; card?: unk
     scripts: Script[] = [],
     signals: BreakageSignal[] = []
   const actions = new Set<(detail: unknown) => void>()
+  const panels = new Set<() => void>()
   const menuTargets: Element[] = []
   const menuPoints: { x: number; y: number }[] = []
   const menus = new Set<() => void>()
@@ -155,11 +156,15 @@ export function queueWorld(options: { signedIn?: boolean | "missing"; card?: unk
     emit(detail: unknown) {
       for (const seen of [...actions]) seen(detail)
     },
+    /** YouTube's word that its queue data changed. */
+    panelChanged() {
+      for (const changed of [...panels]) changed()
+    },
     openMenuPopup() {
       for (const opened of [...menus]) opened()
     },
     get listeners() {
-      return actions.size + menus.size
+      return actions.size + menus.size + panels.size
     },
     get timers() {
       return clock.count
@@ -197,6 +202,14 @@ export function queueWorld(options: { signedIn?: boolean | "missing"; card?: unk
       actions.add(own)
       return () => {
         actions.delete(own)
+      }
+    },
+    onPanel(changed) {
+      if (state.faults.has("action")) throw new Error(syntheticIdentity)
+      const own = () => changed()
+      panels.add(own)
+      return () => {
+        panels.delete(own)
       }
     },
     onMenu(_target, at, opened) {

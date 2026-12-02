@@ -14,7 +14,7 @@
    "id": "N01",
    "category": "identity-list-mismatch",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 315,
+   "line": 324,
    "original": "        if (!after || (before && after.listId !== before.listId)) return false",
    "mutant": "        if (!after) return false",
    "expectedRed": {
@@ -26,7 +26,7 @@
    "id": "N02",
    "category": "duplicate-collapse",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 316,
+   "line": 325,
    "original": "        const fresh = after.entries.filter(entry => entry.videoId === card.videoId && !known.has(entry.setVideoId))",
    "mutant": "        const fresh = after.entries.filter(entry => entry.videoId === card.videoId)",
    "expectedRed": {
@@ -38,7 +38,7 @@
    "id": "N03",
    "category": "callback-only-success",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 319,
+   "line": 328,
    "original": "        if (fresh.length === 0 || (returned !== undefined && !entry)) return false",
    "mutant": "        if (returned !== undefined && !entry) return false",
    "expectedRed": {
@@ -50,7 +50,7 @@
    "id": "N05",
    "category": "noisy-signal",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 337,
+   "line": 346,
    "original": "      if (noisy && before) notice(\"quiet-route-noisy\", route)",
    "mutant": "      if (false) notice(\"quiet-route-noisy\", route)",
    "expectedRed": {
@@ -62,7 +62,7 @@
    "id": "N06",
    "category": "undo-retry-missing",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 362,
+   "line": 371,
    "original": "      for (let round = 0; round < 2; round++) {",
    "mutant": "      for (let round = 0; round < 1; round++) {",
    "expectedRed": {
@@ -74,7 +74,7 @@
    "id": "N07",
    "category": "excessive-undo",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 362,
+   "line": 371,
    "original": "      for (let round = 0; round < 2; round++) {",
    "mutant": "      for (let round = 0; round < 3; round++) {",
    "expectedRed": {
@@ -110,7 +110,7 @@
    "id": "N10",
    "category": "occurrence-count",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 482,
+   "line": 491,
    "original": "        for (const [id, times] of wanted) matched += Math.min(times, found.get(id) ?? 0)",
    "mutant": "        for (const [id, times] of wanted) matched += Math.min(1, found.get(id) ?? 0)",
    "expectedRed": {
@@ -122,7 +122,7 @@
    "id": "N11",
    "category": "set-membership-count",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 482,
+   "line": 491,
    "original": "        for (const [id, times] of wanted) matched += Math.min(times, found.get(id) ?? 0)",
    "mutant": "        for (const [id, times] of wanted) matched += found.has(id) ? times : 0",
    "expectedRed": {
@@ -134,7 +134,7 @@
    "id": "N12",
    "category": "pre-existing-entries",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 465,
+   "line": 474,
    "original": "    const known = new Set(before?.entries.map(entry => entry.setVideoId))",
    "mutant": "    const known = new Set<string>()",
    "expectedRed": {
@@ -146,7 +146,7 @@
    "id": "N15",
    "category": "stale-target",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 266,
+   "line": 275,
    "original": "    if (!connected(target)) return unavailable",
    "mutant": "    if (false) return unavailable",
    "expectedRed": {
@@ -182,7 +182,7 @@
    "id": "N18",
    "category": "noisy-success-retry",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 337,
+   "line": 346,
    "original": "      if (noisy && before) notice(\"quiet-route-noisy\", route)",
    "mutant": "      if (noisy && before) { notice(\"quiet-route-noisy\", route); void send(queueAddEdit(before.listId, card.videoId), scope, route) }",
    "expectedRed": {
@@ -197,7 +197,7 @@
    "of": "N01",
    "category": "identity-list-mismatch",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 315,
+   "line": 324,
    "original": "        if (!after || (before && after.listId !== before.listId)) return false",
    "mutant": "        if (!after) return false",
    "expectedRed": {
@@ -210,7 +210,7 @@
    "of": "N03",
    "category": "callback-only-success",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 319,
+   "line": 328,
    "original": "        if (fresh.length === 0 || (returned !== undefined && !entry)) return false",
    "mutant": "        if (returned !== undefined && !entry) return false",
    "expectedRed": {
@@ -223,7 +223,7 @@
    "of": "N07",
    "category": "excessive-undo",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 362,
+   "line": 371,
    "original": "      for (let round = 0; round < 2; round++) {",
    "mutant": "      for (let round = 0; round < 3; round++) {",
    "expectedRed": {
@@ -262,7 +262,7 @@
    "of": "N11",
    "category": "set-membership-count",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 482,
+   "line": 491,
    "original": "        for (const [id, times] of wanted) matched += Math.min(times, found.get(id) ?? 0)",
    "mutant": "        for (const [id, times] of wanted) matched += found.has(id) ? times : 0",
    "expectedRed": {
@@ -288,7 +288,7 @@
    "of": "N18",
    "category": "noisy-success-retry",
    "file": "src/page/gateway/www-queue.ts",
-   "line": 337,
+   "line": 346,
    "original": "      if (noisy && before) notice(\"quiet-route-noisy\", route)",
    "mutant": "      if (noisy && before) { notice(\"quiet-route-noisy\", route); void send(queueAddEdit(before.listId, card.videoId), scope, route) }",
    "expectedRed": {
