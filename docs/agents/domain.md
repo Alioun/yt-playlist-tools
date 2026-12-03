@@ -44,6 +44,10 @@ When your output names a domain concept (in an issue title, a refactor proposal,
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use, so reconsider, or there's a real gap, so note it for `/domain-modeling`.
 
+## Keep ADRs current
+
+The code says what the extension does and stays the source of truth for it. An ADR adds why. When the code moves on from an ADR, write a new ADR for the new decision, list the old approach under its Considered options ("we did this, and dropped it, because…"), and delete the old ADR. Git keeps it. Delete any ADR that fails the bar too. A decision earns an ADR only when it is hard to reverse, surprising without context, and the result of a real trade-off. ADRs keep their numbers and carry no status line.
+
 ## Flag ADR conflicts
 
 If your output contradicts an existing ADR, say so instead of overriding it without a word:

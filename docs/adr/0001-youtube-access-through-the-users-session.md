@@ -1,7 +1,5 @@
 # YouTube access goes through the user's own session, from inside their YouTube tabs
 
-Revised on 2026-10-19 (rebuild map, ticket 10): the mechanism is specified and the Data API fallback is withdrawn.
-
 2.0 reads and changes YouTube data through the YouTube account the user is signed in to in the browser. It sends the same internal requests YouTube's own web client sends, from the page of an open youtube.com or music.youtube.com tab, as that tab's account. YouTube's own client builds and signs each request wherever it can hand back the result without showing anything. Where it can't, the extension signs the request in the page from YouTube's session cookie, exactly as YouTube's code does. There is no server of ours, no Google Cloud app (OAuth client or API key), and no YouTube Data API, not even as a fallback. With no YouTube tab open, the extension shows cached data and offers to open YouTube.
 
 We chose this because the Data API path never worked for ordinary users. A shared OAuth client stays limited until Google verifies it, so 1.4.5 asks every user to create their own Google Cloud project, and the token broker built to fix that never shipped. The Data API also costs 50 quota units per add, can't reach Watch Later, and can't tell what a playlist really contains. It can't return as a fallback either: YouTube's API Developer Policies forbid an API client that also uses undocumented YouTube APIs (§III.D, §III.E), and 2.0 uses them for everything.
