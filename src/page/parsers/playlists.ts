@@ -80,11 +80,16 @@ function entityIndex(all: unknown[]): Map<string, unknown> {
   return entities
 }
 export type PageRows<T> = { rows: T[]; continuation?: string }
+/**
+ * The next page's token, read only from a list's own next-page marker. The Playlists page's sort menu carries a reload token
+ * for each sort order, and those lead to the same list again. A marker without a readable token refuses the answer.
+ */
 function continuation(all: unknown[]): string | undefined | false {
   const tokens = new Set<string>()
   for (const node of all) {
-    const token = field(node, "continuationCommand", "token") ?? field(node, "nextContinuationData", "continuation")
-    if (token !== undefined && (typeof token !== "string" || token.length === 0 || token.length > 8192)) return false
+    const marker = field(node, "continuationItemRenderer")
+    const token = marker === undefined ? field(node, "nextContinuationData", "continuation") : field(marker, "continuationEndpoint", "continuationCommand", "token")
+    if ((marker !== undefined || token !== undefined) && (typeof token !== "string" || token.length === 0 || token.length > 8192)) return false
     if (typeof token === "string") tokens.add(token)
   }
   return tokens.size > 1 ? false : [...tokens][0]

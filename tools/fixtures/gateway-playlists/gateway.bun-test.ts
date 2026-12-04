@@ -413,7 +413,7 @@ test("a fallback page followed by a broken continuation does not report a succes
   const p = recorded()
   p.scripts.push(
     () => ({ kind: "not-sent", cause: "missing" }),
-    response({ ...identity(), gridRenderer: { items: [{ continuationCommand: { token: "synthetic-next-page" } }] } }),
+    response({ ...identity(), gridRenderer: { items: [{ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token: "synthetic-next-page" } } } }] } }),
     response({ ...identity(), contents: [{ unknownRenderer: {} }] })
   )
   same(await p.gateway.run({ kind: "playlists" }), unavailable, "The job must fail if its continuation fails")

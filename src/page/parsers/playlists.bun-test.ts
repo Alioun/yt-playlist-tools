@@ -18,6 +18,27 @@ test("the live Playlists page's shape lists every playlist", () => {
   ])
 })
 
+test("the Playlists page's sort tokens are not its next page", () => {
+  const body = structuredClone(captured.library[0]?.body)
+  const grid = body?.contents.twoColumnBrowseResultsRenderer.tabs[0]?.tabRenderer.content.richGridRenderer
+  if (!grid) throw Error("Expected the specimen's grid")
+  // The specimen's only tokens are its sort menu's. Live, each sort order has its own, but the specimen gives every string the same synthetic value.
+  let sorts = 0
+  for (const node of nodes(body)) {
+    const command = (node as { continuationCommand?: { token: string } }).continuationCommand
+    if (command) command.token = `sort-${sorts++}`
+  }
+  expect(sorts).toBe(2)
+  const last = parsePlaylists(structuredClone(body))
+  expect(last?.rows).toHaveLength(8)
+  expect(last?.continuation).toBeUndefined()
+  const marker = { continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token: "next-page" } } } }
+  ;(grid.contents as unknown[]).push(marker)
+  const read = parsePlaylists(body)
+  expect(read?.rows).toHaveLength(8)
+  expect(read?.continuation).toBe("next-page")
+})
+
 test("the live add-to list's shape lists every playlist it can add to", () => {
   const read = parseMembership(structuredClone(captured.addTo[0]?.body), "www")
   expect(read?.rows.map(row => [String(row.id), row.contains])).toEqual([
