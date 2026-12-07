@@ -243,27 +243,25 @@ export function isTabView(value: unknown): value is TabView {
       notices: list(isDueNotice)
     }
     const optional = { newPlaylistVisibility: isPrivacy }
-    if (
-      !(
-        objectShape(
-          value,
-          { ...common, signedIn: v => v === false, acct: v => v === null, setup: v => v === null, filters: v => Array.isArray(v) && v.length === 0, skips: v => v === null },
-          optional
-        ) ||
-        objectShape(
-          value,
-          {
-            ...common,
-            signedIn: v => v === true,
-            acct: isAccountKey,
-            setup: isTabSetup,
-            filters: list(isTabFilter),
-            skips: v => objectShape(v, { kind: oneOf("normal", "private"), entries: isTabSkips })
-          },
-          optional
-        )
+    if (!(
+      objectShape(
+        value,
+        { ...common, signedIn: v => v === false, acct: v => v === null, setup: v => v === null, filters: v => Array.isArray(v) && v.length === 0, skips: v => v === null },
+        optional
+      ) ||
+      objectShape(
+        value,
+        {
+          ...common,
+          signedIn: v => v === true,
+          acct: isAccountKey,
+          setup: isTabSetup,
+          filters: list(isTabFilter),
+          skips: v => objectShape(v, { kind: oneOf("normal", "private"), entries: isTabSkips })
+        },
+        optional
       )
-    )
+    ))
       return false
     if (!isSite(value.site) || !Array.isArray(value.features) || !Array.isArray(value.statuses) || !Array.isArray(value.notices) || !Array.isArray(value.filters)) return false
     const site = value.site,
