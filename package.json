@@ -48,7 +48,7 @@
     "@wxt-dev/module-svelte": "2.0.5",
     "bits-ui": "2.22.0",
     "happy-dom": "^21.0.4",
-    "oxfmt": "0.80.0",
+    "oxfmt": "0.81.0",
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2009",
     "playwright": "1.65.1",
