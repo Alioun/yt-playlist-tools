@@ -2,6 +2,11 @@
  * YouTube Music's skin for our hosts, fixed because YouTube Music is always dark (UI-YM-01 to UI-YM-03): 36 px row
  * buttons, 32 px card circles on the play button's surface, 40 px tonal header circles, the 36 px split Save and
  * the Wiz miniplayer's 32 px tonal pill (UI-YM-09 to UI-YM-15).
+ *
+ * The card rule is `!important` because YouTube Music's card overlay pins every child that isn't its own to top 8px,
+ * right 4px and hides it until hover. A page rule beats a normal :host rule, so that stretched the card host across the
+ * artwork and over YouTube Music's play button, whose clicks then fell through to the card's link. An `!important`
+ * :host rule beats the page's. Bottom 16px centres the 32 px circles on the 40 px play button, which sits 12px up.
  */
 export const musicSkin = `
 :host { all: initial; display: inline-flex; align-items: center; flex: none; font-family: Roboto, Arial, sans-serif; color: #fff; }
@@ -17,7 +22,7 @@ svg { width: 24px; height: 24px; fill: currentColor; }
 .split .more { width: 22px; border-radius: 0 18px 18px 0; }
 .split .more svg { width: 20px; height: 20px; }
 .split:hover .more, .split:focus-within .more { box-shadow: inset 1px 0 rgba(255,255,255,.2); }
-:host([data-kind=card]) { position: absolute; left: 8px; bottom: 12px; z-index: 2; }
+:host([data-kind=card]) { position: absolute !important; inset: auto auto 16px 8px !important; opacity: 1 !important; z-index: 2; }
 :host([data-kind=card]) .set { gap: 4px; margin: 0; }
 :host([data-kind=card]) button { width: 32px; height: 32px; background: rgba(0,0,0,.6); transition: transform .1s; }
 :host([data-kind=card]) button:hover { background: rgba(0,0,0,.85); transform: scale(1.08); }
