@@ -7,6 +7,9 @@
  * right 4px and hides it until hover. A page rule beats a normal :host rule, so that stretched the card host across the
  * artwork and over YouTube Music's play button, whose clicks then fell through to the card's link. An `!important`
  * :host rule beats the page's. Bottom 16px centres the 32 px circles on the 40 px play button, which sits 12px up.
+ * The set ends 8px before that button, which takes 52px from the right, and wraps upward past it: the first buttons
+ * keep the bottom line, and later ones go to lines above (ticket 35). A wrapped set's box stays as wide as its widest
+ * allowed line, so only the buttons take the pointer and a click beside a short line still reaches the card.
  */
 export const musicSkin = `
 :host { all: initial; display: inline-flex; align-items: center; flex: none; font-family: Roboto, Arial, sans-serif; color: #fff; }
@@ -22,9 +25,9 @@ svg { width: 24px; height: 24px; fill: currentColor; }
 .split .more { width: 22px; border-radius: 0 18px 18px 0; }
 .split .more svg { width: 20px; height: 20px; }
 .split:hover .more, .split:focus-within .more { box-shadow: inset 1px 0 rgba(255,255,255,.2); }
-:host([data-kind=card]) { position: absolute !important; inset: auto auto 16px 8px !important; opacity: 1 !important; z-index: 2; }
-:host([data-kind=card]) .set { gap: 4px; margin: 0; }
-:host([data-kind=card]) button { width: 32px; height: 32px; background: rgba(0,0,0,.6); transition: transform .1s; }
+:host([data-kind=card]) { position: absolute !important; inset: auto auto 16px 8px !important; opacity: 1 !important; z-index: 2; max-width: calc(100% - 68px); pointer-events: none; }
+:host([data-kind=card]) .set { gap: 4px; margin: 0; flex-wrap: wrap-reverse; min-width: 0; }
+:host([data-kind=card]) button { pointer-events: auto; width: 32px; height: 32px; background: rgba(0,0,0,.6); transition: transform .1s; }
 :host([data-kind=card]) button:hover { background: rgba(0,0,0,.85); transform: scale(1.08); }
 :host([data-kind=card]) .split .more { width: 22px; }
 :host([data-kind=card]) svg { width: 20px; height: 20px; }

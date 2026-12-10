@@ -1,8 +1,8 @@
 # Keep a wide button set on YouTube Music cards clear of the play button
 
 Type: task
-Status: needs-triage
-Labels: needs-triage
+Status: resolved
+Labels: ready-for-agent
 Part of: [Rebuild (2.0)](../map.md)
 
 ## Problem
@@ -14,3 +14,7 @@ The card host is stacked above the overlay (`z-index: 2`, appended last in `ytmu
 ## To decide
 
 Cap the card set at what fits beside the play button, wrap it to a second line above, or move the extra buttons into a ▾ like the row's. The widths above are estimates from the skin and need a measurement on the live site.
+
+## Answer
+
+The user chose on 2026-12-10: the set wraps upward. The first buttons in the user's order keep the bottom line, level with the play button, and later buttons go to lines above. No line limit, since the set shows only during hover. The card host's `max-width: calc(100% - 68px)` ends each line 8 px before the play button, and `flex-wrap: wrap-reverse` stacks the lines upward. UI-YM-11 records it.
