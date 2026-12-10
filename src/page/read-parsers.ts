@@ -345,12 +345,35 @@ function listRow(raw: unknown): unknown {
   return { ...raw, title, ...(endpoint !== undefined ? { navigationEndpoint: endpoint } : {}), ...(videoId !== undefined ? { videoId } : {}) }
 }
 
+/**
+ * An album or playlist page header (musicResponsiveHeaderRenderer) has no endpoint of its own. Its ⋮ sits among its
+ * buttons, and that menu's Play next and Add to queue queue the page's playlist. YouTube Music gives an album's
+ * playlist an OLAK5uy_ id, so the id tells an album page from a playlist page.
+ */
+function pageHeader(raw: unknown): { raw: unknown; classified: { kind: ItemKind; type: ItemType } } | undefined {
+  const buttons = list(field(raw, "buttons"))
+  if (!buttons || typeof raw !== "object" || raw === null || field(raw, "navigationEndpoint") !== undefined) return undefined
+  const menus = buttons.flatMap(button => field(button, "menuRenderer") ?? [])
+  if (menus.length !== 1) return undefined
+  const targets = (list(field(menus[0], "items")) ?? []).flatMap(item => {
+    const target = field(item, "menuServiceItemRenderer", "serviceEndpoint", "queueAddEndpoint", "queueTarget")
+    return target === undefined ? [] : [field(target, "playlistId")]
+  })
+  const playlistId = targets[0]
+  if (typeof playlistId !== "string" || targets.some(id => id !== playlistId)) return undefined
+  const album = playlistId.startsWith("OLAK5uy_")
+  const pageType: unknown = album ? "MUSIC_PAGE_TYPE_ALBUM" : "MUSIC_PAGE_TYPE_PLAYLIST"
+  if (!isPageType(pageType)) return undefined
+  return { raw: { ...raw, menu: { menuRenderer: menus[0] } }, classified: { kind: album ? "album" : "playlist", type: { kind: "browse", pageType } } }
+}
+
 export function parseItem(item: unknown, inAutomix: boolean): ItemInfo | undefined {
-  const raw = listRow(item)
+  const header = pageHeader(item)
+  const raw = header?.raw ?? listRow(item)
   const declaredVideo = field(raw, "videoId")
   const endpointVideo = field(raw, "navigationEndpoint", "watchEndpoint", "videoId")
   if (declaredVideo !== undefined && endpointVideo !== undefined && declaredVideo !== endpointVideo) return undefined
-  const classified = itemType(raw)
+  const classified = header?.classified ?? itemType(raw)
   const title = text(field(raw, "title"))
   if (!classified || title === undefined) return undefined
   const endpoints: ItemEndpoints = {}

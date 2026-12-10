@@ -90,6 +90,36 @@ export function rawListRow(videoId = syntheticVideo, library: Record<string, unk
     }
   }
 }
+/**
+ * An album or playlist page header (musicResponsiveHeaderRenderer), shaped as YouTube Music's browse answer for an
+ * album and a community playlist drew it on 2026-12-10: no endpoint of its own, and its ⋮ among its buttons.
+ */
+export function rawPageHeader(playlistId = "OLAK5uy_synthetic") {
+  const queue = (queueInsertPosition: string) => ({
+    menuServiceItemRenderer: {
+      text: { runs: [{ text: queueInsertPosition === "INSERT_AT_END" ? "Add to queue" : "Play next" }] },
+      serviceEndpoint: { queueAddEndpoint: { queueTarget: { playlistId, onEmptyQueue: { watchEndpoint: { playlistId } } }, queueInsertPosition } }
+    }
+  })
+  return {
+    title: { runs: [{ text: "Synthetic album" }] },
+    subtitle: { runs: [{ text: "Album" }, { text: " • " }, { text: "2026" }] },
+    buttons: [
+      { toggleButtonRenderer: { isToggled: false, defaultNavigationEndpoint: { modalEndpoint: {} } } },
+      { musicPlayButtonRenderer: { playNavigationEndpoint: { watchPlaylistEndpoint: { playlistId } } } },
+      {
+        menuRenderer: {
+          items: [
+            { menuNavigationItemRenderer: { navigationEndpoint: { watchPlaylistEndpoint: { playlistId: `RDAMPL${playlistId}`, params: "wAEB" } } } },
+            queue("INSERT_AFTER_CURRENT_VIDEO"),
+            queue("INSERT_AT_END"),
+            { menuNavigationItemRenderer: { navigationEndpoint: { shareEntityEndpoint: { serializedShareEntity: "synthetic" } } } }
+          ]
+        }
+      }
+    ]
+  }
+}
 export function rawQueueItem(videoId = syntheticVideo, index = 7, extra: Record<string, unknown> = {}) {
   return { playlistPanelVideoRenderer: { ...rawSong(videoId, index), videoId, ...extra } }
 }

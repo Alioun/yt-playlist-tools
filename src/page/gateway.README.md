@@ -20,7 +20,7 @@ The gateway is a read half and a jobs half, joined by `composeGateway` in `compo
 | `account` | www, music | Pin `LOGGED_IN` and the whole opaque `DATASYNC_ID` once. Signed out differs from missing identity. |
 | `videoInfo` | www | Read the actual target renderer, or prefer agreeing navigation metadata before the counting player's response. |
 | `channelOf` | www | Prefer an agreeing navigation response, then the counting player's response. Missing channel data is unavailable. |
-| `itemInfo` | music | Read the actual target renderer's data and its automix ancestry. Validate native endpoints with shared guards. |
+| `itemInfo` | music | Read the actual target renderer's data and its automix ancestry. Validate native endpoints with shared guards. An album or playlist page header has no endpoint of its own: read its ⋮ from its buttons, and take album or playlist from the playlist that ⋮ queues (`OLAK5uy_` ids are albums). |
 | `nowPlaying` | music | Read mediaSession metadata, largest artwork, counting player identity and native video progress. Use one selected queue item as the fallback. |
 | `castState` | music | Read an explicitly bound raw app state, then an explicitly bound player value. Only boolean test conditions are implemented. |
 

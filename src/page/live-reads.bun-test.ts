@@ -6,7 +6,7 @@ import { createLiveReadPort } from "./live-reads"
 import { musicLiveReads } from "./live-reads/music"
 import { wwwLiveReads } from "./live-reads/www"
 import { defineRaw, installRawPlayer, trackNativeEvents } from "./live-read.specimens"
-import { rawListRow, rawNavigation, rawPlayer, rawQueueItem, rawSong, syntheticIdentity, syntheticNextVideo, syntheticVideo } from "./gateway.specimens"
+import { rawListRow, rawNavigation, rawPageHeader, rawPlayer, rawQueueItem, rawSong, syntheticIdentity, syntheticNextVideo, syntheticVideo } from "./gateway.specimens"
 import { readRoutes, readWatches } from "./read-port"
 import { accountLabelRoute } from "./gateway/port"
 import { readLiveAccountMenu } from "./adapters/live-account-menu"
@@ -211,6 +211,24 @@ test("a list row's song comes from its title column, with its queue and library 
   const signedOut = await h.gateway.run({ kind: "itemInfo" }, { target: row })
   expect(signedOut).toMatchObject({ ok: true, data: { kind: "song", videoId: syntheticVideo } })
   expect(signedOut.ok && signedOut.data.endpoints.library).toBeUndefined()
+})
+
+test("an album or playlist page header reads as its page, with the queue actions from its own ⋮ (YM-QA-9)", async () => {
+  const h = localPage("music"),
+    header = h.doc.createElement("ytmusic-responsive-header-renderer")
+  h.doc.body.append(header)
+  defineRaw(header, "data", rawPageHeader())
+  const album = await h.gateway.run({ kind: "itemInfo" }, { target: header })
+  expect(album).toMatchObject({ ok: true, data: { kind: "album", type: { kind: "browse", pageType: "MUSIC_PAGE_TYPE_ALBUM" }, title: "Synthetic album" } })
+  expect(album.ok && Object.keys(album.data.endpoints).sort()).toEqual(["end", "mix", "next"])
+  defineRaw(header, "data", rawPageHeader("PLsynthetic"))
+  expect(await h.gateway.run({ kind: "itemInfo" }, { target: header })).toMatchObject({ ok: true, data: { kind: "playlist", type: { pageType: "MUSIC_PAGE_TYPE_PLAYLIST" } } })
+  // A ⋮ that queues two different playlists names no single page.
+  const mixed = rawPageHeader()
+  const items = mixed.buttons[2]?.menuRenderer?.items
+  items?.push({ menuServiceItemRenderer: { text: { runs: [{ text: "Play next" }] }, serviceEndpoint: { queueAddEndpoint: { queueTarget: { playlistId: "PLother", onEmptyQueue: { watchEndpoint: { playlistId: "PLother" } } }, queueInsertPosition: "INSERT_AT_END" } } } })
+  defineRaw(header, "data", mixed)
+  expect(await h.gateway.run({ kind: "itemInfo" }, { target: header })).toEqual({ ok: false, reason: "unavailable" })
 })
 
 test("account labels read YouTube's active account header instead of inventing a name", async () => {
