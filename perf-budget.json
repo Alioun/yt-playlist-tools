@@ -53,21 +53,21 @@
   "exceptions": [
     {
       "row": "www/page",
-      "kb": 13.91,
-      "since": "2026-11-22",
-      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB."
+      "kb": 14.53,
+      "since": "2026-12-10",
+      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB."
     },
     {
       "row": "www/core",
-      "kb": 29.63,
-      "since": "2026-11-22",
-      "why": "The shared site core validates picker membership and timestamped health reports, delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. The membership messages carry the YouTube Music picker's second read, which asks a YouTube tab for check marks. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them."
+      "kb": 29.65,
+      "since": "2026-12-10",
+      "why": "The shared site core validates picker membership and timestamped health reports, delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. The membership messages carry the YouTube Music picker's second read, which asks a YouTube tab for check marks. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them. The read schema keys gained the nine names nowPlaying parses, which adds 0.01 KB."
     },
     {
       "row": "music/core",
-      "kb": 30.11,
-      "since": "2026-11-22",
-      "why": "The Music picker asks the background for membership so the fallback uses a tab with the same account and privacy mode. It asks in two parts, so the rows show before the YouTube tab answers. The core delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them."
+      "kb": 30.13,
+      "since": "2026-12-10",
+      "why": "The Music picker asks the background for membership so the fallback uses a tab with the same account and privacy mode. It asks in two parts, so the rows show before the YouTube tab answers. The core delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them. The read schema keys gained the nine names nowPlaying parses, which adds 0.01 KB."
     },
     {
       "row": "popup/www/js",
@@ -107,15 +107,27 @@
     },
     {
       "row": "page-jobs-www",
-      "kb": 20.55,
-      "since": "2026-12-04",
-      "why": "The ownedPlaylists job for the 1.x setup claim (ACC-35) reads YouTube's add-to list and Playlists page through their continuations and answers only when both agree on the account's own playlists, which adds 0.74 KB. Refusing any answer that holds an entry or a next page the reading didn't use, so a partial list can't drop owned playlists, adds 0.12 KB more. A queue add confirms when YouTube says its queue data changed, instead of at the next fixed check, which adds 0.05 KB. Reading the Playlists page's next page only from its list's own marker, so the sort menu's tokens don't refuse the page, adds 0.02 KB."
+      "kb": 21.15,
+      "since": "2026-12-10",
+      "why": "The ownedPlaylists job for the 1.x setup claim (ACC-35) reads YouTube's add-to list and Playlists page through their continuations and answers only when both agree on the account's own playlists, which adds 0.74 KB. Refusing any answer that holds an entry or a next page the reading didn't use, so a partial list can't drop owned playlists, adds 0.12 KB more. A queue add confirms when YouTube says its queue data changed, instead of at the next fixed check, which adds 0.05 KB. Reading the Playlists page's next page only from its list's own marker, so the sort menu's tokens don't refuse the page, adds 0.02 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB."
     },
     {
       "row": "music/music-actions",
-      "kb": 8.4,
+      "kb": 8.45,
       "since": "2026-12-10",
-      "why": "The buttons draw YouTube Music's own icons (R203) instead of Material Symbols. Its newer icon set writes each shape with rounded ends and arcs, so the 15 paths add 0.74 KB. The card host's !important placement, which keeps it off YouTube Music's play button, adds 0.02 KB."
+      "why": "The buttons draw YouTube Music's own icons (R203) instead of Material Symbols. Its newer icon set writes each shape with rounded ends and arcs, so the 15 paths add 0.74 KB. The card host's !important placement, which keeps it off YouTube Music's play button, adds 0.02 KB. The card set wraps upward before it reaches the play button (ticket 35), which adds 0.05 KB."
+    },
+    {
+      "row": "music/page",
+      "kb": 14.5,
+      "since": "2026-12-10",
+      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB."
+    },
+    {
+      "row": "page-jobs-music",
+      "kb": 18.25,
+      "since": "2026-12-10",
+      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds 0.21 KB."
     }
   ]
 }
