@@ -226,7 +226,12 @@ test("an album or playlist page header reads as its page, with the queue actions
   // A ⋮ that queues two different playlists names no single page.
   const mixed = rawPageHeader()
   const items = mixed.buttons[2]?.menuRenderer?.items
-  items?.push({ menuServiceItemRenderer: { text: { runs: [{ text: "Play next" }] }, serviceEndpoint: { queueAddEndpoint: { queueTarget: { playlistId: "PLother", onEmptyQueue: { watchEndpoint: { playlistId: "PLother" } } }, queueInsertPosition: "INSERT_AT_END" } } } })
+  items?.push({
+    menuServiceItemRenderer: {
+      text: { runs: [{ text: "Play next" }] },
+      serviceEndpoint: { queueAddEndpoint: { queueTarget: { playlistId: "PLother", onEmptyQueue: { watchEndpoint: { playlistId: "PLother" } } }, queueInsertPosition: "INSERT_AT_END" } }
+    }
+  })
   defineRaw(header, "data", mixed)
   expect(await h.gateway.run({ kind: "itemInfo" }, { target: header })).toEqual({ ok: false, reason: "unavailable" })
 })
