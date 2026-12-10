@@ -1,4 +1,4 @@
-import { isJob, isJobFailureFor, isJsonValue, makeShapeOutline, supportsJob } from "../shared/contracts"
+import { isJob, isJobFailureFor, pageShapeOutline, supportsJob } from "../shared/contracts"
 import type { BreakageSignal, DiagnosticVocabulary, Job, JobFailure, JobId, JobOf, ProbeReport, Site, WatchId } from "../shared/contracts"
 import { isPageJobResultFor } from "../shared/contracts/page"
 import type { PageJobResult } from "../shared/contracts/page"
@@ -85,7 +85,7 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
       route: route.id,
       kind,
       watchId: route.watchId,
-      shape: kind === "unrecognised" ? makeShapeOutline(isJsonValue(raw) ? raw : null, vocabulary.schemaKeys) : null,
+      shape: kind === "unrecognised" ? pageShapeOutline(raw, vocabulary.schemaKeys) : null,
       clientVersion: null,
       pageType: "other",
       count: 1,

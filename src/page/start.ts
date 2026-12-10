@@ -34,10 +34,12 @@ function navigationType(win: Window): PageNavigationType | null {
   }
 }
 
-function pageType(site: Site, location: Location): PageType {
+function diagnosticPageType(site: Site, location: Location): DiagnosticPageType {
   const path = location.pathname
-  const type: DiagnosticPageType =
-    path === "/watch" ? "watch" : path.startsWith("/shorts/") ? "shorts" : site === "music" ? "music-browse" : path === "/" ? "home" : path === "/results" ? "search" : "other"
+  return path === "/watch" ? "watch" : path.startsWith("/shorts/") ? "shorts" : site === "music" ? "music-browse" : path === "/" ? "home" : path === "/results" ? "search" : "other"
+}
+function pageType(site: Site, location: Location): PageType {
+  const type = diagnosticPageType(site, location)
   if (!isPageType(type)) throw new Error("Invalid page type")
   return type
 }
@@ -144,7 +146,12 @@ export function startPage(options: PageStartOptions): PageEndpoint {
   function made() {
     if (!live) {
       const reads = options.createReads({ window: win, document: doc })
-      reads.gateway.onSignal(signal => {
+      // A gateway signal knows its job, not the route. The route at the moment it fires names the page it broke on.
+      reads.gateway.onSignal(raw => {
+        let signal = raw
+        try {
+          signal = { ...raw, pageType: diagnosticPageType(site, win.location) }
+        } catch {}
         for (const sink of [...sinks]) sink(signal)
       })
       live = { reads, gateway: composeGateway(reads.gateway, jobs.loader) }

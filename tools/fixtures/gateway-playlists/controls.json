@@ -69,8 +69,8 @@
       "edits": [
         {
           "path": "src/page/jobs-gateway.ts",
-          "old": "shape: kind === \"unrecognised\" ? makeShapeOutline(isJsonValue(raw) ? raw : null, vocabulary.schemaKeys) : null,\n      clientVersion: null,",
-          "new": "shape: kind === \"unrecognised\" ? makeShapeOutline(isJsonValue(raw) ? raw : null, vocabulary.schemaKeys) : null,\n      clientVersion: typeof field(raw, \"debug\") === \"string\" ? String(field(raw, \"debug\")) : null,"
+          "old": "shape: kind === \"unrecognised\" ? pageShapeOutline(raw, vocabulary.schemaKeys) : null,\n      clientVersion: null,",
+          "new": "shape: kind === \"unrecognised\" ? pageShapeOutline(raw, vocabulary.schemaKeys) : null,\n      clientVersion: typeof field(raw, \"debug\") === \"string\" ? String(field(raw, \"debug\")) : null,"
         }
       ]
     }

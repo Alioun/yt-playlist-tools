@@ -335,6 +335,54 @@ test("nonfinite or invalid raw times, lengths, rates and flags never become read
   }
 })
 
+test("an unrecognised nowPlaying outlines its MediaMetadata, player and queue, though none of them is plain JSON", async () => {
+  class SyntheticMetadata {
+    get title() {
+      return "Synthetic song"
+    }
+    get artist() {
+      return "Synthetic artist"
+    }
+    get artwork() {
+      return [{ src: "https://synthetic.invalid/large", sizes: "512x512" }]
+    }
+  }
+  const player = { ...rawMusicPlayer(), videoData: { video_id: "not a video id" }, getVideoData: () => ({}), nothing: undefined }
+  const p = scriptedPage({ watchPlayer: player, musicQueue: [], mediaMetadata: new SyntheticMetadata() }),
+    signals: BreakageSignal[] = []
+  const g = createGateway({ site: musicGateway(), page: p.port, now: () => 10, signals: value => signals.push(value) })
+  expect(await g.run({ kind: "nowPlaying" })).toEqual<unknown>(unavailable)
+  const signal = signals.find(value => value.kind === "unrecognised" && value.job === "nowPlaying")
+  expect(signal && isBreakageSignal(signal, readVocabulary)).toBe(true)
+  const fields = signal?.shape?.kind === "object" ? signal.shape.fields.map(field => field.key) : []
+  expect(fields).toEqual(["metadata", "player", "queue"])
+  const metadata = signal?.shape?.kind === "object" ? signal.shape.fields[0]?.value : undefined
+  expect(metadata).toEqual({
+    kind: "object",
+    fields: [
+      { key: "artist", value: { kind: "string" } },
+      {
+        key: "artwork",
+        value: {
+          kind: "array",
+          items: [
+            {
+              kind: "object",
+              fields: [
+                { key: "sizes", value: { kind: "string" } },
+                { key: "src", value: { kind: "string" } }
+              ]
+            }
+          ]
+        }
+      },
+      { key: "title", value: { kind: "string" } }
+    ]
+  })
+  expect(JSON.stringify(signals)).not.toContain("Synthetic")
+  g.dispose()
+})
+
 test("Music reads metadata and largest artwork without a player bar, with selected-queue fallback", async () => {
   const p = scriptedPage({
     watchPlayer: rawMusicPlayer(),

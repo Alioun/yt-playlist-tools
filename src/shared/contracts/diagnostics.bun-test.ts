@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { isBuildId, isRouteId, isWatchId, isPageRequestId, isPageWatchId, isProbeReport, isProbeReportFor, isBreakageSignal, isShapeOutline, makeShapeOutline } from "./index"
+import { isBuildId, isRouteId, isWatchId, isPageRequestId, isPageWatchId, isProbeReport, isProbeReportFor, isBreakageSignal, isShapeOutline, makeShapeOutline, pageShapeOutline } from "./index"
 import { isPageSignalEvent } from "./page-messages"
 import type { BreakageKind, BreakageSignal, DiagnosticVocabulary, JsonValue, ShapeOutline } from "./index"
 
@@ -137,6 +137,128 @@ describe("shape producer", () => {
     expect(text).toContain('"key":"value"')
     expect(JSON.stringify(source)).toBe(before)
     expect(makeShapeOutline({ items: [1, 2, 3, 1] }, ["items"])).toEqual(makeShapeOutline({ items: [4] }, ["items"]))
+  })
+
+  test("a page value whose getters return fresh objects outlines within a fixed number of reads", () => {
+    let reads = 0
+    const fresh = (): object => {
+      const node: Record<string, unknown> = {}
+      for (const key of ["a", "b", "c", "d", "e", "f", "g", "h"]) Object.defineProperty(node, key, { enumerable: true, get: () => (reads++, fresh()) })
+      return node
+    }
+    const result = pageShapeOutline(fresh(), ["a"])
+    expect(reads).toBeLessThanOrEqual(20_000)
+    expect(isShapeOutline(result, ["a"])).toBe(true)
+  })
+
+  test("a Proxy that passes JSON checks but loops or throws on reads still outlines, within the read limit", () => {
+    let reads = 0
+    const endless = (): object =>
+      new Proxy(
+        {},
+        {
+          ownKeys: () => ["a", "b"],
+          getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true, value: endless() }),
+          get: () => (reads++, endless())
+        }
+      )
+    expect(isShapeOutline(pageShapeOutline(endless(), ["a"]), ["a"])).toBe(true)
+    expect(reads).toBeLessThanOrEqual(20_000)
+    const throwing = new Proxy(
+      { title: "Synthetic private title" },
+      {
+        get: () => {
+          throw new Error("hostile")
+        }
+      }
+    )
+    expect(pageShapeOutline({ metadata: throwing }, ["metadata"])).toEqual({ kind: "object", fields: [{ key: "metadata", value: { kind: "cut", type: "object" } }] })
+    const revoked = Proxy.revocable({}, {})
+    revoked.revoke()
+    expect(pageShapeOutline({ title: revoked.proxy, items: 1 }, ["title", "items"])).toEqual({
+      kind: "object",
+      fields: [
+        { key: "items", value: { kind: "number" } },
+        { key: "title", value: { kind: "cut", type: "object" } }
+      ]
+    })
+    expect(pageShapeOutline(revoked.proxy, [])).toEqual({ kind: "cut", type: "object" })
+  })
+
+  test("a DOM node outlines as cut, and a plain nodeType field is just a field", () => {
+    class SyntheticNode {
+      title = "Synthetic private title"
+    }
+    const had = Reflect.has(globalThis, "Node")
+    const before: unknown = Reflect.get(globalThis, "Node")
+    Reflect.set(globalThis, "Node", SyntheticNode)
+    try {
+      expect(pageShapeOutline({ element: new SyntheticNode() }, ["element", "title"])).toEqual({ kind: "object", fields: [{ key: "element", value: { kind: "cut", type: "object" } }] })
+      let steps = 0
+      const looping: object = new Proxy({}, { getPrototypeOf: () => (++steps < 50_000 ? looping : null) })
+      expect(pageShapeOutline(looping, [])).toEqual({ kind: "cut", type: "object" })
+      expect(steps).toBeLessThanOrEqual(20_000)
+    } finally {
+      if (had) Reflect.set(globalThis, "Node", before)
+      else Reflect.deleteProperty(globalThis, "Node")
+    }
+    expect(pageShapeOutline({ nodeType: 0, title: "Synthetic private title" }, ["nodeType", "title"])).toEqual({
+      kind: "object",
+      fields: [
+        { key: "nodeType", value: { kind: "number" } },
+        { key: "title", value: { kind: "string" } }
+      ]
+    })
+  })
+
+  test("an own __proto__ key outlines like any other key", () => {
+    expect(pageShapeOutline(JSON.parse('{"__proto__":{"title":"private"},"items":1}'), ["items", "title"])).toEqual({
+      kind: "object",
+      fields: [
+        { key: "<key>", value: { kind: "object", fields: [{ key: "title", value: { kind: "string" } }] } },
+        { key: "items", value: { kind: "number" } }
+      ]
+    })
+  })
+
+  test("a Proxy with endless keys costs one read per key it checks, and outlines as cut", () => {
+    let probes = 0
+    const keys = Array.from({ length: 50_000 }, (_, index) => `k${index}`)
+    const wide = new Proxy(
+      {},
+      {
+        ownKeys: () => keys,
+        getOwnPropertyDescriptor: () => (probes++, { enumerable: true, configurable: true, value: 1 })
+      }
+    )
+    expect(pageShapeOutline(wide, [])).toEqual({ kind: "cut", type: "object" })
+    expect(probes).toBeLessThanOrEqual(20_000)
+  })
+
+  test("an array outlines the same in any order, and the read limit cuts inner containers before outer ones", () => {
+    const numbers: unknown[] = Array.from({ length: 64 }, (_, index) => index)
+    const union: ShapeOutline = { kind: "array", items: [{ kind: "union", variants: [{ kind: "number" }, { kind: "string" }] }] }
+    expect(pageShapeOutline([...numbers, "private"], [])).toEqual(union)
+    expect(pageShapeOutline(["private", ...numbers], [])).toEqual(union)
+    expect(pageShapeOutline({ items: Array.from({ length: 30_000 }, () => 1), title: "Synthetic private title" }, ["items", "title"])).toEqual({
+      kind: "object",
+      fields: [
+        { key: "items", value: { kind: "cut", type: "array" } },
+        { key: "title", value: { kind: "string" } }
+      ]
+    })
+  })
+
+  test("a throwing nodeType getter leaves the value's other fields in its outline", () => {
+    const value = Object.defineProperty({ title: "Synthetic private title" }, "nodeType", {
+      get: () => {
+        throw new Error("hostile")
+      }
+    })
+    expect(pageShapeOutline({ metadata: value, getter: () => 1 }, ["metadata", "title"])).toEqual({
+      kind: "object",
+      fields: [{ key: "metadata", value: { kind: "object", fields: [{ key: "title", value: { kind: "string" } }] } }]
+    })
   })
 
   test("merges objects, redacted keys, nested arrays and scalar alternatives in canonical order", () => {

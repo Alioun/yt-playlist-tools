@@ -230,6 +230,19 @@ test("a probe loads the jobs file and passes the core's vocabulary check on both
   }
 })
 
+test("a breakage signal names the page type of the route it fired on", async () => {
+  setConfig({ LOGGED_IN: false })
+  const tab = liveTab("www")
+  await tab.link.hello
+  const signals: { job: string | null; pageType: string }[] = []
+  tab.link.onSignal(signal => signals.push(signal))
+  expect(location.pathname).toBe("/watch")
+  await tab.link.run({ job: { kind: "videoInfo" } })
+  await settle()
+  expect(signals.length).toBeGreaterThan(0)
+  expect(signals.every(signal => signal.pageType === "watch")).toBe(true)
+})
+
 test("without YouTube's config the page leaves hello unanswered instead of guessing an account", async () => {
   setConfig(undefined)
   const channel = createDirectPageChannel()

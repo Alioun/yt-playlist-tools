@@ -102,6 +102,15 @@ export const readVocabulary: DiagnosticVocabulary = {
     "primaryText",
     "adSlotRenderer",
     "promotedSparklesWebRenderer",
-    "watchPlaylistEndpoint"
+    "watchPlaylistEndpoint",
+    "player",
+    "queue",
+    "videoData",
+    "video",
+    "adShowing",
+    "adActive",
+    "presentingPlayerType",
+    "artist",
+    "album"
   ]
 }

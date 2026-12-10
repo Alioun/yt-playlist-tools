@@ -1,4 +1,4 @@
-import { isJob, isJobFailureFor, isJsonValue, isStreamData, makeShapeOutline, supportsJob, supportsStream } from "../shared/contracts"
+import { isJob, isJobFailureFor, isStreamData, pageShapeOutline, supportsJob, supportsStream } from "../shared/contracts"
 import type { BreakageSignal, Job, JobFailureFor, JobId, JobOf, NavData, Site, Stream, StreamData, WatchId } from "../shared/contracts"
 import { isPageJobResultFor } from "../shared/contracts/page"
 import type { PageAccountData, PageJobData, PageJobResult } from "../shared/contracts/page"
@@ -94,7 +94,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
       route: job !== null && isReadJob(job) ? readRoutes[job] : null,
       kind,
       watchId,
-      shape: kind === "unrecognised" ? makeShapeOutline(isJsonValue(raw) ? raw : null, readVocabulary.schemaKeys) : null,
+      shape: kind === "unrecognised" ? pageShapeOutline(raw, readVocabulary.schemaKeys) : null,
       clientVersion: null,
       pageType: "other",
       count: 1,
@@ -194,7 +194,9 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
     const metadata = read("mediaMetadata", "nowPlaying")
     const player = read("watchPlayer", "nowPlaying")
     const queue = read("musicQueue", "nowPlaying")
-    return parsed(readWatches.mediaMetadata, metadata, "nowPlaying", () => parseMusicPlayback({ metadata, player, queue }))
+    // The signal outlines all three reads, since a player or queue YouTube Music changed fails the parse as well.
+    const raw = metadata === undefined ? undefined : { metadata, player, queue }
+    return parsed(readWatches.mediaMetadata, raw, "nowPlaying", () => parseMusicPlayback({ metadata, player, queue }))
   }
   const routes = {
     account: { id: readRoutes.account, read: () => (account.kind === "known" ? account.data : undefined) },

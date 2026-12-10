@@ -15,7 +15,7 @@ for name in production:
 gateway = (root / "src/page/read-gateway.ts").read_text()
 assert "isPageJobResultFor(job, result)" in gateway
 assert "isStreamData(stream, data)" in gateway
-assert "makeShapeOutline" in gateway and "readVocabulary.schemaKeys" in gateway
+assert "pageShapeOutline" in gateway and "readVocabulary.schemaKeys" in gateway
 assert "supportsJob(site, job.kind)" in gateway and "supportsStream(site, stream)" in gateway
 assert "crypto" not in gateway and "hash" not in gateway
 for name in ["read-parsers.ts", "read-gateway.ts", "live-reads.ts", "live-reads/www.ts", "live-reads/music.ts"]:
