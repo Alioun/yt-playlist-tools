@@ -110,6 +110,12 @@
       "kb": 20.55,
       "since": "2026-12-04",
       "why": "The ownedPlaylists job for the 1.x setup claim (ACC-35) reads YouTube's add-to list and Playlists page through their continuations and answers only when both agree on the account's own playlists, which adds 0.74 KB. Refusing any answer that holds an entry or a next page the reading didn't use, so a partial list can't drop owned playlists, adds 0.12 KB more. A queue add confirms when YouTube says its queue data changed, instead of at the next fixed check, which adds 0.05 KB. Reading the Playlists page's next page only from its list's own marker, so the sort menu's tokens don't refuse the page, adds 0.02 KB."
+    },
+    {
+      "row": "music/music-actions",
+      "kb": 8.38,
+      "since": "2026-12-10",
+      "why": "The buttons draw YouTube Music's own icons (R203) instead of Material Symbols. Its newer icon set writes each shape with rounded ends and arcs, so the 15 paths add 0.74 KB."
     }
   ]
 }
