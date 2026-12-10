@@ -187,6 +187,20 @@ test("each slot sits in its own corner and two slots in one corner keep queue fi
   expect(f.errors).toEqual([])
 })
 
+test("the host covers a lockup link's image and leaves out the padding beside it", () => {
+  const f = fixture()
+  const queue = f.kit.use(f.scope(), "queue")
+  f.thumbnail.style.cssText = "padding: 0 12px 8px 0"
+  for (const [name, value] of [["offsetLeft", 10], ["offsetTop", 20], ["offsetWidth", 332], ["offsetHeight", 188]] as const) {
+    Object.defineProperty(f.thumbnail, name, { configurable: true, value })
+  }
+  queue?.place({ kind: "thumbnail", link: f.thumbnail, corner: "top-right" })
+  const host = f.kit.readHost()
+  expect([host?.style.left, host?.style.top, host?.style.width, host?.style.height]).toEqual(["14px", "24px", "312px", "172px"])
+  expect(host?.hasAttribute("data-row")).toBe(false)
+  expect(f.errors).toEqual([])
+})
+
 test("a focused button keeps focus when its slot changes corner", () => {
   const f = fixture()
   const queue = f.kit.use(f.scope(), "queue")

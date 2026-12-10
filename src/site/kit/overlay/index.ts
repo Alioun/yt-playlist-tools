@@ -121,14 +121,20 @@ export function createOverlayKit(options: OverlayKitOptions) {
     if (preview) { if (current.host.parentElement !== parent || parent.lastElementChild !== current.host) parent.append(current.host) }
     else if (anchor.link.nextElementSibling !== current.host) anchor.link.after(current.host)
     const padding = preview ? getComputedStyle(preview) : null
-    const top = inset + (padding ? parseFloat(padding.paddingTop) : anchor.link.offsetTop)
-    const left = inset + (padding ? parseFloat(padding.paddingLeft) : anchor.link.offsetLeft)
+    // A lockup's link pads its image, 8 to 16 px on the right in a row and 8 or 12 px below in a grid, so the image
+    // is the link's content box.
+    const own = getComputedStyle(anchor.link)
+    const edge = (side: "Top" | "Right" | "Bottom" | "Left") => (parseFloat(own[`padding${side}`]) || 0) + (parseFloat(own[`border${side}Width`]) || 0)
+    const width = anchor.link.offsetWidth - edge("Left") - edge("Right")
+    const height = anchor.link.offsetHeight - edge("Top") - edge("Bottom")
+    const top = inset + edge("Top") + (padding ? parseFloat(padding.paddingTop) : anchor.link.offsetTop)
+    const left = inset + edge("Left") + (padding ? parseFloat(padding.paddingLeft) : anchor.link.offsetLeft)
     current.host.style.top = `${top}px`
     current.host.style.left = `${left}px`
     // The thumbnail's box, also inside the preview, whose own box can hold metadata below the video.
-    current.host.style.width = `${Math.max(0, anchor.link.offsetWidth - 2 * inset)}px`
-    current.host.style.height = `${Math.max(0, anchor.link.offsetHeight - 2 * inset)}px`
-    current.host.toggleAttribute("data-row", anchor.link.offsetHeight > 0 && anchor.link.offsetHeight < rowBelow)
+    current.host.style.width = `${Math.max(0, width - 2 * inset)}px`
+    current.host.style.height = `${Math.max(0, height - 2 * inset)}px`
+    current.host.toggleAttribute("data-row", height > 0 && height < rowBelow)
     // The host is the link's sibling, so it stacks above a link with its own z-index, as the player's end-screen cards have.
     const below = preview ? NaN : parseInt(getComputedStyle(anchor.link).zIndex, 10)
     current.host.style.zIndex = String(Number.isFinite(below) ? Math.max(baseLayer, below + 1) : baseLayer)
