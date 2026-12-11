@@ -8,7 +8,6 @@
     "src/background/store/setup-edit.bun-test.ts",
     "src/background/store/tab-projection.bun-test.ts",
     "src/background/tab-view/producer.bun-test.ts",
-    "src/background/tab-view/consumer.bun-test.ts",
     "src/background/tabs/tabs.bun-test.ts",
     "src/background/tabs/owner.bun-test.ts",
     "src/site/core/extlink.bun-test.ts",

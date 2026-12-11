@@ -434,7 +434,6 @@
         "src/background/add-flow/add-flow.bun-test.ts",
         "src/background/add-flow/add-flow.ts",
         "src/background/add-flow/add-flow.type-test.ts",
-        "src/background/tab-view/consumer.bun-test.ts",
         "src/background/tab-view/producer.bun-test.ts",
         "src/background/tab-view/producer.ts",
         "src/background/tab-view/producer.type-test.ts",
@@ -5343,12 +5342,6 @@
       "gitBlob": "abf9430feea9875e73ac534415716034c7da2975",
       "bytes": 2226,
       "mode": "100644"
-    },
-    "src/background/tab-view/consumer.bun-test.ts": {
-      "mode": "100644",
-      "bytes": 60,
-      "sha256": "b26b9172b82cb412dd4d925519658d2966820fa5480e3b57bc372752991d42cc",
-      "gitBlob": "12891c86d2cce122c11419692b7de838d5536d36"
     },
     "src/background/tab-view/producer.bun-test.ts": {
       "mode": "100644",

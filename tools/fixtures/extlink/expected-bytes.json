@@ -1,8 +1,0 @@
-{
-  "state": "authored-expectation-unexecuted",
-  "bytes": 3753,
-  "sha256": "0ac8a165fbfe28e27da253c38fbd2ba6bbf996b366171aba7f5046fe333a4ef7",
-  "lastByteHex": "0a",
-  "eof": "One compact JSON record followed by exactly one LF and then EOF. No other stdout or stderr is expected.",
-  "origin": "Authored from the protocol and fixture inputs. Not captured from execution."
-}

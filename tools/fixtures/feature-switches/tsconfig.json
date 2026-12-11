@@ -46,7 +46,6 @@
     "../../../tools/fixtures/feature-switches/consumer.bun-test.ts",
     "../../../tools/fixtures/feature-switches/owner.bun-test.ts",
     "../../../tools/fixtures/feature-switches/harness.ts",
-    "../../../tools/fixtures/feature-switches/run.ts",
     "../../../tools/fixtures/feature-switches/boundaries.bun-test.ts",
     "../../../src/shared/contracts/ui.type-test.ts",
     "../../../src/ui/backend/backend.type-test.ts",

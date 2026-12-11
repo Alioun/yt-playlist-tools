@@ -14,7 +14,6 @@
     "../../../tools/fixtures/shared-options/consumer.ts",
     "../../../tools/fixtures/shared-options/harness.ts",
     "../../../tools/fixtures/shared-options/owner.bun-test.ts",
-    "../../../tools/fixtures/shared-options/run.ts",
     "../../../tools/fixtures/shared-options/specimens.ts",
     "../../../tools/fixtures/shared-options/type-proofs.ts",
     "../../../tools/fixtures/shared-options/isolated-negative.ts"

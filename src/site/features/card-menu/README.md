@@ -16,4 +16,4 @@ The feature needs no account. It sends no account pin and reads no account, setu
 
 The module imports Items recognition and its `linkedVideo` link rule, Scope (through Items), shared validation and the shared menu-button table as values. Everything else is type-only. It loads no kit, toaster, Svelte runtime, picker or notice presenter.
 
-The behavior tests live beside the feature in `card-menu.bun-test.ts`. The harness, consumer, type negatives, controls and future gates live in `tools/fixtures/site-card-menu/`. The tests, consumer and type negatives run. The mutation controls and type probes in `controls.json` and `type-probes.json` pin an older source identity and have not run. Native browser menus, real YouTube markup and isolated-world behavior remain unproven.
+The behavior tests live beside the feature in `card-menu.bun-test.ts`. The harness and consumer live in `tools/fixtures/site-card-menu/`. The root compile checks the type negatives. The behavior tests and consumer run. Native browser menus, real YouTube markup and isolated-world behavior remain unproven.

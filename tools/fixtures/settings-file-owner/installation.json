@@ -811,7 +811,6 @@
     "tools/fixtures/gateway-playlists/specimens.ts": ".audit/2.0-build-20261029/gateway-registry-qualified-returned/source/tools/fixtures/gateway-playlists/specimens.ts",
     "tools/fixtures/gateway-playlists/tsconfig.json": ".audit/2.0-build-20261029/gateway-registry-qualified-returned/source/tools/fixtures/gateway-playlists/tsconfig.json",
     "tools/fixtures/gateway-playlists/type-test.ts": ".audit/2.0-build-20261029/gateway-registry-qualified-returned/source/tools/fixtures/gateway-playlists/type-test.ts",
-    "src/background/tab-view/consumer.bun-test.ts": ".audit/2.0-build-20261029/full-tab-view-qualified-returned/source/src/background/tab-view/consumer.bun-test.ts",
     "src/background/tab-view/producer.bun-test.ts": ".audit/2.0-build-20261029/full-tab-view-qualified-returned/source/src/background/tab-view/producer.bun-test.ts",
     "src/background/tab-view/producer.ts": ".audit/2.0-build-20261029/full-tab-view-qualified-returned/source/src/background/tab-view/producer.ts",
     "src/background/tab-view/producer.type-test.ts": ".audit/2.0-build-20261029/full-tab-view-qualified-returned/source/src/background/tab-view/producer.type-test.ts",

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, relative, sep } from "node:path"
+import { dirname, join, relative, sep } from "node:path"
 import { worktreePath } from "../../scripts/relativize-fixture-paths"
 import { fixtureGates, gateId, type FixtureGate } from "../../tools/fixtures/gates"
 
@@ -103,10 +103,14 @@ describe("fixture gate registry", () => {
     expect(fixtureGates.flatMap(referenced).filter(path => !existsSync(path))).toEqual([])
   })
 
-  test("a library consumer is imported by the suite named for it", () => {
-    const unimported = fixtureGates.flatMap(gate =>
-      gate.kind === "library" && !readFileSync(gate.importedBy, "utf8").includes(`tools/fixtures/${gate.fixture}/${gate.file.replace(/\.ts$/, "")}`) ? [gateId(gate)] : []
-    )
+  test("a library file is referenced by its declared importer", () => {
+    const unimported = fixtureGates.flatMap(gate => {
+      if (gate.kind !== "library") return []
+      const source = readFileSync(gate.importedBy, "utf8")
+      const file = gate.file.replace(/\.ts$/, "")
+      const fromFixture = dirname(gate.importedBy) === join(root, gate.fixture) && source.includes(`"./${file}"`)
+      return source.includes(`${root}/${gate.fixture}/${file}`) || fromFixture ? [] : [gateId(gate)]
+    })
     expect(unimported).toEqual([])
   })
 

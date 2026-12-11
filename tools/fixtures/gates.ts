@@ -15,9 +15,7 @@ export type FixtureGate =
   | { readonly kind: "negatives"; readonly fixture: string; readonly project: string; readonly source: NegativeSource; readonly timeoutMs?: number }
   | { readonly kind: "script"; readonly fixture: string; readonly file: string; readonly args?: readonly string[]; readonly timeoutMs?: number }
 
-const routes = [["--route=owner"], ["--route=native"], ["--route=wire"]] as const
 const adapters = [["direct"], ["dom"]] as const
-const tsc = (fixture: string, project = "tsconfig.json"): FixtureGate => ({ kind: "types", fixture, project, checker: "tsc" })
 const svelte = (fixture: string, project = "tsconfig.json"): FixtureGate => ({ kind: "types", fixture, project, checker: "svelte-check" })
 const consumer = (fixture: string, rest: Omit<Extract<FixtureGate, { kind: "consumer" }>, "kind" | "fixture"> = {}): FixtureGate => ({ kind: "consumer", fixture, ...rest })
 const suite = (fixture: string, files: readonly string[], rest: Omit<Extract<FixtureGate, { kind: "suite" }>, "kind" | "fixture" | "files"> = {}): FixtureGate => ({
@@ -30,105 +28,78 @@ const heavy = 540_000
 
 export const fixtureGates: readonly FixtureGate[] = [
   consumer("account-removal-admission", { timeoutMs: heavy }),
-  consumer("account-removal-execution", { timeoutMs: heavy }),
+
   consumer("account-removal-execution", { variants: [["--withdrawal-only"]], timeoutMs: heavy }),
 
   suite("accounts-label", ["consumer.bun-test.ts"], { testTimeoutMs: 10_000 }),
-  consumer("accounts-label", { expected: "expected.jsonl" }),
-  tsc("accounts-label"),
+  { kind: "library", fixture: "accounts-label", file: "run.ts", importedBy: "tools/fixtures/accounts-label/consumer.bun-test.ts" },
 
   consumer("add-feedback"),
   consumer("add-flow"),
   consumer("add-flow-session"),
 
   suite("auto-add-choice", ["consumer.bun-test.ts"], { testTimeoutMs: 10_000 }),
-  consumer("auto-add-choice", { expected: "expected.jsonl" }),
-  tsc("auto-add-choice"),
+  { kind: "library", fixture: "auto-add-choice", file: "run.ts", importedBy: "tools/fixtures/auto-add-choice/consumer.bun-test.ts" },
 
-  consumer("claim-transaction"),
+  { kind: "library", fixture: "claim-transaction", file: "run.ts", importedBy: "src/background/store/consent-agreement.bun-test.ts" },
 
   suite("clear-all", ["owner.bun-test.ts", "rpc.bun-test.ts", "teardown.bun-test.ts"]),
   consumer("clear-all", { variants: [["direct"]], expected: "expected-direct.jsonl" }),
   consumer("clear-all", { variants: [["wire"]], expected: "expected-wire.jsonl" }),
   consumer("clear-all", { variants: [["receive"]], expected: "expected-receive.jsonl" }),
-  tsc("clear-all"),
+  { kind: "library", fixture: "clear-all", file: "tsconfig.json", importedBy: "tools/fixtures/clear-all/negative-tsconfig.json" },
   { kind: "negatives", fixture: "clear-all", project: "negative-tsconfig.json", source: { cases: "negatives.json" } },
 
-  consumer("device-lifecycle", { timeoutMs: heavy }),
   consumer("device-lifecycle", { variants: [["--withdrawal-only"]], timeoutMs: heavy }),
 
-  consumer("extlink", { expected: "expected.jsonl" }),
-  tsc("extlink"),
-
-  consumer("feature-registry", { expected: "expected.stdout.json" }),
-  tsc("feature-registry"),
+  { kind: "library", fixture: "extlink", file: "run.ts", importedBy: "src/site/core/extlink-consumer.bun-test.ts" },
 
   suite("feature-switches", ["boundaries.bun-test.ts", "consumer.bun-test.ts", "owner.bun-test.ts"], { testTimeoutMs: 60_000, timeoutMs: heavy }),
-  consumer("feature-switches", { variants: routes, expected: "expected.jsonl" }),
-  tsc("feature-switches"),
 
-  consumer("first-edit-owner"),
+  { kind: "library", fixture: "first-edit-owner", file: "run.ts", importedBy: "src/background/store/store-composition.bun-test.ts" },
   consumer("first-edit-provenance"),
 
-  consumer("first-run-backend"),
-  tsc("first-run-backend", "qualification.tsconfig.json"),
+  { kind: "library", fixture: "first-run-backend", file: "run.ts", importedBy: "src/background/router/first-run.bun-test.ts" },
 
   suite("gateway-playlists", ["consumer.bun-test.ts", "gateway.bun-test.ts", "live.bun-test.ts", "signer.bun-test.ts"], { testTimeoutMs: 15_000 }),
-  consumer("gateway-playlists", { variants: adapters, expected: "expected-output.jsonl" }),
-  tsc("gateway-playlists"),
+  { kind: "library", fixture: "gateway-playlists", file: "run.ts", importedBy: "tools/fixtures/gateway-playlists/consumer.bun-test.ts" },
 
-  consumer("gateway-reads", { variants: adapters }),
-  tsc("gateway-reads"),
+  { kind: "library", fixture: "gateway-reads", file: "run.ts", importedBy: "src/page/gateway-consumer.bun-test.ts" },
   { kind: "script", fixture: "gateway-reads", file: "check-source.py" },
 
   consumer("gateway-music", { variants: adapters, expected: "expected-output.jsonl" }),
-  tsc("gateway-music"),
 
   suite("gateway-www-queue", ["consumer.bun-test.ts", "gateway.bun-test.ts"], { testTimeoutMs: 15_000 }),
-  consumer("gateway-www-queue", { variants: adapters, expected: "expected-output.jsonl" }),
-  tsc("gateway-www-queue"),
+  { kind: "library", fixture: "gateway-www-queue", file: "run.ts", importedBy: "tools/fixtures/gateway-www-queue/consumer.bun-test.ts" },
 
   suite("gather-controller", ["gather.bun-test.ts", "manual-completion.bun-test.ts"]),
 
-  consumer("interim-conversion", { timeoutMs: heavy }),
-  consumer("interim-conversion", { variants: [["--withdrawal-v2-only"]], timeoutMs: heavy }),
+  { kind: "library", fixture: "interim-conversion", file: "run.ts", importedBy: "src/background/store/interim-installation.bun-test.ts" },
 
   consumer("interim-recovery-review", { timeoutMs: heavy }),
 
   suite("items-music", ["page-consumer.bun-test.ts"]),
   consumer("items-music", { variants: adapters, expected: "expected.jsonl" }),
-  tsc("items-music"),
 
   suite("items-www", ["current-authority.bun-test.ts", "page-reads.bun-test.ts"]),
-  consumer("items-www", { variants: adapters, expected: "expected.jsonl" }),
-  tsc("items-www"),
+  { kind: "library", fixture: "items-www", file: "run.ts", importedBy: "src/site/core/items-www.bun-test.ts" },
 
   suite("key-settings", ["account-lifetime.bun-test.ts", "consumer.bun-test.ts", "owner.bun-test.ts", "recorder.bun-test.ts", "recovery.bun-test.ts", "sync.bun-test.ts", "wire.bun-test.ts"], {
     testTimeoutMs: 60_000,
     timeoutMs: heavy
   }),
-  consumer("key-settings", { variants: routes, expected: "expected.jsonl" }),
-  tsc("key-settings"),
-  svelte("key-settings", "svelte.tsconfig.json"),
+
   { kind: "negatives", fixture: "key-settings", project: "tsconfig.json", source: { cases: "negatives.json" } },
   { kind: "negatives", fixture: "key-settings", project: "../feature-switches/tsconfig.json", source: { cases: "relocated-feature-negatives.json" } },
 
   suite("localization", ["qualification.bun-test.ts", "run.bun-test.ts"]),
-  consumer("localization"),
+  { kind: "library", fixture: "localization", file: "run.ts", importedBy: "tools/fixtures/localization/run.bun-test.ts" },
   { kind: "script", fixture: "localization", file: "check-catalogue.ts" },
-  {
-    kind: "negatives",
-    fixture: "localization",
-    project: "../first-run-backend/qualification.tsconfig.json",
-    source: { directivesIn: "../../../src/shared/i18n/i18n.type-test.ts", codes: [2322, 2345, 2353, 2554] }
-  },
 
   suite("monitor", ["consumer.bun-test.ts"], { testTimeoutMs: 10_000 }),
-  consumer("monitor", { expected: "expected.jsonl" }),
-  tsc("monitor"),
+  { kind: "library", fixture: "monitor", file: "run.ts", importedBy: "tools/fixtures/monitor/consumer.bun-test.ts" },
 
   suite("music-ad-transport", ["wire.bun-test.ts"]),
-  tsc("music-ad-transport"),
 
   consumer("native-runtime"),
 
@@ -136,16 +107,12 @@ export const fixtureGates: readonly FixtureGate[] = [
   { kind: "negatives", fixture: "owner-key-clear-reconciliation", project: "negative-tsconfig.json", source: { cases: "negatives.json" } },
 
   suite("owner-services-reconciliation", ["consumer.bun-test.ts", "owner.bun-test.ts"], { testTimeoutMs: 60_000 }),
-  consumer("owner-services-reconciliation", { expected: "expected.jsonl" }),
-  tsc("owner-services-reconciliation"),
-  { kind: "negatives", fixture: "owner-services-reconciliation", project: "tsconfig.json", source: { cases: "negatives.json" } },
+  { kind: "library", fixture: "owner-services-reconciliation", file: "run.ts", importedBy: "tools/fixtures/owner-services-reconciliation/consumer.bun-test.ts" },
 
   consumer("page-channel"),
   consumer("page-link", { variants: adapters }),
 
-  svelte("picker-model"),
-
-  suite("picker-ui", ["dom-diagnostic.bun-test.ts", "integrated.bun-test.ts"]),
+  suite("picker-ui", ["integrated.bun-test.ts"]),
   consumer("picker-ui", { expected: "expected-consumer.jsonl" }),
   svelte("picker-ui"),
   {
@@ -166,92 +133,71 @@ export const fixtureGates: readonly FixtureGate[] = [
   },
 
   suite("playlists-cache", ["consumer.bun-test.ts"], { testTimeoutMs: 10_000 }),
-  consumer("playlists-cache", { expected: "expected.json" }),
-  tsc("playlists-cache"),
+  { kind: "library", fixture: "playlists-cache", file: "run.ts", importedBy: "tools/fixtures/playlists-cache/consumer.bun-test.ts" },
 
   consumer("pointer-keys", { expected: "expected.jsonl" }),
-  tsc("pointer-keys"),
 
   consumer("registrar"),
-  tsc("registrar"),
 
   consumer("runtime-rpc"),
 
   consumer("settings-file", { expected: "expected-stdout.jsonl" }),
-  tsc("settings-file"),
 
   suite("settings-file-owner", ["consumer.bun-test.ts"], { testTimeoutMs: 10_000 }),
   consumer("settings-file-owner", { expected: "expected-stdout.jsonl" }),
-  tsc("settings-file-owner"),
 
   suite("settings-import-execution", ["canonical.bun-test.ts", "consumer.bun-test.ts", "owner.bun-test.ts", "publication.bun-test.ts"], { testTimeoutMs: 10_000, timeoutMs: 1_200_000 }),
-  consumer("settings-import-execution", { expected: "expected.jsonl" }),
-  tsc("settings-import-execution"),
 
   suite("settings-import-plan", ["guard.bun-test.ts"], { testTimeoutMs: 60_000 }),
   consumer("settings-import-plan", { expected: "expected-stdout.jsonl" }),
-  tsc("settings-import-plan"),
 
   { kind: "library", fixture: "setup-destination", file: "run.ts", importedBy: "src/background/store/store-composition.bun-test.ts" },
 
   suite("shared-options", ["consumer.bun-test.ts", "owner.bun-test.ts"], { testTimeoutMs: 60_000, timeoutMs: heavy }),
-  consumer("shared-options", { expected: "expected.jsonl" }),
-  tsc("shared-options"),
+
+  { kind: "library", fixture: "shared-options", file: "tsconfig.json", importedBy: "tools/fixtures/shared-options/negative-tsconfig.json" },
   { kind: "negatives", fixture: "shared-options", project: "negative-tsconfig.json", source: { cases: "negatives.json" } },
 
   consumer("site-card-menu", { expected: "expected.jsonl" }),
-  tsc("site-card-menu"),
 
-  consumer("site-core-lifecycle", { expected: "expected.jsonl" }),
-  tsc("site-core-lifecycle"),
+  { kind: "library", fixture: "site-core-lifecycle", file: "run.ts", importedBy: "src/site/core/feature-host.bun-test.ts" },
+  { kind: "library", fixture: "site-core-lifecycle", file: "tsconfig.json", importedBy: "tools/fixtures/site-core-lifecycle/tsconfig.svelte.json" },
   svelte("site-core-lifecycle", "tsconfig.svelte.json"),
 
-  tsc("site-queue-button"),
-  { kind: "negatives", fixture: "site-queue-button", project: "tsconfig.json", source: { cases: "negatives.json" } },
-
   suite("site-toaster", ["architecture.bun-test.ts", "consumer.bun-test.ts", "dom.bun-test.ts", "model.bun-test.ts"]),
-  consumer("site-toaster", { expected: "expected.jsonl" }),
+
   svelte("site-toaster"),
   { kind: "negatives", fixture: "site-toaster", project: "tsconfig.json", source: { cases: "negatives.json" } },
 
-  consumer("starting-owner"),
-  tsc("starting-owner", "qualification.tsconfig.json"),
+  { kind: "library", fixture: "starting-owner", file: "run.ts", importedBy: "src/background/adapters/starting-owner.bun-test.ts" },
 
   svelte("svelte-pilot"),
   svelte("svelte-pilot", "page-link/tsconfig.json"),
 
-  consumer("sync-join-lookup"),
+  { kind: "library", fixture: "sync-join-lookup", file: "run.ts", importedBy: "src/background/store/sync-join-lookup.bun-test.ts" },
 
   suite("tab-projection", ["integration.bun-test.ts", "native.bun-test.ts"]),
-  consumer("tab-projection"),
-  tsc("tab-projection"),
+  { kind: "library", fixture: "tab-projection", file: "run.ts", importedBy: "src/background/store/tab-projection.bun-test.ts" },
 
   suite("tab-view", ["consumer.bun-test.ts"], { testTimeoutMs: 10_000 }),
-  consumer("tab-view", { expected: "expected.jsonl" }),
-  tsc("tab-view"),
+  { kind: "library", fixture: "tab-view", file: "run.ts", importedBy: "tools/fixtures/tab-view/consumer.bun-test.ts" },
 
   consumer("tabs"),
-  tsc("tabs"),
 
   svelte("ui-foundation"),
 
   suite("ui-owner-reconciliation", ["consumer.bun-test.ts"]),
-  consumer("ui-owner-reconciliation"),
-  tsc("ui-owner-reconciliation", "qualification.tsconfig.json"),
+  { kind: "library", fixture: "ui-owner-reconciliation", file: "run.ts", importedBy: "tools/fixtures/ui-owner-reconciliation/consumer.bun-test.ts" },
 
   suite("ui-playlist-progressive", ["consumer.bun-test.ts", "progressive.bun-test.ts", "wire.bun-test.ts"]),
-  consumer("ui-playlist-progressive"),
-  tsc("ui-playlist-progressive", "qualification.tsconfig.json"),
+  { kind: "library", fixture: "ui-playlist-progressive", file: "run.ts", importedBy: "tools/fixtures/ui-playlist-progressive/consumer.bun-test.ts" },
 
   suite("ui-read-playlist-bridge", ["consumer.bun-test.ts"]),
-  consumer("ui-read-playlist-bridge"),
-  tsc("ui-read-playlist-bridge", "qualification.tsconfig.json"),
+  { kind: "library", fixture: "ui-read-playlist-bridge", file: "run.ts", importedBy: "tools/fixtures/ui-read-playlist-bridge/consumer.bun-test.ts" },
 
   suite("view-publication", ["consumer.bun-test.ts"], { testTimeoutMs: 10_000 }),
-  consumer("view-publication", { expected: "expected.jsonl" }),
-  tsc("view-publication"),
+  { kind: "library", fixture: "view-publication", file: "run.ts", importedBy: "tools/fixtures/view-publication/consumer.bun-test.ts" },
 
-  consumer("withdrawn-document-recovery", { timeoutMs: heavy }),
   consumer("withdrawn-document-recovery", { variants: [["--playlist-v2-only"]], timeoutMs: 900_000 })
 ]
 

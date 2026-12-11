@@ -33,6 +33,6 @@ The future executor has these integration obligations.
 
 No owner, recovery, account-removal, parser, UI, package, compiler or entrypoint source was changed by this unit. There is no protected repair proposal to apply. `settings-import-plan` has no production caller.
 
-All compiler, focused tests, consumer, ambient-effect guard, original-format regression and behavioral control gates are authored and unexecuted. Future commands and exact control mutations are in `tools/fixtures/settings-import-plan/future-commands.json` and `controls.json`. Static installation, hashes, complete patch replay and independent rehash are recorded separately in `.audit/settings-import-plan-authoring/`.
+The root compile, focused tests, consumer and ambient-effect guard check the planner. Static installation, hashes, complete patch replay and independent rehash are recorded separately in `.audit/settings-import-plan-authoring/`.
 
 Native durability, ownership and exclusion remain unproven. Privacy wording, rendering, axe and picker-policy holds remain open. Production activation is held. This pure plan does not complete import or 2.0.
