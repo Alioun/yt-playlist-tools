@@ -66,20 +66,6 @@ test("supported pre-consent sync-off reset leaves exactly codec metadata", async
   }
 })
 
-test("a ticked clear under a newer layout clears this browser and leaves synced settings for the newer version", async () => {
-  const h = clearFixture({ schema: 2, future: { keep: true } })
-  try {
-    const before = h.shared.records()
-    const result = await h.clear({ alsoSynced: true })
-    expect(result).toMatchObject({ kind: "cleared", next: "first-run", synced: "kept-newer-layout" })
-    expect(h.calls.filter(call => call.operation.startsWith("sync."))).toEqual([])
-    expect(h.shared.records()).toEqual(before)
-    expect(h.records()).toEqual({ schema: 1 })
-  } finally {
-    await h.dispose()
-  }
-})
-
 test("clear deduplication binds exact checkbox scope", async () => {
   const h = clearFixture()
   try {

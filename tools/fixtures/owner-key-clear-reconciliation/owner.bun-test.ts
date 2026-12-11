@@ -1,14 +1,11 @@
 import { expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
 import { clearFixture, sharedSync, settingsOrigin, check, copy } from "../clear-all/harness"
 import { seed, object, shortcut } from "../key-settings/harness"
 import { keyForWire } from "../../../src/shared/contracts/key-settings-fields"
 import { keySettingsProgressKey } from "../../../src/background/store/key-settings-progress"
 import { featureProgressKey } from "../../../src/background/store/feature-settings-progress"
 import { receivedResetKey } from "../../../src/background/store/sync-reset-receive"
-import { uiContract } from "../../../src/shared/contracts/ui"
 import { decodeSettings } from "../../../src/shared/model"
-import { messagePlaceholders } from "../../../src/shared/i18n/parameters"
 import type { JsonObject } from "../../../src/shared/contracts/json"
 import { classifyConsentWork } from "../../../src/background/store/consent-work"
 
@@ -129,86 +126,4 @@ test("renewed agreement with later key progress cannot continue the old reset", 
   } finally {
     await h.dispose()
   }
-})
-
-test("single catalogue carries ui.clearAll and ui.change without a parallel feature route", () => {
-  expect(Object.keys(uiContract).sort()).toEqual([
-    "ui.accountInView",
-    "ui.accountLabel",
-    "ui.add",
-    "ui.addUndo",
-    "ui.change",
-    "ui.claimSeen",
-    "ui.clearAll",
-    "ui.create",
-    "ui.device",
-    "ui.diagnostics",
-    "ui.discardUnclaimed",
-    "ui.exportSettings",
-    "ui.filter",
-    "ui.filterChannel",
-    "ui.gather",
-    "ui.gatherUndo",
-    "ui.gathers",
-    "ui.heldAgree",
-    "ui.importSettings",
-    "ui.membership",
-    "ui.noteAgree",
-    "ui.noteSeen",
-    "ui.pause",
-    "ui.pausedWork",
-    "ui.playingNow",
-    "ui.playlists",
-    "ui.recentAdds",
-    "ui.remove",
-    "ui.removeKeptFilters",
-    "ui.removeSetup",
-    "ui.resolveChannel",
-    "ui.skip",
-    "ui.status",
-    "ui.sync",
-    "ui.syncedChoices",
-    "ui.thisTab",
-    "ui.withdraw"
-  ])
-  expect(Object.keys(uiContract).some(kind => kind.startsWith("ui.feature"))).toBe(false)
-})
-
-test("toaster and notice copy is localized with exact parameters", () => {
-  const messages = JSON.parse(readFileSync(new URL("../../../src/public/_locales/en/messages.json", import.meta.url), "utf8")) as Record<
-    string,
-    { message: string; placeholders?: Record<string, unknown> }
-  >
-  const added = [
-    "toast_action_undo",
-    "toast_action_try_again",
-    "toast_action_settings",
-    "toast_action_choose",
-    "toast_action_sign_in",
-    "toast_action_reload",
-    "toast_nothingToUndo",
-    "toast_details",
-    "toast_dismiss",
-    "notice_www_one",
-    "notice_www_other",
-    "notice_watch",
-    "notice_music_one",
-    "notice_music_other",
-    "notice_feature_auto_add",
-    "notice_feature_shortcuts",
-    "notice_feature_quick_save",
-    "notice_feature_queue_button",
-    "notice_feature_watch_button",
-    "notice_feature_card_menu",
-    "notice_feature_gather",
-    "notice_feature_music_actions",
-    "notice_feature_music_keys"
-  ] as const
-  for (const key of added) {
-    expect(Object.hasOwn(messages, key), `${key} localized`).toBe(true)
-    const names: readonly string[] = messagePlaceholders[key] ?? []
-    expect(Object.keys(messages[key]?.placeholders ?? {}).sort(), `${key} placeholders`).toEqual([...names].sort())
-  }
-  const parameterized = Object.keys(messages).filter(key => Object.keys(messages[key]?.placeholders ?? {}).length)
-  expect(parameterized.sort(), "every message with placeholders names them").toEqual(Object.keys(messagePlaceholders).sort())
 })

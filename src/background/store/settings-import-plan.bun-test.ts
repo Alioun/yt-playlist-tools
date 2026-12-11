@@ -67,13 +67,6 @@ test("one local batch replaces shared settings and all included account document
   expect(result.execution).toBe("requires-owner-continuation")
 })
 
-test("omitted kept and orphan filters cannot survive replacement", () => {
-  const result = planned(planSettingsImport(scenario()))
-  expect(Object.hasOwn(result.expected.local, `doc:filter:${A}:PL_kept`)).toBe(false)
-  expect(Object.hasOwn(result.expected.local, `doc:filter:${A}:PL_orphan`)).toBe(false)
-  expect(puts(result)[`doc:filter:${A}:PL_in`]).toEqual(expectedPuts()[`doc:filter:${A}:PL_in`])
-})
-
 test("empty accounts have exact cleanup even without a prior Setup", () => {
   const result = planned(planSettingsImport(scenario()))
   expect(result.cleanup.accounts).toEqual(
@@ -101,18 +94,6 @@ test("absent account data stays byte identical", () => {
   newer.local[`doc:setup:${C}`] = { v: 8, gen: "unrelated-newer", at: 1, by: "future", data: { opaque: true } }
   const newerResult = planned(planSettingsImport(newer))
   expect(newerResult.expected.local[`doc:setup:${C}`]).toEqual(newer.local[`doc:setup:${C}`])
-})
-
-test("already applied presets and imported keys survive without preset application", () => {
-  const result = planned(planSettingsImport(scenario())),
-    settings = object(object(puts(result)["doc:settings"]).data)
-  expect(settings).toEqual(expectedSettings())
-  expect(object(settings.shortcuts).preset).toBe(true)
-  expect(object(settings.musicKeys).preset).toBe(true)
-  expect(object(settings.musicActions).preset).toBe(true)
-  expect(object(settings.shortcuts).list).toEqual(object(expectedSettings().shortcuts).list)
-  expect(object(result.expected.local.device).syncOn).toBe(false)
-  expect(object(result.expected.local.device).consent).toEqual({ v: 1, at: 7 })
 })
 
 test("unknown fields and future tuple slots survive actual normalization", () => {

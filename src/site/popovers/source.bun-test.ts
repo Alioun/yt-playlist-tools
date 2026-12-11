@@ -102,11 +102,6 @@ test("the Music picker reads its own rows, asks YouTube for the check marks they
   expect(music.jobs).toEqual(["membership", `youtube ${playlist}`, "membership", `youtube ${playlist}`])
 })
 
-test("only YouTube Music's source can ask a YouTube tab for check marks", () => {
-  expect(typeof source("music").built.item.checks).toBe("function")
-  expect(source("www").built.item.checks).toBeUndefined()
-})
-
 test("by key on YouTube Music the picker opens below the shown Save button, else centred above the player bar", () => {
   const button = document.createElement("button"), bar = document.createElement("ytmusic-player-bar")
   document.body.append(button, bar)

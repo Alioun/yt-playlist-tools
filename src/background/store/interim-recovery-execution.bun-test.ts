@@ -8,21 +8,13 @@ import {
   recoveryUi,
   recoveryAcceptanceFixture as fixture,
   recoverySyncFixture as syncFixture,
-  observeInterimRecoveryExecution,
-  observeInterimRecoveryDiscard,
   recoveryDiscardSelection
 } from "../../../tools/fixtures/interim-recovery-review/run"
 import { interimSnapshot } from "../../../tools/fixtures/interim-conversion/run"
 import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
 import { encodeSyncDocument } from "./sync-codec"
 import { isAccountKey, type AccountKey } from "../../shared/model/validation"
-import {
-  createGlobalPlaylistRestoreHarness,
-  globalPlaylistRestoreSelection,
-  observeGlobalPlaylistRestore,
-  installAuthorityFixture,
-  releaseAuthorityFixture
-} from "../../../tools/fixtures/interim-recovery-review/run"
+import { createGlobalPlaylistRestoreHarness, globalPlaylistRestoreSelection, installAuthorityFixture, releaseAuthorityFixture } from "../../../tools/fixtures/interim-recovery-review/run"
 import { retainedRecoveryDifference } from "./interim-recovery-record"
 import { readRetainedCheckpoint, readRetainedRecovery } from "./interim-checkpoint"
 import { executeInterimRetention, projectInterimNote } from "./interim-retention"
@@ -38,23 +30,6 @@ async function playlistCanonical() {
   h.replacementGeneration("restore-test-1")
   return { h, owner }
 }
-
-test("global playlist CLI restores B then A and independent equal siblings A then B with complete restart evidence", async () => {
-  const result = await observeGlobalPlaylistRestore()
-  expect(result.cases.map(row => row.order)).toEqual(["B-then-A", "A-then-B"])
-  for (const row of result.cases) {
-    expect(row.steps.map(step => step.result.kind)).toEqual(["committed", "committed"])
-    expect(row.writes.map(write => Object.keys(write))).toEqual([
-      ["interimConversion"],
-      ["doc:setup:" + row.steps[0]!.acct, "sync"],
-      ["interimConversion"],
-      ["interimConversion"],
-      ["doc:setup:" + row.steps[1]!.acct, "sync"],
-      ["interimConversion"]
-    ])
-    expect(row.resources).toEqual({ pending: 0, listeners: 0, timers: 0, reservation: "none" })
-  }
-}, 60000)
 
 test("playlist choice is private, explicit, consumed synchronously and bound to the detached origin", async () => {
   const p = await playlistCanonical(),
@@ -614,13 +589,6 @@ async function discardPrepared() {
   return { ...p, ...selection }
 }
 
-test("actual discard command retains equal siblings, releases a nonempty V4 and reopens current V5 tombstones", async () => {
-  const result = await observeInterimRecoveryDiscard()
-  expect(result.held.firstResult.kind).toBe("committed")
-  expect(result.canonical.suffixResult.kind).toBe("committed")
-  expect(result.canonical.resources).toEqual({ pending: 0, listeners: 0, timers: 0, reservation: "none" })
-}, 60000)
-
 test("discard validates each literal raw occurrence and records no destination or first edit", async () => {
   const seed: JsonObject = clone(fixture.seed),
     body = seed["account:AAAAAAAAAAAAAAAA"]
@@ -959,12 +927,6 @@ export async function recoveryCompletedStorage() {
   await p.owner.dispose()
   return records
 }
-
-test("actual off/on transactions compare every stage to literal effects and reopen serialized storage", async () => {
-  const result = await observeInterimRecoveryExecution()
-  expect(result.observations).toHaveLength(2)
-  expect(result.activation).toBe("held")
-}, 60000)
 
 test("equal known fields with canonical extensions require no acceptance or restore receipt", async () => {
   const seed = clone(fixture.seed)

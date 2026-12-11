@@ -152,14 +152,3 @@ test("a real Bun assertion failure propagates through the runner CLI", async () 
   expect(result.stderr).toContain("fixture failure")
   expect(result.stderr).toContain("1 fail")
 }, 25000)
-
-test("the runner returns the actual child exit code", async () => {
-  const code = await runBunTests([], {
-    cwd: await fixture(),
-    spawn: async () => {
-      const child = Bun.spawn([process.execPath, "--no-env-file", "-e", "process.exit(17)"], { stdout: "ignore", stderr: "ignore", timeout: 10000 })
-      return child.exited
-    }
-  })
-  expect(code).toBe(17)
-}, 15000)

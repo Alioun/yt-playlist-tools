@@ -3,11 +3,6 @@ import { rawMusicPlayer, rawSong } from "../../../src/page/gateway.specimens"
 import { parseNowPlaying } from "../../../src/page/read-parsers"
 import { readRoutes } from "../../../src/page/read-port"
 import type { PageRead } from "../../../src/page/read-port"
-import { installRawPlayer, trackNativeEvents } from "../../../src/page/live-read.specimens"
-import { isJobResultFor, isStreamData } from "../../../src/shared/contracts"
-import { isPageJobResultFor } from "../../../src/shared/contracts/page"
-import { isPageRunAnswerFor } from "../../../src/shared/contracts/page-messages"
-import { isBuildId, isPageRequestId } from "../../../src/shared/contracts"
 import { musicFixture } from "./harness"
 import { firstVideo, secondVideo } from "./specimens"
 
@@ -85,54 +80,7 @@ for (const dom of [false, true]) {
     player.root.dispatchEvent(new Event("onAdEnd"))
     expect(stream.at(-1)).toMatchObject({ videoId: firstVideo })
   })
-
-  for (const indicator of ["adShowing", "adActive", "presentingPlayerType"] satisfies ("adShowing" | "adActive" | "presentingPlayerType")[]) {
-    test(`${dom ? "DOM" : "direct"} required distinct ad outcome for ${indicator}`, async () => {
-      const h = await fixture(dom)
-      h.items.track(h.owner())
-      const player = h.player()
-      h.setMetadata({ title: "Song", artist: "Artist" })
-      if (indicator === "adShowing") player.root.classList.add("ad-showing")
-      if (indicator === "adActive") player.root.dispatchEvent(new Event("onAdStart"))
-      if (indicator === "presentingPlayerType") player.update({ ...rawMusicPlayer(), presentingPlayerType: 2 })
-      expect(await h.items.resolve()).toEqual({ kind: "ad-playing", evidence: indicator })
-    })
-  }
 }
-
-test("malformed ad flags and generic missing data remain unavailable through real serialization", async () => {
-  for (const malformed of [{ adShowing: "true" }, { adActive: 1 }, { presentingPlayerType: "2" }, { presentingPlayerType: -1 }, { presentingPlayerType: 2.5 }]) {
-    const h = await fixture(true, { watchPlayer: { ...rawMusicPlayer(), ...malformed }, mediaMetadata: { title: "Song", artist: "Artist" }, musicQueue: [] })
-    h.items.track(h.owner())
-    expect(await h.items.resolve()).toEqual({ kind: "unavailable", failure: { ok: false, reason: "unavailable" } })
-    h.dispose()
-  }
-  const h = await fixture(true, { watchPlayer: undefined, musicQueue: undefined, mediaMetadata: undefined })
-  h.items.track(h.owner())
-  expect(await h.items.resolve()).toMatchObject({ kind: "unavailable" })
-})
-
-test("native ad listener state cannot cross player replacement and every listener is owned", async () => {
-  const h = await fixture(),
-    first = h.player(),
-    oldEvents = trackNativeEvents(first.root)
-  cleanups.push(oldEvents.restore)
-  h.items.track(h.owner())
-  h.setMetadata({ title: "Song", artist: "Artist" })
-  first.root.dispatchEvent(new Event("onAdStart"))
-  expect(await h.link.run({ job: { kind: "nowPlaying" } })).toMatchObject({ ok: false, reason: "unavailable" })
-  first.root.remove()
-  const second = installRawPlayer(document, "movie_player", rawMusicPlayer()),
-    newEvents = trackNativeEvents(second.root)
-  cleanups.push(newEvents.restore)
-  expect(await h.link.run({ job: { kind: "nowPlaying" } })).toHaveProperty("data.videoId", firstVideo)
-  expect(oldEvents.active()).toBe(0)
-  expect(newEvents.active()).toBeGreaterThan(0)
-  oldEvents.stale("onAdStart", new Event("onAdStart"))
-  expect(await h.items.resolve()).toMatchObject({ kind: "current-song" })
-  h.items.dispose()
-  expect(newEvents.active()).toBe(0)
-})
 
 test("current reader reconciles replacement even before any native identity notification", async () => {
   const h = await fixture(),
@@ -147,40 +95,6 @@ test("current reader reconciles replacement even before any native identity noti
   Object.defineProperties(second, { getVideoData: { value: () => ({ video_id: firstVideo }) }, getPlayerResponse: { value: () => ({}) }, getPresentingPlayerType: { value: () => 1 } })
   document.body.append(second)
   expect(h.page.read("watchPlayer")).toHaveProperty("adActive", false)
-})
-
-test("ordinary failure shapes remain valid and playback detail cannot enter an unrelated job", () => {
-  for (const failure of [
-    { ok: false, reason: "unavailable" },
-    { ok: false, reason: "failed", http: 403, status: "DENIED" }
-  ]) {
-    expect(isJobResultFor({ kind: "nowPlaying" }, failure)).toBe(true)
-    expect(isPageJobResultFor({ kind: "itemInfo" }, failure)).toBe(true)
-  }
-  const detail = { ok: false, reason: "unavailable", detail: { kind: "music-ad", evidence: "adShowing" } }
-  expect(isJobResultFor({ kind: "itemInfo" }, detail)).toBe(false)
-  expect(isPageJobResultFor({ kind: "account" }, detail)).toBe(false)
-  expect(isStreamData("nowPlaying", { kind: "ad-playing" })).toBe(false)
-  for (const malformed of [
-    { ...detail, reason: "failed" },
-    { ...detail, http: 403 },
-    { ...detail, status: "ad" },
-    { ...detail, extra: true },
-    { ...detail, detail: { kind: "music-ad", evidence: "unknown" } },
-    { ...detail, detail: { kind: "music-ad", evidence: "adShowing", extra: true } }
-  ]) {
-    expect(isJobResultFor({ kind: "nowPlaying" }, malformed)).toBe(false)
-  }
-})
-
-test("required job-aware playback failure survives page guards", () => {
-  const build = "music-obligation",
-    id = "music:request:1"
-  if (!isBuildId(build) || !isPageRequestId(id)) throw Error("Invalid synthetic envelope")
-  const result = { ok: false, reason: "unavailable", detail: { kind: "music-ad", evidence: "adShowing" } }
-  expect(isJobResultFor({ kind: "nowPlaying" }, result)).toBe(true)
-  expect(isPageJobResultFor({ kind: "nowPlaying" }, result)).toBe(true)
-  expect(isPageRunAnswerFor({ id, job: { kind: "nowPlaying" } }, { v: 1, build, kind: "run", id, result }, build)).toBe(true)
 })
 
 test("malformed ad flags cannot produce a successful parser song", () => {

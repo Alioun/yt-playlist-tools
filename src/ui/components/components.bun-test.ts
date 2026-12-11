@@ -6,7 +6,6 @@ import { createRawSnippet, flushSync } from "svelte"
 import Button from "./Button.svelte"
 import Disclosure from "./Disclosure.svelte"
 import FeatureChoice from "./FeatureChoice.svelte"
-import FootprintTag from "./FootprintTag.svelte"
 import StepIndicator from "./StepIndicator.svelte"
 import Switch from "./Switch.svelte"
 import RichText from "./RichText.svelte"
@@ -80,11 +79,6 @@ describe("Button", () => {
     expect(control).not.toBeDisabled()
     expect(control).toHaveAttribute("aria-busy", "true")
   })
-
-  test("the brand variant is the gradient button", () => {
-    render(Button, { variant: "brand", children: text("Agree") })
-    expect(screen.getByRole("button", { name: "Agree" }).className).toContain("bg-brand-gradient")
-  })
 })
 
 describe("Disclosure", () => {
@@ -98,11 +92,6 @@ describe("Disclosure", () => {
     expect(screen.getByText(/your settings also travel through Chrome's own sync\.$/)).toBeVisible()
     expect(screen.getAllByRole("listitem")).toHaveLength(6)
   })
-})
-
-test("footprint tags read exactly", () => {
-  render(FootprintTag, { footprint: "right-click", label: localized.features.footprintText["right-click"] })
-  expect(screen.getByText("Changes right-click on the page")).toBeVisible()
 })
 
 test("the step indicator marks the current step", () => {

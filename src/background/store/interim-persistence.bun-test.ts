@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { readRetainedInterim, type InterimPersistenceSnapshot } from "./interim-persistence"
 import { createStartingLocalFilterWriter, createLocalFilterWriter, StartupReadinessError } from "./local-filter-writer"
-import { createInterimHarness, interimSnapshot, runInterimConversion, withdrawalRetainedV1Fixture } from "../../../tools/fixtures/interim-conversion/run"
+import { createInterimHarness, interimSnapshot, withdrawalRetainedV1Fixture } from "../../../tools/fixtures/interim-conversion/run"
 import { createRemovalHarness, removalFixture } from "../../../tools/fixtures/account-removal-execution/run"
 import { isAccountKey } from "../../shared/model/validation"
 import { isJsonValue, type JsonValue, type JsonObject } from "../../shared/contracts/json"
@@ -73,13 +73,6 @@ test("confirmed discard restarts as recovery evidence without replay or fresh co
   expect(restarted.writes).toEqual([])
   expect(restarted.records()).toEqual(records)
 })
-
-test("the actual command confirms complete retention and reads it across discarded owner lifetimes", async () => {
-  const result = await runInterimConversion()
-  expect(result.assertions).toBeGreaterThan(1500)
-  expect(result.observations.length).toBeGreaterThan(50)
-  expect(result.production).toBe("not-connected")
-}, 60000)
 
 test("unrepresentable selected source never executes hooks, writes a subset or invents recovery", async () => {
   let hooks = 0

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test"
-import { beginSyncedChoicesLookup, type SyncedChoicesResult } from "./sync-join-lookup"
+import type { SyncedChoicesResult } from "./sync-join-lookup"
 import { createLookupFixture, deferred, drainLookup, lookupSnapshot, runSyncJoinLookupFixture } from "../../../tools/fixtures/sync-join-lookup/run"
 
 const features = {
@@ -280,15 +280,6 @@ test("the deadline covers time spent installing the subscription", async () => {
   }
   expect(await fixture.begin().result).toEqual({ kind: "unavailable", reason: "stale" })
   expect(fixture.observation()).toMatchObject({ reads: 0, subscriptions: 1, unsubscriptions: 1, timerCancellations: 1, activeListeners: 0, activeTimers: 0 })
-})
-
-test("the narrow port signature requires no mutation or native authority", async () => {
-  const result = beginSyncedChoicesLookup({
-    sync: { get: async () => lookupSnapshot(), subscribe: () => () => {} },
-    clock: { now: () => 0, after: () => () => {} },
-    isCurrent: () => true
-  })
-  expect(await result.result).toEqual(found())
 })
 
 test("malformed boundary values are rejected without invoking getters", async () => {

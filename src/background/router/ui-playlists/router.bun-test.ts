@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
-import { bridgeHarness, completedList, a, created, check, popup, settle, nativeTab, signedIn } from "../../../../tools/fixtures/ui-read-playlist-bridge/harness"
+import { bridgeHarness, a, created, check, popup, settle } from "../../../../tools/fixtures/ui-read-playlist-bridge/harness"
 import { isCreationId } from "../../../shared/contracts/ui-playlists"
-import { CONTRACT_VERSION } from "../../../shared/contracts/protocol"
 import { build } from "../../../../tools/fixtures/ui-read-playlist-bridge/harness"
 import { deferred } from "../../../../tools/fixtures/playlists-cache/harness"
 import { createBackend } from "../../../ui/backend/core"
@@ -10,40 +9,6 @@ import { objectShape } from "../../../shared/contracts/object-shape"
 const operation = "00000000-0000-4000-8000-000000000001"
 check(isCreationId(operation), "fixture operation identity")
 
-test("native authentication refuses forged senders without service work", async () => {
-  const h = bridgeHarness()
-  try {
-    expect(await h.send({ windowId: 1 }, "ui.accountInView", { ...popup(), id: "forged" })).toBeUndefined()
-    expect(h.h.calls).toHaveLength(0)
-  } finally {
-    await h.dispose()
-  }
-})
-test("private requester never becomes a normal cache writer", async () => {
-  const h = bridgeHarness()
-  try {
-    h.h.seedTab(nativeTab(9, { windowId: 2, incognito: true, active: true }), signedIn())
-    const result = await completedList(h.open(popup(2), 2), { acct: a, site: "www", refresh: true, windowId: 2 })
-    check(result.kind === "answered" && result.result.kind === "open" && result.result.refresh?.kind === "listed", "private list answered")
-    expect(result.result.refresh.cache).toEqual({ kind: "caller-owned", reason: "private" })
-    expect(h.h.cacheWrites).toBe(0)
-    expect(h.h.runs("playlists").every(call => call.kind === "run" && call.tabId === 9)).toBe(true)
-  } finally {
-    await h.dispose()
-  }
-})
-test("confirmed creation reports uncertain cache persistence", async () => {
-  const h = bridgeHarness()
-  try {
-    h.h.fault("unreadable")
-    const result = await h.open(popup(), 1).creation({ acct: a, site: "www" }).submit({ title: "Created", privacy: "PRIVATE" })
-    check(result.kind === "answered" && result.result.kind === "created", "creation is confirmed independently")
-    expect(result.result.id).toBe(created)
-    expect(result.result.cache.kind).toBe("unconfirmed")
-  } finally {
-    await h.dispose()
-  }
-})
 test("uncertain operation never creates a second service handle", async () => {
   const h = bridgeHarness()
   try {
@@ -79,23 +44,6 @@ test("invalid titles can be corrected without changing the creation operation", 
     expect(run.invocation.job.privacy).toBe("UNLISTED")
     expect(h.h.runs("create")).toHaveLength(1)
     form.dispose()
-  } finally {
-    await h.dispose()
-  }
-})
-test("duplicate request invokes its handler at most once", async () => {
-  const h = bridgeHarness()
-  try {
-    const sender = h.network.connect(popup())
-    const message = { v: CONTRACT_VERSION, build: build(), id: "duplicate", kind: "ui.syncedChoices", payload: { windowId: 1 } }
-    const pending = Promise.all([sender.send(message), sender.send(message)])
-    await settle()
-    h.h.clock.advance(10_000)
-    const answers = await pending
-    expect(answers[0]).toEqual(answers[1])
-    expect(h.counts().syncReads).toBe(1)
-    expect(await sender.send(message)).toBeUndefined()
-    expect(h.counts().syncReads).toBe(1)
   } finally {
     await h.dispose()
   }

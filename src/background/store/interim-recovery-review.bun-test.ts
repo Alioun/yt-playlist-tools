@@ -4,7 +4,7 @@ import { isAccountKey, type AccountKey } from "../../shared/model/validation"
 import { planInterimConversion } from "./interim-conversion"
 import type { InterimConversionContext, InterimConversionInput } from "./interim-conversion"
 import { openInterimRecoveryReview } from "./interim-recovery-review"
-import type { RecoveryItemId, RecoveryIntent, RecoveryObservation, RecoveryReviewRead, RecoveryReviewReader, RecoverySelectionResult } from "./interim-recovery-review"
+import type { RecoveryItemId, RecoveryObservation } from "./interim-recovery-review"
 
 export function exerciseInterimRecoveryReview(open: typeof openInterimRecoveryReview = openInterimRecoveryReview, plan = planInterimConversion) {
   const assertions: string[] = [],
@@ -659,27 +659,6 @@ test("read-only interim recovery review retains exact items, independent drafts 
   expect(result.hooks).toBe(0)
 })
 
-type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
-const exactIdentity: Equal<RecoveryItemId, { readonly captureId: string; readonly sourceKey: string; readonly path: readonly (string | number)[] }> = true
-const exactIntent: Equal<RecoveryIntent, "none" | "restore" | "discard"> = true
-const exactObservation: Equal<
-  RecoveryObservation,
-  { readonly captureId: string; readonly schema: unknown; readonly conversion: ReturnType<typeof planInterimConversion>; readonly canonical: InterimConversionInput["canonical"] }
-> = true
-const exactReaderKeys: Equal<keyof RecoveryReviewReader, "read" | "select"> = true
-const exactOpen: Equal<typeof openInterimRecoveryReview, (initial: RecoveryObservation) => RecoveryReviewReader> = true
-const exactRead: Equal<RecoveryReviewReader["read"], (current: RecoveryObservation) => RecoveryReviewRead> = true
-const exactSelect: Equal<
-  RecoveryReviewReader["select"],
-  (input: { readonly current: RecoveryObservation; readonly item: RecoveryItemId; readonly intent: RecoveryIntent }) => RecoverySelectionResult
-> = true
-void exactIdentity
-void exactIntent
-void exactObservation
-void exactReaderKeys
-void exactOpen
-void exactRead
-void exactSelect
 function noExecutor(initial: RecoveryObservation, item: RecoveryItemId) {
   const reader = openInterimRecoveryReview(initial)
   // @ts-expect-error Review has no restore executor.

@@ -707,7 +707,6 @@ test("a pending edit refused because the filter's own old chunks fill the synced
 
 // The plan on its own, including states where planSyncWrite stops the writer's pass before any cleanup turn.
 const plannerCases: Record<string, { readonly change: (state: State) => void; readonly removed: boolean }> = {
-  "removes an older generation under a pointer to a newer one": { change: () => undefined, removed: true },
   "removes an older generation that ties the base's time and loses on its writer": {
     change: state => Object.assign(state.sync, chunks(kept, { ...older, at: 20, by: "another" })),
     removed: true

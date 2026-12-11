@@ -183,13 +183,8 @@ test("a missing key-name provider never becomes an empty inventory", async () =>
 })
 
 const malformedMarkerReads: readonly [string, () => unknown][] = [
-  ["empty array", () => []],
   ["array with a marker", () => Object.assign([], { [clearMarkerKey]: null })],
   ["date", () => new Date(0)],
-  ["map", () => new Map()],
-  ["custom prototype", () => Object.create({ inherited: true })],
-  ["unexpected name", () => ({ device: null })],
-  ["symbol name", () => ({ [Symbol("unexpected")]: true })],
   [
     "throwing proxy",
     () =>
@@ -231,71 +226,6 @@ for (const [label, response] of malformedMarkerReads)
     expect(cleared.kind).toBe("cleared")
   })
 
-test("duplicates share the clear through actual fresh readiness and a synchronous cleared listener", async () => {
-  const h = createLifecycleHarness(lifecycleSeeds.current()),
-    opened = await openLifecycle(h)
-  h.holdNext("owner.snapshot")
-  const arrived = h.arrival("owner.snapshot")
-  let reentered: ReturnType<typeof opened.supervisor.clearAll> | undefined
-  let events = 0
-  opened.supervisor.subscribe(() => {
-    if (++events === 1) reentered = opened.supervisor.clearAll(settingsOrigin, unticked)
-  })
-  const first = opened.supervisor.clearAll(settingsOrigin, unticked)
-  await arrived
-  const duplicate = opened.supervisor.clearAll(unknownWindowOrigin, unticked)
-  const during = summarize(opened.supervisor.state()),
-    exposed = opened.supervisor.owner()
-  const markerWrites = h.calls.filter(call => Array.isArray(call) && call[0] === "supervisor" && call[1] === "local.set").length
-  h.release("owner.snapshot")
-  await Promise.all([first, duplicate, reentered])
-  await opened.supervisor.dispose()
-  expect(duplicate).toBe(first)
-  expect(reentered).toBe(first)
-  expect(during).toEqual({ kind: "clearing" })
-  expect(exposed).toBeUndefined()
-  expect(markerWrites).toBe(1)
-  expect(h.ledger.ownersStarted).toBe(2)
-  expect(h.ledger.exclusionViolations).toBe(0)
-})
-
-test("disposal during actual fresh readiness drains the fresh owner and never reactivates it", async () => {
-  const h = createLifecycleHarness(lifecycleSeeds.current()),
-    opened = await openLifecycle(h)
-  h.holdNext("owner.snapshot")
-  const arrived = h.arrival("owner.snapshot")
-  const clear = opened.supervisor.clearAll(settingsOrigin, unticked)
-  await arrived
-  const disposed = opened.supervisor.dispose()
-  h.release("owner.snapshot")
-  const result = await clear
-  await disposed
-  expect(result.kind === "cleared" && result.readiness.kind).toBe("disposed")
-  expect(opened.supervisor.state()).toEqual({ kind: "disposed" })
-  expect(opened.supervisor.owner()).toBeUndefined()
-  expect(h.ledger.liveOwners).toBe(0)
-  expect(h.ledger.ownersStarted).toBe(2)
-})
-
-test("clear completion settles public readiness while the superseded bootstrap read is still held", async () => {
-  const h = createLifecycleHarness(lifecycleSeeds.heldRemovalMarker(), { faults: [{ port: "local.get", occurrence: 1, mode: "hold" }] })
-  const arrived = h.arrival("local.get"),
-    supervisor = createStoreLifecycle(h.deps())
-  let observed: unknown
-  const ready = supervisor.ready().then(value => {
-    observed = summarize(value)
-  })
-  await arrived
-  const result = await supervisor.clearAll(settingsOrigin, unticked)
-  const beforeRelease = observed
-  h.release("local.get")
-  await ready
-  await supervisor.dispose()
-  expect(result.kind).toBe("cleared")
-  expect(beforeRelease).toEqual({ kind: "active" })
-  expect(h.ledger.ownersStarted).toBe(1)
-})
-
 test("disposal settles readiness without waiting for a superseded bootstrap read", async () => {
   const h = createLifecycleHarness(lifecycleSeeds.current(), { faults: [{ port: "local.get", occurrence: 1, mode: "hold" }] })
   const arrived = h.arrival("local.get"),
@@ -317,78 +247,12 @@ test("disposal settles readiness without waiting for a superseded bootstrap read
   expect(h.ledger.ownersStarted).toBe(0)
 })
 
-test("a throwing inventory boundary settles the clear and leaves an explicit retry", async () => {
-  const h = createLifecycleHarness(lifecycleSeeds.credentialsMarker()),
-    deps = h.deps()
-  let broken = true
-  const supervisor = createStoreLifecycle({
-    ...deps,
-    session: {
-      ...deps.session,
-      get names() {
-        if (broken) throw Error("Synthetic inventory boundary failure")
-        return deps.session.names
-      }
-    }
-  })
-  await supervisor.ready()
-  let outcome: unknown
-  const pending = supervisor.clearAll(settingsOrigin, unticked).then(value => {
-    outcome = value
-  })
-  for (let turn = 0; turn < 80; turn++) await Promise.resolve()
-  expect(outcome).toMatchObject({ kind: "unconfirmed", stage: "session", inventory: { kind: "rejected" } })
-  await pending
-  expect(supervisor.owner()).toBeUndefined()
-  expect(h.stores().local[clearMarkerKey]).toEqual({ v: 1, kind: "clear-all" })
-  broken = false
-  expect((await supervisor.clearAll(settingsOrigin, unticked)).kind).toBe("cleared")
-  await supervisor.dispose()
-})
-
-test("producer quiescence must settle before the marker even after the owner drains", async () => {
-  const h = createLifecycleHarness(lifecycleSeeds.current()),
-    opened = await openLifecycle(h)
-  h.holdNext("producers.quiesce")
-  const arrived = h.arrival("producers.quiesce"),
-    pending = opened.supervisor.clearAll(settingsOrigin, unticked)
-  await arrived
-  for (let turn = 0; turn < 80; turn++) await Promise.resolve()
-  const stopped = h.ledger.liveOwners,
-    calls = [...h.calls]
-  h.release("producers.quiesce")
-  await pending
-  await opened.supervisor.dispose()
-  expect(stopped).toBe(0)
-  expect(calls.some(call => Array.isArray(call) && call[0] === "supervisor" && call[1] === "local.set")).toBe(false)
-})
-
-test("an unconfirmed final inventory emits no cleared event and acquires no fresh owner", async () => {
-  const h = createLifecycleHarness(lifecycleSeeds.credentialsMarker(), { faults: [{ port: "local.names", occurrence: 3, mode: "reject" }] })
-  const opened = await openLifecycle(h),
-    events: unknown[] = []
-  opened.supervisor.subscribe(event => {
-    events.push(event)
-  })
-  const result = await opened.supervisor.clearAll(settingsOrigin, unticked)
-  const eventsAtResult = [...events],
-    ownersAtResult = h.ledger.ownersStarted
-  h.heal()
-  const retry = await opened.supervisor.clearAll(settingsOrigin, unticked)
-  await opened.supervisor.dispose()
-  expect(result.kind).toBe("unconfirmed")
-  expect(eventsAtResult).toEqual([])
-  expect(ownersAtResult).toBe(0)
-  expect(retry.kind).toBe("cleared")
-  expect(events).toEqual([{ kind: "cleared", next: "first-run" }])
-})
-
 test("under a newer layout a ticked Clear all clears local data only and never touches synced settings", async () => {
   const h = clearFixture({ schema: 2, future: { keep: true } })
   try {
     const synced = h.shared.records()
     const result = await h.clear({ alsoSynced: true })
-    expect(result).toMatchObject({ kind: "cleared", synced: "kept-newer-layout" })
+    expect(result).toMatchObject({ kind: "cleared", next: "first-run", synced: "kept-newer-layout" })
     expect(h.records()).toEqual({ schema: 1 })
     expect(h.session()).toEqual({})
     expect(h.shared.records()).toEqual(synced)

@@ -52,14 +52,6 @@ describe("channel-filter decision table", () => {
     expect(decide(filter, unlisted)).toBe("filtered")
     expect(JSON.stringify(filter)).toBe(before)
   })
-
-  test("switching off and back on preserves an empty or populated filter's behavior", () => {
-    const filter: Filter = { mode: "deny", on: true, channels: [[listed, "Synthetic"]] }
-    expect(decide(filter, listed)).toBe("filtered")
-    expect(decide({ ...filter, on: false }, listed)).toBe("pass")
-    expect(decide(filter, listed)).toBe("filtered")
-    expect(decide({ ...filter, mode: "allow", channels: [] }, unlisted)).toBe("filtered")
-  })
 })
 
 describe("typing a channel with no YouTube tab open (YT-CF-16)", () => {

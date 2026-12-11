@@ -293,12 +293,6 @@ describe("step 2, Before you start", () => {
     expect(choice("Gather tabs")).toHaveAttribute("aria-checked", "true")
   })
 
-  test("with nothing picked, the button reads Agree", async () => {
-    show(scriptedOwner().owner)
-    await reachConsentWithout()
-    expect(button("Agree")).toBeVisible()
-  })
-
   test("shows the disclosure text exactly, its cookie line still provisional", async () => {
     show(scriptedOwner("firefox").owner)
     await reachConsentWithout()

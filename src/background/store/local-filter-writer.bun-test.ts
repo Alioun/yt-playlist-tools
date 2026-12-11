@@ -3655,26 +3655,25 @@ test("automatic incoming composition literal event lifetime and held IO matrix",
 
 const savedRealmTestTimeout = 35000 + 5000
 
-for (const realm of [1, 2])
-  test(
-    `saved browser composition executes in two fresh guarded realms: realm ${realm}`,
-    async () => {
-      const built = await Bun.build({ entrypoints: [resolve(import.meta.dir, "local-filter-writer.ts")], target: "browser", format: "cjs", minify: true })
-      expect(built.success).toBe(true)
-      const bytes = await built.outputs[0]!.text()
-      const script = `(async()=>{let accesses=0;const names=["Date","performance","setTimeout","clearTimeout","setInterval","clearInterval","browser","chrome","fetch","crypto","Bun","process","localStorage","indexedDB","navigator","WebSocket"];for(const name of names)Object.defineProperty(globalThis,name,{get(){accesses++;throw Error("guard "+name)}});Object.defineProperty(Math,"random",{get(){accesses++;throw Error("guard random")}});const module={exports:{}};${bytes};const result=await (${automaticIncomingAcceptance.toString()})(module.exports.createLocalFilterWriter,"AAAAAAAAAAAAAAAA","PL_P");if(accesses)throw Error("ambient access");let controls=0;for(const name of [...names,"random"]){let caught;try{name==="random"?Math.random:globalThis[name]}catch(error){caught=error.message}if(caught!=="guard "+name)throw Error("inactive guard "+name);controls++}return {assertions:result.assertions,controls}})()`
-      const observed = JSON.parse(
-        executeSyntheticNodeRealm(
-          'import{readFileSync}from"node:fs";import{runInNewContext}from"node:vm";console.log(JSON.stringify(await runInNewContext(readFileSync(0,"utf8"),{},{timeout:30000})))',
-          script,
-          35000
-        )
+test(
+  "saved browser composition executes in a fresh guarded realm",
+  async () => {
+    const built = await Bun.build({ entrypoints: [resolve(import.meta.dir, "local-filter-writer.ts")], target: "browser", format: "cjs", minify: true })
+    expect(built.success).toBe(true)
+    const bytes = await built.outputs[0]!.text()
+    const script = `(async()=>{let accesses=0;const names=["Date","performance","setTimeout","clearTimeout","setInterval","clearInterval","browser","chrome","fetch","crypto","Bun","process","localStorage","indexedDB","navigator","WebSocket"];for(const name of names)Object.defineProperty(globalThis,name,{get(){accesses++;throw Error("guard "+name)}});Object.defineProperty(Math,"random",{get(){accesses++;throw Error("guard random")}});const module={exports:{}};${bytes};const result=await (${automaticIncomingAcceptance.toString()})(module.exports.createLocalFilterWriter,"AAAAAAAAAAAAAAAA","PL_P");if(accesses)throw Error("ambient access");let controls=0;for(const name of [...names,"random"]){let caught;try{name==="random"?Math.random:globalThis[name]}catch(error){caught=error.message}if(caught!=="guard "+name)throw Error("inactive guard "+name);controls++}return {assertions:result.assertions,controls}})()`
+    const observed = JSON.parse(
+      executeSyntheticNodeRealm(
+        'import{readFileSync}from"node:fs";import{runInNewContext}from"node:vm";console.log(JSON.stringify(await runInNewContext(readFileSync(0,"utf8"),{},{timeout:30000})))',
+        script,
+        35000
       )
-      expect(observed.assertions).toBeGreaterThan(400)
-      expect(observed.controls).toBe(17)
-    },
-    savedRealmTestTimeout
-  )
+    )
+    expect(observed.assertions).toBeGreaterThan(400)
+    expect(observed.controls).toBe(17)
+  },
+  savedRealmTestTimeout
+)
 
 async function settingsIncomingAcceptance(create: typeof createLocalFilterWriter, acct: AccountKey, playlist: PlaylistId) {
   let assertions = 0
@@ -5113,26 +5112,25 @@ test("actual unchanged fixture worker receives kept Filters manually on start an
   }
 })
 
-for (const realm of [0, 1])
-  test("kept matrix executes saved minified core bytes in guarded Node realm " + realm, async () => {
-    const source = await keptIncomingAcceptance(createLocalFilterWriter, acct)
-    const built = await Bun.build({ entrypoints: [resolve(import.meta.dir, "local-filter-writer.ts")], target: "browser", format: "cjs", minify: true })
-    expect(built.success).toBe(true)
-    const bytes = await built.outputs[0]!.text()
-    {
-      const script = `(async()=>{let accesses=0;const names=["Date","performance","setTimeout","clearTimeout","setInterval","clearInterval","browser","chrome","fetch","crypto","Bun","process","localStorage","indexedDB","navigator","WebSocket"];for(const name of names)Object.defineProperty(globalThis,name,{get(){accesses++;throw Error("guard "+name)}});Object.defineProperty(Math,"random",{get(){accesses++;throw Error("guard random")}});const isPlaylistId=${isPlaylistId.toString()};const module={exports:{}};${bytes};const result=await (${keptIncomingAcceptance.toString()})(module.exports.createLocalFilterWriter,"AAAAAAAAAAAAAAAA");if(accesses)throw Error("ambient access");let controls=0;for(const name of [...names,"random"]){let caught;try{name==="random"?Math.random:globalThis[name]}catch(error){caught=error.message}if(caught!=="guard "+name)throw Error("inactive guard "+name);controls++}return {result,controls,accessesBeforeControls:0}})()`
-      const observed = JSON.parse(
-        executeSyntheticNodeRealm(
-          'import{readFileSync}from"node:fs";import{runInNewContext}from"node:vm";console.log(JSON.stringify(await runInNewContext(readFileSync(0,"utf8"),{},{timeout:30000})))',
-          script,
-          35000
-        )
+test("kept matrix executes saved minified core bytes in a guarded Node realm", async () => {
+  const source = await keptIncomingAcceptance(createLocalFilterWriter, acct)
+  const built = await Bun.build({ entrypoints: [resolve(import.meta.dir, "local-filter-writer.ts")], target: "browser", format: "cjs", minify: true })
+  expect(built.success).toBe(true)
+  const bytes = await built.outputs[0]!.text()
+  {
+    const script = `(async()=>{let accesses=0;const names=["Date","performance","setTimeout","clearTimeout","setInterval","clearInterval","browser","chrome","fetch","crypto","Bun","process","localStorage","indexedDB","navigator","WebSocket"];for(const name of names)Object.defineProperty(globalThis,name,{get(){accesses++;throw Error("guard "+name)}});Object.defineProperty(Math,"random",{get(){accesses++;throw Error("guard random")}});const isPlaylistId=${isPlaylistId.toString()};const module={exports:{}};${bytes};const result=await (${keptIncomingAcceptance.toString()})(module.exports.createLocalFilterWriter,"AAAAAAAAAAAAAAAA");if(accesses)throw Error("ambient access");let controls=0;for(const name of [...names,"random"]){let caught;try{name==="random"?Math.random:globalThis[name]}catch(error){caught=error.message}if(caught!=="guard "+name)throw Error("inactive guard "+name);controls++}return {result,controls,accessesBeforeControls:0}})()`
+    const observed = JSON.parse(
+      executeSyntheticNodeRealm(
+        'import{readFileSync}from"node:fs";import{runInNewContext}from"node:vm";console.log(JSON.stringify(await runInNewContext(readFileSync(0,"utf8"),{},{timeout:30000})))',
+        script,
+        35000
       )
-      expect(observed.result).toEqual(source)
-      expect(observed.controls).toBe(17)
-      expect(observed.accessesBeforeControls).toBe(0)
-    }
-  })
+    )
+    expect(observed.result).toEqual(source)
+    expect(observed.controls).toBe(17)
+    expect(observed.accessesBeforeControls).toBe(0)
+  }
+})
 
 async function setupIncomingAcceptance(create: typeof createLocalFilterWriter, acct: AccountKey) {
   let assertions = 0

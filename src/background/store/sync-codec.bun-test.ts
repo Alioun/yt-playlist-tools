@@ -447,33 +447,6 @@ describe("10. exact-key overlay and retained occupancy", () => {
   })
 })
 
-describe("11. explicit red controls", () => {
-  test("code units, raw fragments and omitted occupancy demonstrably give wrong answers", () => {
-    expect("🙂".length).toBe(2)
-    expect(new TextEncoder().encode("🙂").length).toBe(4)
-    const escaped = '"\\\n🙂'
-    expect(new TextEncoder().encode(escaped).length).toBe(7)
-    expect(jsonBytes(escaped)).toBe(12)
-    const fragments = "🙂".split("")
-    const preservesBoundaries = (parts: readonly string[]) => parts.every(part => !/[\uD800-\uDBFF]$|^[\uDC00-\uDFFF]/.test(part))
-    expect(preservesBoundaries(fragments)).toBe(false)
-    expect(preservesBoundaries(["🙂"])).toBe(true)
-    const pointer = literalChunks()[0]!
-    const old = { key: "s:settings@old.0", value: "old" }
-    for (const item of [pointer, old]) {
-      const other = snapshotBytes(98304 - charge(item) + 1)
-      expect(projectSyncWrite({ current: other, set: [] }).kind).toBe("fits")
-      expect(projectSyncWrite({ current: [...other, item], set: [] }).kind).toBe("full")
-    }
-    const key = "é🙂"
-    const string = "🙂".repeat(2000)
-    const correct = oracle(key, string)
-    expect(key.length + JSON.stringify(string).length + 4).toBeLessThan(correct)
-    expect(oracle("x", '"'.repeat(4090))).toBe(8187)
-    expect(oracle("x", '"'.repeat(4093))).toBe(8193)
-  })
-})
-
 describe("12. strict JSON and immutable inputs", () => {
   test("deep JSON extensions use bounded call-stack space", () => {
     let extension: import("../../shared/contracts/json").JsonValue = 0

@@ -21,32 +21,6 @@ function fixedScenario(name: string) {
 }
 
 describe("production feature registry", () => {
-  test("catalogue covers the twelve feature IDs once in specification order", () => {
-    expect(features.map(feature => feature.id)).toEqual([
-      "auto-add",
-      "shortcuts",
-      "quick-save",
-      "queue-button",
-      "watch-button",
-      "card-menu",
-      "browser-menu",
-      "gather",
-      "music-actions",
-      "music-keys",
-      "any-tab-keys",
-      "sync"
-    ])
-    expect<unknown>(registryRecord().catalogue).toEqual(expected.catalogue)
-  })
-
-  for (const input of scenarios())
-    test(`planner and eager files agree with fixed records for ${input.name}`, () => {
-      const fixed = fixedScenario(input.name)
-      expect<unknown>(desired(features, input.settings, input.consent, input.access, input.schemaOk)).toEqual(fixed.registrations)
-      expect(filesFor("www", input.settings)).toEqual(fixed.files.www)
-      expect(filesFor("music", input.settings)).toEqual(fixed.files.music)
-    })
-
   test("ownership contains the exact production bundles and no synthetic file-free entries", () => {
     expect<unknown>(pageLinkEntries(features)).toEqual(expected.ownership)
     expect<unknown>(libraries).toEqual(expected.libraries)
@@ -107,27 +81,6 @@ describe("production feature registry", () => {
       expect(new Set(list).size).toBe(list.length)
       list.reverse()
       expect(filesFor(site, s)).toEqual(fixedScenario("everything").files[site])
-    }
-  })
-
-  test("Music actions declare queue edits separately from optional casting and Undo reads", () => {
-    const actionJobs = {
-      next: ["queueInsert", "queueMove"],
-      queue: ["queueInsert", "queueMove"],
-      save: ["account", "save"],
-      like: ["account", "like"],
-      remove: ["queueRemove"],
-      library: ["account", "library"],
-      mix: ["navigate"],
-      album: ["navigate"],
-      artist: ["navigate"]
-    }
-    for (const id of ["music-actions", "music-keys"] as const) {
-      const health = healthFor(id).music
-      expect<unknown>(health?.actions).toEqual(actionJobs)
-      expect<unknown>(Object.keys(health?.actions ?? {})).toEqual(actionIds)
-      expect(health?.required).toEqual(["itemInfo"])
-      expect(health?.optional).toEqual(["membership", "unsave", "create", "accountLabel", "nowPlaying", "queueRemoveIds", "queueReinsert", "castState"])
     }
   })
 

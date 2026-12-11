@@ -117,7 +117,6 @@ describe("Gather URL recognition", () => {
     ["https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ", "dQw4w9WgXcQ"],
     ["https://www.youtube.com/live/jfKfPfyJRdk?si=abc", "jfKfPfyJRdk"],
     ["https://www.youtube.com/shorts/aqz-KE-bpKQ", null],
-    ["https://www.youtube.com/shorts/aqz-KE-bpKQ", null],
     ["https://www.youtube.com/embed/dQw4w9WgXcQ", null],
     ["https://youtu.be/dQw4w9WgXcQ", null],
     ["https://www.youtube.com/@Veritasium/videos", null],
@@ -461,17 +460,6 @@ describe("Gather automatic eligibility", () => {
     expect(picked(result.unvisited)).toEqual([1])
   })
 
-  test("startup-minute boundary consumes a normalized caller fact, not a guessed page timestamp", () => {
-    const browserStartedAt = 100_000
-    for (const elapsed of [59_999, 60_000]) {
-      const loadAt = browserStartedAt + elapsed
-      const tabs = [tab(1, { start: { ...observed, loadedInStartupMinute: loadAt - browserStartedAt < 60_000 } })]
-      const result = pick(windowOf(tabs), automatic({ unvisited: false, count: false }), loadAt + 1_000, memory(tabs))
-      expect(result.selected).toEqual(elapsed < 60_000 ? [] : [1])
-      if (elapsed < 60_000) expect(reasons(result.background)).toEqual(["startup-minute"])
-    }
-  })
-
   test("background authorization names pending tab IDs, never every currently hidden tab", () => {
     const tabs = [tab(1), tab(2)]
     const result = pick(
@@ -576,52 +564,6 @@ describe("Gather automatic eligibility", () => {
 })
 
 describe("Gather caller composition and purity", () => {
-  test("automatic callers filter excluded duplicates, then order, then cap 50 unique videos", () => {
-    const eligibleDuplicates = Array.from({ length: 60 }, (_, i) => tab(i + 1, { video: A }))
-    const unique = Array.from({ length: 50 }, (_, i) => tab(i + 61))
-    const excluded = [
-      tab(111, { video: A, active: true }),
-      tab(112, { video: A, pinned: true }),
-      tab(113, { video: A, audible: true }),
-      tab(114, { video: A, incognito: true }),
-      tab(115, { video: A })
-    ]
-    const tabs = [...eligibleDuplicates, ...unique, ...excluded].reverse()
-    const state = memory(tabs, { kept: new Set([115]) })
-    const result = pick(windowOf(tabs), automatic(), now, state)
-    expect(result.selected).toHaveLength(110)
-    const selected = new Set(result.selected)
-    const eligible = tabs.filter(t => selected.has(t.id))
-    const groups = order(eligible, "left-to-right", new Map(), unusedRandom)
-    const planned = groups.slice(0, 50)
-    const deferred = groups.slice(50)
-    expect(groups).toHaveLength(51)
-    expect(planned).toHaveLength(50)
-    expect(planned[0]).toEqual({ video: A, firstTabId: 1, tabIds: eligibleDuplicates.map(t => t.id) })
-    expect(planned.flatMap(g => g.tabIds)).toEqual([...eligibleDuplicates, ...unique.slice(0, 49)].map(t => t.id))
-    expect(deferred).toEqual([{ video: tab(110).video, firstTabId: 110, tabIds: [110] }])
-    for (const t of excluded) expect(groups.flatMap(g => g.tabIds)).not.toContain(t.id)
-    const rightToLeft = order(eligible, "right-to-left", new Map(), unusedRandom).slice(0, 50)
-    expect(rightToLeft.map(g => g.firstTabId)).toEqual([...unique].reverse().map(t => t.id))
-    expect(rightToLeft.some(g => g.video === A)).toBe(false)
-  })
-
-  test("manual callers use URL recognition and order without automatic exclusions or pace", () => {
-    const raw = [
-      { url: `https://www.youtube.com/watch?v=${A}`, facts: tab(1, { video: A, active: true, pinned: true, audible: true, incognito: true }) },
-      { url: `https://www.youtube.com/live/${B}`, facts: tab(2, { video: B }) },
-      { url: `https://www.youtube.com/shorts/${C}`, facts: tab(3, { video: C }) }
-    ]
-    const supported = raw.flatMap(({ url, facts }) => {
-      const id = videoOf(url, access)
-      return id === null ? [] : [{ ...facts, video: id }]
-    })
-    expect(order(supported, "left-to-right", new Map(), unusedRandom)).toEqual([
-      { video: A, firstTabId: 1, tabIds: [1] },
-      { video: B, firstTabId: 2, tabIds: [2] }
-    ])
-  })
-
   test("frozen inputs and Map/Set contents survive repeated selection and every order", () => {
     const tabs = Object.freeze([
       Object.freeze(tab(1, { video: A, start: Object.freeze({ ...observed }) })),

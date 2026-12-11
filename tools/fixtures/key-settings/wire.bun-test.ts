@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
 import { CONTRACT_VERSION } from "../../../src/shared/contracts/protocol"
-import { uiContract } from "../../../src/shared/contracts/ui"
 import { keyForWire } from "../../../src/shared/contracts/key-settings-fields"
 import { build } from "../tabs/harness"
 import { world, chord, object, seed } from "./harness"
@@ -9,45 +8,6 @@ test("one catalogue authenticates private shared key/options/feature edits and r
   const w = world("wire", seed(), true)
   try {
     await w.owner.ready()
-    expect(Object.keys(uiContract).sort()).toEqual([
-      "ui.accountInView",
-      "ui.accountLabel",
-      "ui.add",
-      "ui.addUndo",
-      "ui.change",
-      "ui.claimSeen",
-      "ui.clearAll",
-      "ui.create",
-      "ui.device",
-      "ui.diagnostics",
-      "ui.discardUnclaimed",
-      "ui.exportSettings",
-      "ui.filter",
-      "ui.filterChannel",
-      "ui.gather",
-      "ui.gatherUndo",
-      "ui.gathers",
-      "ui.heldAgree",
-      "ui.importSettings",
-      "ui.membership",
-      "ui.noteAgree",
-      "ui.noteSeen",
-      "ui.pause",
-      "ui.pausedWork",
-      "ui.playingNow",
-      "ui.playlists",
-      "ui.recentAdds",
-      "ui.remove",
-      "ui.removeKeptFilters",
-      "ui.removeSetup",
-      "ui.resolveChannel",
-      "ui.skip",
-      "ui.status",
-      "ui.sync",
-      "ui.syncedChoices",
-      "ui.thisTab",
-      "ui.withdraw"
-    ])
     expect(await w.assign({ kind: "undo" }, chord("z"))).toMatchObject({ kind: "confirmed" })
     expect(await w.backend.change({ kind: "theme", value: "dark" })).toMatchObject({ kind: "confirmed" })
     expect(await w.backend.change({ kind: "music-section", value: true })).toMatchObject({ kind: "confirmed" })

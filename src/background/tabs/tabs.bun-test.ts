@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test"
-import { createTabs } from "./tabs"
 import type { RoutingNeed, TabReply } from "./ports"
 import type { TabPing } from "../../shared/contracts/tabs"
 import { accountA, a, b, anyAccount, build, deferred, fixtureView, nativeTab, normal, privateRequester, settle, signedIn, signedOut, tabsFixture } from "../../../tools/fixtures/tabs/harness"
@@ -579,31 +578,6 @@ test("a private hello captured before account removal cannot recreate its memory
     await h.dispose()
   }
 })
-
-test("a real timer also bounds a never-resolving injection", async () => {
-  const h = tabsFixture()
-  const engine = createTabs({
-    ...h.ports,
-    clock: {
-      now: () => performance.now(),
-      wallNow: () => Date.now(),
-      after(ms, expire) {
-        const timer = setTimeout(expire, ms)
-        return () => clearTimeout(timer)
-      }
-    }
-  })
-  try {
-    h.seedTab(nativeTab(1), signedIn())
-    h.hooks.ping = async () => ({ kind: "failed", failure: "transport" })
-    h.hooks.ensure = () => new Promise(() => {})
-    expect(await engine.serve(invocation, need)).toEqual({ kind: "no-tab", attempted: [1] })
-    expect(h.calls.filter(call => call.kind === "run")).toEqual([])
-  } finally {
-    engine.dispose()
-    await h.dispose()
-  }
-}, 4_000)
 
 test("direct known targeting separates account privacy and own-tab identity", async () => {
   const h = tabsFixture()

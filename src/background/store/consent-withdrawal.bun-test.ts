@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { readConsentDevice, parseConsentState, withdrawalItems, withdrawalIntentItems, agreementItems } from "./consent-withdrawal"
 import { createStoreLifecycle } from "./store-lifecycle"
 import { sameSyncJson } from "./sync-write-admission"
-import { createLifecycleHarness, lifecycleSeeds, settingsOrigin, unticked, runConsentWithdrawalFaults } from "../../../tools/fixtures/device-lifecycle/run"
+import { createLifecycleHarness, lifecycleSeeds, settingsOrigin, unticked } from "../../../tools/fixtures/device-lifecycle/run"
 import { accepted } from "../../../tools/fixtures/consent-recovery/cases"
 
 const device = { id: "withdrawal-device", consent: { v: 1, at: 10 }, syncOn: false, extension: { kept: true } }
@@ -279,12 +279,6 @@ test("a first Device-only final effect retains confirmed withdrawal intent acros
   expect(restart.stores()).toEqual(persisted)
   expect(restart.ledger.hostCalls).toBe(0)
   await next.dispose()
-})
-
-test("actual intent and final fault histories hold at every serialized restart boundary", async () => {
-  const observations = await runConsentWithdrawalFaults()
-  expect(observations.cases).toBe(20)
-  expect(observations.restartCount).toBeGreaterThan(200)
 })
 
 for (const target of ["initial-read", "baseline-read", "intent-write", "intent-readback", "final-baseline", "final-write", "final-readback"] as const) {

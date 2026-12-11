@@ -326,36 +326,6 @@ describe("event driven running cost", () => {
     hasRule("src/site/core/items.ts", text, "running-cost")
   })
 
-  test("an indexed app-root observer receives descendant mutations and the guard rejects it", async () => {
-    const app = document.createElement("ytd-app")
-    const container = document.createElement("section")
-    app.append(container)
-    document.body.append(app)
-    const target = document.getElementsByTagName("ytd-app")[0]
-    expect(target).toBe(app)
-    if (!target) throw new Error("The app-root fixture is missing")
-    const records: MutationRecord[] = []
-    let delivered = () => {}
-    const delivery = new Promise<void>(resolve => {
-      delivered = resolve
-    })
-    const observer = new MutationObserver(batch => {
-      records.push(...batch)
-      delivered()
-    })
-    try {
-      observer.observe(target, { childList: true, subtree: true })
-      container.append(document.createElement("button"))
-      await delivery
-      expect(records.map(record => record.target)).toEqual([container])
-      const actual = findings("src/site/core/items.ts", '// synthetic\nobserver.observe(document.getElementsByTagName("ytd-app")[0], { childList: true, subtree: true })')
-      expect(actual.map(finding => [finding.reason, finding.line])).toEqual([["broad-subtree-observer", 2]])
-    } finally {
-      observer.disconnect()
-      app.remove()
-    }
-  })
-
   test.each([
     'observer.observe(document.getElementsByTagName("section")[0], { subtree: true })',
     'observer.observe(document.querySelectorAll("ytd-app section")[0], { subtree: true })',

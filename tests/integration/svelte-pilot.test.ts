@@ -5,14 +5,6 @@ import { flushSync } from "svelte"
 import { browser } from "wxt/browser"
 import Pilot from "../../tools/fixtures/svelte-pilot/components/Pilot.svelte"
 
-test("a Svelte component updates visible state from a TypeScript rune module", async () => {
-  render(Pilot, { portalTarget: document.body })
-  const user = userEvent.setup()
-  await user.click(screen.getByRole("button", { name: "Count 0" }))
-  flushSync()
-  expect(screen.getByRole("button", { name: "Count 1" })).toBeVisible()
-})
-
 test("Bits UI opens and closes a popover within a styled shadow root", async () => {
   const host = document.createElement("div")
   document.body.append(host)

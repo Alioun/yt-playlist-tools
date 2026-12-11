@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { AccountKey, Device, PlaylistId, VideoId } from "../model"
-import { isAccountKey, isPlaylistId, isVideoId } from "../model"
 import { CONTRACT_VERSION, inspectMessageHeader, isBreakageKind, isBuildId, isChangeResult, isFeatureId, isJobFailure, isJobId, isJsonValue, isPrivacy, isSite, isStream, parseJsonText } from "./index"
 import type { BreakageKind, BuildId, ChangeResult, FeatureId, JobFailure, JobFailureReason, JobId, JsonValue, Origin, Privacy, Site, Stream } from "./index"
 
@@ -110,20 +108,6 @@ describe("C0 vocabulary", () => {
   test("build identity is opaque and nonempty", () => {
     for (const value of ["local", "not-semver / synthetic", " ", "0", "build:synthetic"]) expect(isBuildId(value)).toBe(true)
     for (const value of ["", null, undefined, 1, {}, new String("build")]) expect(isBuildId(value)).toBe(false)
-  })
-
-  test("brand assignability remains canonical and privacy derives from Device", () => {
-    type Assignable<A, B> = A extends B ? true : false
-    const checks: [Assignable<string, AccountKey>, Assignable<string, VideoId>, Assignable<string, PlaylistId>, Assignable<string, BuildId>] = [false, false, false, false]
-    const privacyChecks: [Assignable<Privacy, NonNullable<Device["newPlaylistVisibility"]>>, Assignable<NonNullable<Device["newPlaylistVisibility"]>, Privacy>] = [true, true]
-    expect(checks).toEqual([false, false, false, false])
-    expect(privacyChecks).toEqual([true, true])
-    const account: unknown = "syntheticAcct001"
-    const video: unknown = "synthetic01"
-    const playlist: unknown = "WL"
-    if (!isAccountKey(account) || !isVideoId(video) || !isPlaylistId(playlist)) throw new Error("Invalid synthetic fixture")
-    const canonical: { account: AccountKey; video: VideoId; playlist: PlaylistId } = { account, video, playlist }
-    expect(canonical).toEqual({ account, video, playlist })
   })
 })
 

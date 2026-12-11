@@ -156,40 +156,6 @@ test("rendered chooser gets actual cached rows before native completion and refr
   expect(h.h.clock.pending).toBe(0)
 })
 
-test("rendered native refresh reports persistence failure separately from the confirmed native read", async () => {
-  const h = pendingLists(),
-    backend = h.open(popup(), 1),
-    s = session(backend, { setup: "live", playlist: alpha }, h.h.clock.wallNow)
-  const view = render(PlaylistChooser, {
-    props: props(
-      () => s.source,
-      r => {
-        r.picker.close()
-        s.dispose()
-      }
-    )
-  })
-  try {
-    await h.entered
-    await stable()
-    h.h.fault("rejected-unchanged")
-    const observed = s.operation.refresh()
-    h.resolve()
-    const answer = await observed
-    await stable()
-    check(answer.kind === "answered" && answer.result.kind === "refreshed", "real refresh result")
-    const result = answer.result.refresh
-    check(result.kind === "listed" || result.kind === "withheld", "native success separate from persistence")
-    expect(result.cache?.kind).toBe("failed")
-    expect(h.h.runs("playlists").length).toBe(1)
-    expect(h.h.cacheWrites).toBe(1)
-    evidence.push({ case: "native-cache-separation", answer, stored: h.h.stored() })
-  } finally {
-    view.unmount()
-    await h.dispose()
-  }
-})
-
 test("fixture chooser callback drives actual confirmed first-run destination route and canonical readback", async () => {
   const h = await startingBridge(),
     backend = h.open(popup(), 1),

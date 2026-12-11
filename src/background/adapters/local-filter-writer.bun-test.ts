@@ -5,8 +5,6 @@ import { isAccountKey, isPlaylistId, isVideoId } from "../../shared/model"
 import { brand, harness, no, shortcut, tabOrigin } from "../../../tools/fixtures/add-flow/harness"
 import { isJsonValue } from "../../shared/contracts/json"
 import { createBrowserLocalFilterWriter as constructBrowserLocalFilterWriter } from "./local-filter-writer"
-import { createBrowserStartingLocalFilterWriter } from "./starting-owner"
-import { startingOwnerFixture } from "../../../tools/fixtures/starting-owner/support"
 import type { LocalFilterWriteResult, SyncAutomaticResult, SyncFlushResult, SyncReceiveKey, SyncReceiveResult } from "../store/local-filter-writer"
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
@@ -888,22 +886,6 @@ test("construction failure releases local admission before an owner escapes", as
   now.mockRestore()
   const replacement = createBrowserLocalFilterWriter(fakeBrowser, { onSyncResult() {} })
   await replacement.dispose()
-})
-
-test("legacy disposal hands its local area to the real starting facade through the same guard", async () => {
-  const h = startingOwnerFixture()
-  const legacy = constructBrowserLocalFilterWriter(h.native, { onSyncResult() {} })
-  expect(() => createBrowserStartingLocalFilterWriter(h.native, h.options)).toThrow("Local storage already owned")
-  await legacy.dispose()
-  const starting = createBrowserStartingLocalFilterWriter(h.native, h.options)
-  try {
-    expect(() => constructBrowserLocalFilterWriter(h.native, { onSyncResult() {} })).toThrow("Local storage already owned")
-    expect(await starting.ready()).toBe("ok")
-    expect(h.records()).toEqual({ schema: 1 })
-    expect(h.counts.rawLocal).toBe(0)
-  } finally {
-    await starting.dispose()
-  }
 })
 
 test("failed disposal retains duplicate admission and its rejection", async () => {

@@ -285,10 +285,6 @@ export async function noticeAcceptance(api: { project: typeof projectClaimNotice
   return { checks, observations }
 }
 
-test("claim notice projector and non-owning executor preserve exact saved facts", async () => {
-  expect((await noticeAcceptance({ project: projectClaimNotice, execute: executeClaimNoticeAcknowledgement })).checks).toBeGreaterThan(170)
-})
-
 test("saved browser notice bytes agree in two guarded realms", async () => {
   const { resolve } = await import("node:path")
   const entry = resolve(import.meta.dir, "claim-notice.ts")

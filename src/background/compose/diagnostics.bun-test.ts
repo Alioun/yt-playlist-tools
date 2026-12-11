@@ -284,13 +284,18 @@ test("a health batch that failed before the check doesn't fail Check now (HEALTH
 test("two Check nows at once each fail only for a batch lost during their own reads (HEALTH-23)", async () => {
   let sends = 0
   let second: Promise<unknown> | undefined
+  const delivered = Promise.withResolvers<void>()
   // The first check's batch is lost. Another Settings page clicks Check now while the first check still reads.
   const { diagnostics } = checkedTab(
-    () => ++sends > 1,
+    () => {
+      if (++sends === 1) return false
+      delivered.resolve()
+      return true
+    },
     async () => {
       if (second) return
       second = diagnostics.read(true)
-      await new Promise<void>(resolve => setTimeout(resolve, 5))
+      await delivered.promise
     }
   )
   expect(await diagnostics.read(true)).toEqual({ kind: "unavailable", reason: "collaborator" })

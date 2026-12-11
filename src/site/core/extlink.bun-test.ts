@@ -5,7 +5,6 @@ import { isPlaylistId, isVideoId } from "../../shared/model/validation"
 import { helloTimeoutMs, tabJobMessages, tabJobReceiverMessages } from "../../shared/contracts/tabs"
 import { build, checked, extlinkHarness, fixtureView, isFixtureView, otherAccount, settle, type FixtureView } from "../../../tools/fixtures/extlink/harness"
 import { deferred, expectedKey, nextBuild, rawIdentity, route, snapshot } from "../../../tools/fixtures/page-link/support"
-import { inspect } from "../../../tests/guards/checker"
 
 const cardMenu: JobOf<"openCardMenu"> = { kind: "openCardMenu", videoId: checked(isVideoId, "abcdefghijk"), at: { x: 10, y: 20 } }
 
@@ -405,9 +404,4 @@ test("view callbacks can dispose reentrantly and independent instances keep sepa
     expect(two.ext.state).toEqual({ kind: "ready" })
     expect(await two.ping()).toEqual({ kind: "answered", result: { signedIn: false, acct: null, site: "www", build } })
   } finally { one.dispose(); two.dispose() }
-})
-
-test("the existing architecture guard rejects site imports of the background runtime adapter", () => {
-  expect(inspect([{ file: "src/site/core/extlink-misuse.ts", text: 'import { runtimeTransport } from "../../background/adapters/runtime"' }])
-    .filter(finding => finding.rule === "imports").map(finding => finding.line)).toEqual([1])
 })

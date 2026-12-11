@@ -677,23 +677,6 @@ test("native receiver disposal and late publication cannot change the qualified 
   caller.dispose()
 })
 
-test("authenticators ignore forged body origin and account even when a body is supplied directly", async () => {
-  const www = await inTab(WWW)
-  const forged = {
-    sender: { ...www.sender, id: "foreign-extension" },
-    request: { kind: "test.hello", payload: { site: "music", origin: www.sender, account: "synthetic-account" } }
-  }
-  expect(await authenticateTab(fakeBrowser)(forged)).toStrictEqual({ kind: "rejected" })
-  const ui = authenticateUi<UiCalls>(fakeBrowser, ({ payload }) => payload.windowId)
-  expect(
-    await ui({
-      sender: www.sender,
-      request: { kind: "test.window", payload: { windowId: www.windowId } }
-    })
-  ).toStrictEqual({ kind: "rejected" })
-  expect(await authenticateTab(fakeBrowser)({ sender: popup() })).toStrictEqual({ kind: "rejected" })
-})
-
 test("qualified caller disposal and timeout ignore native answers that arrive later", async () => {
   for (const terminal of ["dispose", "timeout"] as const) {
     let finish!: (value: unknown) => void

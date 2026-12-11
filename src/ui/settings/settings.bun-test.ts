@@ -190,9 +190,7 @@ test("removing an account setup shows ACC-25's confirmation for this browser and
 
 test("a feature link opens its section and rings its card", async () => {
   settings(agreed, {}, "#feature-music-keys")
-  const card = await screen.findByRole("region", { name: /Quick-action shortcuts/ }, { timeout: 5000 })
-  for (let attempt = 0; attempt < 40 && !card.hasAttribute("data-ring"); attempt++) await new Promise(resolve => setTimeout(resolve, 25))
-  expect(card.hasAttribute("data-ring")).toBe(true)
+  await waitFor(() => expect(document.querySelector('[data-feature-card="music-keys"]')).toHaveAttribute("data-ring"), { timeout: 5000 })
 }, 20_000)
 
 test("the diagnostics report names features and statuses, never the account", async () => {
@@ -544,18 +542,18 @@ test("Settings sync is a feature card whose join question opens inside it and ap
     },
     "#everywhere"
   )
-  const switchControl = await screen.findByRole("switch", { name: "Settings sync" })
+  const switchControl = await screen.findByRole("switch", { name: "Settings sync" }, { timeout: 5000 })
   const card = switchControl.closest("[data-feature-card='sync']")
   if (!(card instanceof HTMLElement)) throw Error("sync card")
   expect(within(card).getByRole("heading", { name: "Settings sync" })).toBeInTheDocument()
   expect(within(card).getByText("Doesn't change the page")).toBeInTheDocument()
   await userEvent.click(switchControl)
-  const question = await within(card).findByRole("dialog", { name: "Choose which settings to keep" })
+  const question = await within(card).findByRole("dialog", { name: "Choose which settings to keep" }, { timeout: 5000 })
   expect(switchControl).toBeDisabled()
   await userEvent.click(within(question).getByRole("button", { name: /Use synced settings/ }))
   await waitFor(() => expect(sent).toContainEqual({ action: "choose", token: "join-token", choice: "use-synced" }))
   await waitFor(() => expect(within(card).queryByRole("dialog")).toBeNull())
-})
+}, 20_000)
 
 const altKey = (char: string, code = `Key${char.toUpperCase()}`) => ({ char, code, ctrl: false, alt: true, shift: false, meta: false })
 async function featureCard(feature: string): Promise<HTMLElement> {

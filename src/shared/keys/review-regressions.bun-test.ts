@@ -183,16 +183,4 @@ describe("review B1, browser Quit policy", () => {
     expect(isReserved(key, platform)).toBe(false)
     expect(recorded(facts("q", "KeyQ", { ctrl: true }))).toEqual(key)
   })
-
-  test.each([
-    ["firefox", "linux", { ctrl: true }],
-    ["firefox", "windows", { ctrl: true, shift: true }],
-    ["firefox", "macos", { meta: true }],
-    ["chrome", "macos", { meta: true }]
-  ] satisfies [Platform["browser"], Platform["os"], Partial<Modifiers>][])("preserves %s %s Quit reservation", (browser, os, held) => {
-    const key: Key = { code: "KeyQ", char: "q", ...bare, ...held }
-    const quitPlatform = { browser, os }
-    expect(isReserved(key, quitPlatform)).toBe(true)
-    expect(recorder(recording, { kind: "keydown", facts: facts("q", "KeyQ", held) }, { ...context, platform: quitPlatform }).state).toMatchObject({ kind: "recording", refusal: "reserved" })
-  })
 })

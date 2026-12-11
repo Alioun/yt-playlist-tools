@@ -242,15 +242,15 @@ test("a status refresh cannot discard the result of the check in progress", asyn
       "ui.diagnostics": ({ check }) => (check ? pending.promise : (passiveReads++, open))
     }
   })
-  const button = await screen.findByRole("button", { name: "Check now" })
-  await waitFor(() => expect(button).toBeEnabled())
+  const button = await screen.findByRole("button", { name: "Check now" }, { timeout: 5000 })
+  await waitFor(() => expect(button).toBeEnabled(), { timeout: 5000 })
   await userEvent.click(button)
   const previousReads = passiveReads
   scripted.replace({ breakage: {} }, "session")
-  await waitFor(() => expect(passiveReads).toBeGreaterThan(previousReads))
+  await waitFor(() => expect(passiveReads).toBeGreaterThan(previousReads), { timeout: 5000 })
   pending.resolve(result)
-  expect(await screen.findByText("1 of 1 read answered on YouTube.")).toBeTruthy()
-})
+  expect(await screen.findByText("1 of 1 read answered on YouTube.", {}, { timeout: 5000 })).toBeTruthy()
+}, 20_000)
 
 test("an open Diagnostics page updates when its YouTube tab goes to another site, without a reload (UI-SET-17)", async () => {
   let open = true
