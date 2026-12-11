@@ -1,7 +1,6 @@
 // Runs every gate in tools/fixtures/gates.ts and prints a pass, fail or timeout line per gate plus a summary.
 //   bun run scripts/run-fixture-gates.ts [--shard index/count] [--only text] [--logs dir]
-// Gates run serially because negatives edit files in place and restore them afterwards.
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { bunChildEnvironment, parseShard, testTimeoutMs } from "./run-bun-tests"
@@ -16,10 +15,10 @@ const fixturePath = (gate: { fixture: string }, path: string) => join("tools/fix
 
 class GateTimeout extends Error {}
 
-async function run(argv: readonly string[], deadline: number): Promise<Ran> {
+async function run(argv: readonly string[], deadline: number, cwd = process.cwd()): Promise<Ran> {
   const seconds = Math.ceil((deadline - Date.now()) / 1000)
   if (seconds <= 0) throw new GateTimeout()
-  const child = Bun.spawn(["timeout", "-k", "5", String(seconds), ...argv], { env: bunChildEnvironment(), stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+  const child = Bun.spawn(["timeout", "-k", "5", String(seconds), ...argv], { cwd, env: bunChildEnvironment(), stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).arrayBuffer(), new Response(child.stderr).text(), child.exited])
   return { code, stdout: Buffer.from(stdout), stderr, timedOut: code === 124 || code === 137 }
 }
@@ -101,12 +100,12 @@ async function consumer(gate: Extract<FixtureGate, { kind: "consumer" }>, deadli
 
 type Diagnostic = { file: string; line: number; code?: number; severity: string; text: string }
 
-async function check(checker: Checker, project: string, deadline: number): Promise<{ result: Ran; diagnostics: Diagnostic[] }> {
+async function check(checker: Checker, project: string, deadline: number, cwd = process.cwd()): Promise<{ result: Ran; diagnostics: Diagnostic[] }> {
   const argv =
     checker === "tsc"
       ? ["node", "node_modules/@typescript/native/bin/tsc", "--noEmit", "--pretty", "false", "-p", project]
       : ["node", "scripts/svelte-check.mjs", "--workspace", ".", "--tsconfig", `./${project}`, "--fail-on-warnings", "--output", "machine"]
-  const result = await run(argv, deadline)
+  const result = await run(argv, deadline, cwd)
   const lines = (result.stdout.toString() + result.stderr).split("\n")
   const diagnostics =
     checker === "tsc"
@@ -208,7 +207,8 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
     process.exit(130)
   })
 
-function materialize(file: string, content: Buffer): () => void {
+function materialize(root: string, path: string, content: Buffer): () => void {
+  const file = join(root, path)
   const original = existsSync(file) ? { bytes: readFileSync(file), mode: statSync(file).mode } : undefined
   writeFileSync(file, content)
   const restore = () => {
@@ -216,32 +216,60 @@ function materialize(file: string, content: Buffer): () => void {
       writeFileSync(file, original.bytes)
       chmodSync(file, original.mode)
     } else rmSync(file, { force: true })
-    restorers.delete(restore)
   }
-  restorers.add(restore)
   return restore
 }
 
-function withIncludedFile(project: string, file: string): { project: string; restore: () => void } {
-  const base = JSON.parse(readFileSync(project, "utf8"))
+function withIncludedFile(root: string, project: string, file: string): { project: string; restore: () => void } {
+  const base = JSON.parse(readFileSync(join(root, project), "utf8"))
   const generated = join(project, "..", `.fixture-gate-${process.pid}.tsconfig.json`)
   const relativeFile = file.slice(join(project, "..").length + 1)
   const restore = materialize(
+    root,
     generated,
     Buffer.from(JSON.stringify({ extends: `./${project.split("/").pop()}`, include: [...(base.include ?? []), relativeFile], files: [...(base.files ?? []), relativeFile] }))
   )
   return { project: generated, restore }
 }
 
+function copyNegativeProject(root: string) {
+  const files = Bun.spawnSync(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { stdout: "pipe", stderr: "pipe" })
+  if (files.exitCode !== 0) throw Error(`Cannot list negative project files: ${files.stderr.toString()}`)
+  for (const file of new Set(files.stdout.toString().split("\0").filter(Boolean))) {
+    if (!existsSync(file)) continue
+    const target = join(root, file)
+    mkdirSync(join(target, ".."), { recursive: true })
+    copyFileSync(file, target)
+  }
+  // Generated WXT declarations are inputs. Only dependencies are shared with the checkout.
+  if (existsSync(".wxt")) cpSync(".wxt", join(root, ".wxt"), { recursive: true, dereference: true })
+  symlinkSync(join(process.cwd(), "node_modules"), join(root, "node_modules"), "dir")
+}
+
 async function negatives(gate: Extract<FixtureGate, { kind: "negatives" }>, deadline: number, log: string[]): Promise<Outcome> {
+  const root = mkdtempSync(join(tmpdir(), "fixture-negatives-"))
+  const cleanup = () => {
+    rmSync(root, { recursive: true, force: true })
+    restorers.delete(cleanup)
+  }
+  restorers.add(cleanup)
+  try {
+    copyNegativeProject(root)
+    return await checkNegatives(root, gate, deadline, log)
+  } finally {
+    cleanup()
+  }
+}
+
+async function checkNegatives(root: string, gate: Extract<FixtureGate, { kind: "negatives" }>, deadline: number, log: string[]): Promise<Outcome> {
   const project = fixturePath(gate, gate.project)
   const cases = negativeCases(gate)
   const failures: string[] = []
   for (const negative of cases) {
-    const target = negative.content ? { project, restore: materialize(negative.file, negative.content) } : withIncludedFile(project, negative.file)
+    const target = negative.content ? { project, restore: materialize(root, negative.file, negative.content) } : withIncludedFile(root, project, negative.file)
     let observed: Awaited<ReturnType<typeof check>>
     try {
-      observed = await check(negative.checker, target.project, deadline)
+      observed = await check(negative.checker, target.project, deadline, root)
     } finally {
       target.restore()
     }

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import type { JsonObject } from "../../../src/shared/contracts/json"
 import { createStartingLocalFilterWriter, StartupReadinessError } from "../../../src/background/store/local-filter-writer"
 import { sameConsentValue, readConsentDevice } from "../../../src/background/store/consent-withdrawal"
@@ -271,25 +272,33 @@ export function errorData(_key: string, value: unknown): unknown {
   return value instanceof Error ? { ...value, name: value.name, message: value.message } : value
 }
 export function writePlaylistObservation(value: unknown, append: (chunk: string) => void) {
+  const hash = createHash("sha256")
+  const counts = { objects: 0, arrays: 0, values: 0 }
+  let bytes = 0
   let pending = ""
   const ancestors = new Set<object>()
+  function flush() {
+    bytes += Buffer.byteLength(pending)
+    hash.update(pending)
+    pending = ""
+  }
   function emit(text: string) {
     pending += text
-    if (pending.length >= 65536) {
-      append(pending)
-      pending = ""
-    }
+    if (pending.length >= 65536) flush()
   }
   const omitted = (child: unknown) => child === undefined || typeof child === "function" || typeof child === "symbol"
   function write(value: unknown, depth: number) {
     const child = errorData("", value)
     if (child === null || typeof child !== "object") {
+      counts.values++
       emit(JSON.stringify(child) ?? "undefined")
       return
     }
     if (ancestors.has(child)) throw new TypeError("Converting circular structure to JSON")
     ancestors.add(child)
     const array = Array.isArray(child)
+    if (array) counts.arrays++
+    else counts.objects++
     const entries: [string, unknown][] = array ? Array.from({ length: child.length }, (_, index) => [String(index), child[index]]) : Object.entries(child)
     emit(array ? "[" : "{")
     let count = 0
@@ -312,7 +321,8 @@ export function writePlaylistObservation(value: unknown, append: (chunk: string)
   }
   write(value, 0)
   emit("\n")
-  if (pending) append(pending)
+  if (pending) flush()
+  append(JSON.stringify({ counts, bytes, sha256: hash.digest("hex") }) + "\n")
 }
 export async function observeWithdrawnFilterV2() {
   const table: StoreRow[] = [],
