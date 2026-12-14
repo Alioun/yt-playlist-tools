@@ -51,7 +51,7 @@
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
-    "playwright": "1.65.2",
+    "playwright": "1.66.0",
     "svelte": "5.60.2",
     "svelte-check": "4.7.9",
     "tailwindcss": "^4.3.5",
