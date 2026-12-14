@@ -151,7 +151,7 @@ test("switching windows keeps a focused quick action in the row", async () => {
   expect(next.isConnected).toBe(true)
 })
 
-for (const exit of ["leave", "next row", "disable", "remove action", "change actions"] as const) {
+for (const exit of ["leave", "next row", "disable", "remove action"] as const) {
   test(`YouTube Music receives blur before a focused action leaves its row (${exit})`, async () => {
     const f = setup()
     const first = row("ytmusic-responsive-list-item-renderer", songRow)
@@ -163,14 +163,31 @@ for (const exit of ["leave", "next row", "disable", "remove action", "change act
     expect(focused).toBe(true)
     if (exit === "next row") await f.hover(row("ytmusic-responsive-list-item-renderer", ladyQueued), ladyQueued, "responsive-row")
     else if (exit === "disable") f.scope.dispose()
-    else if (exit === "remove action" || exit === "change actions") {
-      f.publish(actionsView({ buttons: exit === "remove action" ? { next: false } : { save: true } }))
+    else if (exit === "remove action") {
+      f.publish(actionsView({ buttons: { next: false } }))
       await settle()
     }
     else { f.leave(); f.timers.advance(120) }
     expect(focused).toBe(false)
   })
 }
+
+test("changing other actions keeps focus on Play next and clears its old tooltip", async () => {
+  const f = setup()
+  const element = row("ytmusic-responsive-list-item-renderer", songRow)
+  await f.hover(element, songRow, "responsive-row")
+  const next = button("Play next: Get Lucky")
+  next.focus()
+  f.timers.advance(500)
+  expect(document.querySelector("pp-music-tip")).not.toBeNull()
+  f.publish(actionsView({ buttons: { queue: false } }))
+  await settle()
+  expect(document.querySelector("pp-music-tip")).toBeNull()
+  expect(element.querySelector("pp-music-actions")?.shadowRoot?.activeElement).toBe(next)
+  f.publish(actionsView({ buttons: { save: true } }))
+  await settle()
+  expect(element.querySelector("pp-music-actions")?.shadowRoot?.activeElement).toBe(next)
+})
 
 test("returning to the previous row cancels the next row's pending controls", async () => {
   const f = setup()

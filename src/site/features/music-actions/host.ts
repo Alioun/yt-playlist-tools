@@ -98,11 +98,9 @@ export function createHost(scope: Scope, document: Document, kind: HostKind, tip
     detach,
     set kind(next: HostKind) { host.dataset.kind = next },
     /** The split Save, where the picker opens below (YM-PICK-2). */
-    get anchor(): HTMLElement | null { return split?.isConnected ? split : buttons.get("save")?.element ?? null },
+    get anchor(): HTMLElement | null { return split?.isConnected ? split : null },
     draw(entries: readonly Drawn[]) {
-      const wanted = new Set(entries.map(entry => entry.id))
-      for (const [id, entry] of buttons) if (!wanted.has(id)) { entry.element.blur(); entry.element.remove(); buttons.delete(id) }
-      const children: Element[] = [], parts: Element[] = []
+      const children: Element[] = []
       for (const drawn of entries) {
         const entry = button(drawn.id)
         const { element } = entry
@@ -116,20 +114,22 @@ export function createHost(scope: Scope, document: Document, kind: HostKind, tip
           entry.drawn = drawn
         }
         if (drawn.split === "main") {
-          split ??= Object.assign(document.createElement("div"), { className: "split" })
-          parts.push(element)
+          if (!split) {
+            split = document.createElement("div")
+            split.className = "split"
+            split.append(element, button("more").element)
+          }
           children.push(split)
-        } else if (drawn.split === "more") parts.push(element)
-        else children.push(element)
+        } else if (!drawn.split) children.push(element)
       }
-      if (!parts.length) split = null
-      else if (split && (parts.length !== split.children.length || parts.some((part, index) => split?.children[index] !== part))) split.replaceChildren(...parts)
-      if (children.length !== set.children.length || children.some((child, index) => set.children[index] !== child)) {
-        blurAction()
-        set.replaceChildren(...children)
+      for (const child of [...set.children]) if (!children.includes(child)) {
+        if (child.contains(shadow.activeElement)) blurAction()
+        child.remove()
       }
+      children.forEach((child, index) => {
+        if (set.children[index] !== child) set.insertBefore(child, set.children.item(index))
+      })
     },
-    read: (id: string) => buttons.get(id)?.element ?? null,
     /** Takes the host off the page for good and ends its listeners. */
     dispose() {
       for (const stop of stops.splice(0)) stop()

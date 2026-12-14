@@ -341,6 +341,7 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     else { settle(key, action, { kind: progress.state, text: null }, shown); void reread(shown) }
   }))
   view.subscribe(() => {
+    tip.hide()
     names = null
     if (hoverRequest) void show(hoverRequest.target, true)
     dropHeaders(); void syncHeaders(); syncBar()
