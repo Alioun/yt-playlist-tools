@@ -193,6 +193,9 @@ jobs:
       - run: bun run typecheck:pilot
       - run: bunx --no-install playwright install --with-deps chromium
 
+      - name: Check Music search buttons in Chromium
+        run: node tools/fixtures/music-quick/check-browser.mjs
+
       - name: Build Svelte fixture with Bun
         run: |
           bun --bun run build:pilot
