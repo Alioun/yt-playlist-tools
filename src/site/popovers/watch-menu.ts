@@ -4,7 +4,7 @@ import type { TabFilter } from "../../shared/contracts/tab-view"
 import type { SiteCore } from "../core/core"
 import { explicitContent } from "../explicit"
 import type { Kit } from "../kit/install"
-import { placePicker } from "./placement"
+import { applyPlacement, placePicker } from "./placement"
 import type { OpenPicker } from "./types"
 import { channelControls, type ChannelControl } from "../../shared/rules/channel-filter"
 
@@ -35,7 +35,7 @@ export type WatchMenuRequest = {
 const width = 280
 const skin = `
 :host { all: initial; }
-.menu { box-sizing: border-box; width: ${width}px; padding: 8px 0; border-radius: 12px; background: var(--pp-menu, #fff); color: var(--pp-text, #0f0f0f);
+.menu { box-sizing: border-box; width: ${width}px; overflow-y: auto; overscroll-behavior: contain; padding: 8px 0; border-radius: 12px; background: var(--pp-menu, #fff); color: var(--pp-text, #0f0f0f);
   box-shadow: 0 4px 32px rgba(0,0,0,.1); font: 400 14px/20px Roboto, Arial, sans-serif; }
 :host([dark]) .menu { --pp-menu: #282828; --pp-text: #f1f1f1; box-shadow: 0 4px 32px rgba(0,0,0,.5); }
 .status { display: flex; align-items: center; gap: 8px; padding: 8px 16px; opacity: .7; }
@@ -226,7 +226,7 @@ export function createWatchMenu(options: {
     const box = request.side === "left" ? { left: rect.left - width - 8, top: rect.top, width, height: rect.height } : { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
     const at = placePicker({ kind: request.side === "left" ? "on" : "below", box },
       { width, height: menu.getBoundingClientRect().height || 160 }, { width: view?.innerWidth ?? 1280, height: view?.innerHeight ?? 800 })
-    host.style.left = `${at.left}px`; host.style.top = `${at.top}px`
+    applyPlacement(host, menu, at)
     document.addEventListener("pointerdown", outside, true)
     document.addEventListener("keydown", escape, true)
   }

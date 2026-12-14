@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { pageGlobal } from "../global"
 import { announcePopovers, loadPopovers, popoversTimeoutMs } from "./loader"
-import { placePicker } from "./placement"
+import { applyPlacement, placePicker } from "./placement"
 import type { Popovers } from "./types"
 
 const viewport = { width: 1280, height: 800 }
@@ -27,12 +27,21 @@ test("when neither side fits the picker uses the larger space, even under 120px"
   expect(placePicker({ kind: "below", box: { ...box, top: 80 } }, panel, short)).toEqual({ left: 100, top: 124, maxHeight: 108 })
 })
 
+test("a flipped popover releases the initial top offset so it can grow upward", () => {
+  const host = document.createElement("div"), frame = document.createElement("div")
+  host.style.top = "0px"
+  applyPlacement(host, frame, { left: 100, bottom: 173, maxHeight: 560 })
+  expect(host.style.top).toBe("auto")
+  expect(host.style.bottom).toBe("173px")
+  expect(frame.style.maxHeight).toBe("560px")
+})
+
 test("from the picker key it opens beside the card, on its left when the right has no room, and never off screen", () => {
   expect(placePicker({ kind: "beside", box: { left: 100, top: 50, width: 300, height: 170 } }, panel, viewport).left).toBe(408)
   expect(placePicker({ kind: "beside", box: { left: 900, top: 50, width: 300, height: 170 } }, panel, viewport).left).toBe(572)
   const corner = placePicker({ kind: "beside", box: { left: -50, top: 780, width: 20, height: 20 } }, panel, viewport)
   expect(corner.left).toBeGreaterThanOrEqual(8)
-  expect(corner.top + Math.min(panel.height, corner.maxHeight)).toBeLessThanOrEqual(viewport.height)
+  expect("top" in corner && corner.top + Math.min(panel.height, corner.maxHeight) <= viewport.height).toBe(true)
 })
 
 test("over the player it opens at the player's top centre, and with no anchor at the window's top centre", () => {

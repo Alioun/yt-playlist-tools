@@ -8,7 +8,7 @@ import type { ToastPlan } from "../../shared/rules/outcomes"
 import type { AnySiteCore, SiteCore } from "../core/core"
 import type { Kit } from "../kit/install"
 import { explicitContent } from "../explicit"
-import { placePicker, type PlacementAnchor } from "./placement"
+import { applyPlacement, placePicker, type PlacementAnchor } from "./placement"
 import { pagePickerSource } from "./source"
 import { createWatchMenu } from "./watch-menu"
 import type { OpenPicker, PickerRenderer, PickerViewEvent, Popovers } from "./types"
@@ -151,8 +151,7 @@ export function createPopovers(options: {
         const rect = frame.getBoundingClientRect()
         const at = placePicker(anchorBox(request), { width: panelWidth, height: rect.height || 400 },
           { width: view?.innerWidth ?? 1280, height: view?.innerHeight ?? 800 })
-        host.style.left = `${at.left}px`; host.style.top = `${at.top}px`
-        frame.style.maxHeight = `${at.maxHeight}px`
+        applyPlacement(host, frame, at)
         host.style.visibility = "visible"
       }
       place()

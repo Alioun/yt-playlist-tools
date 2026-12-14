@@ -1,5 +1,5 @@
 export type Box = { readonly left: number; readonly top: number; readonly width: number; readonly height: number }
-export type Placement = { readonly left: number; readonly top: number; readonly maxHeight: number }
+export type Placement = { readonly left: number; readonly maxHeight: number } & ({ readonly top: number } | { readonly bottom: number })
 export type PlacementAnchor =
   | { readonly kind: "below" | "on" | "beside" | "player" | "above"; readonly box: Box }
   | { readonly kind: "window" }
@@ -7,6 +7,13 @@ export type PlacementAnchor =
 const gap = 8
 const margin = 8
 const maxHeight = 560
+
+export function applyPlacement(host: HTMLElement, panel: HTMLElement, at: Placement): void {
+  host.style.left = `${at.left}px`
+  host.style.top = "top" in at ? `${at.top}px` : "auto"
+  host.style.bottom = "bottom" in at ? `${at.bottom}px` : "auto"
+  panel.style.maxHeight = `${at.maxHeight}px`
+}
 
 /**
  * YT-PK-12 and UI-PICK-15 in viewport pixels: below the split, flipping above with no room; on the watch-page
@@ -16,16 +23,18 @@ const maxHeight = 560
 export function placePicker(anchor: PlacementAnchor, panel: { readonly width: number; readonly height: number },
   viewport: { readonly width: number; readonly height: number }): Placement {
   const clampLeft = (left: number) => Math.min(Math.max(left, margin), Math.max(margin, viewport.width - panel.width - margin))
-  const room = (top: number) => Math.max(120, Math.min(maxHeight, viewport.height - top - margin))
+  const room = (inset: number) => Math.max(0, Math.min(maxHeight, viewport.height - inset - margin))
   if (anchor.kind === "window") return { left: clampLeft((viewport.width - panel.width) / 2), top: margin, maxHeight: room(margin) }
   const { box } = anchor
   switch (anchor.kind) {
     case "below": {
-      const below = box.top + box.height + gap
-      const fitsBelow = below + Math.min(panel.height, maxHeight) <= viewport.height - margin
-      const above = box.top - gap - Math.min(panel.height, maxHeight)
-      const top = fitsBelow || above < margin ? below : above
-      return { left: clampLeft(box.left), top: Math.max(margin, top), maxHeight: fitsBelow || above < margin ? room(below) : box.top - gap - margin }
+      const left = clampLeft(box.left)
+      const top = Math.max(margin, box.top + box.height + gap)
+      const bottom = Math.max(margin, viewport.height - box.top + gap)
+      const below = room(top), above = room(bottom)
+      // Keep the edge next to Save fixed while playlists load.
+      if (below < panel.height && above > below) return { left, bottom, maxHeight: above }
+      return { left, top, maxHeight: below }
     }
     case "on": {
       const top = Math.max(margin, Math.min(box.top, viewport.height - margin - Math.min(panel.height, maxHeight)))
