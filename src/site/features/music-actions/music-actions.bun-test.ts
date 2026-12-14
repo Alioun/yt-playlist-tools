@@ -121,6 +121,39 @@ test("a hovered song row gets its buttons in its own row, before YouTube Music's
   expect(element.querySelector("pp-music-actions")).toBeNull()
 })
 
+test("leaving before the song details arrive keeps the row controls hidden", async () => {
+  const f = setup()
+  const element = row("ytmusic-responsive-list-item-renderer", songRow)
+  const pending = f.hover(element, songRow, "responsive-row")
+  f.leave()
+  await pending
+  f.timers.advance(120)
+  expect(buttons(element)).toEqual([])
+})
+
+test("returning to the previous row cancels the next row's pending controls", async () => {
+  const f = setup()
+  const first = row("ytmusic-responsive-list-item-renderer", songRow)
+  const second = row("ytmusic-responsive-list-item-renderer", ladyQueued)
+  await f.hover(first, songRow, "responsive-row")
+  const pending = f.hover(second, ladyQueued, "responsive-row")
+  await f.hover(first, songRow, "responsive-row")
+  await pending
+  expect(buttons(first)).toHaveLength(2)
+  expect(buttons(second)).toEqual([])
+})
+
+test("a settings update during the leave delay does not keep controls on the row", async () => {
+  const f = setup()
+  const element = row("ytmusic-responsive-list-item-renderer", songRow)
+  await f.hover(element, songRow, "responsive-row")
+  f.leave()
+  f.publish(actionsView())
+  await settle()
+  f.timers.advance(120)
+  expect(buttons(element)).toEqual([])
+})
+
 test("a click runs the action on that item, shows busy, then a check for 1.5 s, and a failure shows its error the same way", async () => {
   let finish = (_: QuickAnswer) => {}
   const f = setup({ answer: () => new Promise(resolve => { finish = resolve }) })
