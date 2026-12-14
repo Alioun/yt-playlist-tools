@@ -25,6 +25,7 @@ svg { width: 24px; height: 24px; fill: currentColor; }
 .split .more { width: 22px; border-radius: 0 18px 18px 0; }
 .split .more svg { width: 20px; height: 20px; }
 .split:hover .more, .split:focus-within .more { box-shadow: inset 1px 0 rgba(255,255,255,.2); }
+:host([data-kind=row]) button { position: relative; }
 :host([data-kind=card]) { position: absolute !important; inset: auto auto 16px 8px !important; opacity: 1 !important; z-index: 2; max-width: calc(100% - 68px); pointer-events: none; }
 :host([data-kind=card]) .set { gap: 4px; margin: 0; flex-wrap: wrap-reverse; min-width: 0; }
 :host([data-kind=card]) button { pointer-events: auto; width: 32px; height: 32px; background: rgba(0,0,0,.6); transition: transform .1s; }
