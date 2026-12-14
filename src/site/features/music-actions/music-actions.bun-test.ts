@@ -151,6 +151,27 @@ test("switching windows keeps a focused quick action in the row", async () => {
   expect(next.isConnected).toBe(true)
 })
 
+for (const exit of ["leave", "next row", "disable", "remove action", "change actions"] as const) {
+  test(`YouTube Music receives blur before a focused action leaves its row (${exit})`, async () => {
+    const f = setup()
+    const first = row("ytmusic-responsive-list-item-renderer", songRow)
+    await f.hover(first, songRow, "responsive-row")
+    let focused = false
+    first.addEventListener("focus", () => { focused = true }, true)
+    first.addEventListener("blur", () => { focused = false }, true)
+    button("Play next: Get Lucky").focus()
+    expect(focused).toBe(true)
+    if (exit === "next row") await f.hover(row("ytmusic-responsive-list-item-renderer", ladyQueued), ladyQueued, "responsive-row")
+    else if (exit === "disable") f.scope.dispose()
+    else if (exit === "remove action" || exit === "change actions") {
+      f.publish(actionsView({ buttons: exit === "remove action" ? { next: false } : { save: true } }))
+      await settle()
+    }
+    else { f.leave(); f.timers.advance(120) }
+    expect(focused).toBe(false)
+  })
+}
+
 test("returning to the previous row cancels the next row's pending controls", async () => {
   const f = setup()
   const first = row("ytmusic-responsive-list-item-renderer", songRow)
