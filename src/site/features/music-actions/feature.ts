@@ -217,7 +217,7 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     hoverRequest = null
     shownHover = null
     tip.hide()
-    hover.host.remove()
+    hover.detach()
   }
   function hideSoon() {
     if (!hoverRequest) return
@@ -238,8 +238,9 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     const place = target.family === "two-row-card" ? target.element.querySelector("ytmusic-item-thumbnail-overlay-renderer") : menuOf(target.element)
     if (!place) { hide(); return }
     hover.kind = target.family === "two-row-card" ? "card" : "row"
-    if (target.family === "two-row-card") { if (hover.host.parentElement !== place) place.append(hover.host) }
-    else if (hover.host.nextElementSibling !== place) place.before(hover.host)
+    if (target.family === "two-row-card") {
+      if (hover.host.parentElement !== place) { hover.detach(); place.append(hover.host) }
+    } else if (hover.host.nextElementSibling !== place) { hover.detach(); place.before(hover.host) }
     shownHover = next
     hover.draw(drawn(next))
   }

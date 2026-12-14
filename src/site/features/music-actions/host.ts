@@ -67,6 +67,16 @@ export function createHost(scope: Scope, document: Document, kind: HostKind, tip
   const buttons = new Map<string, { readonly element: HTMLButtonElement; drawn: Drawn | null }>()
   let split: HTMLElement | null = null
 
+  // Firefox skips blur on removal. YouTube Music needs it on the old row to clear focus-within.
+  function blurAction() {
+    const active = shadow.activeElement
+    if (active instanceof HTMLElement) active.blur()
+  }
+  function detach() {
+    blurAction()
+    host.remove()
+  }
+
   function button(id: string) {
     const found = buttons.get(id)
     if (found) return found
@@ -85,12 +95,13 @@ export function createHost(scope: Scope, document: Document, kind: HostKind, tip
   }
   return {
     host,
+    detach,
     set kind(next: HostKind) { host.dataset.kind = next },
     /** The split Save, where the picker opens below (YM-PICK-2). */
     get anchor(): HTMLElement | null { return split?.isConnected ? split : buttons.get("save")?.element ?? null },
     draw(entries: readonly Drawn[]) {
       const wanted = new Set(entries.map(entry => entry.id))
-      for (const [id, entry] of buttons) if (!wanted.has(id)) { entry.element.remove(); buttons.delete(id) }
+      for (const [id, entry] of buttons) if (!wanted.has(id)) { entry.element.blur(); entry.element.remove(); buttons.delete(id) }
       const children: Element[] = [], parts: Element[] = []
       for (const drawn of entries) {
         const entry = button(drawn.id)
@@ -113,13 +124,16 @@ export function createHost(scope: Scope, document: Document, kind: HostKind, tip
       }
       if (!parts.length) split = null
       else if (split && (parts.length !== split.children.length || parts.some((part, index) => split?.children[index] !== part))) split.replaceChildren(...parts)
-      if (children.length !== set.children.length || children.some((child, index) => set.children[index] !== child)) set.replaceChildren(...children)
+      if (children.length !== set.children.length || children.some((child, index) => set.children[index] !== child)) {
+        blurAction()
+        set.replaceChildren(...children)
+      }
     },
     read: (id: string) => buttons.get(id)?.element ?? null,
     /** Takes the host off the page for good and ends its listeners. */
     dispose() {
       for (const stop of stops.splice(0)) stop()
-      host.remove()
+      detach()
     }
   }
 }
