@@ -32,7 +32,7 @@ export type MusicActionServices = {
 }
 type State = "idle" | "busy" | "done" | "failed"
 /** What a host shows: one item, the buttons it gets, and whether the queue buttons are dimmed for casting. */
-type Shown = { readonly element: Element; readonly family: MusicItemTarget["family"] | "bar"; readonly signature: string; item: ItemInfo; actions: readonly ButtonAction[]; casting: boolean }
+type Shown = { readonly element: Element; readonly family: MusicItemTarget["family"] | "bar"; item: ItemInfo; actions: readonly ButtonAction[]; casting: boolean }
 
 export const settleMs = 1_500
 const leaveMs = 120
@@ -68,7 +68,8 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
   const tip = tooltip(document, scope)
   const states = new Map<string, Partial<Record<ButtonAction, State>>>()
   const serials = new WeakMap<Element, number>()
-  let serial = 0, showing = 0, noticed = false
+  let serial = 0, noticed = false
+  let hoverRequest: { target: MusicItemTarget } | null = null
   let names: ReadonlyMap<PlaylistId, string> | null = null
   let hideTimer: Dispose = () => {}
 
@@ -148,7 +149,6 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
   type BarHost = { readonly host: Host; readonly anchor: Element; shown: Shown | null; readonly stop: Dispose }
   let bar: BarHost | null = null
   scope.add(() => { hover.dispose(); for (const entry of headers.values()) entry.host.dispose(); bar?.stop(); bar?.host.dispose(); watchedLike?.stop() })
-  scope.on(hover.host, "pointerenter", () => { hideTimer() })
 
   function redraw() {
     if (shownHover) hover.draw(drawn(shownHover))
@@ -197,7 +197,7 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
   }
 
   /** The buttons this item gets here and now. A feature that isn't working draws nothing and raises its notice once (YM-FAIL-5). */
-  async function offer(element: Element, family: MusicItemTarget["family"], signature: string): Promise<Shown | null> {
+  async function offer(element: Element, family: MusicItemTarget["family"]): Promise<Shown | null> {
     const current = view.read(), settings = settingsOf(current)
     if (!current || !settings) return null
     const status = statusOf(current, "music-actions")
@@ -209,26 +209,30 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     if (!actions.length) return null
     const casting = actions.some(action => quickActions[action].queueEdit) && await quick.casting()
     void loadNames()
-    return { element, family, signature, item: read.data, actions, casting }
+    return { element, family, item: read.data, actions, casting }
   }
 
   function hide() {
     hideTimer(); hideTimer = () => {}
-    showing++
+    hoverRequest = null
     shownHover = null
     tip.hide()
     hover.host.remove()
   }
   function hideSoon() {
+    if (!hoverRequest) return
+    hoverRequest = null
     if (!shownHover) return
-    hideTimer()
     hideTimer = scope.timeout(hide, leaveMs)
   }
-  async function show(target: Pick<MusicItemTarget, "element" | "family" | "signature">) {
-    const ticket = ++showing
+  async function show(target: MusicItemTarget, refresh = false) {
+    const current = hoverRequest?.target
+    if (!refresh && current?.element === target.element && current.signature === target.signature) return
+    const request = { target }
+    hoverRequest = request
     hideTimer()
-    const next = await offer(target.element, target.family, target.signature)
-    if (ticket !== showing || scope.disposed) return
+    const next = await offer(target.element, target.family)
+    if (request !== hoverRequest || scope.disposed) return
     if (!next) { hide(); return }
     // Rows and queue items join their own flex row before YouTube Music's like and ⋮; cards sit on the thumbnail overlay (UI-YM-09 to UI-YM-13).
     const place = target.family === "two-row-card" ? target.element.querySelector("ytmusic-item-thumbnail-overlay-renderer") : menuOf(target.element)
@@ -244,7 +248,6 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     const found = items.readPointed()
     if (found.kind === "no-pointed-item" && found.reason === "player") syncBar()
     if (found.kind !== "pointed-item" || found.target.family === "header") { hideSoon(); return }
-    if (shownHover && shownHover.element === found.target.element && shownHover.signature === found.target.signature) { hideTimer(); return }
     void show(found.target)
   }
 
@@ -256,7 +259,7 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     }
     for (const header of document.querySelectorAll("ytmusic-responsive-header-renderer")) {
       if (headers.has(header)) continue
-      const next = await offer(header, "header", "")
+      const next = await offer(header, "header")
       const box = header.querySelector("#action-buttons")
       if (!next || !box || scope.disposed || headers.has(header)) continue
       const host = createHost(scope, document, "header", tip, (id, button) => { const entry = headers.get(header); if (entry) void press(entry.shown, host, id, button) }, context.preload)
@@ -301,7 +304,7 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
       const host = createHost(scope, document, kind, tip, (id, button) => { if (bar?.shown) void press(bar.shown, host, id, button) }, context.preload)
       // The song is followed from the app's own events, and only while the Save is drawn (YM-BAR-7, YM-BAR-9).
       const entry: BarHost = { host, anchor, shown: null, stop: page.watch("nowPlaying", song => {
-        entry.shown = song ? { element: anchor, family: "bar", signature: song.videoId, actions: ["save"], casting: false,
+        entry.shown = song ? { element: anchor, family: "bar", actions: ["save"], casting: false,
           item: { kind: "song", type: { kind: "unclassified" }, title: song.title, videoId: song.videoId, selected: true, autoplay: false, hasOwnLike: true, likeState: null, endpoints: {} } } : null
         if (entry.shown) { void loadNames(); host.draw(drawn(entry.shown)) } else host.draw([])
       }) }
@@ -338,8 +341,7 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
   }))
   view.subscribe(() => {
     names = null
-    const again = shownHover
-    if (again && again.family !== "bar") void show({ element: again.element, family: again.family, signature: again.signature })
+    if (hoverRequest) void show(hoverRequest.target, true)
     dropHeaders(); void syncHeaders(); syncBar()
   })
   scope.on(document, "pointerover", pointed, { capture: true, passive: true })
@@ -349,7 +351,10 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
   // A narrow window hides the like through YouTube Music's styles, which no attribute shows, so a resize looks again.
   let resized: Dispose = () => {}
   const win = document.defaultView
-  if (win) scope.on(win, "resize", () => { resized(); resized = scope.timeout(() => { if (watchedLike) syncBar() }, 150) }, { passive: true })
+  if (win) {
+    scope.on(win, "blur", () => { if (document.activeElement !== hover.host) hideSoon() })
+    scope.on(win, "resize", () => { resized(); resized = scope.timeout(() => { if (watchedLike) syncBar() }, 150) }, { passive: true })
+  }
   settleLooks()
 }
 

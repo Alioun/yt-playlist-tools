@@ -131,6 +131,26 @@ test("leaving before the song details arrive keeps the row controls hidden", asy
   expect(buttons(element)).toEqual([])
 })
 
+test("leaving the window hides the controls even without another pointer event", async () => {
+  const f = setup()
+  const element = row("ytmusic-responsive-list-item-renderer", songRow)
+  await f.hover(element, songRow, "responsive-row")
+  window.dispatchEvent(new Event("blur"))
+  f.timers.advance(120)
+  expect(buttons(element)).toEqual([])
+})
+
+test("switching windows keeps a focused quick action in the row", async () => {
+  const f = setup()
+  const element = row("ytmusic-responsive-list-item-renderer", songRow)
+  await f.hover(element, songRow, "responsive-row")
+  const next = button("Play next: Get Lucky")
+  next.focus()
+  window.dispatchEvent(new Event("blur"))
+  f.timers.advance(120)
+  expect(next.isConnected).toBe(true)
+})
+
 test("returning to the previous row cancels the next row's pending controls", async () => {
   const f = setup()
   const first = row("ytmusic-responsive-list-item-renderer", songRow)
