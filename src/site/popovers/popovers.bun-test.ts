@@ -9,10 +9,22 @@ const panel = { width: 320, height: 400 }
 const fake: Popovers = { openPicker() {}, openWatchMenu() {}, isOpen: () => false, close() {} }
 afterEach(() => { const global = pageGlobal(); delete global.popovers; global.popoverWaiters?.clear() })
 
-test("from ▾ the picker opens below the split button, and above it when there's no room below", () => {
+test("from ▾ the picker opens below the split button when it fits", () => {
   expect(placePicker({ kind: "below", box: { left: 100, top: 100, width: 40, height: 36 } }, panel, viewport)).toEqual({ left: 100, top: 144, maxHeight: 560 })
-  const low = placePicker({ kind: "below", box: { left: 100, top: 700, width: 40, height: 36 } }, panel, viewport)
-  expect(low.top + panel.height).toBeLessThanOrEqual(700)
+})
+
+test("above a low Save button the picker keeps its bottom edge in place as playlists load", () => {
+  const box = { left: 100, top: 635, width: 40, height: 36 }
+  const loading = placePicker({ kind: "below", box }, { width: 320, height: 254 }, viewport)
+  expect(loading).toEqual({ left: 100, bottom: 173, maxHeight: 560 })
+  expect(placePicker({ kind: "below", box }, { width: 320, height: 560 }, viewport)).toEqual(loading)
+})
+
+test("when neither side fits the picker uses the larger space, even under 120px", () => {
+  const short = { width: 1280, height: 240 }
+  const box = { left: 100, top: 125, width: 40, height: 36 }
+  expect(placePicker({ kind: "below", box }, panel, short)).toEqual({ left: 100, bottom: 123, maxHeight: 109 })
+  expect(placePicker({ kind: "below", box: { ...box, top: 80 } }, panel, short)).toEqual({ left: 100, top: 124, maxHeight: 108 })
 })
 
 test("from the picker key it opens beside the card, on its left when the right has no room, and never off screen", () => {
