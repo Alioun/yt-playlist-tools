@@ -1,0 +1,34 @@
+# Feature status and recovery on YouTube and YouTube Music
+
+Labels: wayfinder:map
+
+## Destination
+
+Decide how Perchling keeps unaffected actions usable, restores feature status, and reports what **Check now** skipped. Separately, establish which YouTube Music items need a change to the reader.
+
+## Notes
+
+The two fixes can proceed independently. This map ends with decisions and test cases for implementation.
+
+- Review every feature on both sites. If Perchling cannot read one item, skip that item and keep the others usable. Record the failure and explain a failed click or key press.
+- Keep **Check now** read-only. Distinguish an untested read from a successful one in Settings and the copied diagnostics report.
+- Require a reproducible example before expanding the Music items Perchling accepts. An unreadable pointed-at item must never redirect an action to the playing song.
+- Follow the [glossary](../../GLOSSARY.md), [Music targeting rules](../rebuild/spec/03-youtube-music.md#5-the-playing-song-and-the-pointed-at-item), [feature status rules](../rebuild/spec/04-features-accounts-data.md#52-status), and [on-device diagnostics policy](../../docs/adr/0005-breakage-caught-on-device-fixed-by-releases.md). Use Wayfinder with `research` and pstack's `how` for evidence, and `grilling` for product decisions.
+
+### What the report establishes
+
+On Firefox 162 for Windows, [Perchling 1.5.0.277](https://github.com/Alioun/yt-playlist-tools/actions/runs/49409207331) recorded one `unrecognised` signal for `page-read.item-info`. Quick actions and Quick-action shortcuts both showed **Not working**. The account, cast state, and playing song checks passed.
+
+Both features [require the same item read](../../src/shared/features/registry.ts). Perchling has [one route for that read](../../src/page/routes/music.ts). A rejected item can therefore [stop both features in that tab](../../src/background/monitor/derive.ts). [Check now](../../src/background/compose/diagnostics.ts) skips reads that need an item.
+
+## Decisions so far
+
+## Not yet specified
+
+- The original item remains unknown. Evidence from a supported Music item may reveal other variants that need separate handling.
+- The review may expose feature-specific exceptions to the shared status rules.
+
+## Out of scope
+
+- This map covers planning. Implementation and release follow separately.
+- Automatic uploads, raw page data in reports, and running actions to test them would violate the diagnostics policy.
