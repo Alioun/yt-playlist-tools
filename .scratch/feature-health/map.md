@@ -23,10 +23,10 @@ Both features [require the same item read](../../src/shared/features/registry.ts
 
 ## Decisions so far
 
-## Not yet specified
+- [Which Music items can trigger this signal?](issues/01-music-evidence.md) All four item families can trigger it. A valid header and three rejected variants produced the same redacted outline.
+- [Where can one failure disable unrelated work?](issues/02-failure-scope.md) The Music controls, Queue button, and Card menu can stop before they try the next item. Gather can block a destination across tabs.
 
-- The original item remains unknown. Evidence from a supported Music item may reveal other variants that need separate handling.
-- The review may expose feature-specific exceptions to the shared status rules.
+## Not yet specified
 
 ## Out of scope
 
