@@ -10,17 +10,42 @@ const scope = new Scope({
 const record = (action: string) => {
   document.title = [document.title, action].join(" ").trim()
 }
-const actions = createHost(scope, document, "row", tooltip(document, scope), record, () => {})
-document.querySelector("a")!.onclick = () => record("play")
-document.querySelector("ytmusic-menu-renderer")!.before(actions.host)
-actions.draw(
-  (["queue_play_next", "add_to_queue", "album", "artist"] as const).map(icon => ({
-    id: icon,
-    icon,
-    label: icon,
-    tip: icon,
-    disabled: false,
-    pressed: null,
-    split: null
-  }))
+const tip = tooltip(document, scope)
+const row = document.querySelector<HTMLElement>("ytmusic-responsive-list-item-renderer")!
+const card = document.querySelector("#card")!
+const actions = createHost(scope, document, "row", tip, record, () => {})
+const overlay = createHost(scope, document, "card", tip, record, () => {})
+row.querySelector("a")!.onclick = () => record("play")
+row.querySelector("ytmusic-menu-renderer")!.before(actions.host)
+card.querySelector("a")!.onclick = () => record("card-link")
+card.querySelector("button")!.onclick = () => record("card-play")
+card.append(overlay.host)
+
+const buttons = (["queue_play_next", "add_to_queue", "album", "artist"] as const).map(icon => ({
+  id: icon,
+  icon,
+  label: icon,
+  tip: icon,
+  disabled: false,
+  pressed: null,
+  split: null
+}))
+actions.draw(buttons)
+overlay.draw(buttons)
+
+const output = document.querySelector("output")!
+for (const event of ["focus", "blur"])
+  row.addEventListener(
+    event,
+    () => {
+      output.value = event
+    },
+    true
+  )
+row.addEventListener(
+  "keydown",
+  event => {
+    if (event.key === "Escape") actions.detach()
+  },
+  true
 )

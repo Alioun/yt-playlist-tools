@@ -24,6 +24,25 @@ Bun ignores `[test] timeout` in `bunfig.toml`, so both runners pass `--timeout` 
 
 [`.oxfmtrc.json`](../../.oxfmtrc.json) holds the house style: no semicolons, double quotes, no trailing commas, lines up to 200 characters. It leaves Svelte files alone, because oxfmt's Svelte support is experimental, and it skips prose, fixture records and the files the G28 approval covers. The one commit that reformatted the repo is listed in [`.git-blame-ignore-revs`](../../.git-blame-ignore-revs). Run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once, and `git blame` skips it.
 
+## Before pushing
+
+Run `bun run check:build`. It checks formatting, builds Chrome, packages Firefox and checks that the Firefox archives exclude the pilot fixture. It then checks both manifests, bundle sizes and UTF-8. It stops at the first failure. Run lint, type checks and tests separately.
+
+## Check Music controls
+
+```bash
+bunx --no-install playwright install chromium firefox
+node tools/fixtures/music-quick/check-browser.mjs
+```
+
+The same fixture runs in Chromium and Firefox. It clicks the quick actions, the search link, the card's play button and the empty space beside a wrapped action. It also checks that the search row receives a blur event when the focused controls detach.
+
+## Read a diagnostics report
+
+Pipe one English report from **Diagnostics** to `bun run diagnose`, or run `bun run diagnose < report.txt`. The command runs locally and writes the summary to stdout. It leaves out browser details, routes, shape data and free text.
+
+Read each site's reported feature status alongside **Check now** and the session signals. For example, Music can pass every check while `itemInfo` has a session signal. `not checked` means the job was absent from that site's check. The [feature registry](../../src/shared/features/registry.ts) identifies required jobs, optional jobs and jobs that individual actions use. A shared job is a lead. The report cannot establish a cause or tell whether an earlier signal still applies.
+
 ## CI
 
 [`ci.yml`](../../.github/workflows/ci.yml) runs on pushes to `dev` and `main` and on every PR. It lints, checks formatting, typechecks, runs the fixture gates, runs `test:bun` as eight parallel jobs, builds both targets, checks that every built text file is valid UTF-8, checks the manifests with [`check-manifest.ts`](../../scripts/check-manifest.ts) (each built manifest must equal the 2.0 table exactly, with the beta `update_url` only in the Firefox beta build), uploads both builds as artifacts and runs the [release decision](releasing.md) cases in [`release-meta.test.sh`](../../scripts/release-meta.test.sh). The tests under `tests/release/` cover the AMO metadata and the Pages site builds. [Dependabot](../../.github/dependabot.yml) groups packages that must update together.

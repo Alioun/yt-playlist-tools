@@ -191,9 +191,9 @@ jobs:
 
       - run: bun install --frozen-lockfile
       - run: bun run typecheck:pilot
-      - run: bunx --no-install playwright install --with-deps chromium
+      - run: bunx --no-install playwright install --with-deps chromium firefox
 
-      - name: Check Music search buttons in Chromium
+      - name: Check Music rows and cards in Chromium and Firefox
         run: node tools/fixtures/music-quick/check-browser.mjs
 
       - name: Build Svelte fixture with Bun
