@@ -27,6 +27,7 @@ Both features [require the same item read](../../src/shared/features/registry.ts
 - [Where can one failure disable unrelated work?](issues/02-failure-scope.md) The Music controls, Queue button, and Card menu can stop before they try the next item. Gather can block a destination across tabs.
 - [When should a failure change feature status?](issues/04-feature-status.md) Item failures alone never change status. A confirmed shared failure warrants **Not working** only when no enabled action works.
 - [What proves a feature works again?](issues/05-recovery.md) One newer success in the affected tab clears only the matching failure. Recheck during normal use and never replay a past action.
+- [Which skipped reads should Check now name?](issues/06-untested-reads.md) Count only attempted reads. Explain skipped routine reads and untested reads tied to current problems. Keep cleared signals in report history.
 
 ## Not yet specified
 
