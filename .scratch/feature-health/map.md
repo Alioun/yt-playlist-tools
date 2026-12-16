@@ -29,6 +29,7 @@ Both features [require the same item read](../../src/shared/features/registry.ts
 - [What proves a feature works again?](issues/05-recovery.md) One newer success in the affected tab clears only the matching failure. Recheck during normal use and never replay a past action.
 - [Which skipped reads should Check now name?](issues/06-untested-reads.md) Count only attempted reads. Explain skipped routine reads and untested reads tied to current problems. Keep cleared signals in report history.
 - [Reproduce a failure on a supported Music item](issues/07-music-example.md). Perchling rejects a podcast episode's row and header even when both queue commands match its play button. The original item remains unidentified.
+- [Which Music items should Perchling recognise or skip?](issues/03-music-recognition.md) Offer each verified queue action on episode rows and headers. Skip the item if targets conflict. Log every readable episode menu that offers neither command.
 
 ## Not yet specified
 
