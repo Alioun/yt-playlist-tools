@@ -12,7 +12,7 @@ Combine the decisions on [Music controls](08-music-controls.md), [Gather across 
 
 Which checks replace the [beta exit criteria](../../rebuild/spec/08-release.md#82-leaving-the-beta-launch-criteria), and who records the result for each candidate?
 
-Require a fresh install and an in-place Firefox upgrade from the listed 1.4.5 release without a public beta. Cover retained settings, shortcuts, account separation, consent, declined access and interrupted migration. Identify any other installed builds that require a separate test. Verify current and renamed links on the packaged candidate.
+Require a fresh install and an in-place Firefox upgrade from the listed 1.4.5 release without a public beta. Test signed development profiles such as 1.5.0.277 separately, including profiles that have already migrated. Cover retained settings, shortcuts, account separation, consent, declined access and interrupted migration. Verify the policy opens from both packaged builds and covers the actual release.
 
 Include the Windows recovery checks, both sites' feature and diagnostics cases, and the verified Music episodes. Review the existing requirements for naming clearance, privacy, signing, store materials, accessibility, performance and signed-in testing. Distinguish missing evidence from a passing check.
 

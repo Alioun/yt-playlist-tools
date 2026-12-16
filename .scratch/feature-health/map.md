@@ -39,6 +39,8 @@ The user also reports intermittent missing controls, especially after locking an
 - [Which skipped reads should Check now name?](issues/06-untested-reads.md) Count only attempted reads. Explain skipped routine reads and untested reads tied to current problems. Keep cleared signals in report history.
 - [Reproduce a failure on a supported Music item](issues/07-music-example.md). Perchling rejects a podcast episode's row and header even when both queue commands match its play button. The original item remains unidentified.
 - [Which Music items should Perchling recognise or skip?](issues/03-music-recognition.md) Offer each verified queue action on episode rows and headers. Skip the item if targets conflict. Log every readable episode menu that offers neither command.
+- [Where can Perchling lose controls after Firefox wakes?](issues/10-startup-evidence.md) Missing registrations or stalled background startup can affect fresh tabs. Settings timeouts and detached controls also occurred in offline tests.
+- [What must change before Perchling can publish under its new name?](issues/11-release-evidence.md) The release script skips a direct 2.0.0 launch. Both builds link to a missing privacy page. Signed development installs need upgrade tests.
 
 ## Not yet specified
 

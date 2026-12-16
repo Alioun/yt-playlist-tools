@@ -10,6 +10,8 @@ Blocked by: 11
 
 Use the [release evidence](11-release-evidence.md) to identify assumptions that depend on the first beta.
 
+Before any version bump, how should Perchling prevent development signing from issuing a version above the public release? Determine how to verify the workflow on the target branch before treating a manual run as a rehearsal.
+
 How should the [first-release check](../../../scripts/release-meta.sh) and [release workflow](../../../.github/workflows/release.yml) accept 2.0.0 directly while still rejecting 1.5.0, accidental releases and downgrades?
 
 The offline check below currently reports `release=false`. The future [release tests](../../../scripts/release-meta.test.sh) should expect `release=true`, `channel=stable`, `kind=major` and `previous=1.4.5` for the first 2.0.0 push to `main`. Publication stays off on `dev` and automatic Chrome submission stays off at launch.
