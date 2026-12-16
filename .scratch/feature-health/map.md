@@ -4,22 +4,31 @@ Labels: wayfinder:map
 
 ## Destination
 
-Decide how Perchling keeps unaffected actions usable, restores feature status, and reports what **Check now** skipped. Separately, establish which YouTube Music items need a change to the reader.
+Plan how Perchling keeps controls available on both sites and restores them after the user unlocks Windows without having to restart Firefox. Define the checks and name changes for a direct public Firefox 2.0 release, then Chrome after seven stable days.
 
 ## Notes
 
-The two fixes can proceed independently. This map ends with decisions and test cases for implementation.
+Work on shared status, Music item recognition and startup recovery can proceed independently. This map ends with decisions and test cases for implementation and publication.
 
 - Review every feature on both sites. If Perchling cannot read one item, skip that item and keep the others usable. Record the failure and explain a failed click or key press.
 - Keep **Check now** read-only. Distinguish an untested read from a successful one in Settings and the copied diagnostics report.
 - Require a reproducible example before expanding the Music items Perchling accepts. An unreadable pointed-at item must never redirect an action to the playing song.
+- Treat missing controls after unlock as a separate problem. Check whether Perchling ran in the tab, received current settings and attached its controls. Prove recovery on Firefox for Windows before launch.
 - Follow the [glossary](../../GLOSSARY.md), [Music targeting rules](../rebuild/spec/03-youtube-music.md#5-the-playing-song-and-the-pointed-at-item), [feature status rules](../rebuild/spec/04-features-accounts-data.md#52-status), and [on-device diagnostics policy](../../docs/adr/0005-breakage-caught-on-device-fixed-by-releases.md). Use Wayfinder with `research` and pstack's `how` for evidence, and `grilling` for product decisions.
 
-### What the report establishes
+### Release direction
+
+Move the repository to `Alioun/perchling`. Rename the existing Firefox Add-ons listing to **Perchling for YouTube™** and move it to a Perchling URL. Preserve the add-on ID, updates for existing installations and privacy links. Verify old links across both moves.
+
+Publish Firefox 2.0.0 after verification, without a public beta. Test upgrades before publication. Publish Chrome after seven stable days on public Firefox and store approval. These choices replace the launch assumptions in the [naming decision](../../docs/adr/0013-named-perchling-for-youtube.md), [beta plan](../../docs/adr/0011-betas-from-github-pages.md) and [release workflow decision](../../docs/adr/0014-dev-integrates-main-releases-on-a-version-bump.md). The current workflow still requires the beta.
+
+### What the reports establish
 
 On Firefox 162 for Windows, [Perchling 1.5.0.277](https://github.com/Alioun/yt-playlist-tools/actions/runs/49409207331) recorded one `unrecognised` signal for `page-read.item-info`. Quick actions and Quick-action shortcuts both showed **Not working**. The account, cast state, and playing song checks passed.
 
 Both features [require the same item read](../../src/shared/features/registry.ts). Perchling has [one route for that read](../../src/page/routes/music.ts). A rejected item can therefore [stop both features in that tab](../../src/background/monitor/derive.ts). [Check now](../../src/background/compose/diagnostics.ts) skips reads that need an item.
+
+The user also reports intermittent missing controls, especially after locking and unlocking Windows. Refreshing the page leaves them missing. Quitting Firefox completely and reopening it restores them. The cause remains unknown.
 
 ## Decisions so far
 
@@ -35,5 +44,5 @@ Both features [require the same item read](../../src/shared/features/registry.ts
 
 ## Out of scope
 
-- This map covers planning. Implementation and release follow separately.
+- Implementation, public renames and store submissions follow this planning work.
 - Automatic uploads, raw page data in reports, and running actions to test them would violate the diagnostics policy.
