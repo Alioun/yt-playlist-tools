@@ -51,6 +51,7 @@ The user reports that Perchling's buttons on a YouTube Music card trigger a prom
 - [Why does a Music quick action prompt the user to leave the page?](issues/19-music-card-navigation.md) A simulated card handler requested navigation while the button queued the item once. The cause in Firefox remains unconfirmed.
 - [How should Perchling restore missing controls without a browser restart?](issues/12-restore-controls.md) Repair confirmed gaps quietly on return or when the popup opens. Allow one delayed recheck before offering Retry. If only the tab stays silent after Retry, let the user choose whether to reload it.
 - [What proves that controls recover on Firefox for Windows?](issues/13-windows-verification.md) Require 14 native Windows cycles per site in each browser plus forced failures. A single confirmed miss of the five-second deadline blocks Firefox publication.
+- [How can the repository and Firefox listing move without breaking links?](issues/14-rename.md) Move GitHub before the final candidate only if old links and updates survive. Rename the listing with 2.0 and move its address after verifying the upgrade. Either address can stay put.
 
 ## Not yet specified
 
