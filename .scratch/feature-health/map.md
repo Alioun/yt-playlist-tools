@@ -41,6 +41,7 @@ The user also reports intermittent missing controls, especially after locking an
 - [Which Music items should Perchling recognise or skip?](issues/03-music-recognition.md) Offer each verified queue action on episode rows and headers. Skip the item if targets conflict. Log every readable episode menu that offers neither command.
 - [Where can Perchling lose controls after Firefox wakes?](issues/10-startup-evidence.md) Missing registrations or stalled background startup can affect fresh tabs. Settings timeouts and detached controls also occurred in offline tests.
 - [What must change before Perchling can publish under its new name?](issues/11-release-evidence.md) The release script skips a direct 2.0.0 launch. Both builds link to a missing privacy page. Signed development installs need upgrade tests.
+- [Which Music controls count as available?](issues/08-music-controls.md) Count each enabled button and assigned key separately. Keep working uses and switch off the feature when the user removes its last control.
 
 ## Not yet specified
 
