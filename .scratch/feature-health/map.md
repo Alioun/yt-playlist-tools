@@ -32,6 +32,8 @@ The user also reports intermittent missing controls, especially after locking an
 
 In the Music playlist picker, one row reports a saved song and a rejected choice together. The screenshot shows Undo and Try again. Verify the song's playlist membership separately from the choice Perchling remembers for future saves.
 
+The user reports that Perchling's buttons on a YouTube Music card trigger a prompt to leave the page. Dismissing the prompt lets the action work. YouTube Music's own Play button works without a prompt or reload.
+
 ## Decisions so far
 
 - [Which Music items can trigger this signal?](issues/01-music-evidence.md) All four item families can trigger it. A valid header and three rejected variants produced the same redacted outline.
@@ -46,6 +48,7 @@ In the Music playlist picker, one row reports a saved song and a rejected choice
 - [Which Music controls count as available?](issues/08-music-controls.md) Count each enabled button and assigned key separately. Keep working uses and switch off the feature when the user removes its last control.
 - [Why can Music report a saved song and a rejected playlist choice?](issues/17-picker-evidence.md) On both sites, pinning a playlist and then choosing the same row can show a rejection even though the item and the destination are both saved.
 - [When should Gather share a failure across tabs?](issues/09-gather-tabs.md) Share repeated player failures within an account and privacy context. Check each new queue independently. Switch playlist tabs only before a write and keep uncertain sources open.
+- [Why does a Music quick action prompt the user to leave the page?](issues/19-music-card-navigation.md) A simulated card handler requested navigation while the button queued the item once. The cause in Firefox remains unconfirmed.
 
 ## Not yet specified
 
