@@ -824,3 +824,8 @@ G31 put every user-facing string through unslop, pinned ones included. These rec
 ## YouTube Music's own icons, 2026-12-10 (R203)
 
 - **R203. YouTube Music's buttons draw YouTube Music's own icons.** This replaces R183. The user asked for the added buttons to use the same icons as YouTube Music's ⋮ menu. R183 had picked Material Symbols on the premise that the two sets look the same. They no longer do: YouTube Music now draws a newer icon set, so Play next and Add to queue showed monitor shapes beside its list-and-arrow icons. The build bundles each button's path from that set, as the `yt-icon` element loads it from `fonts.gstatic.com/s/i/youtube_outline_experimental/` and `youtube_fill_experimental/`. The playlist picker keeps its own line icons, as the user decided on 2026-12-10: it is Perchling's own panel, shared by YouTube, YouTube Music, the popup and settings, so one icon set there reads as one product ([UI-YM-04](05-ui.md)).
+
+
+## First-run copy, 2026-12-17 (R204)
+
+- **R204. State the default once.** The feature picker explains that unselected features stay off. The footer tells people where to change their choices. The page impact tag on each feature replaces the separate hint. This updates UI-ONB-03 and REL-CON-15. Permissions and consent stay the same.

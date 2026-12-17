@@ -44,7 +44,6 @@
         <Mark src={markSrc} size={56} />
         <p class="text-[22px] leading-tight font-semibold tracking-[-0.015em]">{firstRunCopy.welcome}</p>
       </div>
-      <p class="text-muted-foreground mt-4 max-w-[560px] text-[14.5px] leading-relaxed">{firstRunCopy.intro}</p>
       <div class="mt-6 overflow-x-auto pb-1 sm:mt-8">
         <StepIndicator steps={firstRunCopy.steps} {current} label={firstRunCopy.stepsLabel} formatNumber={session.text.number} />
       </div>

@@ -47,7 +47,6 @@ export function createDisclosure(i18n: I18n) {
 export function createFirstRunCopy(i18n: I18n) {
   const firstRunCopy = {
     welcome: i18n.message("firstRun_welcome"),
-    intro: i18n.message("firstRun_intro"),
     steps: [i18n.message("firstRun_step_1"), i18n.message("firstRun_step_2"), i18n.message("firstRun_step_3")],
     stepsLabel: i18n.message("firstRun_stepsLabel"),
     pick: {
@@ -60,7 +59,6 @@ export function createFirstRunCopy(i18n: I18n) {
       updateNeeded: i18n.message("firstRun_pick_updateNeeded"),
       lookupFailed: i18n.message("firstRun_pick_lookupFailed"),
       fromSync: i18n.message("firstRun_pick_fromSync"),
-      pageHint: i18n.message("firstRun_pick_pageHint"),
       musicAccess: {
         chrome: i18n.message("firstRun_pick_musicAccess"),
         firefox: i18n.message("firstRun_pick_musicAccess_firefox")
@@ -69,8 +67,7 @@ export function createFirstRunCopy(i18n: I18n) {
       continue: (n: number) => (n ? i18n.message(i18n.plural(n) === "one" ? "firstRun_continue_one" : "firstRun_continue_other", { count: i18n.number(n) }) : i18n.message("firstRun_continue_none"))
     },
     consent: {
-      lead: (n: number) =>
-        n ? (i18n.plural(n) === "one" ? i18n.message("firstRun_consentLead_one") : i18n.message("firstRun_consentLead_other", { count: i18n.number(n) })) : i18n.message("firstRun_consentLead_none"),
+      noFeatures: i18n.message("firstRun_consentLead_none"),
       picked: i18n.message("firstRun_consent_picked"),
       agree: (n: number) => (n ? i18n.message(i18n.plural(n) === "one" ? "firstRun_agree_one" : "firstRun_agree_other", { count: i18n.number(n) }) : i18n.message("firstRun_agree_none")),
       agreeing: i18n.message("firstRun_consent_agreeing"),

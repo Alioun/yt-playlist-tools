@@ -22,12 +22,6 @@ export const externalLinkGlyph: readonly GlyphShape[] = [path("M15 3h6v6"), path
 export const logInGlyph: readonly GlyphShape[] = [path("m10 17 5-5-5-5"), path("M15 12H3"), path("M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4")]
 export const settingsGlyph: readonly GlyphShape[] = [path("M14 17H5"), path("M19 7h-9"), { kind: "circle", cx: 17, cy: 17, r: 3 }, { kind: "circle", cx: 7, cy: 7, r: 3 }]
 export const moonGlyph: readonly GlyphShape[] = [path("M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z")]
-export const eyeOffGlyph: readonly GlyphShape[] = [
-  path("M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"),
-  path("M14.084 14.158a3 3 0 0 1-4.242-4.242"),
-  path("M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"),
-  path("m2 2 20 20")
-]
 export const clockGlyph: readonly GlyphShape[] = [ring, path("M12 6v6l4 2")]
 export const gearGlyph: readonly GlyphShape[] = [
   path(

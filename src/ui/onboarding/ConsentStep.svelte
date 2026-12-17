@@ -28,13 +28,14 @@
 {:else}
   <Disclosure context="first-run" {browser} text={text.disclosure}>
     {#snippet lead()}
-      <p class="text-muted-foreground mt-2 text-[15px]">{copy.lead(n)}</p>
       {#if n}
         <ul class="mt-5 flex flex-wrap gap-2" aria-label={copy.picked}>
           {#each flow.picked as id (id)}
             <li class="bg-card inline-flex min-h-8 items-center rounded-full border px-3 text-[13px] font-medium">{text.features.featureOf(id).name}</li>
           {/each}
         </ul>
+      {:else}
+        <p class="text-muted-foreground mt-2 text-[15px]">{copy.noFeatures}</p>
       {/if}
     {/snippet}
   </Disclosure>

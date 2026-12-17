@@ -183,8 +183,8 @@ Toast copy, timing, hidden tabs and fullscreen are in [02 YouTube](02-youtube.md
 
   It has three steps:
   1. **"What should {Product} do?"**
-     - Settings sync comes first, as a card: "Use {Product} in another browser already? Turn on Settings sync to bring your settings here." Turning it on looks for synced settings for up to 10 s, then pre-ticks the features they have switched on, marked "From sync", for review (SYNC-08). It only reads: nothing is pushed, and the sync switch isn't stored, until Agree (FT-31; R9).
-     - Then every other feature, grouped YouTube and YouTube Music, then Keys from any tab under Everywhere, all unticked, each with its footprint tag. A hint says that picking only "Doesn't change the page" features keeps YouTube as it is.
+     - Settings sync comes first, as a card: "Bring your settings here from another browser." Turning it on looks for synced settings for up to 10 s, then pre-ticks the features they have switched on, marked "From sync", for review (SYNC-08). It only reads: nothing is pushed, and the sync switch isn't stored, until Agree (FT-31; R9).
+     - Then every other feature, grouped YouTube and YouTube Music, then Keys from any tab under Everywhere, all unticked, each with its footprint tag.
      - On both browsers, ticking a YouTube Music feature, Playlist shortcuts (whose preset turns "Also on YouTube Music" on, FT-01) or Keys from any tab shows "Chrome will ask for access to music.youtube.com when you agree.", with "Firefox" in place of "Chrome" on Firefox ([REL-CON-14](08-release.md#41-the-disclosure); R53, R88, R179).
      - The step ends with **Continue with {N} features** or **Continue without features**.
   2. **"Before you start":**
@@ -447,7 +447,7 @@ Toast copy, timing, hidden tabs and fullscreen are in [02 YouTube](02-youtube.md
   - **Chrome** syncs extension settings while the user is signed in to Chrome with Extensions sync on, including when signed in without full sync;
   - **Firefox** syncs them while the user is signed in to a Mozilla account with **Add-ons** ticked, every 10 minutes or on Sync Now.
 
-  Whether the browser actually syncs can't be detected, so the switch's help text says so: "Uses {Chrome's | Firefox's} own sync. Your settings reach your other browsers only if you're signed in to the browser and it syncs extensions{| (Add-ons in Firefox Sync)}." With the browser's own sync off, the synced copy simply stays in this browser.
+  Whether the browser actually syncs can't be detected, so the switch's help text says so: "To sync settings across browsers, sign in to Chrome and turn on sync for extensions." or "To sync settings across browsers, sign in to Firefox and turn on Add-ons in Firefox Sync." With the browser's own sync off, the synced copy simply stays in this browser.
 - **SYNC-03** **What syncs:** the shared settings, feature switches and Show feedback included, and every account setup with its channel filters, channel labels and account label. **What never syncs:** consent, the sync switch, the upgrade note, the unclaimed setup, caches, watch progress, session memory, the last account, the last visibility and Detailed console log. The full table is DATA-05.
 - **SYNC-04** Synced feature switches mean a browser with sync on gets the same features switched on. Each browser still needs its own consent (FT-34) and its own site access (FT-49). A user who wants different features in one browser switches sync off there, and that browser keeps its own copy.
 

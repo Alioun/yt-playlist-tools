@@ -146,7 +146,9 @@ describe("step 1, feature choice", () => {
   test("starts with every feature unticked and reads nothing before the user asks for sync", () => {
     const script = scriptedOwner()
     show(script.owner)
+    expect(screen.getByText("Set up Perchling")).toBeVisible()
     expect(screen.getByRole("heading", { level: 1, name: "What should Perchling do?" })).toBeVisible()
+    expect(screen.getByText("Features you don't pick stay off.")).toBeVisible()
     for (const box of screen.getAllByRole("checkbox")) expect(box).toHaveAttribute("aria-checked", "false")
     expect(screen.getAllByRole("checkbox")).toHaveLength(11)
     expect(screen.getByRole("switch", { name: "Settings sync" })).toHaveAttribute("aria-checked", "false")
@@ -281,6 +283,7 @@ describe("step 2, Before you start", () => {
     const steps = screen.getByRole("list", { name: "Setup steps" })
     expect(within(steps).getByText("Before you start").closest("li")).toHaveAttribute("aria-current", "step")
     expect(within(screen.getByRole("list", { name: "You picked" })).getByText("Auto-add")).toBeVisible()
+    expect(screen.queryByText(/You picked no features/)).toBeNull()
     expect(button("Agree and turn on 1 feature")).toBeVisible()
   })
 
@@ -297,6 +300,7 @@ describe("step 2, Before you start", () => {
     show(scriptedOwner("firefox").owner)
     await reachConsentWithout()
     const section = screen.getByRole("region", { name: "Before you start" })
+    expect(within(section).getByText("You picked no features. Agreeing now means you can switch them on later without being asked again.")).toBeVisible()
     const items = within(section)
       .getAllByRole("listitem")
       .map(item => item.textContent?.replace(/\s+/g, " ").trim())

@@ -316,7 +316,7 @@ The picker is shared with YouTube ([ticket 12](../issues/12-adding.md); [02-yout
   - Opened from a control, it's anchored to that control.
   - Opened by key, it's anchored to the target's Save button when one is shown. Otherwise it's centred above the player.
 - **YM-PICK-3** **Contents, top to bottom:** (R39)
-  1. The title "Save to playlist", with a ↻ "Refresh playlists" button, a "Sort A–Z" toggle and ✕. In choose mode, the title is "Save songs to…", with "The playlist you pick here becomes your one-click Save." Opened by a shortcut's **Choose**, the title is "Pick the shortcut's playlist", with no line under it, on both sites (R182).
+  1. The title "Save to playlist", with a ↻ "Refresh playlists" button, a "Sort A–Z" toggle and ✕. In choose mode, the title is "Save songs to…", with "One-click Save will use this playlist." Opened by a shortcut's **Choose**, the title is "Pick the shortcut's playlist", with no line under it, on both sites (R182).
   2. The song: art, title, and artist · album, so a picker opened by key shows what it will save.
   3. A search field, focused on open, which narrows the list by title.
   4. The account's playlists, in the order YouTube Music's own Save dialog lists them, or A–Z while the toggle is on. The toggle is stored per device. Watch Later appears only if YouTube Music's list includes it.

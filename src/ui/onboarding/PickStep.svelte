@@ -4,7 +4,7 @@
   import FeatureChoice from "../components/FeatureChoice.svelte"
   import FootprintTag from "../components/FootprintTag.svelte"
   import Glyph from "../components/Glyph.svelte"
-  import { arrowRightGlyph, circleAlertGlyph, circleCheckGlyph, eyeOffGlyph, infoGlyph, loaderGlyph, refreshGlyph } from "../components/glyphs"
+  import { arrowRightGlyph, circleAlertGlyph, circleCheckGlyph, infoGlyph, loaderGlyph, refreshGlyph } from "../components/glyphs"
   import Switch from "../components/Switch.svelte"
   import type { FirstRunText } from "./text"
   import RichText from "../components/RichText.svelte"
@@ -70,9 +70,6 @@
 
   {#each groups as group (group)}
     <h2 class="text-muted-foreground mt-9 text-xs font-semibold tracking-[0.08em] uppercase">{features.groupHeading[group]}</h2>
-    {#if group === "youtube"}
-      <p class="text-muted-foreground mt-1.5 flex items-center gap-2 text-[13px]"><Glyph glyph={eyeOffGlyph} class="size-3.5 shrink-0" />{copy.pageHint}</p>
-    {/if}
     <div class="mt-3 grid gap-2.5">
       {#each features.firstRunFeatures.filter((feature) => feature.group === group) as feature (feature.id)}
         <FeatureChoice

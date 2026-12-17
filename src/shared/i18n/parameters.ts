@@ -1,7 +1,6 @@
 // Generated from src/public/_locales/en/messages.json by scripts/generate-message-parameters.ts.
 export type MessageParameters = {
   "firstRun_welcome": readonly []
-  "firstRun_intro": readonly []
   "firstRun_step_1": readonly []
   "firstRun_step_2": readonly []
   "firstRun_step_3": readonly []
@@ -14,7 +13,6 @@ export type MessageParameters = {
   "firstRun_pick_updateNeeded": readonly []
   "firstRun_pick_lookupFailed": readonly []
   "firstRun_pick_fromSync": readonly []
-  "firstRun_pick_pageHint": readonly []
   "firstRun_pick_musicAccess": readonly []
   "firstRun_pick_footer": readonly []
   "firstRun_consent_picked": readonly []
@@ -73,8 +71,6 @@ export type MessageParameters = {
   "firstRun_continue_one": readonly ["count"]
   "firstRun_continue_other": readonly ["count"]
   "firstRun_continue_none": readonly []
-  "firstRun_consentLead_one": readonly []
-  "firstRun_consentLead_other": readonly ["count"]
   "firstRun_consentLead_none": readonly []
   "firstRun_agree_one": readonly ["count"]
   "firstRun_agree_other": readonly ["count"]
@@ -1258,7 +1254,6 @@ export type MessageParameters = {
 export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: MessageParameters[K] } = {
   "firstRun_continue_one": ["count"],
   "firstRun_continue_other": ["count"],
-  "firstRun_consentLead_other": ["count"],
   "firstRun_agree_one": ["count"],
   "firstRun_agree_other": ["count"],
   "firstRun_chooseFor": ["feature"],

@@ -1,9 +1,6 @@
 {
   "firstRun_welcome": {
-    "message": "Welcome to Perchling"
-  },
-  "firstRun_intro": {
-    "message": "Files the YouTube videos you watch into your own playlists, and puts YouTube Music's queue, save and like one click away."
+    "message": "Set up Perchling"
   },
   "firstRun_step_1": {
     "message": "Pick features"
@@ -21,10 +18,10 @@
     "message": "What should Perchling do?"
   },
   "firstRun_pick_lead": {
-    "message": "Tick what you want. Everything else stays off."
+    "message": "Features you don't pick stay off."
   },
   "firstRun_pick_syncLead": {
-    "message": "Use Perchling in another browser already? Turn on Settings sync to bring your settings here."
+    "message": "Bring your settings here from another browser."
   },
   "firstRun_pick_looking": {
     "message": "Looking for synced settings from your other browsers… This can take up to 10 seconds."
@@ -41,14 +38,11 @@
   "firstRun_pick_fromSync": {
     "message": "From sync"
   },
-  "firstRun_pick_pageHint": {
-    "message": "Pick only features that don't change the page, and YouTube looks exactly as it does now."
-  },
   "firstRun_pick_musicAccess": {
     "message": "Chrome will ask for access to music.youtube.com when you agree."
   },
   "firstRun_pick_footer": {
-    "message": "Nothing changes on YouTube until you pick it. You can change this any time in Settings."
+    "message": "You can change your choices any time in Settings."
   },
   "firstRun_consent_picked": {
     "message": "You picked"
@@ -228,17 +222,6 @@
   "firstRun_continue_none": {
     "message": "Continue without features"
   },
-  "firstRun_consentLead_one": {
-    "message": "What Perchling does for the feature you picked, and what it never does."
-  },
-  "firstRun_consentLead_other": {
-    "message": "What Perchling does for the $COUNT$ features you picked, and what it never does.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
   "firstRun_consentLead_none": {
     "message": "You picked no features. Agreeing now means you can switch them on later without being asked again."
   },
@@ -360,7 +343,7 @@
     "message": "Auto-add"
   },
   "feature_description_11": {
-    "message": "Keys you set in your browser to save or like the playing song, or save the current video to Watch later, from any tab."
+    "message": "Set keys in your browser to save or like the playing song or save the current video to Watch later."
   },
   "feature_description_10": {
     "message": "A key for each quick action. It acts on the song you're pointing at, else the one playing."
@@ -372,7 +355,7 @@
     "message": "Gathers the YouTube videos open in a window into one list or a playlist, and can close their tabs. It can also do it by itself."
   },
   "feature_description_7": {
-    "message": "Adds Save to ▸ to the browser's own right-click menu on videos, so YouTube's page stays as it is."
+    "message": "Adds Save to ▸ to the browser's right-click menu on videos."
   },
   "feature_description_6": {
     "message": "Right-clicking a video opens YouTube's own ⋮ menu. Hold Shift for the browser's menu."
@@ -381,16 +364,16 @@
     "message": "A button in YouTube's row under the video, before Save, that shows auto-add's status, with Save to…, Don't auto-add this video and this channel's filter."
   },
   "feature_description_4": {
-    "message": "A button on thumbnails that adds the video to the end of the queue."
+    "message": "Adds the video to the end of the queue."
   },
   "feature_description_3": {
-    "message": "A save button on thumbnails. One click saves to your quick-save playlist, and ▾ picks another."
+    "message": "One click saves to your quick-save playlist. Use ▾ to pick another."
   },
   "feature_description_2": {
     "message": "Keys that save the video you're pointing at or watching. Alt+W saves to Watch later."
   },
   "feature_description_1": {
-    "message": "Adds the videos you watch to your chosen playlists once you've watched enough of them."
+    "message": "Adds the videos you watch to your chosen playlists, either when playback starts or after you watch a percentage you set."
   },
   "footprintText_right_click": {
     "message": "Changes right-click on the page"
@@ -2414,7 +2397,7 @@
     "message": "One click will save here from now on."
   },
   "picker_quickMusicSubtitle": {
-    "message": "The playlist you pick here becomes your one-click Save."
+    "message": "One-click Save will use this playlist."
   },
   "picker_gatherTitle": {
     "message": "Gather playlist"
@@ -4513,7 +4496,7 @@
     "message": "New in 2.0"
   },
   "note_new_lead": {
-    "message": "They're all off. Tick any you want, or switch them on later in Settings."
+    "message": "All are off by default. Turn them on here or later in Settings."
   },
   "note_question_unset": {
     "message": "1.4.5 showed 50 % here, but it added videos as soon as they started playing. Which do you want?"
@@ -5760,7 +5743,7 @@
     "message": "YouTube's queue"
   },
   "gatherOpt_queueLine": {
-    "message": "Up to 200 videos, in YouTube's queue panel, where you can reorder and remove them."
+    "message": "Up to 200 videos. You can reorder or remove them in the queue panel."
   },
   "gatherOpt_order": {
     "message": "Order"
@@ -6015,10 +5998,10 @@
     "message": "YouTube Music section"
   },
   "set_syncHelp_chrome": {
-    "message": "Uses Chrome's own sync. Your settings reach your other browsers only if you're signed in to the browser and it syncs extensions."
+    "message": "To sync settings across browsers, sign in to Chrome and turn on sync for extensions."
   },
   "set_syncHelp_firefox": {
-    "message": "Uses Firefox's own sync. Your settings reach your other browsers only if you're signed in to the browser and it syncs extensions (Add-ons in Firefox Sync)."
+    "message": "To sync settings across browsers, sign in to Firefox and turn on Add-ons in Firefox Sync."
   },
   "set_sync_off": {
     "message": "Off in this browser."

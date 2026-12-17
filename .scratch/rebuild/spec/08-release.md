@@ -388,7 +388,7 @@ The row is ticked only when `note` is `ok` or `ctrl-never-fired`. It's shown whe
 - *`no-key` (unticked):* Your 1.x shortcut had no key. Perchling kept its playlist. Set a key in Settings. (R21)
 
 > ## New in 2.0
-> They're all off. Tick any you want, or switch them on later in Settings.
+> All are off by default. Turn them on here or later in Settings.
 
 Then one unticked row per other feature, with [FT-01](04-features-accounts-data.md#11-the-features)'s names and footprint tags and 05's one-line descriptions ([UI-SET-08, UI-SET-09](05-ui.md#feature-cards)):
 - Quick-save on thumbnails;
@@ -484,8 +484,8 @@ Then **[Open YouTube]** **[Open Settings]**.
 ### 4.2 The rest of first run's copy
 
 First run's three steps (pick features › Before you start › Finish setting up) are [FT-40](04-features-accounts-data.md#16-first-run), and their layout is [05's first-run page](05-ui.md#54-the-first-run-page-first-run-and-the-upgrade-note) (UI-ONB-01 to UI-ONB-05). **REL-CON-15** These lines are final:
-- **Step 1 heading:** What should Perchling do? / Tick what you want. Everything else stays off.
-- **Step 1 footer:** Nothing changes on YouTube until you pick it. You can change this any time in Settings. **[Continue with {N} features]** / **[Continue without features]**
+- **Step 1 heading:** What should Perchling do? / Features you don't pick stay off.
+- **Step 1 footer:** You can change your choices any time in Settings. **[Continue with {N} features]** / **[Continue without features]**
 - **After Not now:** **Nothing is running.** Agree later from the toolbar icon or Settings. Until then, Perchling does nothing on YouTube. **[Back]**
 - **The popup while consent is missing:** Waiting for your OK. **[Review]** (for upgraders: "Perchling 2.0 is waiting for your OK")
 
