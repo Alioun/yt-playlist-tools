@@ -50,6 +50,7 @@ The user reports that Perchling's buttons on a YouTube Music card trigger a prom
 - [When should Gather share a failure across tabs?](issues/09-gather-tabs.md) Share repeated player failures within an account and privacy context. Check each new queue independently. Switch playlist tabs only before a write and keep uncertain sources open.
 - [Why does a Music quick action prompt the user to leave the page?](issues/19-music-card-navigation.md) A simulated card handler requested navigation while the button queued the item once. The cause in Firefox remains unconfirmed.
 - [How should Perchling restore missing controls without a browser restart?](issues/12-restore-controls.md) Repair confirmed gaps quietly on return or when the popup opens. Allow one delayed recheck before offering Retry. If only the tab stays silent after Retry, let the user choose whether to reload it.
+- [What proves that controls recover on Firefox for Windows?](issues/13-windows-verification.md) Require 14 native Windows cycles per site in each browser plus forced failures. A single confirmed miss of the five-second deadline blocks Firefox publication.
 
 ## Not yet specified
 
