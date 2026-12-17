@@ -8,7 +8,7 @@ Plan how Perchling keeps controls available on both sites and restores them afte
 
 ## Notes
 
-Work on shared status, Music item recognition and startup recovery can proceed independently. This map ends with decisions and test cases for implementation and publication.
+Work on shared status, Music item recognition, playlist choices and startup recovery can proceed independently. This map ends with decisions and test cases for implementation and publication.
 
 - Review every feature on both sites. If Perchling cannot read one item, skip that item and keep the others usable. Record the failure and explain a failed click or key press.
 - Keep **Check now** read-only. Distinguish an untested read from a successful one in Settings and the copied diagnostics report.
@@ -30,6 +30,8 @@ Both features [require the same item read](../../src/shared/features/registry.ts
 
 The user also reports intermittent missing controls, especially after locking and unlocking Windows. Refreshing the page leaves them missing. Quitting Firefox completely and reopening it restores them. The cause remains unknown.
 
+In the Music playlist picker, one row reports a saved song and a rejected choice together. The screenshot shows Undo and Try again. Verify the song's playlist membership separately from the choice Perchling remembers for future saves.
+
 ## Decisions so far
 
 - [Which Music items can trigger this signal?](issues/01-music-evidence.md) All four item families can trigger it. A valid header and three rejected variants produced the same redacted outline.
@@ -42,6 +44,8 @@ The user also reports intermittent missing controls, especially after locking an
 - [Where can Perchling lose controls after Firefox wakes?](issues/10-startup-evidence.md) Missing registrations or stalled background startup can affect fresh tabs. Settings timeouts and detached controls also occurred in offline tests.
 - [What must change before Perchling can publish under its new name?](issues/11-release-evidence.md) The release script skips a direct 2.0.0 launch. Both builds link to a missing privacy page. Signed development installs need upgrade tests.
 - [Which Music controls count as available?](issues/08-music-controls.md) Count each enabled button and assigned key separately. Keep working uses and switch off the feature when the user removes its last control.
+- [Why can Music report a saved song and a rejected playlist choice?](issues/17-picker-evidence.md) On both sites, pinning a playlist and then choosing the same row can show a rejection even though the item and the destination are both saved.
+- [When should Gather share a failure across tabs?](issues/09-gather-tabs.md) Share repeated player failures within an account and privacy context. Check each new queue independently. Switch playlist tabs only before a write and keep uncertain sources open.
 
 ## Not yet specified
 
