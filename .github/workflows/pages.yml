@@ -1,10 +1,5 @@
 name: Pages
 
-# Deploys site/ to GitHub Pages, with beta/updates.json generated from the
-# releases at deploy time and never committed (REL-CI-43 to REL-CI-45).
-# release.yml dispatches it after a release, because a release made with
-# GITHUB_TOKEN starts no workflow by itself. After attaching AMO's signed
-# .xpi to a release by hand, run it again (Actions › Pages › Run workflow).
 on:
   push:
     branches: [main]
@@ -26,9 +21,13 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'release' && !github.event.release.prerelease)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -36,11 +35,10 @@ jobs:
 
       - uses: actions/configure-pages@v6
 
-      # Uses only Node built-ins, so no install. Reads the releases with the
-      # job's token and hashes each served .xpi.
       - name: Build the site
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          PRIVACY_EFFECTIVE_DATE: ${{ vars.PRIVACY_EFFECTIVE_DATE }}
+          LEGACY_UPDATE_FEED: ${{ vars.LEGACY_UPDATE_FEED }}
         run: bun scripts/build-site.ts --out _site
 
       - uses: actions/upload-pages-artifact@v5
