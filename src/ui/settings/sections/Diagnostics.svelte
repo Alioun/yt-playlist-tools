@@ -29,9 +29,11 @@
   } as const
   const checkedLine = (check: UiCheck) =>
     i18n.message(checkedKeys[check.site][i18n.plural(check.jobs.length)], { done: i18n.number(check.jobs.filter(job => job.ok).length), total: i18n.number(check.jobs.length) })
+  const readName = (job: UiCheck["jobs"][number]["job"]) => i18n.message(`diag_read_${job}` as const)
+  const skippedNames = (check: UiCheck, reason: string) => check.skipped?.filter(skip => skip.reason === reason).map(skip => readName(skip.job)).join(", ")
   let evidence = $state<Extract<UiDiagnostics, { kind: "diagnostics" }> | null>(null)
   let checked = $state.raw<readonly UiCheck[] | null>(null)
-  const checks = $derived(checked ?? evidence?.checks ?? [])
+  const checks = $derived(evidence?.checks.length ? evidence.checks : checked ?? [])
   const report = $derived(pageState.ready ? diagnosticsReport({ view: pageState.ready, version: pageState.page.version, beta: pageState.page.beta,
     browser: browserLabel(navigator.userAgent, platform.browser), os: platform.os, access: pageState.access, rows,
     signedIn: pageState.tab ? pageState.signedIn : null, evidence: evidence && { checks, signals: evidence.signals } }) : "")
@@ -108,7 +110,22 @@
           <p class="text-destructive text-[12.5px]">{i18n.message("diag_checkFailed")}</p>
         {:else}
           {#each checks as check (`${check.site}:${check.at}`)}
-            <p data-check={check.site}>{checkedLine(check)}</p>
+            {#if check.jobs.length}
+              <p data-check={check.site}>{checkedLine(check)}</p>
+            {/if}
+            {#each check.jobs as result}
+              {#if !result.ok || result.otherTab}
+                <p>{i18n.message(result.ok ? "diag_result_otherTab" : "diag_result_failed", { read: readName(result.job) })}</p>
+              {/if}
+            {/each}
+            {#each ["tab", "account", "item", "manual"] as reason}
+              {@const read = skippedNames(check, reason)}
+              {#if read}
+                <p class="text-muted-foreground text-[12.5px]">{reason === "tab"
+                  ? i18n.message("diag_result_tab", { read, site: i18n.message(check.site === "www" ? "site_www" : "site_music") })
+                  : i18n.message(reason === "item" ? "diag_result_item" : reason === "account" ? "diag_result_account" : "diag_result_manual", { read })}</p>
+              {/if}
+            {/each}
           {/each}
         {/if}
       </div>

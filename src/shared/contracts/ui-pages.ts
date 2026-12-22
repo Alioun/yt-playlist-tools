@@ -63,6 +63,7 @@ export type FilterChannelChange = {
 export type UiKeptFilters = { readonly kind: "removed"; readonly filters: number } | { readonly kind: "refused"; readonly reason: "private" | "unavailable" | "unconfirmed" } | UiUnavailable
 /** One breakage signal as Diagnostics' report shows it (HEALTH-24). It names no video, playlist, channel or account (HEALTH-03). */
 export type UiSignal = {
+  readonly cleared?: true
   readonly site: Site
   readonly feature: FeatureId | null
   readonly job: JobId | null
@@ -76,7 +77,27 @@ export type UiSignal = {
   readonly lastSeen: number
 }
 /** Check now's answer for one site's serving tab: each read job and whether it answered (HEALTH-23). */
-export type UiCheck = { readonly site: Site; readonly at: number; readonly jobs: readonly { readonly job: JobId; readonly ok: boolean }[] }
+const checkReads = [
+  "account",
+  "accountLabel",
+  "playlists",
+  "castState",
+  "nowPlaying",
+  "membership",
+  "ownedPlaylists",
+  "channelOf",
+  "resolveChannel",
+  "videoInfo",
+  "itemInfo"
+] as const satisfies readonly JobId[]
+export type CheckRead = (typeof checkReads)[number]
+export type SkippedRead = { readonly job: CheckRead; readonly reason: "tab" | "account" | "item" | "manual" }
+export type UiCheck = {
+  readonly site: Site
+  readonly at: number
+  readonly jobs: readonly { readonly job: CheckRead; readonly ok: boolean; readonly otherTab?: true }[]
+  readonly skipped?: readonly SkippedRead[]
+}
 export type UiDiagnostics =
   | { readonly kind: "diagnostics"; readonly checks: readonly UiCheck[]; readonly signals: readonly UiSignal[]; readonly tabs: { readonly www: boolean; readonly music: boolean } }
   | { readonly kind: "refused"; readonly reason: "consent" | "no-tab" }
@@ -238,22 +259,31 @@ export function isFilterChannelChange(value: unknown): value is FilterChannelCha
 }
 function isUiSignal(value: unknown): value is UiSignal {
   const nullableText = (v: unknown) => v === null || (typeof v === "string" && v.length <= 2048)
-  return objectShape(value, {
-    site: isSite,
-    feature: v => v === null || isFeatureId(v),
-    job: v => v === null || isJobId(v),
-    route: nullableText,
-    kind: isBreakageKind,
-    pageType: text,
-    clientVersion: nullableText,
-    shape: nullableText,
-    count: natural,
-    firstSeen: natural,
-    lastSeen: natural
-  })
+  return objectShape(
+    value,
+    {
+      site: isSite,
+      feature: v => v === null || isFeatureId(v),
+      job: v => v === null || isJobId(v),
+      route: nullableText,
+      kind: isBreakageKind,
+      pageType: text,
+      clientVersion: nullableText,
+      shape: nullableText,
+      count: natural,
+      firstSeen: natural,
+      lastSeen: natural
+    },
+    { cleared: v => v === true }
+  )
 }
+export const isCheckRead = oneOf(...checkReads)
 function isUiCheck(value: unknown): value is UiCheck {
-  return objectShape(value, { site: isSite, at: natural, jobs: list(v => objectShape(v, { job: isJobId, ok: bool }), 40) })
+  return objectShape(
+    value,
+    { site: isSite, at: natural, jobs: list(v => objectShape(v, { job: isCheckRead, ok: bool }, { otherTab: x => x === true }), 40) },
+    { skipped: list(v => objectShape(v, { job: isCheckRead, reason: oneOf("tab", "account", "item", "manual") }), 40) }
+  )
 }
 export function isUiDiagnostics(value: unknown): value is UiDiagnostics {
   return (

@@ -6308,7 +6308,7 @@
     "message": "Open YouTube"
   },
   "diag_checked_www_one": {
-    "message": "$DONE$ of $TOTAL$ read answered on YouTube.",
+    "message": "$DONE$ of $TOTAL$ check passed on YouTube.",
     "placeholders": {
       "done": {
         "content": "$1"
@@ -6319,7 +6319,7 @@
     }
   },
   "diag_checked_www_other": {
-    "message": "$DONE$ of $TOTAL$ reads answered on YouTube.",
+    "message": "$DONE$ of $TOTAL$ checks passed on YouTube.",
     "placeholders": {
       "done": {
         "content": "$1"
@@ -6330,7 +6330,7 @@
     }
   },
   "diag_checked_music_one": {
-    "message": "$DONE$ of $TOTAL$ read answered on YouTube Music.",
+    "message": "$DONE$ of $TOTAL$ check passed on YouTube Music.",
     "placeholders": {
       "done": {
         "content": "$1"
@@ -6341,7 +6341,7 @@
     }
   },
   "diag_checked_music_other": {
-    "message": "$DONE$ of $TOTAL$ reads answered on YouTube Music.",
+    "message": "$DONE$ of $TOTAL$ checks passed on YouTube Music.",
     "placeholders": {
       "done": {
         "content": "$1"
@@ -6551,5 +6551,89 @@
   },
   "feature_example_any_tab_keys": {
     "message": "While reading another tab, use a browser shortcut to save or like the song playing on YouTube Music."
+  },
+  "diag_read_account": {
+    "message": "Account"
+  },
+  "diag_read_accountLabel": {
+    "message": "Account name"
+  },
+  "diag_read_playlists": {
+    "message": "Playlists"
+  },
+  "diag_read_castState": {
+    "message": "Casting"
+  },
+  "diag_read_nowPlaying": {
+    "message": "Playing song"
+  },
+  "diag_read_membership": {
+    "message": "Playlist membership"
+  },
+  "diag_read_ownedPlaylists": {
+    "message": "Owned playlists"
+  },
+  "diag_read_channelOf": {
+    "message": "Video channel"
+  },
+  "diag_read_resolveChannel": {
+    "message": "Channel lookup"
+  },
+  "diag_read_videoInfo": {
+    "message": "Video details"
+  },
+  "diag_read_itemInfo": {
+    "message": "Item details"
+  },
+  "diag_result_item": {
+    "message": "Skipped $READ$. These checks need a specific item.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_result_tab": {
+    "message": "Open a $SITE$ tab to check $READ$.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      },
+      "site": {
+        "content": "$2"
+      }
+    }
+  },
+  "diag_result_account": {
+    "message": "Sign in to check $READ$.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_result_manual": {
+    "message": "Check now skips $READ$. Perchling checks this during normal use.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_result_failed": {
+    "message": "$READ$ failed.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_result_otherTab": {
+    "message": "$READ$ passed in another tab. The affected tab wasn't checked.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      }
+    }
   }
 }

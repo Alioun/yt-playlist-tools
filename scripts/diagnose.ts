@@ -1,11 +1,22 @@
 import { readFileSync } from "node:fs"
 import { isBreakageKind, isFeatureId, isFirstRunFeature, isJobId, type FeatureId, type JobId, type Site } from "../src/shared/contracts/vocabulary"
+import { isCheckRead } from "../src/shared/contracts/ui-pages"
 import { healthFor } from "../src/shared/features/registry"
+
+const outcomes = {
+  ok: "check ok",
+  failed: "check failed",
+  "ok other-tab": "check ok in another tab",
+  "skipped item": "skipped (needs an item)",
+  "skipped account": "skipped (needs a signed-in account)",
+  "skipped tab": "skipped (needs an open tab)",
+  "skipped manual": "skipped (outside routine checks)"
+} as const
 
 function siteEvidence() {
   return {
     status: new Map<FeatureId, string>(),
-    checks: new Map<JobId, "ok" | "failed">(),
+    checks: new Map<JobId, keyof typeof outcomes>(),
     signals: new Map<JobId | null, Map<string, number>>()
   }
 }
@@ -17,7 +28,7 @@ function summarize(site: Site, { status, checks, signals }: ReturnType<typeof si
   if (!checks.size) lines.push("  Check now: not run")
   for (const job of new Set([...checks.keys(), ...signals.keys()])) {
     const parts: string[] = []
-    if (job) parts.push(`${job}: ${checks.has(job) ? "check " + checks.get(job) : "not checked"}`)
+    if (job) parts.push(`${job}: ${checks.has(job) ? outcomes[checks.get(job)!] : "not checked"}`)
     const counts = signals.get(job)
     if (counts) parts.push("session: " + [...counts].map(([signal, count]) => `${signal} ×${count}`).join(", "))
     if (job && (counts || checks.get(job) === "failed")) {
@@ -67,21 +78,23 @@ export function diagnose(text: string): string | null {
     const jobs = sites[siteOf(match[1]!)].checks
     if (jobs.size) return null
     for (const result of match[2]!.split(", ")) {
-      const [job, state, extra] = result.split(" ")
-      if (!isJobId(job) || jobs.has(job) || (state !== "ok" && state !== "failed") || extra !== undefined) return null
-      jobs.set(job, state)
+      const [job, ...words] = result.split(" ")
+      const state = words.join(" ")
+      if (!isJobId(job) || jobs.has(job) || !Object.hasOwn(outcomes, state)) return null
+      if (state !== "ok" && state !== "failed" && !isCheckRead(job)) return null
+      jobs.set(job, state as keyof typeof outcomes)
     }
   }
 
   for (const line of rows(signals, lines.length, "none this session")) {
-    const match = /^(YouTube(?: Music)?) (\S+)(?: feature=(\S+))?(?: job=(\S+))?(?: route=\S+)? page=\S+(?: client=\S+)? ×(\d+)(?: shape=.*)?$/.exec(line)
+    const match = /^(YouTube(?: Music)?) (\S+)(?: feature=(\S+))?(?: job=(\S+))?(?: route=\S+)? page=\S+(?: client=\S+)? ×(\d+)( cleared)?(?: shape=.*)?$/.exec(line)
     if (!match) return null
-    const [, name, kind, feature, job, rawCount] = match
+    const [, name, kind, feature, job, rawCount, cleared] = match
     const count = Number(rawCount)
     if (!isBreakageKind(kind) || (feature !== undefined && !isFeatureId(feature)) || (job !== undefined && !isJobId(job)) || !Number.isSafeInteger(count) || count < 1) return null
     const journal = sites[siteOf(name!)].signals
     const counts = journal.get(job ?? null) ?? new Map<string, number>()
-    const key = feature ? `${kind} (${feature})` : kind
+    const key = (feature ? `${kind} (${feature})` : kind) + (cleared ?? "")
     counts.set(key, (counts.get(key) ?? 0) + count)
     journal.set(job ?? null, counts)
   }

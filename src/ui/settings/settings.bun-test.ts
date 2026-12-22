@@ -505,7 +505,7 @@ test("Diagnostics runs Check now only when clicked, shows what answered, and put
   expect(checks).not.toContain(true)
   expect(await screen.findByText("No tab open")).toBeTruthy()
   await userEvent.click(button)
-  expect(await screen.findByText("1 of 2 reads answered on YouTube.", {}, { timeout: 5000 })).toBeTruthy()
+  expect(await screen.findByText("1 of 2 checks passed on YouTube.", {}, { timeout: 5000 })).toBeTruthy()
   expect(await screen.findByText("Partly working")).toBeTruthy()
   expect(checks.filter(Boolean)).toEqual([true])
   const report = document.querySelector("[data-report]")?.textContent ?? ""

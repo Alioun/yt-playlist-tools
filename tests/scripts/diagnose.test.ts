@@ -98,3 +98,13 @@ test("rejects malformed, unknown and concatenated reports without echoing stdin"
   expect(result.stdout).toBe("")
   expect(result.stderr).toBe("Expected one English Perchling diagnostics report on stdin.\n")
 })
+
+test("explicit check coverage distinguishes a skipped read, an unaffected tab and cleared history", () => {
+  const input = report.replace("castState ok", "castState ok other-tab").replace("nowPlaying ok", "nowPlaying ok, itemInfo skipped item").replace("page=home ×1", "page=home ×1 cleared")
+  const summary = diagnose(input)
+  expect(summary).toContain("castState: check ok in another tab")
+  expect(summary).toContain("itemInfo: skipped (needs an item) | session: unrecognised ×2, unrecognised cleared ×1")
+  for (const bad of ["itemInfo skipped private", "itemInfo ok other-tab private", "itemInfo failed other-tab", "itemInfo skipped item, itemInfo ok"]) {
+    expect(diagnose(input.replace("itemInfo skipped item", bad))).toBeNull()
+  }
+})

@@ -190,13 +190,13 @@ test("Check now's result and its failure are announced politely (HEALTH-23)", as
   })
   const button = await screen.findByRole("button", { name: "Check now" }, { timeout: 5000 })
   await userEvent.click(button)
-  const result = await screen.findByText("1 of 2 reads answered on YouTube.", {}, { timeout: 5000 })
+  const result = await screen.findByText("1 of 2 checks passed on YouTube.", {}, { timeout: 5000 })
   const liveRegion = result.closest('[role="status"]')
   expect(liveRegion).not.toBeNull()
   await userEvent.click(button)
   const failed = await screen.findByText("Couldn't run the check. Try again.", {}, { timeout: 5000 })
   expect(failed.closest('[role="status"]')).toBe(liveRegion)
-  expect(screen.queryByText("1 of 2 reads answered on YouTube.")).toBeNull()
+  expect(screen.queryByText("1 of 2 checks passed on YouTube.")).toBeNull()
 }, 20_000)
 
 test("a health line is one whole sentence, says song on YouTube Music and says what casting costs (UI-SET-09)", async () => {
@@ -213,7 +213,7 @@ test("a health line is one whole sentence, says song on YouTube Music and says w
   expect(await screen.findByText("Partly working, because it can't gather into a playlist.", {}, { timeout: 5000 })).toBeTruthy()
 }, 30_000)
 
-test("a broken Diagnostics row says why in a sentence, and a check of one read says read (UI-SET-17, HEALTH-23)", async () => {
+test("a broken Diagnostics row says why in a sentence, and a single check uses the singular (UI-SET-17, HEALTH-23)", async () => {
   let checked = false
   diagnostics({
     settings: { anyTabKeys: { on: true, feedback: true } },
@@ -228,7 +228,7 @@ test("a broken Diagnostics row says why in a sentence, and a check of one read s
   const row = await waitFor(() => document.querySelector('[data-status="any-tab-keys"][data-site="music"]') ?? Promise.reject(Error("no row")), { timeout: 5000 })
   expect(within(row as HTMLElement).getByText("Not working right now, because YouTube Music changed something it relies on.")).toBeTruthy()
   await userEvent.click(await screen.findByRole("button", { name: "Check now" }))
-  expect(await screen.findByText("1 of 1 read answered on YouTube Music.", {}, { timeout: 5000 })).toBeTruthy()
+  expect(await screen.findByText("1 of 1 check passed on YouTube Music.", {}, { timeout: 5000 })).toBeTruthy()
 }, 20_000)
 
 test("a status refresh cannot discard the result of the check in progress", async () => {
@@ -249,7 +249,7 @@ test("a status refresh cannot discard the result of the check in progress", asyn
   scripted.replace({ breakage: {} }, "session")
   await waitFor(() => expect(passiveReads).toBeGreaterThan(previousReads), { timeout: 5000 })
   pending.resolve(result)
-  expect(await screen.findByText("1 of 1 read answered on YouTube.", {}, { timeout: 5000 })).toBeTruthy()
+  expect(await screen.findByText("1 of 1 check passed on YouTube.", {}, { timeout: 5000 })).toBeTruthy()
 }, 20_000)
 
 test("an open Diagnostics page updates when its YouTube tab goes to another site, without a reload (UI-SET-17)", async () => {
@@ -282,4 +282,40 @@ test("an open Diagnostics page updates when its YouTube tab closes, without a re
   scripted.closeTab(4)
   await waitFor(() => expect(rows()).toEqual(["Quick-save on thumbnails · YouTube No tab open"]), { timeout: 5000 })
   expect(await screen.findByText("Open YouTube to check")).toBeTruthy()
+}, 20_000)
+
+test("Settings and the copied report separate skipped reads, other tabs and cleared history", async () => {
+  diagnostics({
+    settings: {},
+    respond: {
+      "ui.diagnostics": () => ({
+        ...noTabs,
+        tabs: { www: false, music: true },
+        checks: [
+          { site: "www", at: 0, jobs: [], skipped: [{ job: "account", reason: "tab" }] },
+          {
+            site: "music",
+            at: 10,
+            jobs: [
+              { job: "account", ok: true },
+              { job: "castState", ok: true, otherTab: true },
+              { job: "nowPlaying", ok: true }
+            ],
+            skipped: [{ job: "itemInfo", reason: "item" }]
+          }
+        ],
+        signals: [
+          { site: "music", job: "membership", feature: null, route: null, kind: "missing", pageType: "watch", clientVersion: null, shape: null, count: 1, firstSeen: 1, lastSeen: 1, cleared: true }
+        ]
+      })
+    }
+  })
+  expect(await screen.findByText("3 of 3 checks passed on YouTube Music.")).toBeTruthy()
+  expect(screen.getByText("Skipped Item details. These checks need a specific item.")).toBeTruthy()
+  expect(screen.getByText("Casting passed in another tab. The affected tab wasn't checked.")).toBeTruthy()
+  expect(screen.queryByText(/0 of 0/)).toBeNull()
+  const report = document.querySelector("[data-report]")?.textContent
+  expect(report).toContain("YouTube: account skipped tab")
+  expect(report).toContain("YouTube Music: account ok, castState ok other-tab, nowPlaying ok, itemInfo skipped item")
+  expect(report).toContain("job=membership page=watch ×1 cleared")
 }, 20_000)

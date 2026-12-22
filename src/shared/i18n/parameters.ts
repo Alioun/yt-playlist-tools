@@ -1250,6 +1250,23 @@ export type MessageParameters = {
   "feature_example_music_actions": readonly []
   "feature_example_music_keys": readonly []
   "feature_example_any_tab_keys": readonly []
+  "diag_read_account": readonly []
+  "diag_read_accountLabel": readonly []
+  "diag_read_playlists": readonly []
+  "diag_read_castState": readonly []
+  "diag_read_nowPlaying": readonly []
+  "diag_read_membership": readonly []
+  "diag_read_ownedPlaylists": readonly []
+  "diag_read_channelOf": readonly []
+  "diag_read_resolveChannel": readonly []
+  "diag_read_videoInfo": readonly []
+  "diag_read_itemInfo": readonly []
+  "diag_result_item": readonly ["read"]
+  "diag_result_tab": readonly ["read", "site"]
+  "diag_result_account": readonly ["read"]
+  "diag_result_manual": readonly ["read"]
+  "diag_result_failed": readonly ["read"]
+  "diag_result_otherTab": readonly ["read"]
 }
 export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: MessageParameters[K] } = {
   "firstRun_continue_one": ["count"],
@@ -1683,5 +1700,11 @@ export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: Me
   "badge_notWorking_one": ["feature"],
   "badge_notWorking_other": ["count"],
   "playing_saveTo": ["playlist", "song"],
-  "playing_oneClick": ["playlist"]
+  "playing_oneClick": ["playlist"],
+  "diag_result_item": ["read"],
+  "diag_result_tab": ["read", "site"],
+  "diag_result_account": ["read"],
+  "diag_result_manual": ["read"],
+  "diag_result_failed": ["read"],
+  "diag_result_otherTab": ["read"]
 }
