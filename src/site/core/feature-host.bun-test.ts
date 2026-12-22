@@ -403,3 +403,23 @@ test("last-off can dispose its owning host during notification", () => {
   source.delayed(wwwView())
   expect(calls).toBe(1)
 })
+
+test("recovery restarts just the failed feature and leaves one handler per action", () => {
+  const f = fixture(wwwView(["card-menu", "queue-button"]))
+  const button = document.createElement("button")
+  let starts = 0, healthy = 0, cards = 0, queue = 0
+  f.host.define({ id: "card-menu", start({ scope }) {
+    scope.on(button, "click", () => { cards++ })
+    if (!starts++) throw Error("startup")
+  } })
+  f.host.define({ id: "queue-button", start({ scope }) {
+    healthy++
+    scope.on(button, "click", () => { queue++ })
+  } })
+  f.host.connect(f.source.link)
+  expect(f.host.recover()).toBe(true)
+  expect(f.host.recover()).toBe(true)
+  expect([starts, healthy, cards, queue]).toEqual([2, 1, 0, 0])
+  button.click()
+  expect([cards, queue]).toEqual([1, 1])
+})

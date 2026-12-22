@@ -405,3 +405,66 @@ test("view callbacks can dispose reentrantly and independent instances keep sepa
     expect(await two.ping()).toEqual({ kind: "answered", result: { signedIn: false, acct: null, site: "www", build } })
   } finally { one.dispose(); two.dispose() }
 })
+
+test("a successful ping without settings needs one recovery request, never a new page load", async () => {
+  const h = extlinkHarness({ hello: async hello => hello.recovery ? fixtureView(hello) : null })
+  try {
+    await h.page.link.hello
+    await settle()
+    expect((await h.ping()).kind).toBe("answered")
+    expect(h.ext.view).toBeNull()
+    await Promise.all([h.ext.recover(), h.ext.recover()])
+    expect(h.ext.view).not.toBeNull()
+    for (let i = 0; i < 10; i++) await h.ext.recover()
+    expect(h.hellos).toHaveLength(2)
+    expect(h.hellos[1]).toMatchObject({ recovery: true, fresh: false, hidden: false })
+    expect(h.lastViews).toHaveLength(1)
+  } finally { h.dispose() }
+})
+
+test("a newer settings push wins over a late recovery answer", async () => {
+  const reply = deferred<FixtureView>()
+  const h = extlinkHarness({ hello: async hello => hello.recovery ? reply.promise : fixtureView(hello) })
+  try {
+    await h.page.link.hello
+    await settle()
+    const pending = h.ext.recover(true)
+    expect(h.ext.confirmed).toBe(false)
+    const account = { signedIn: true, acct: expectedKey(rawIdentity) } as const
+    await h.view(fixtureView(account, 3))
+    reply.resolve(fixtureView(account, 2))
+    expect(await pending).toBe(true)
+    expect(h.ext.view?.fixture.revision).toBe(3)
+  } finally { h.dispose() }
+})
+
+for (const site of ["www", "music"] as const) {
+  test(`${site}: ten healthy page reconnections cause no extension requests`, async () => {
+    const h = extlinkHarness({ page: { link: { site }, pageSnapshot: () => snapshot(null) } })
+    try {
+      await h.ext.startup
+      for (let i = 0; i < 10; i++) {
+        expect((await h.page.link.reconnect()).ok).toBe(true)
+        expect(await h.ext.recover()).toBe(true)
+      }
+      expect(h.hellos.map(request => request.site)).toEqual([site])
+      expect(h.lastViews).toHaveLength(1)
+    } finally { h.dispose() }
+  })
+
+  test(`${site}: cancelling recovery prevents a late answer from arming a cached view`, async () => {
+    const reply = deferred<FixtureView>()
+    const h = extlinkHarness({ page: { link: { site }, pageSnapshot: () => snapshot(null) },
+      hello: async hello => hello.recovery ? reply.promise : fixtureView(hello) })
+    try {
+      await h.ext.startup
+      const request = h.ext.recover(true)
+      await settle()
+      h.ext.cancelRecovery()
+      reply.resolve(fixtureView({ signedIn: false, acct: null }, 4))
+      expect(await request).toBe(false)
+      expect(h.ext.confirmed).toBe(false)
+      expect(h.ext.view?.fixture.revision).toBe(0)
+    } finally { h.dispose() }
+  })
+}

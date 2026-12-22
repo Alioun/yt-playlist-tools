@@ -113,7 +113,7 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     if (!ready) return false
     const settings = settingsFor(current(), playback?.tracker.video ?? null, playback?.skippedHere ?? new Set())
     if (!settings || settings.paused || !kindsWanted(settings)) return false
-    if (playback === null || progress(playback.tracker).needsSamples || nav?.navigation.kind === "other") return true
+    if (playback === null || progress(playback.tracker).needsSamples || evaluateGoals(playback.tracker).due.length > 0 || nav?.navigation.kind === "other") return true
     const facts = playback.tracker.facts
     return facts.isLive === true || facts.isUpcoming === true || facts.isPostLiveDvr === true
   }
@@ -205,6 +205,7 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     const now = clock.now()
     const reading: Reading = data.seeking ? { kind: "seeking" } : !data.playing || prompting ? { kind: "paused" }
       : { kind: "playing", video: data.videoId, at: now / 1000, position: data.pos, rate: data.rate }
+    const before = active.tracker.parts
     active.tracker = recordReading(active.tracker, reading)
     if (reading.kind === "playing") {
       active.playingSince ??= now
@@ -213,12 +214,12 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
       active.playingSince = null
       save(active, "pause")
     }
-    evaluate(active)
+    evaluate(active, before !== active.tracker.parts)
   }
 
-  function evaluate(target: Playback) {
+  function evaluate(target: Playback, played = false) {
     if (scope.disposed) return
-    const { tracker, due } = evaluateGoals(target.tracker)
+    const { tracker, due } = played ? evaluateGoals(target.tracker) : { tracker: target.tracker, due: [] }
     target.tracker = tracker
     if (due.length) void send(target, due)
     if (tracker.measurement === "cant-measure" && !target.cantMeasureNoted) {
@@ -246,8 +247,10 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
   }
   async function send(target: Playback, due: readonly string[]) {
     const video = target.tracker.video
+    const view = current()
+    if (!view || view.paused) return
     const channel = await channelFor(video, due)
-    if (scope.disposed) return
+    if (scope.disposed || target !== playback || current() !== view) return
     const named = target.title === undefined ? {} : { title: target.title }
     const report = await actions.add({ site: "www", video, via: "auto-add", playlists: due as PlaylistId[], channel, ...named })
     if (scope.disposed) return
@@ -345,7 +348,10 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
   }))
   view.subscribe(onView)
   scope.on(document, "visibilitychange", () => { if (document.visibilityState === "hidden" && playback) save(playback, "pause") })
-  scope.on(document.defaultView ?? document, "pagehide", () => leave())
+  if (document.defaultView) scope.on(document.defaultView, "pagehide", event => {
+    if (!event.persisted) leave()
+    else if (playback) save(playback, "pause")
+  })
   scope.add(() => { stopNav(); stopNav = nothing; const stop = stopPlayer; stopPlayer = nothing; stop(); stopPrompt(); leave(); context.thisVideo?.(null) })
   publish()
 }

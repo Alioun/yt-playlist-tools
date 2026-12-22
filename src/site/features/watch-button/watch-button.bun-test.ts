@@ -303,3 +303,23 @@ test("with On Shorts too, the button joins the Short's action column before its 
   f.thisVideo.publish(counting({ state: { kind: "skipped" } }))
   expect(f.button()?.textContent).toBe("Skipped")
 })
+
+test("returning after YouTube replaces the entire action row restores one working button", async () => {
+  const f = setup()
+  const old = actionRow()
+  f.navigate(watchNav)
+  f.timers.advance(4_000)
+  const button = f.button()
+  expect(button).not.toBeNull()
+  const next = document.createElement("div")
+  next.id = old.id
+  old.replaceWith(next)
+  window.dispatchEvent(new Event("focus"))
+  window.dispatchEvent(new Event("pageshow"))
+  await settle()
+  expect(f.button()).toBe(button)
+  expect(f.menus).toHaveLength(0)
+  f.button()?.click()
+  await settle()
+  expect(f.menus).toHaveLength(1)
+})

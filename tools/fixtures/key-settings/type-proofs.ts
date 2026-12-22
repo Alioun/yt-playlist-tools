@@ -25,6 +25,7 @@ export type Proofs = [
       | "ui.playlists"
       | "ui.create"
       | "ui.resolveChannel"
+      | "ui.recover"
       | "ui.status"
       | "ui.pause"
       | "ui.recentAdds"

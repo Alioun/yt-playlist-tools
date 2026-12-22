@@ -45,12 +45,16 @@ export type TabsPort = {
 
 export type ProbeRequest = { readonly tabId: number; readonly site: Site; readonly build: BuildId }
 export type ProbeObservation =
-  | { readonly kind: "observed"; readonly documentId: string; readonly loaded: readonly { readonly file: string; readonly build: BuildId }[] }
+  | { readonly kind: "observed"; readonly documentId: string; readonly nativeDocument?: true; readonly loaded: readonly { readonly file: string; readonly build: BuildId }[] }
   | { readonly kind: "unavailable"; readonly reason: "closed" | "inaccessible" | "no-receiver" | "unsupported" | "not-observed" }
-export type ProbePort = { inspect(request: ProbeRequest): Promise<ProbeObservation> }
+export type ProbePort = {
+  inspect(request: ProbeRequest): Promise<ProbeObservation>
+  recover?(request: ProbeRequest & { documentId: string; nativeDocument?: true; until: number }): Promise<boolean>
+}
 
 export type Injection = ProbeRequest & {
   readonly documentId: string
+  readonly nativeDocument?: true
   readonly world: "MAIN" | "ISOLATED"
   readonly file: string
 }
@@ -99,6 +103,7 @@ export type RegistrarPorts = {
 }
 export type Registrar = {
   reconcile(): Promise<void>
+  recover(tabId: number, site: Site, until?: number, checking?: (step: "registration" | "files" | "connection") => void): Promise<boolean>
   ensure(tabId: number, what: EnsureWhat): Promise<void>
   dispose(): void
 }

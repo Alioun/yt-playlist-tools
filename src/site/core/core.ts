@@ -22,6 +22,7 @@ import { createNoticeOwner, type NoticePresenter } from "./notice"
 import { plainNoticePresenter } from "./notice/plain"
 import { createPageLink, type PageLink } from "./page-link"
 import { createSiteHealth, type SiteHealth } from "./health"
+import { returnChecks } from "./recovery"
 import { Pointer } from "./pointer"
 import { Scope, type ScopeMountPort } from "./scope"
 import { createThisVideoChannel, type ThisVideoChannel } from "./this-video"
@@ -52,6 +53,7 @@ export type SiteCore<S extends Site> = CoreServices<S> & {
   readonly pointer: Pointer
   readonly link: ExtLink<TabView>
   readonly disposed: boolean
+  recover(until?: number): Promise<boolean>
   /** The `$core` library the kit links to, so one copy of its modules runs per page (ARC-MOD-11). */
   readonly lib: typeof lib
   define(definition: FeatureDefinition<S, CoreServices<S>>): void
@@ -72,6 +74,8 @@ export type SiteCoreOptions<S extends Site, Sender> = {
   /** Each site's core bundles only its own item recognition. */
   readonly items: (options: ItemsOptions) => SiteItems[S]
   readonly deadline?: Deadline
+  readonly recovery?: boolean
+  readonly privateTab?: boolean
 }
 
 const timerDeadline: Deadline = (ms, expire) => {
@@ -95,6 +99,7 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   const root = new Scope({ document, onError })
   // An action reads the account PageLink trusts, made just below, only when it runs.
   const actions = createTabActions({ transport: options.runtime.transport, build, deadline: options.deadline ?? timerDeadline, account() {
+    if (!link.confirmed) return undefined
     const trusted = page.state
     return trusted.kind !== "ready" ? undefined : trusted.snapshot.signedIn ? trusted.snapshot.acct : null
   } })
@@ -103,6 +108,7 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     online: () => typeof navigator === "undefined" || navigator.onLine !== false, later: (run, ms) => root.timeout(run, ms) })
   // Every job answered here, the background's included, can clear its earlier signals in this tab (HEALTH-12).
   const page: PageLink = Object.create(link_, { run: { value: async (...args: Parameters<PageLink["run"]>) => {
+    if (!link.confirmed) return { ok: false, reason: "unavailable" }
     const answer = await link_.run(...args)
     const job = args[0].job
     if (answer.ok) {
@@ -113,12 +119,24 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   } } })
   const link = createExtLink<TabView, Sender>({
     build, site, page, runtime: options.runtime, deadline: options.deadline ?? timerDeadline,
-    hiddenAtStart: document.visibilityState === "hidden", isView: isTabView
+    recovery: options.recovery, privateTab: options.privateTab, hiddenAtStart: document.visibilityState === "hidden", isView: isTabView
   })
   const pointer = new Pointer({ document, onError })
   const report = { itemUnrecognised: ignore, pageSettled: health.settled }
   const items = options.items({ document, onError, pointer, page, report })
-  const keys = new Keys({ document, blockers: blockers(document), onError })
+  const keys = new Keys({ document, blockers: blockers(document), onError, allow })
+  function allow() {
+    if (link.confirmed) return true
+    if (!notices.read()) notices.update({ due: { kind: "not-working", features: [] }, generation: {}, text: i18n.message("site_waitForSettings"),
+      detailsLabel: labels.details, dismissLabel: labels.dismiss, dismiss: ignore, presented: ignore, details: () => actions.settings({ section: "diagnostics" }) })
+    return false
+  }
+  root.on(document, "click", event => {
+    if (!link.confirmed && event.composedPath().some(node => node instanceof Element && node.matches("pp-music-actions, pp-watch-button, pp-overlay")) && !allow()) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+  }, true)
   const labels = siteFeedbackText(i18n)
   const notices = createNoticeOwner({ scope: root, onError,
     initial: plainNoticePresenter({ owner: root, document, site, onError, onCosmetic: ignore }) })
@@ -194,6 +212,53 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     onError: ignore
   })
   host.connect(link)
+  const eligible = () => !root.disposed && !document.hidden && page.state.kind !== "accountChanged" && link.state.kind !== "disposed"
+  let attempt = 0
+  let injected = options.recovery
+  function healthy() {
+    return page.state.kind === "ready" && link.confirmed && !!link.view && !keys.missing(link.view) && host.ready()
+  }
+  function verifyFeatures() {
+    const view = link.view
+    if (!view || !link.confirmed) return false
+    const ready = host.recover(keys.missing(view))
+    return ready && !keys.missing(view)
+  }
+  async function restore(refresh = false) {
+    const ticket = ++attempt
+    const result = await page.reconnect()
+    if (!result.ok || ticket !== attempt || !eligible()) return false
+    const current = await link.recover(refresh)
+    return ticket === attempt && eligible() && current && verifyFeatures()
+  }
+  const checks = returnChecks({
+    deadline: options.deadline ?? timerDeadline,
+    eligible,
+    ready: healthy,
+    attempt: restore,
+    cancel() { attempt++; link.cancelRecovery() }
+  })
+  // Count ordinary startup as the first attempt. A missing reply gets just the delayed recheck.
+  if (!options.recovery) void checks.start(true, async () => {
+    const ticket = attempt
+    await link.startup
+    return ticket === attempt && eligible() && healthy()
+  })
+  root.onReturn(() => { void checks.start(true, restore) })
+  const cancel = () => checks.stop()
+  root.add(cancel)
+  let location = document.URL
+  root.on<EventTarget, string>(document, "yt-navigate-finish", () => {
+    if (location === document.URL) return
+    location = document.URL
+    cancel()
+    void checks.start(true, restore)
+  })
+  if (document.defaultView) root.on(document.defaultView, "pagehide", cancel)
+  root.on(document, "visibilitychange", () => { if (document.hidden) cancel() })
+  root.add(link.onView(() => {
+    if (link.confirmed && notices.read()?.text === i18n.message("site_waitForSettings")) notices.update(null)
+  }))
   // The background's asks of a tab it acted in arrive here; the kit answers them, so without it they fail (YT-ANY-06).
   let asks: TabAsks | undefined
   const askRpc = createRpc<TabAskMessages, Sender>(options.runtime.transport, { build, deadline: options.deadline ?? timerDeadline, contract: tabAskContract })
@@ -226,6 +291,15 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     ...services, site, build, root, pointer, link,
     lib: { Scope, createNoticeLayer },
     get disposed() { return disposed },
+    recover(until = Date.now() + 2000) {
+      const first = injected
+      injected = false
+      return checks.start(false, async () => {
+        if (!first) return restore(true)
+        await link.startup
+        return eligible() && verifyFeatures()
+      }, Math.min(2000, until - Date.now()))
+    },
     define: definition => host.define(definition),
     attachKit(kit) {
       mount = kit.mount

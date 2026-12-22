@@ -16,6 +16,8 @@ import { createPlaylists } from "../playlists/playlists"
 import type { Registrar } from "../registrar/ports"
 import { createUiRouter, type UiRouterPorts } from "../router/ui-playlists"
 import { createAutoAddTabRouter } from "../router/tab-auto-add"
+import type { RecoveryObservation } from "../../shared/contracts/ui-pages"
+import { popupRecovery } from "./popup-recovery"
 import { createPageStatus } from "./page-status"
 import { createToolbarBadge, type ToolbarBadge } from "./badge"
 import { composeMonitor } from "./monitor"
@@ -312,7 +314,7 @@ export function composeServices(deps: {
   }
   const stopKeeping = [owner.subscribeView(viewChanged), monitor.subscribeView(viewChanged), () => cancelFill()]
   fill()
-  // A hello starts a page load, since each site core says hello once.
+  // Only an ordinary hello starts a page load. Recovery requests skip this callback.
   // A new page load whose probe passed clears its tab's earlier breakage, but only a tab with evidence costs a write (HEALTH-12).
   async function pageLoaded(context: TabContext) {
     const journal = await monitor.diagnostics(context)
@@ -353,6 +355,7 @@ export function composeServices(deps: {
       caller.dispose()
     }
   }
+  const recovery: RecoveryObservation[] = []
   const diagnostics = createDiagnostics({
     tabs,
     tab: tabId => browserTabs.port.get(tabId),
@@ -402,6 +405,16 @@ export function composeServices(deps: {
     pages: {
       owner,
       session: { get: async key => (await native.storage.session.get(key))[key] },
+      recover: popupRecovery({
+        registrar,
+        consented: deps.consented,
+        tab: tabId => browserTabs.port.get(tabId),
+        reload: tabId => native.tabs.reload(tabId),
+        record(observation) {
+          recovery.push(observation)
+          if (recovery.length > 8) recovery.shift()
+        }
+      }),
       status: createPageStatus({
         owner,
         statuses: monitor.statusProducer,
@@ -416,7 +429,10 @@ export function composeServices(deps: {
           return device !== null && typeof device === "object" && (device as { syncOn?: unknown }).syncOn === true
         }
       }),
-      diagnostics: (_ui, check) => diagnostics.read(check),
+      async diagnostics(ui, check) {
+        const result = await diagnostics.read(check)
+        return result.kind === "diagnostics" && !ui.requester.incognito && recovery.length ? { ...result, recovery: [...recovery] } : result
+      },
       withdraw: (origin, expected) => deps.lifecycle.withdrawConsent(origin, expected),
       activate: () => activate(deps.lifecycle),
       readAccess: () => readAccess(native),

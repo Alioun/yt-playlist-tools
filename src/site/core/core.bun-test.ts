@@ -67,9 +67,9 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
   const background = network.connect({ id: extensionId })
   const tab = network.connect({ id: extensionId })
   const deadline = (ms: number, expire: () => void) => { const timer = setTimeout(expire, ms); return () => clearTimeout(timer) }
-  let current = view
+  let current = view, hellos = 0
   const hello = createRpc<TabHelloMessages<TabView>, Sender>(background, { build, deadline, contract: tabHelloMessages(isTabView) })
-  hello.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: { "tab.hello": () => current } })
+  hello.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: { "tab.hello": () => { hellos++; return current } } })
   // The background's tab.need: Registrar.ensure injects the jobs file unless the probe finds it, then confirms with the probe.
   let needs = 0, injections = 0
   const here = () => !document.dispatchEvent(new CustomEvent(pageJobsPresenceEvent, { detail: build, cancelable: true }))
@@ -104,7 +104,7 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
   const asks = createRpcCaller<TabAskMessages>(background, { build, deadline, contract: tabAskContract })
   cleanups.push(() => asks.dispose())
   return {
-    core, stack, asks, needs: () => needs, injections: () => injections, here,
+    core, stack, asks, hellos: () => hellos, needs: () => needs, injections: () => injections, here,
     async publish(next: TabView) { current = next; await push.call("bg.view", next); await settle() },
     button() {
       const found = document.querySelector("pp-overlay")?.shadowRoot?.querySelector("[data-slot=queue] button")
@@ -576,4 +576,20 @@ test("a core that replaces a retired one gets a kit of its own", async () => {
   startKit("www", {}, {}, { overlay: createOverlayKit })
   expect(pageGlobal().kit).not.toBe(kit)
   expect(pageGlobal().kit?.core).toBe(second.core)
+})
+
+test("the assembled core keeps ten focus and visibility returns local", async () => {
+  const tab = await startTab(queueView())
+  startKit("www", {}, {}, { overlay: createOverlayKit })
+  queueButtonEntry.main()
+  await settle()
+  for (let i = 0; i < 10; i++) {
+    window.dispatchEvent(new Event("focus"))
+    document.dispatchEvent(new Event("visibilitychange"))
+    window.dispatchEvent(new Event("pageshow"))
+    await settle()
+  }
+  expect(tab.core.link.confirmed).toBe(true)
+  expect(tab.hellos()).toBe(1)
+  expect(tab.needs()).toBe(0)
 })

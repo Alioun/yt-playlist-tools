@@ -42,6 +42,7 @@ function popup(records: JsonObject, respond: ScriptedResponders = {}, grants = {
     respond: {
       "ui.accountInView": () => ({ kind: "account", source: "active", tabId: 4, signedIn: true, acct: acct as never }),
       "ui.status": () => status(),
+      "ui.recover": () => ({ kind: "ready" }),
       "ui.change": payload => {
         sent.push(payload.change)
         return { kind: "feature-setting", outcome: { kind: "confirmed", change: payload.change as never, status: "changed", limitedMusic: false, conflicts: 0, menuPermission: "unchanged" } }
@@ -926,4 +927,49 @@ test("a reset another browser sent shows once, until OK (UI-POP-10 row 2, DATA-4
   popup(reset)
   await screen.findByRole("list", { name: "YouTube" }, { timeout: 5000 })
   expect(screen.queryByText("Reset from another browser")).toBeNull()
+})
+
+test("a silent tab gets Retry before the warning and Reload requires an explicit click", async () => {
+  const calls: string[] = []
+  popup(agreed, {
+    "ui.recover": payload => {
+      calls.push(payload.action)
+      return payload.action === "reload" ? { kind: "ready" } : { kind: "unverified", tabId: 4, site: "www", step: "connection" }
+    }
+  })
+  expect(await screen.findByText("Perchling couldn't verify this tab.", {}, { timeout: 2000 })).toBeTruthy()
+  expect(calls).toEqual(["check", "check"])
+  expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+  expect(await screen.findByText(/interrupt playback/)).toBeTruthy()
+  expect(calls).toEqual(["check", "check", "retry"])
+  await userEvent.click(screen.getByRole("button", { name: "Reload" }))
+  expect(calls.at(-1)).toBe("reload")
+})
+
+test("a stalled service gives reopen and reporting instructions without a reload offer", async () => {
+  for (const message of [/Close and reopen the popup/, /GitHub Issues/]) {
+    popup(agreed, {
+      "ui.recover": () => {
+        throw Error("offline")
+      }
+    })
+    expect(await screen.findByText(message)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
+    cleanup()
+  }
+})
+
+test("cancelling the reload warning leaves the tab alone", async () => {
+  const calls: string[] = []
+  popup(agreed, {
+    "ui.recover": payload => {
+      calls.push(payload.action)
+      return { kind: "unverified", tabId: 4, site: "music", step: "files" }
+    }
+  })
+  await userEvent.click(await screen.findByRole("button", { name: "Retry" }, { timeout: 2500 }))
+  await userEvent.click(await screen.findByRole("button", { name: "Cancel" }))
+  expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
+  expect(calls).toEqual(["check", "check", "retry"])
 })

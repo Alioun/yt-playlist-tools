@@ -26,6 +26,7 @@ const nothing: Dispose = () => {}
 export class Scope {
   private ended = false
   private readonly resources = new Set<Dispose>()
+  private readonly checks = new Set<() => void>()
 
   constructor(private readonly options: ScopeOptions) {}
 
@@ -60,6 +61,29 @@ export class Scope {
       throw error
     }
     return release
+  }
+
+  checkControls(): void {
+    if (!this.ended && !this.options.document.hidden) for (const check of this.checks) this.clean(check)
+  }
+
+  onReturn(check: () => void): void {
+    this.checks.add(check)
+    this.add(() => { this.checks.delete(check) })
+    const { document } = this.options
+    const win = document.defaultView
+    if (!win) return
+    let queued = false
+    const schedule = () => {
+      if (queued || document.hidden) return
+      queued = true
+      queueMicrotask(() => {
+        queued = false
+        if (!this.ended && !document.hidden) check()
+      })
+    }
+    this.on(document, "visibilitychange", schedule)
+    for (const event of ["focus", "pageshow", "popstate"] as const) this.on(win, event, schedule)
   }
 
   add(dispose: Dispose): Dispose {

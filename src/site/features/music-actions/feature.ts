@@ -268,17 +268,24 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     void show(found.target)
   }
 
+  let generation = 0
+  const inspecting = new WeakMap<Element, number>()
   async function syncHeaders() {
+    if (document.hidden) return
+    const ticket = generation
     for (const [header, entry] of headers) {
-      if (header.isConnected) continue
+      if (header.isConnected && entry.host.host.isConnected && entry.host.host.parentElement === header.querySelector("#action-buttons")) continue
       entry.host.dispose()
       headers.delete(header)
     }
     for (const header of document.querySelectorAll("ytmusic-responsive-header-renderer")) {
-      if (headers.has(header)) continue
-      const next = await offer(header, "header")
+      if (headers.has(header) || inspecting.get(header) === ticket) continue
+      inspecting.set(header, ticket)
+      const next = await offer(header, "header").finally(() => {
+        if (inspecting.get(header) === ticket) inspecting.delete(header)
+      })
       const box = header.querySelector("#action-buttons")
-      if (!next || !box || scope.disposed || headers.has(header)) continue
+      if (!next || !box || scope.disposed || document.hidden || ticket !== generation || !header.isConnected || headers.has(header)) continue
       const host = createHost(scope, document, "header", tip, (id, button) => { const entry = headers.get(header); if (entry) void press(entry.shown, host, id, button) }, context.preload)
       const menu = menuOf(box)
       if (menu) menu.before(host.host)
@@ -288,6 +295,7 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     }
   }
   function dropHeaders() {
+    generation++
     for (const entry of headers.values()) entry.host.dispose()
     headers.clear()
   }
@@ -356,7 +364,11 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     if (progress.state === "busy") setState(key, action, "busy")
     else { settle(key, action, { kind: progress.state, text: null }, shown); void reread(shown) }
   }))
-  view.subscribe(() => {
+  let applied: string | undefined
+  view.subscribe(next => {
+    const signature = JSON.stringify([next.features, statusOf(next, "music-actions"), next.signedIn, quickSave()])
+    if (applied === signature) return
+    applied = signature
     tip.hide()
     names = null
     if (hoverRequest) void show(hoverRequest.target, true)
@@ -365,7 +377,8 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
   scope.on(document, "pointerover", pointed, { capture: true, passive: true })
   scope.on(document, "focusin", pointed, true)
   scope.on(document, "pointerout", event => { if (event.relatedTarget === null) hideSoon() }, true)
-  scope.on(document, "visibilitychange", () => syncBar())
+  scope.onReturn(() => { void syncHeaders(); syncBar() })
+  scope.on(document, "visibilitychange", () => { if (document.hidden) syncBar() })
   // A narrow window hides the like through YouTube Music's styles, which no attribute shows, so a resize looks again.
   let resized: Dispose = () => {}
   const win = document.defaultView

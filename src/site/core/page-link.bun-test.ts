@@ -542,3 +542,26 @@ test("a need before hello, from another build, or with no background to ask load
   await flush()
   expect(page.loaded).toEqual([false])
 })
+
+test("a missed page hello can reconnect without retiring the current build again", async () => {
+  let available = false
+  const h = setup({ pageSnapshot: () => available ? snapshot() : undefined as never })
+  h.clock.advance(2000)
+  expect((await h.link.hello).ok).toBe(false)
+  available = true
+  const answers = await Promise.all([h.link.reconnect(), h.link.reconnect()])
+  expect(answers.every(answer => answer.ok)).toBe(true)
+  expect(h.messages("hello")).toHaveLength(2)
+  expect(h.link.state.kind).toBe("ready")
+})
+
+test("a return that detects a different account stays disarmed through later returns", async () => {
+  let identity: string | null = rawIdentity
+  const h = setup({ pageSnapshot: () => snapshot(identity) })
+  expect((await h.link.hello).ok).toBe(true)
+  identity = null
+  expect(await h.link.reconnect()).toEqual({ ok: false, reason: "accountChanged" })
+  identity = rawIdentity
+  expect((await h.link.reconnect()).ok).toBe(false)
+  expect(h.link.state.kind).toBe("accountChanged")
+})

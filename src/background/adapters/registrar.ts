@@ -114,7 +114,7 @@ export function browserRegistrarPorts(bindings: BrowserRegistrarBindings): Regis
       },
       async executeScript(injection) {
         const result = await browser.scripting.executeScript({
-          target: { tabId: injection.tabId, frameIds: [0] },
+          target: injection.nativeDocument ? { tabId: injection.tabId, documentIds: [injection.documentId] } : { tabId: injection.tabId, frameIds: [0] },
           world: injection.world,
           files: [injection.file]
         })

@@ -43,10 +43,13 @@ function omitAbsentKeys() {
 }
 function nativeRegistration(granted: readonly string[]) {
   omitAbsentKeys()
-  let scripts: Script[] = []
+  let scripts: Script[] = [],
+    reads = 0,
+    probes = 0
   Object.assign(fakeBrowser, {
     scripting: {
       async getRegisteredContentScripts() {
+        reads++
         return structuredClone(scripts)
       },
       async registerContentScripts(added: Script[]) {
@@ -59,6 +62,7 @@ function nativeRegistration(granted: readonly string[]) {
         scripts = scripts.filter(script => !ids.includes(script.id))
       },
       async executeScript() {
+        probes++
         return []
       }
     },
@@ -72,7 +76,7 @@ function nativeRegistration(granted: readonly string[]) {
       onRemoved: fakeEvent()
     }
   })
-  return { scripts: () => scripts }
+  return { scripts: () => scripts, reads: () => reads, probes: () => probes }
 }
 async function eventually(check: () => boolean | Promise<boolean>) {
   for (let turn = 0; turn < 400; turn++) {
@@ -110,7 +114,9 @@ test("a fresh install marks the empty store current, opens first run once, and r
 test("after consent, the queue button and card menu files are registered on youtube.com in registry order", async () => {
   await fakeBrowser.storage.local.set(agreedWith({ queueButton: { on: true, feedback: true, corner: "top-left" }, cardMenu: { on: true, keepLinkMenu: false } }))
   const native = nativeRegistration(["https://www.youtube.com/*"])
-  start()
+  await start().ready
+  expect([native.reads(), native.probes()]).toEqual([0, 0])
+  await fakeBrowser.runtime.onStartup.trigger()
   await eventually(() => native.scripts().length === 2)
   expect(native.scripts().map(({ id, matches, js, world, runAt }) => ({ id, matches, js, world, runAt }))).toEqual([
     { id: "pp-www-page", matches: ["https://www.youtube.com/*"], js: ["page-www.js"], world: "MAIN", runAt: "document_start" },

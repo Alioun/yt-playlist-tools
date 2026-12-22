@@ -98,8 +98,16 @@ export type UiCheck = {
   readonly jobs: readonly { readonly job: CheckRead; readonly ok: boolean; readonly otherTab?: true }[]
   readonly skipped?: readonly SkippedRead[]
 }
+export type RecoveryStep = "registration" | "files" | "connection" | "unknown"
+export type RecoveryObservation = { readonly site: Site; readonly outcome: RecoveryStep | "ready" }
 export type UiDiagnostics =
-  | { readonly kind: "diagnostics"; readonly checks: readonly UiCheck[]; readonly signals: readonly UiSignal[]; readonly tabs: { readonly www: boolean; readonly music: boolean } }
+  | {
+      readonly kind: "diagnostics"
+      readonly recovery?: readonly RecoveryObservation[]
+      readonly checks: readonly UiCheck[]
+      readonly signals: readonly UiSignal[]
+      readonly tabs: { readonly www: boolean; readonly music: boolean }
+    }
   | { readonly kind: "refused"; readonly reason: "consent" | "no-tab" }
   | UiUnavailable
 
@@ -144,7 +152,13 @@ export type NoteAgreeChange = {
   readonly percentage: NotePercentage
 }
 
+export type RecoveryTarget = { readonly site: Site; readonly tabId: number }
+export type RecoveryResult = { readonly kind: "ready" } | (RecoveryTarget & { readonly kind: "unverified"; readonly step: RecoveryStep }) | UiUnavailable
 export type PageMessages = {
+  readonly "ui.recover": {
+    readonly payload: WindowClaim & { readonly until: number } & ({ readonly action: "check" } | (RecoveryTarget & { readonly action: "check" | "retry" | "reload" }))
+    readonly result: RecoveryResult
+  }
   readonly "ui.status": { readonly payload: WindowClaim; readonly result: UiStatus }
   readonly "ui.pause": { readonly payload: WindowClaim & { readonly paused: boolean }; readonly result: UiPauseAnswer }
   readonly "ui.recentAdds": { readonly payload: WindowClaim & { readonly acct: AccountKey }; readonly result: UiRecentAdds }
@@ -289,7 +303,11 @@ export function isUiDiagnostics(value: unknown): value is UiDiagnostics {
   return (
     isUiUnavailable(value) ||
     objectShape(value, { kind: v => v === "refused", reason: oneOf("consent", "no-tab") }) ||
-    objectShape(value, { kind: v => v === "diagnostics", checks: list(isUiCheck, 2), signals: list(isUiSignal), tabs: v => objectShape(v, { www: bool, music: bool }) })
+    objectShape(
+      value,
+      { kind: v => v === "diagnostics", checks: list(isUiCheck, 2), signals: list(isUiSignal), tabs: v => objectShape(v, { www: bool, music: bool }) },
+      { recovery: list(v => objectShape(v, { site: isSite, outcome: oneOf("ready", "registration", "files", "connection", "unknown") }), 8) }
+    )
   )
 }
 export function isDeviceSettingAnswer(value: unknown): value is DeviceSettingAnswer {
@@ -314,6 +332,16 @@ function isNoteAgreeChange(value: unknown): value is NoteAgreeChange {
   })
 }
 export const pageContract: RpcContract<PageMessages> = {
+  "ui.recover": {
+    payload: (v): v is PageMessages["ui.recover"]["payload"] =>
+      objectShape(v, { action: oneOf("check"), until: natural }, windowClaim) ||
+      objectShape(v, { action: oneOf("check", "retry", "reload"), until: natural, site: isSite, tabId: natural }, windowClaim),
+    result: (v): v is RecoveryResult =>
+      isUiUnavailable(v) ||
+      objectShape(v, { kind: oneOf("ready") }) ||
+      objectShape(v, { kind: oneOf("unverified"), site: isSite, tabId: natural, step: oneOf("registration", "files", "connection", "unknown") }),
+    timeoutMs: 2250
+  },
   "ui.status": { payload: (v): v is PageMessages["ui.status"]["payload"] => objectShape(v, {}, windowClaim), result: isUiStatus, timeoutMs: 8_000 },
   "ui.pause": {
     payload: (v): v is PageMessages["ui.pause"]["payload"] => objectShape(v, { paused: bool }, windowClaim),

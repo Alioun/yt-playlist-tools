@@ -282,7 +282,7 @@ test("a playback that can't be measured warns once per browser session and adds 
   expect(h.adds).toEqual([])
 })
 
-test("a session skip keeps counting, and removing it adds at once from the progress so far", async () => {
+test("a session skip keeps counting, and removing it waits for playback to continue", async () => {
   const h = world(wwwView({ skip: "all" }))
   h.navigate(first)
   await h.play(0, 70)
@@ -290,10 +290,12 @@ test("a session skip keeps counting, and removing it adds at once from the progr
   expect(h.states.at(-1)).toEqual({ kind: "skipped" })
   h.publish(wwwView())
   await settle()
+  expect(h.adds).toHaveLength(0)
+  await h.play(71, 72)
   expect(h.adds.map(add => add.via === "auto-add" ? add.playlists : [])).toEqual([[music]])
 })
 
-test("each playlist fires at its own goal, and lowering a goal below the progress adds at once", async () => {
+test("each playlist fires at its own goal, and lowering a goal waits for a new playback sample", async () => {
   const h = world(wwwView({ playlists: [{ pl: music, takes: "videos", pct: 20 }, { pl: talks, takes: "both", pct: 90 }] }))
   h.navigate(first)
   await h.play(0, 30)
@@ -301,6 +303,8 @@ test("each playlist fires at its own goal, and lowering a goal below the progres
   expect(h.states.at(-1)).toEqual({ kind: "partly", added: [music], pending: [talks], goal: 90 })
   h.publish(wwwView({ playlists: [{ pl: music, takes: "videos", pct: 20 }, { pl: talks, takes: "both", pct: 25 }] }))
   await settle()
+  expect(h.adds).toHaveLength(1)
+  await h.play(31, 32)
   expect(h.adds.map(add => add.via === "auto-add" ? add.playlists : [])).toEqual([[music], [talks]])
 })
 
@@ -335,4 +339,17 @@ test("checkpoints: a pause saves at most once a minute, plain playback every 5 m
   expect(h.saves[1]?.progress.parts[0]?.[1]).toBeGreaterThanOrEqual(SAVE_WHILE_PLAYING_MS / 1000)
   h.navigate(second)
   expect(h.saves).toHaveLength(3)
+})
+
+test("restoring completed progress and receiving settings wait for actual playback", async () => {
+  const h = world(wwwView(), { stored: { len: 100, parts: [[0, 55]] } })
+  h.navigate(first)
+  h.reading(55, { playing: false })
+  await settle()
+  h.publish(wwwView())
+  h.reading(55, { playing: false })
+  await settle()
+  expect(h.adds).toEqual([])
+  await h.play(55, 58)
+  expect(h.adds).toHaveLength(1)
 })

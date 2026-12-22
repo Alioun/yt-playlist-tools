@@ -18,6 +18,7 @@ export type PageGlobal = {
   popoverWaiters?: Set<(popovers: Popovers) => void>
   loaded: Map<string, BuildId>
   documentId?: string
+  recovery?: boolean
 }
 
 export function pageGlobal(): PageGlobal {

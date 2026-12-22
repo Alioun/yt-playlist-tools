@@ -23,6 +23,10 @@
   const stateLabels = { working: "diag_working", "partly-working": "diag_partly", "not-working": "diag_notWorking" } as const
   const label = (state: RowState) => i18n.message(state.kind === "held" ? heldMessage[state.held] : state.kind === "no-tab" ? "diag_noTab" : stateLabels[state.health.state])
   const broken = (state: RowState) => state.kind === "health" && state.health.state !== "working"
+  const recoveryLabels = {
+    registration: "diag_recoveryRegistration", files: "diag_recoveryFiles", connection: "diag_recoveryConnection",
+    unknown: "pop_unverified", ready: "diag_recoveryReady"
+  } as const
   const checkedKeys = {
     www: { one: "diag_checked_www_one", other: "diag_checked_www_other" },
     music: { one: "diag_checked_music_one", other: "diag_checked_music_other" }
@@ -89,6 +93,16 @@
         </li>
       {/each}
     </ul>
+    {#if evidence?.recovery?.length}
+      <details class="mt-3 border-t pt-3 text-[13.5px]">
+        <summary>{i18n.message("diag_recovery")}</summary>
+        <ol class="text-muted-foreground mt-2 list-decimal ps-5">
+          {#each evidence.recovery as row, index (index)}
+            <li>{i18n.message(row.site === "www" ? "site_www" : "site_music")} · {i18n.message(recoveryLabels[row.outcome])}</li>
+          {/each}
+        </ol>
+      </details>
+    {/if}
     {#each untabbed as site (site)}
       <p class="text-muted-foreground mt-2 text-[12.5px]">{i18n.message(site === "www" ? "diag_noTabLine_www" : "diag_noTabLine_music")}</p>
     {/each}

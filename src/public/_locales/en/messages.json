@@ -5274,6 +5274,45 @@
   "health_partly_other": {
     "message": "Partly working, because part of it can't run right now."
   },
+  "diag_recovery": {
+    "message": "Recent popup checks on this device"
+  },
+  "diag_recoveryReady": {
+    "message": "No problem found after the check."
+  },
+  "diag_recoveryRegistration": {
+    "message": "Couldn't verify script registration."
+  },
+  "diag_recoveryFiles": {
+    "message": "Couldn't verify the files in this tab."
+  },
+  "diag_recoveryConnection": {
+    "message": "Couldn't verify the controls in this tab."
+  },
+  "pop_serviceMissing": {
+    "message": "Perchling's background service didn't answer. Close and reopen the popup."
+  },
+  "pop_serviceReport": {
+    "message": "The background service still isn't answering. Report the problem on Perchling's GitHub Issues page. Include your browser and operating system versions."
+  },
+  "pop_unverified": {
+    "message": "Perchling couldn't verify this tab."
+  },
+  "pop_filesConfirmed": {
+    "message": "Perchling's files loaded, but the controls didn't respond."
+  },
+  "pop_registrationConfirmed": {
+    "message": "The browser confirmed this site's script registrations."
+  },
+  "pop_retry": {
+    "message": "Retry"
+  },
+  "pop_reloadWarning": {
+    "message": "Reloading this tab may interrupt playback or lose unsaved work."
+  },
+  "site_waitForSettings": {
+    "message": "Perchling is checking your settings. Try again in a moment."
+  },
   "pop_recentAdds": {
     "message": "Recent adds"
   },

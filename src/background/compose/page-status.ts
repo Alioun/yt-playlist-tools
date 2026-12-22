@@ -113,6 +113,10 @@ export function createPageStatus(deps: {
     }
     const activeRecord = ui.requester.activeTabId === null ? undefined : registry.get(ui.requester.activeTabId)
     const [active] = activeRecord && ui.requester.activeTabId !== null ? await open(ui.requester.activeTabId, activeRecord) : []
+    if (ui.ui.page === "popup" && !active && ui.requester.activeTabId !== null) {
+      const current = await deps.tab(ui.requester.activeTabId)
+      if (current.kind === "tab" && current.tab.site) return { tab: { kind: "other" }, health: [] }
+    }
     const tab: UiTabFacts = !active
       ? { kind: "other" }
       : active.record.signedIn

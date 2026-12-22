@@ -455,3 +455,20 @@ test("service disposal during native acquisition cannot restore its listener", (
   expect(first.resourceCount).toBe(0)
   expect(second.resourceCount).toBe(0)
 })
+
+test("a press while settings are unconfirmed is explained and never replayed", () => {
+  let confirmed = false, notices = 0, calls = 0
+  const keys = new Keys({
+    document, onError() {},
+    blockers: { menuOpen: () => false, dialogOpen: () => false, extensionPopoverOpen: () => false },
+    allow() { if (!confirmed) notices++; return confirmed }
+  })
+  const scope = owner()
+  cleanups.push(() => { keys.dispose(); scope.dispose() })
+  keys.register(scope, { target: { kind: "picker" }, run() { calls++ } }, enabled)
+  expect(press().defaultPrevented).toBe(true)
+  confirmed = true
+  expect([calls, notices]).toEqual([0, 1])
+  press()
+  expect([calls, notices]).toEqual([1, 1])
+})

@@ -301,7 +301,7 @@ export function createTabs(ports: TabsPorts): Tabs {
       const native = await ports.native.get(tabId)
       if (signal.aborted || guard()) return guard() ?? { kind: "unavailable" }
       if (native.kind !== "tab" || native.tab.site !== hello.site) return { kind: "guard", reason: "site" }
-      const registry = await remember(native.tab, hello, captured, hello)
+      const registry = await remember(native.tab, hello, captured, hello.recovery ? undefined : hello)
       if (signal.aborted || guard()) return guard() ?? { kind: "unavailable" }
       if (registry.kind !== "committed" && registry.kind !== "remembered") return { kind: "session", result: registry }
       const projected = await producer.produce({ tab: { ...native.tab, site: hello.site }, info: hello })

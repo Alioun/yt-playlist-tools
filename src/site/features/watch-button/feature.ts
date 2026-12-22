@@ -198,6 +198,7 @@ function start(context: FeatureContext<"www", WatchButtonServices>): void {
     const current = options(view.read())
     if (!current || !(onWatch || onShorts && current.shorts) || document.fullscreenElement) { host.remove(); return true }
     host.setAttribute("kind", onShorts ? "shorts" : "row")
+    if (document.hidden) return false
     const target = document.querySelector(onShorts ? shortsColumn : row)
     if (!target) return false
     if (!current.working) {
@@ -211,7 +212,10 @@ function start(context: FeatureContext<"www", WatchButtonServices>): void {
       else target.append(host)
       watchRow()
       // YouTube re-renders the row; one childList observer on it puts the button back (UI-YT-16).
-      watchRow = scope.observe(target, { childList: true }, () => { if ((onWatch || onShorts) && !host.isConnected) place() })
+      const replace = () => { if ((onWatch || onShorts) && !host.isConnected) place() }
+      const stopRow = scope.observe(target, { childList: true }, replace)
+      const stopParent = target.parentElement && scope.observe(target.parentElement, { childList: true }, replace)
+      watchRow = () => { stopRow(); stopParent?.() }
     }
     render()
     if (!onShorts) relayout()
@@ -264,6 +268,7 @@ function start(context: FeatureContext<"www", WatchButtonServices>): void {
   scope.add(() => { stopNav(); watchRow(); for (const cancel of retries) cancel() })
   view.subscribe(() => { if (onWatch || onShorts) place() })
   scope.add(context.thisVideo.subscribe(() => { if (host.isConnected) render() }))
+  scope.onReturn(() => { if (!host.isConnected && (onWatch || onShorts)) place() })
   scope.on(document, "fullscreenchange", () => { if (onWatch || onShorts) place() })
   scope.on(button, "pointerenter", () => { void context.popovers() }, { once: true })
   scope.on(button, "click", () => { void open() })

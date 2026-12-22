@@ -167,6 +167,8 @@ describe("browser Registrar adapter", () => {
     const injection = { tabId: 1, site: "www", build: fixtureBuild, documentId: "document-1", world: "MAIN", file: "page-www.js" } as const
     await f.ports.scripting.executeScript(injection)
     expect(f.calls).toEqual([{ operation: "execute", details: { target: { tabId: 1, frameIds: [0] }, world: "MAIN", files: ["page-www.js"] } }])
+    await f.ports.scripting.executeScript({ ...injection, nativeDocument: true })
+    expect(f.calls.at(-1)).toMatchObject({ details: { target: { tabId: 1, documentIds: ["document-1"] } } })
     f.results([])
     await expect(f.ports.scripting.executeScript(injection)).rejects.toThrow("unconfirmed")
     f.results([{ frameId: 0, documentId: "other-document" }])

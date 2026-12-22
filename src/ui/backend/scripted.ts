@@ -41,6 +41,7 @@ export function createScriptedBackend(options: ScriptedBackendOptions) {
       "ui.playlists": payload => take("ui.playlists", payload),
       "ui.create": payload => take("ui.create", payload),
       "ui.resolveChannel": payload => take("ui.resolveChannel", payload),
+      "ui.recover": payload => (options.respond?.["ui.recover"] || answers.some(answer => answer.kind === "ui.recover") ? take("ui.recover", payload) : { kind: "ready" }),
       "ui.status": payload => take("ui.status", payload),
       "ui.pause": payload => take("ui.pause", payload),
       "ui.recentAdds": payload => take("ui.recentAdds", payload),

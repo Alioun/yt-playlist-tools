@@ -4,7 +4,7 @@ import { pageJobsPresenceEvent, pagePresenceEvent } from "../../shared/rpc/page-
 import type { ProbePort } from "../registrar/ports"
 
 type Injection<Args extends unknown[], Result> = {
-  readonly target: { readonly tabId: number; readonly frameIds: number[] }
+  readonly target: { readonly tabId: number; readonly frameIds: number[] } | { readonly tabId: number; readonly documentIds: string[] }
   readonly world: "ISOLATED" | "MAIN"
   readonly func: (...args: Args) => Result
   readonly args?: Args
@@ -17,10 +17,20 @@ export type ProbeBrowser = {
 
 // Our isolated world records bundle names as keys; only the builds need parsing.
 function isolatedInventory(): { documentId: string; loaded: [string, unknown][] } {
-  const scope = globalThis as { __pp?: { loaded?: unknown; documentId?: string } }
+  const scope = globalThis as { __pp?: { loaded?: unknown; documentId?: string; recovery?: boolean; core?: { disposed?: boolean } } }
   scope.__pp ??= {}
   scope.__pp.documentId ??= crypto.randomUUID()
-  return { documentId: scope.__pp.documentId, loaded: scope.__pp.loaded instanceof Map ? [...scope.__pp.loaded] : [] }
+  const state = scope.__pp
+  if (state.loaded !== undefined && !(state.loaded instanceof Map)) throw Error("Invalid inventory")
+  if (state.loaded === undefined || state.core?.disposed === true) state.recovery = true
+  return { documentId: scope.__pp.documentId, loaded: state.core?.disposed === true || !state.loaded ? [] : [...state.loaded] }
+}
+function recoverCore(build: string, site: string, until: number, expected: string | null): Promise<boolean> | false {
+  const { core, documentId } =
+    (globalThis as unknown as { __pp?: { documentId?: string; core?: { build: string; site: string; disposed: boolean; recover?(until: number): Promise<boolean> } } }).__pp ?? {}
+  if (expected !== null && documentId !== expected) return false
+  if (Date.now() >= until || !core || core.disposed || core.site !== site || core.build !== build || document.hidden) return false
+  return core.recover?.(until) ?? false
 }
 function mainWorldPresent(events: string[], build: string): boolean[] {
   return events.map(event => !document.dispatchEvent(new CustomEvent(event, { detail: build, cancelable: true })))
@@ -36,19 +46,40 @@ const fileOf = (name: string) => `${name}.js`
  */
 export function nativeRegistrarProbe(browser: ProbeBrowser): ProbePort {
   return {
+    async recover({ tabId, build, site, documentId, nativeDocument, until }) {
+      const [answer] = await browser.scripting.executeScript({
+        target: nativeDocument ? { tabId, documentIds: [documentId] } : { tabId, frameIds: [0] },
+        world: "ISOLATED",
+        func: recoverCore,
+        args: [build, site, until, nativeDocument ? null : documentId]
+      })
+      return answer?.frameId === 0 && answer.result === true && (answer.documentId === undefined || answer.documentId === documentId)
+    },
     async inspect({ tabId, site, build }) {
       try {
         const [isolated] = await browser.scripting.executeScript({ target: { tabId, frameIds: [0] }, world: "ISOLATED", func: isolatedInventory })
         const [main] = await browser.scripting.executeScript({ target: { tabId, frameIds: [0] }, world: "MAIN", func: mainWorldPresent, args: [[pagePresenceEvent, pageJobsPresenceEvent], build] })
         const inventory: unknown = isolated?.result
-        if (!isolated || !main || inventory === null || typeof inventory !== "object") return { kind: "unavailable", reason: "not-observed" }
+        if (
+          isolated?.frameId !== 0 ||
+          main?.frameId !== 0 ||
+          (isolated.documentId !== main.documentId && main.documentId !== undefined) ||
+          inventory === null ||
+          typeof inventory !== "object" ||
+          !Array.isArray(main.result) ||
+          main.result.length !== 2 ||
+          !main.result.every(value => typeof value === "boolean")
+        )
+          return { kind: "unavailable", reason: "not-observed" }
         const { documentId, loaded } = inventory as ReturnType<typeof isolatedInventory>
+        if (!documentId || !Array.isArray(loaded) || !loaded.every(entry => Array.isArray(entry) && typeof entry[0] === "string" && isBuildId(entry[1])))
+          return { kind: "unavailable", reason: "not-observed" }
         const nativeDocument = "documentId" in isolated && typeof isolated.documentId === "string" ? isolated.documentId : documentId
         const files = loaded.flatMap(([file, fileBuild]) => (isBuildId(fileBuild) ? [{ file: fileOf(file), build: fileBuild }] : []))
         const [page, jobs] = Array.isArray(main.result) ? main.result : []
         if (page === true) files.push({ file: fileOf(siteBundles[site].page), build })
         if (jobs === true) files.push({ file: fileOf(siteBundles[site].jobs), build })
-        return { kind: "observed", documentId: nativeDocument, loaded: files }
+        return { kind: "observed", documentId: nativeDocument, ...(isolated.documentId ? { nativeDocument: true } : {}), loaded: files }
       } catch {
         return { kind: "unavailable", reason: "inaccessible" }
       }

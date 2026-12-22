@@ -488,3 +488,27 @@ test("a removed row's failed reread leaves the next hover request alone", async 
   await f.hover(next, songRow, "responsive-row")
   expect(buttons(next).map(item => item.label)).toContain("Play next: Get Lucky")
 })
+
+test("a restored Music header gets one working set after replacement of the actions container", async () => {
+  const header = document.createElement("ytmusic-responsive-header-renderer")
+  const old = document.createElement("div")
+  old.id = "action-buttons"
+  header.append(old)
+  document.body.append(header)
+  const f = setup()
+  f.info.set(header, album)
+  f.timers.advance(4_000)
+  await settle()
+  expect(buttons(old)).toHaveLength(2)
+  const next = document.createElement("div")
+  next.id = old.id
+  old.replaceWith(next)
+  window.dispatchEvent(new Event("pageshow"))
+  window.dispatchEvent(new Event("focus"))
+  await settle()
+  expect(buttons(next)).toHaveLength(2)
+  expect(f.acts).toHaveLength(0)
+  button("Add to queue: Random Access Memories", next).click()
+  await settle()
+  expect(f.acts).toHaveLength(1)
+})

@@ -14,8 +14,9 @@ export function startNativeCore<S extends Site>(site: S, build: BuildId, vocabul
   const global = pageGlobal()
   const existing = global.core
   if (existing && !existing.disposed && existing.build === build) return
+  if (existing?.disposed) global.loaded.clear()
   const core: unknown = startSiteCore<S, unknown>({
-    site, build, vocabulary, items, document,
+    site, build, vocabulary, items, document, recovery: global.recovery, privateTab: browser.extension?.inIncognitoContext === true,
     channel: createDomPageChannel(document),
     runtime: nativeExtLinkRuntime(browser.runtime),
     i18n: createSiteI18n(browser.i18n)

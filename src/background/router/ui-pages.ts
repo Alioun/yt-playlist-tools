@@ -123,6 +123,7 @@ export type PageReceiverPorts = {
   readonly version: () => string
   /** Raw `storage.session` reads, for the recent adds the session planner keeps but doesn't decode. */
   readonly session: { get(key: "recentAdds"): Promise<unknown> }
+  readonly recover?: (ui: UiRequester, request: PageMessages["ui.recover"]["payload"]) => Promise<PageMessages["ui.recover"]["result"]>
   readonly status: PageStatusSource
   /** The Monitor's session evidence for Diagnostics, and Check now (HEALTH-22, HEALTH-23). Without it the route answers unavailable. */
   readonly diagnostics?: (ui: UiRequester, check: boolean) => Promise<UiDiagnostics>
@@ -198,6 +199,12 @@ export function createPageReceiver(ports: PageReceiverPorts): RpcHandlers<PageMe
     return ports.owner.changeSession({ revision: read.revision, now: ports.now(), edits: [edit] })
   }
   return {
+    async "ui.recover"(payload, context) {
+      if (!ports.recover || context.ui.ui.page !== "popup") return unavailable("operation")
+      const current = await context.current()
+      if (!current || current.requester.activeTabId !== context.ui.requester.activeTabId) return unavailable("operation")
+      return ports.recover(current, payload)
+    },
     async "ui.status"(_payload, context) {
       const [read, facts] = await Promise.all([ports.owner.readSession(), ports.status(context.ui)])
       if (read.kind !== "memory" || !facts) return unavailable("owner")
