@@ -244,7 +244,7 @@ export function browser(gather: Record<string, unknown>) {
   let popupOpen = true
   let removing: ((ids: number[]) => Promise<void>) | null = null
   const granted = ["https://www.youtube.com/*"]
-  function worker() {
+  function worker(mountQueues?: Parameters<typeof boot>[3]) {
     const onMessage = event<Listener>()
     const onRemoved = event<(tabId: number) => void>()
     const native = {
@@ -331,7 +331,7 @@ export function browser(gather: Record<string, unknown>) {
         }
       }
     } as unknown as NativeBrowser
-    const background = boot(native, platform)
+    const background = boot(native, platform, undefined, mountQueues)
     function send(message: unknown, sender: Sender): Promise<unknown> {
       return new Promise(resolve => {
         let claimed = false

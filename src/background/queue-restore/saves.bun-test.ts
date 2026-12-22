@@ -153,3 +153,14 @@ test("forget, finish and disable drain pending writes and retire old observers",
     }
   }
 })
+test("combines overlapping playback events and forgets the queue across worker wakes", async () => {
+  const w = setup()
+  await w.book.enable()
+  const q = (await w.book.track(context, first))!
+  const before = w.writes()
+  await Promise.all([10, 20, 30].map(seconds => q.capture({ kind: "view", copy: { ...watched.copy, current: { index: 2, seconds } } })))
+  expect(w.writes() - before).toBe(1)
+  expect(await w.book.list(context)).toMatchObject([{ copy: watched.copy }])
+  await q.close("forget")
+  expect(await w.create().track(context, first)).toBeUndefined()
+})

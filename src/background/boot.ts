@@ -10,6 +10,7 @@ import { composeHeldRoutes, composeServices, type Services } from "./compose/ser
 import { composeStore } from "./compose/store"
 import type { StoreLifecycle } from "./store/store-lifecycle"
 import type { Platform } from "../shared/platform"
+import type { QueueMount } from "./queue-restore/compose"
 import type { SiteDiagnostics } from "./monitor/ports"
 import { tearDownOpenTabs } from "./tabs/teardown"
 
@@ -18,9 +19,9 @@ import { tearDownOpenTabs } from "./tabs/teardown"
  * turn: the gated message listener, `runtime.onInstalled`, and the Registrar's permission and start-up
  * listeners. Everything that needs the store waits for its readiness, and the gate holds messages until then.
  */
-export type Background = { readonly lifecycle: StoreLifecycle; readonly ready: Promise<void>; dispose(): Promise<void> }
+export type Background = { readonly queues?: ReturnType<QueueMount>; readonly lifecycle: StoreLifecycle; readonly ready: Promise<void>; dispose(): Promise<void> }
 
-export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiagnostics): Background {
+export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiagnostics, mountQueues?: QueueMount): Background {
   const gate = createRuntimeGate(native.runtime)
   // A page's hello waits behind the gate while the store's IndexedDB opens, which took 0.8 to 4.4 s after a wake in
   // Firefox. Its last view answers from session storage in the meantime, so the page's features start at once.
@@ -62,6 +63,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
     noteChecked = false
     checkNote()
     void ready.then(() => services?.gather.woke("startup"))
+    if (queues) void ready.then(() => queues.ready).then(() => queues.startup())
   })
   let services: Services | undefined
   // While consent is held only the UI routes run, on the held owner, and every feature service stays stopped (R167).
@@ -73,6 +75,10 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       scripting: current.scripting,
       tabs: { dispose: () => services?.tabs.dispose() },
       async drainInvokedWork() {
+        if (queues) {
+          queues.stop()
+          await queues.drain()
+        }
         await services?.actions.flow.quiesce()
         return "drained"
       },
@@ -94,6 +100,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
     const snapshot = owner.port.current()
     return snapshot.kind === "ok" && snapshot.consent && snapshot.schemaOk
   }
+  const queues = mountQueues?.(native, platform, () => lifecycle.state().kind === "active" && consented())
   let stopOwner = () => {}
   // Clear all, withdrawal and activation replace the owner, so once one settles the routes move to the owner that follows it.
   const routed: StoreLifecycle = {
@@ -105,6 +112,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
     },
     async withdrawConsent(origin, expected) {
       const result = await lifecycle.withdrawConsent(origin, expected)
+      if (queues && result.kind === "withdrawn") await queues.drain()
       rebind()
       return result
     },
@@ -131,7 +139,13 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
     const refresh = () => {
       void owner.refresh()
     }
-    const stops = [state.owner.subscribeView(refresh), state.owner.subscribe(refresh)]
+    const stops = [
+      state.owner.subscribeView(event => {
+        if (event.kind === "account-removed") void queues?.removeAccount(event.acct).catch(() => queues.stop())
+        refresh()
+      }),
+      state.owner.subscribe(refresh)
+    ]
     stopOwner = () => {
       for (const stop of stops.splice(0)) stop()
     }
@@ -144,6 +158,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       registrar: current.registrar,
       consented,
       menuClicksHeard,
+      queueTabReady: queues?.nativeReady,
       lastViews,
       sites,
       lifecycle: routed
@@ -157,7 +172,8 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
     if (lifecycle.state().kind === "active") void lifecycle.owner()?.startSync()
   }
   // Every lifecycle event means the owner the routes and services use is gone.
-  lifecycle.subscribe(() => {
+  lifecycle.subscribe(event => {
+    if (event.kind === "consent-withdrawn") void queues?.disable().catch(() => queues.stop())
     void lastViews.forget()
     stopOwner()
     services?.dispose()
@@ -177,9 +193,11 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       checkNote()
     })
   return {
+    ...(queues ? { queues } : {}),
     lifecycle,
     ready,
     async dispose() {
+      if (queues) await queues.dispose()
       unbindLastView()
       stopOwner()
       services?.dispose()

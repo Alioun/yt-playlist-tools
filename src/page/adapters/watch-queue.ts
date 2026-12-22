@@ -18,15 +18,16 @@ export function watchQueue(options: {
   function save(kind: QueueChange["kind"]) {
     if (!options.active() || video.seeking || (kind === "position" && !last)) return
     const copy = readQueueCopy({ panel: () => queue.panel(), player: options.player }, options.listId) ?? null
-    if (!options.active() || (last && sameCopy(last.copy, copy) && (last.kind === kind || kind === "position"))) return
-    if (kind === "view" && copy?.current === null) return
+    if (!options.active()) return
     checkpoint = video.currentTime
+    if (last && sameCopy(last.copy, copy) && (last.kind === kind || kind === "position")) return
+    if (kind === "view" && copy?.current === null) return
     last = { kind, copy }
     options.send(last)
   }
   function progress() {
     if (video.paused || video.ended || video.seeking) return
-    if (checkpoint === undefined || video.currentTime < checkpoint || video.currentTime - checkpoint >= 10) save("view")
+    if (last?.kind !== "view" || checkpoint === undefined || video.currentTime < checkpoint || video.currentTime - checkpoint >= 10) save("view")
   }
   const position = () => save("position")
   const stop = queue.onPanel(position)

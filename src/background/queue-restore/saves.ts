@@ -82,12 +82,13 @@ export function createQueueSaves(ports: QueueStorage) {
     )
     return next
   }
+  const fresh = (q: SavedQueue) => ports.now() - latest(q) < week
   const write = (book: Book) => local.set({ [key]: book })
   async function read(): Promise<Book | undefined> {
     const raw = (await local.get(key))[key]
-    if (raw === undefined) return
+    if (raw === undefined || raw === null) return
     if (!isBook(raw)) throw Error("Invalid queue save")
-    const queues = raw.queues.filter(q => ports.now() - latest(q) < week && (raw.signedOut || q.acct !== "signed-out"))
+    const queues = raw.queues.filter(q => fresh(q) && (raw.signedOut || q.acct !== "signed-out"))
     if (queues.length !== raw.queues.length) await write({ ...raw, queues })
     return { ...raw, queues }
   }
@@ -124,16 +125,16 @@ export function createQueueSaves(ports: QueueStorage) {
       const book = await read()
       if (!book) return
       const q = book.queues.find(q => q.ref === ref && sameScope(scope, q))
+      if (!q && reason !== "forget") return
+      if (q && reason === "uncertain") {
+        if (q.status === "current") q.status = "manual"
+        q.revision++
+      } else if (q) book.queues.splice(book.queues.indexOf(q), 1)
+      if (q) await write(book)
       if (reason === "forget") {
         const refs = await forgotten()
         if (!refs.includes(ref)) await session.set({ [suppressed]: [...refs, ref] })
       }
-      if (!q) return
-      if (reason === "uncertain") {
-        if (q.status === "current") q.status = "manual"
-        q.revision++
-      } else book.queues.splice(book.queues.indexOf(q), 1)
-      await write(book)
     })
   }
   function track(context: QueueContext, ref: string, resume = false) {
@@ -150,6 +151,7 @@ export function createQueueSaves(ports: QueueStorage) {
         if (started !== generation || !verified(scope)) return
       }
       let touched = false
+      let pending: { batch: { change: QueueChange; now: number }; result: Promise<string> } | undefined
       const token = Symbol()
       observers.set(ref, { scope, token })
       const active = () => observers.get(ref)?.token === token && verified(scope)
@@ -166,10 +168,19 @@ export function createQueueSaves(ports: QueueStorage) {
             return Promise.resolve("blocked")
           if (change.kind === "position" && !touched) return Promise.resolve("ignored")
           touched = true
-          const { kind, copy } = structuredClone(change)
-          const now = ports.now()
+          if (pending && pending.batch.change.kind === change.kind && pending.batch.change.copy && change.copy) {
+            pending.batch.change = structuredClone(change)
+            pending.batch.now = ports.now()
+            return pending.result
+          }
           cancel()
-          return serial(async () => {
+          const batch = { change: structuredClone(change), now: ports.now() }
+          const result = serial(async () => {
+            if (pending?.result === result) pending = undefined
+            const {
+              change: { kind, copy },
+              now
+            } = batch
             const book = await read()
             if (!active() || !admitted(book, scope)) return "blocked"
             const prior = book.queues.find(q => q.ref === ref)
@@ -199,6 +210,8 @@ export function createQueueSaves(ports: QueueStorage) {
             }
             return row.status === "current" ? "saved" : "stale"
           })
+          pending = { batch, result }
+          return result
         }
       }
     })
@@ -221,7 +234,7 @@ export function createQueueSaves(ports: QueueStorage) {
     disable() {
       stop()
       return serial(async () => {
-        await local.remove([key])
+        await local.remove([key]).catch(() => local.set({ [key]: null }))
         await session.remove([suppressed])
       })
     },
@@ -241,11 +254,12 @@ export function createQueueSaves(ports: QueueStorage) {
     drain: () => lane,
     signal: () => attempt.signal,
     verified,
+    fresh,
     select: (ref?: string) =>
       serial(async () => {
         const book = await read()
         if (!book || !ports.allowed()) return
-        if (ref) return book.queues.find(q => q.ref === ref)
+        if (ref !== undefined) return book.queues.find(q => q.ref === ref)
         const watched = book.queues.filter(q => q.viewed !== null).sort((a, b) => b.viewed! - a.viewed!)
         if (watched[0]?.viewed !== watched[1]?.viewed) return watched[0]
         return undefined

@@ -125,6 +125,7 @@ export function composeServices(deps: {
   readonly registrar: Registrar
   readonly consented: () => boolean
   readonly menuClicksHeard: boolean
+  readonly queueTabReady?: () => void
   readonly lastViews: LastViews
   /** Each site's shipped routes and diagnostics vocabulary, from the page halves (HEALTH-01). */
   readonly sites?: SiteDiagnostics
@@ -325,6 +326,7 @@ export function composeServices(deps: {
     badge.loaded(context.tab.tabId)
     void accounts.onSeen(context).catch(() => {})
     gather.hello(context, hello)
+    if (context.tab.site === "www" && !context.tab.incognito && !context.tab.frozen && !context.tab.discarded) deps.queueTabReady?.()
   })
   const publication = createViewPublication({ owner, tabs, producer, privateSkips: actions.flow, clock, monitor })
   const healthRoutes = createTabHealthRouter({
