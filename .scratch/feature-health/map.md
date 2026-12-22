@@ -20,7 +20,7 @@ Work on shared status, Music item recognition, playlist choices and startup reco
 
 Rename the existing Firefox Add-ons listing to **Perchling for YouTube™** with 2.0. Move the repository to `Alioun/perchling` and the listing to a Perchling URL only if [old links and updates survive](issues/14-rename.md).
 
-Publish Firefox 2.0.0 after verification, without a public beta. Test upgrades before publication. Publish Chrome after seven stable days on public Firefox and store approval. These choices replace the launch assumptions in the [naming decision](../../docs/adr/0013-named-perchling-for-youtube.md), [beta plan](../../docs/adr/0011-betas-from-github-pages.md) and [release workflow decision](../../docs/adr/0014-dev-integrates-main-releases-on-a-version-bump.md). The current workflow still requires the beta.
+Publish Firefox 2.0.0 after verification, without a public beta. Test upgrades before publication. Publish Chrome after seven stable days on public Firefox and store approval. Follow the [direct release decision](../../docs/adr/0016-direct-firefox-release.md).
 
 ### YouTube queues after 2.0
 

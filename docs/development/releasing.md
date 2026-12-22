@@ -2,52 +2,40 @@
 
 [← Development](README.md)
 
-`main` is what's released ([ADR-0014](../adr/0014-dev-integrates-main-releases-on-a-version-bump.md)). Every push to `main` runs [`release.yml`](../../.github/workflows/release.yml), and [`release-meta.sh`](../../scripts/release-meta.sh) decides from the tags alone whether that push releases:
-
-- `package.json`'s version is `MAJOR.MINOR.PATCH`, numbers only
-- `v{version}` isn't tagged yet, and the version is above the highest tag
-- the first release is `1.99.1`, the first 2.0 beta. 1.5.0 never ships.
-
-A merge that doesn't bump the version releases nothing. A version below the last release, or a malformed one, fails the run.
-
-[RELEASING.md](../../RELEASING.md) is the checklist to tick off around each release.
+Use the [release checklist](../../RELEASING.md) to prepare a candidate. The [direct release decision](../adr/0016-direct-firefox-release.md) explains why Firefox ships first.
 
 ## Releasing a version
 
-1. On `dev`, bump `version` in `package.json` and write `store/release-notes/{version}.md`. A patch also needs `store/notes/hotfix/{version}.md`, the one sentence that opens its reviewer notes. [`amo-metadata.ts`](../../scripts/amo-metadata.ts) builds AMO's metadata from these and from the reviewer templates in `store/notes/`: `reviewer-full.md` for major and minor releases, `reviewer-hotfix.md` for patches and `reviewer-beta.md` for betas. It drops their `<!-- -->` comments, fills `{version}`, `{next release}`, `{previous version}` and `{fix}`, and fails a release build if a file is missing or a placeholder is left. The one exception is the reviewer test account's `{email}`, `{password}`, `{code1}` and `{code2}` in the full and hotfix templates. A later, owner-gated step fills those (G28), so `amo-metadata.ts` leaves them in place and only lists them.
-2. Open a PR from `dev` to `main`, and merge it with a **merge commit**, not a squash, so the two branches don't diverge.
-3. `release.yml`:
-   1. builds and checks both packages with the typecheck, the tests, the manifest checks and a rebuild from the sources zip.
-   2. tags `v{version}` and creates the GitHub release with the zips, the manifests and the release notes as its text. Betas get a pre-release.
-   3. waits for your approval in the `amo` and `cws` environments, then submits exactly the files it checked. Once G28 is on, a stable release also waits for `amo-reviewer` twice: before `submit-amo` and after it.
-4. Approve each store in the run, or reject one to hold it.
-5. The run's last job starts [`pages.yml`](../../.github/workflows/pages.yml), which rebuilds the site and its `beta/updates.json`.
+1. Integrate on `dev`. Before the first bump, verify development signing under its own ID and check the effective workflows on `main` with submission disabled.
+2. Set the stable version in `package.json` and write `store/release-notes/{version}.md`. For a patch, add the reviewer summary in `store/notes/hotfix/{version}.md`. Run the build-only rehearsal on this commit. Check the source rebuild and strict metadata, including private reviewer access.
+3. Verify both packages and record the results. Only the redacted signed-in record belongs in the release tree. Hold the merge for every missing or failed [launch check](../../.scratch/feature-health/issues/16-launch-checks.md).
+4. Confirm the store and draft state. Set `PUBLISH_AMO=true` and `PUBLISH_CWS=false` for submission. Merge into `main` with a merge commit. The first public version must be 2.0.0. Later releases require a new version above the highest verified stable tag.
+5. Verify the draft files against the rehearsed packages. Submit Chrome manually during Firefox review with publication held. Verify the listed Firefox update before publishing the draft. Follow the [Chrome publication checks](../../.scratch/feature-health/issues/16-launch-checks.md#before-chrome-publication).
 
-The channel comes from the version:
+## Signed-in evidence
 
-| Version | Channel | AMO | Chrome Web Store |
-| --- | --- | --- | --- |
-| `1.99.N` (2.0's betas) | beta | signed **unlisted**, with the `.xpi` attached to the pre-release | the main item, Unlisted |
-| `X.Y.9NN` (later betas) | beta | signed unlisted | not submitted |
-| anything else | stable | **listed** | submitted with `CWS_PUBLISH_TYPE`, or always `DEFAULT_PUBLISH` for a patch |
+Record the [signed-in checks](../../.scratch/rebuild/spec/07-quality.md#756-the-signed-in-live-check-and-the-live-check-build) in `store/live-checks/{version}.json`. Keep raw results local. The [validator](../../scripts/check-live-record.ts) requires exactly these fields.
 
-## The site and beta updates
+| Field | Value |
+| --- | --- |
+| `version` | Extension version as a string |
+| `commit` | Full lowercase commit ID of the tested candidate. Commit the record afterward without changing anything else in the release tree. |
+| `scope`, `affected` | Use `"full"` and `[]`. A patch that fixes specific YouTube jobs can use `"hotfix"` with the affected job names. |
+| `chrome`, `firefox` | Each has a numeric browser `version` string, UTC `date` in ISO format with milliseconds and a `checks` object. |
 
-[`pages.yml`](../../.github/workflows/pages.yml) deploys `site/` to https://alioun.github.io/yt-playlist-tools/. It runs on pushes to `main` that touch the site, on a published release, on dispatch, and when a release run asks for it. [`build-site.ts`](../../scripts/build-site.ts) builds the folder it deploys. It reads the GitHub releases and writes `beta/updates.json` with every pre-release's signed `.xpi` and its `sha256`, then the newest release's AMO-signed `.xpi` as the hand-off. It also fills the `/beta/` page's download link, keeps the home page's beta notice only while a beta is the newest release, and dates the privacy policy from v1.99.1. `updates.json` is never committed.
+Each check maps its name to `"pass"` or `"fail"`. List the full set with `bun -e 'import {requiredChecks} from "./scripts/check-live-record.ts"; console.log(requiredChecks([]).join("\n"))'`. A scoped run uses the same function with the affected jobs. Every required check must pass in both browsers within seven days. Check the committed result with `bun scripts/check-live-record.ts 2.0.0 major`, substituting the candidate version and kind.
 
-To preview the site, run `bun scripts/build-site.ts --out _site --offline` and open `_site/index.html`.
+## The site and existing updates
 
-To check a release without publishing, run the workflow by hand (**Actions › Release › Run workflow**). A dispatch is a dry run: it decides and builds, and never tags or submits. Missing notes are only a warning there.
+Run `bun scripts/build-site.ts --out _site --offline` with an empty output directory to preview the site. [Pages](../../.github/workflows/pages.yml) publishes the reviewed site from `main`. Its links stay on the existing listing while a draft is under review.
+
+Set `PRIVACY_EFFECTIVE_DATE` to the verified date in `YYYY-MM-DD` format. Confirm coverage of existing installations and the first distribution before deployment. Test the original [privacy URL](https://alioun.github.io/yt-playlist-tools/privacy/) from an installed build.
+
+Set `LEGACY_UPDATE_FEED` to `none` only after proving no installation depends on that address. Otherwise preserve the verified manifest at `site/beta/updates.json` and set the variable to its lowercase SHA-256. Verify a higher signed update with the same ID from the exact original URL before approving a replacement. A release upload never changes this feed.
 
 ## Retrying and holding
 
-- **Hold a store:** reject its environment in the run.
-- **Resume:** use **Re-run failed jobs**. It keeps `meta`'s and `build`'s outputs and the checked artifact, and every job picks up where it stopped:
-  - `github-release` finishes a release that's already there, if its tag is this commit
-  - `submit-amo` uploads only a version AMO doesn't have, attaches the sources if they're missing, and for a beta fetches the signed file
-  - `fill-reviewer-notes`, once G28 is on, sets the reviewer notes again
-  - `submit-cws` skips a version that's already submitted or published
-- **Re-run all jobs** isn't a recovery path: `meta` would see the tag and skip everything.
+Inspect the existing tag, draft, files, store version, sources and signing channel before retrying an interrupted run. Verify hashes against the original candidate. Retry only missing steps with the same files. Hold on any unknown or conflicting result. A new run can skip an existing tag.
 
 ## Hotfixes
 
@@ -57,15 +45,12 @@ Cut `hotfix/X.Y.Z` from the last release tag, bump the patch version, and open i
 
 Once, in the repository settings:
 
-- **Environments** `amo` and `cws`, each with you as required reviewer and self-review allowed.
+- **Environments** for listed and development signing. Require review for `amo`.
   - `amo`: the secrets `FIREFOX_JWT_ISSUER` and `FIREFOX_JWT_SECRET`, from addons.mozilla.org › Tools › Manage API Keys. The add-on's GUID and slug are in the workflow.
   - `amo-dev`: the same two secrets, for [signed Firefox dev builds](testing-and-ci.md#installing-a-dev-build). No required reviewer, so every push to `dev` signs unattended. Under **Deployment branches**, allow only `dev`, so no other branch can read the key.
-  - `cws`: the secrets `CHROME_PUBLISHER_ID`, `CHROME_EXTENSION_ID`, `CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL` and `CHROME_SERVICE_ACCOUNT_PRIVATE_KEY`. Store the PEM with real newlines.
-- **Repo variables:**
-  - `PUBLISH_AMO`, `true` to submit to AMO.
-  - `PUBLISH_CWS`, `true` to submit to the Chrome Web Store. It stays `false` until the item exists: the API can't create one, so `v1.99.1`'s Chrome zip is uploaded by hand, as Unlisted, from the run's artifacts.
-  - `CWS_PUBLISH_TYPE`, `DEFAULT_PUBLISH` or `STAGED_PUBLISH`.
-  - `SIGN_DEV_BUILDS`, `true` to sign the Firefox dev build on every push to `dev`.
+- **Repository variables**
+  - Keep `PUBLISH_AMO` disabled during rehearsal. Keep `PUBLISH_CWS=false` throughout launch and patches.
+  - Set `SIGN_ISOLATED_DEV_BUILDS=true` only after verifying the separate development ID and signing setup.
 - **A ruleset on `main`:** pull requests required, with at least one approval, review from Code Owners ([`.github/CODEOWNERS`](../../.github/CODEOWNERS)), approval of the most recent push, and stale approvals dismissed. The CI checks `build` and `g28-proof` are required, force pushes are blocked, and the bypass list holds only **Repository admin**. GitHub doesn't let a pull request's author approve it. The reviewer test account's setup below checks this.
 - Before setting `PUBLISH_AMO`, check that the API key works: run `bun scripts/amo-version.ts status 1.4.5` with `FIREFOX_EXTENSION_ID` set to the GUID, braces included, and the JWT pair. It should print `present` or `no-source`. An error means the key is wrong.
 
@@ -133,15 +118,3 @@ Store it without echoing any of it. One way is to paste the four lines into **Se
 `op read` ends each value with a newline, so `login` holds four lines. All four reads finish before `gh` starts, so a failed read stores nothing and the command prints `failed`. A pipe straight from the reads into `gh secret set` would store whatever lines arrived before the failure. After a submission whose codes were used, the same command stores two fresh codes (REL-CHK-24). `gh secret list --env amo-reviewer` shows only names and dates. `check-reviewer-login` checks the format before anything is submitted, and prints only a fixed line.
 
 Each stable release then asks you to approve `amo-reviewer` twice: for the check before `submit-amo`, and for the fill after it. Betas ask for neither.
-
-## Publishing by hand
-
-Fill in `.env.submit` (or run `bunx wxt submit init`), then build the zips and the AMO metadata it points at, and submit:
-
-```bash
-bun run zip && bun run zip:firefox
-bun scripts/amo-metadata.ts --version <version> --kind <major|minor|patch> --channel stable --previous <last release> --out .output/amo-metadata.json --strict
-bunx wxt submit --firefox-zip .output/*-firefox.zip --firefox-sources-zip .output/*-sources.zip
-```
-
-For the Chrome Web Store, prefer `bun scripts/cws-submit.ts .output/*-chrome.zip <version>` with the `CHROME_*` variables set: `wxt submit` fails an upload the store is still processing. See [Environment files](environment-files.md).

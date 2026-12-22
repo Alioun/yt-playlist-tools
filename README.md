@@ -11,9 +11,9 @@ A browser extension for Firefox and Chrome that saves the video or song you're o
 
 ## Status
 
-2.0 is a ground-up rebuild, and it's being built on `dev`. The first beta, 1.99.1, isn't out yet. When it is, [the beta page](https://alioun.github.io/yt-playlist-tools/beta/) has it.
+Perchling 2.0 is in development on `dev`. Firefox users will receive it through the existing listing after verification. There is no public beta.
 
-[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/youtube-playlist-tools/) still serves 1.4.5 as YouTube Playlist Tools. It needs Google credentials you create yourself, as the [1.4.5 setup guide](docs/legacy/1.4.5-setup.md) explains. 2.0 replaces it as an ordinary update. The Chrome Web Store listing follows about a week after the Firefox release.
+[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/youtube-playlist-tools/) still serves 1.4.5 as YouTube Playlist Tools. It needs Google credentials you create yourself, as the [1.4.5 setup guide](docs/legacy/1.4.5-setup.md) explains. 2.0 replaces it as an ordinary update. Chrome publication requires store approval and seven stable days on public Firefox.
 
 ## What it does
 
@@ -46,7 +46,7 @@ Perchling depends on how YouTube's website works today, so a change at YouTube c
 
 ## Releasing
 
-[RELEASING.md](RELEASING.md) is the checklist for every release, beta and hotfix. [docs/development/releasing.md](docs/development/releasing.md) explains how `release.yml` decides, builds and submits. The listing text and reviewer notes are in [store/](store/listing/README.md), and the website with the privacy policy is in [site/](site/).
+[RELEASING.md](RELEASING.md) is the checklist for each release and hotfix. [docs/development/releasing.md](docs/development/releasing.md) explains how `release.yml` decides, builds and submits. The listing text and reviewer notes are in [store/](store/listing/README.md), and the website with the privacy policy is in [site/](site/).
 
 ## Credits
 

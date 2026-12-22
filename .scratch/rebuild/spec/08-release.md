@@ -1,5 +1,7 @@
 # 08 · Upgrade and release
 
+For 2.0, the [direct publication order](../../feature-health/issues/15-publication.md), [launch evidence](../../feature-health/issues/16-launch-checks.md) and [link checks](../../feature-health/issues/14-rename.md) supersede earlier beta, signing, review and publication instructions throughout this chapter. The [release checklist](../../../RELEASING.md) tracks the work.
+
 Part of the [2.0 spec](../spec.md). This chapter covers how 1.4.5 users get to 2.0, and how 2.0 and every later version reach both stores:
 - the 1.4.5 migration;
 - the upgrade note and the consent copy;
@@ -12,7 +14,7 @@ Part of the [2.0 spec](../spec.md). This chapter covers how 1.4.5 users get to 2
 - the CI and release workflows, and retiring `server/`;
 - the upgrade-test matrix, the release checklist and the user's one-time setup.
 
-**Sources:** tickets [19](../issues/19-upgrade-and-rollout.md) (the core), [06](../issues/06-upgrade-path.md), [16](../issues/16-storage-and-sync.md) §10, [03](../issues/03-store-policy.md), [22](../issues/22-name.md), [23](../issues/23-ask-amo.md) and [18](../issues/18-breakage.md). Refinements come from [08](../issues/08-shortcuts.md), [10](../issues/10-youtube-access.md) §11, [11](../issues/11-accounts.md), [15](../issues/15-popup-and-settings.md) and [17](../issues/17-modules.md). Decision records: [ADR-0009](../../../docs/adr/0009-upgraders-keep-what-1-4-5-did.md), [ADR-0010](../../../docs/adr/0010-one-consent-gates-every-feature.md) and [ADR-0011](../../../docs/adr/0011-betas-from-github-pages.md). Where sources differ, the later one wins. Differences that are still open are listed in [Conflicts found](#conflicts-found).
+**Sources:** tickets [19](../issues/19-upgrade-and-rollout.md) (the core), [06](../issues/06-upgrade-path.md), [16](../issues/16-storage-and-sync.md) §10, [03](../issues/03-store-policy.md), [22](../issues/22-name.md), [23](../issues/23-ask-amo.md) and [18](../issues/18-breakage.md). Refinements come from [08](../issues/08-shortcuts.md), [10](../issues/10-youtube-access.md) §11, [11](../issues/11-accounts.md), [15](../issues/15-popup-and-settings.md) and [17](../issues/17-modules.md). Decision records: [ADR-0009](../../../docs/adr/0009-upgraders-keep-what-1-4-5-did.md), [ADR-0010](../../../docs/adr/0010-one-consent-gates-every-feature.md) and [ADR-0011](https://github.com/Alioun/yt-playlist-tools/blob/d49a93e9c76385e61a2e3ced964401ac81887f01/docs/adr/0011-betas-from-github-pages.md). Where sources differ, the later one wins. Differences that are still open are listed in [Conflicts found](#conflicts-found).
 
 **Neighbouring chapters:**
 - [04](04-features-accounts-data.md): the storage layout ([§4.3](04-features-accounts-data.md#43-storage-layout)), migrations ([§4.10](04-features-accounts-data.md#410-schema-versions-and-migrations), DATA-46 to DATA-51), the consent model ([§1.5](04-features-accounts-data.md#15-the-consent-gate)), first run ([§1.6](04-features-accounts-data.md#16-first-run)), accounts and claiming ([§2.6](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming)).
@@ -577,7 +579,7 @@ Ticket 25's check P1 now only glances at the real dialogs. If one differs, this 
 
 ## 7. Betas
 
-Recorded as [ADR-0011](../../../docs/adr/0011-betas-from-github-pages.md): betas are unlisted builds of the same add-on, served from this repo's GitHub Pages.
+There is no public beta. Keep the original Pages links for existing installations under the [direct release decision](../../../docs/adr/0016-direct-firefox-release.md). The previous beta design below documents the behavior of older packages.
 
 ### 7.1 Firefox
 
@@ -608,45 +610,11 @@ Recorded as [ADR-0011](../../../docs/adr/0011-betas-from-github-pages.md): betas
 
 ### 8.1 Phases
 
-| Phase | Firefox (AMO) | Chrome Web Store | Exit when |
-|---|---|---|---|
-| **0. Ready** | API key; listing edits drafted | Developer account ready; the Store listing and Privacy tabs drafted | §18's "Once" items are done |
-| **1. Beta** (≥ 14 days) | Versions `1.99.N`, **unlisted**, on the *same* add-on ID, with `update_url` pointing at `https://alioun.github.io/yt-playlist-tools/beta/updates.json`. Testers install from the site's `/beta/` page. | The first Chrome upload is `v1.99.1`'s Chrome zip, **by hand** as **Unlisted** (the API can't create items), with the Store listing and Privacy tabs filled. From `1.99.2` on, the same item gets each `1.99.N` through the API. Testers install from its link. | REL-CHK-04 |
-| **2. Firefox release** | Merge `2.0.0` to `main`, which goes to AMO **listed** (R148). It's auto-published within about 24 h, and 1.4.5 users update over the following day. | The same day, **by hand** in the dashboard: visibility → Public, upload 2.0.0, and "publish manually after approval" (staged). The API can't change visibility, and items publish with their existing visibility. | Released |
-| **3. Soak** (7 days) | 66 real upgrades plus the beta testers. Hotfixes ship here in 1–2 days. | Review runs in parallel (days, up to weeks) | No open blocker; the static watch is green, and the browser watch green or inconclusive ([Q-CI-8](07-quality.md#773-release-gates-summary)) |
-| **4. Chrome public** | — | Publish the staged version. If a 2.0.x shipped during the soak, cancel the staged 2.0.0 and submit that version instead, by hand in the dashboard, with visibility Public and "publish manually after approval" (staged), as in phase 2 (R21). After this, every Chrome release goes through the API. | — |
-
-- **REL-CHK-01** Releases follow these phases in order. Chrome 2.0.0 is never published before the 7-day Firefox soak ends.
-- **REL-CHK-02** `PUBLISH_CWS` follows the hand-made Chrome submissions:
-  - `v1.99.1` runs with `PUBLISH_CWS=false`, and its Chrome zip is uploaded by hand as Unlisted, since the API can't create the item. From `v1.99.2` on, `PUBLISH_CWS=true`.
-  - The `v2.0.0` run, and any 2.0.x during the soak, have `PUBLISH_CWS=false`, because those Chrome submissions are made by hand as Public with staged publishing.
-  - After phase 4, `PUBLISH_CWS=true` and `CWS_PUBLISH_TYPE=DEFAULT_PUBLISH`. (R21)
-- **REL-CHK-03** A beta lasts at least 14 days.
-- **Why Firefox first:**
-  - existing users and the upgrade path, the riskiest part, are Firefox-only;
-  - AMO fixes reach users in 1–2 days, against days to weeks of Chrome review;
-  - a Chrome listing's first reviews make or break it, so they should meet the soaked build.
-  - *Runner-up:* both stores public on the same day. It lost because a launch bug on Chrome would then wait days for its fix, in front of first-time users.
-  - *Second runner-up:* Chrome first, since it has no existing users. It lost because Chrome review sets the pace either way, and the slower store would carry the untested build.
-- **Why a beta at all:**
-  - it's the only way to see the migration on other people's real 1.4.5 data, and YouTube's experiments on accounts other than the developer's;
-  - it moves Chrome's slow first review off the launch path;
-  - it costs one static file and a CI channel switch, which later 2.x betas reuse.
-  - *Runner-up:* no beta, with only the developer's own upgrade tests. It lost on those three counts.
+Rehearse on controlled accounts, then submit Firefox 2.0.0 on the existing listing. Submit Chrome for review with manual publication selected. Publish GitHub downloads only after verifying the listed Firefox update in place. Require approval and seven documented stable days on public Firefox before publishing Chrome.
 
 ### 8.2 Leaving the beta (launch criteria)
 
-- **REL-CHK-04** 2.0.0 is merged to `main` only when all of these hold (R148):
-  - a professional trademark search for "Perchling", the EU above all, has found nothing blocking (R144);
-  - the Firefox manifest declares R83's `data_collection_permissions: {required: ["none"]}`, or §13's matching fallback row if a reviewer has objected;
-  - ticket 25's route table is filled;
-  - the upgrade-test matrix (§17) is green on the release candidate;
-  - at least 14 days of beta have run, including at least one Chrome review of a `1.99.N` update;
-  - no issue labelled `blocker` is open, the static watch is green, and the browser watch is green or inconclusive;
-  - the signed-in live check is recorded for the candidate, and so are the timing figures: within budget in Chromium, which gates them, while Firefox's `performance.mark` timings are recorded for information only ([Q-PERF-40, Q-PERF-41](07-quality.md#767-enforcement); R31);
-  - the manual screen-reader pass of the popup and settings is done on the candidate (R38);
-  - the README is rewritten for 2.0 (REL-CI-54; R39);
-  - the AMO and Chrome listings, screenshots and the dashboard's privacy tab are final. The privacy page has been live since the first beta (REL-STORE-17; R18). (R18, R31, R38, R39, R83, R144)
+The [candidate checks](../../feature-health/issues/16-launch-checks.md#before-the-merge-to-main) replace beta exit criteria. Both browsers must pass [Windows recovery](../../feature-health/issues/13-windows-verification.md). Verify inconclusive monitoring results directly. A Firefox replacement starts a new seven-day period after its public upgrade passes.
 
 ### 8.3 Rollback and fix-forward
 
@@ -1172,6 +1140,8 @@ Ticket 23 is **settled by decision** ([R83](resolutions.md#after-the-spec-firefo
 - **REL-CI-22** A `sources` job runs on pushes to `dev` only, on `ubuntu-24.04-arm`. It builds the Firefox sources zip and rebuilds it per `SOURCE_CODE_REVIEW.md` on Node 24, so ARM64 drift shows up before a release, since a push to `main` is the release (R148).
 
 ### 14.2 `release.yml`
+
+Use the [current release guide](../../../docs/development/releasing.md) for the workflow, Pages settings and review safeguards. The old job graph and beta switches below describe the previous plan.
 
 - **REL-CI-23** **Triggers:**
   - every push to `main`; `meta` decides whether it releases (REL-CI-24);
