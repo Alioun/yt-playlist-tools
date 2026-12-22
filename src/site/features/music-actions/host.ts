@@ -67,6 +67,25 @@ export function createHost(scope: Scope, document: Document, kind: HostKind, tip
   const buttons = new Map<string, { readonly element: HTMLButtonElement; drawn: Drawn | null }>()
   let split: HTMLElement | null = null
 
+  // The moving host also sits inside cards. A card can open its link during capture, before the button sees the click.
+  if (kind === "row" || kind === "card") for (const type of isolated) {
+    stops.push(scope.on(document, type, event => {
+      if (host.dataset.kind !== "card") return
+      const path = event.composedPath()
+      if (!path.includes(host)) return
+      event.stopPropagation()
+      if (type === "auxclick" || type === "dblclick" || type === "contextmenu") event.preventDefault()
+      if (type !== "click") return
+      event.preventDefault()
+      for (const [id, { element }] of buttons) {
+        if (!path.includes(element)) continue
+        tip.hide()
+        press(id, element)
+        break
+      }
+    }, true))
+  }
+
   // Firefox skips blur on removal. YouTube Music needs it on the old row to clear focus-within.
   function blurAction() {
     const active = shadow.activeElement

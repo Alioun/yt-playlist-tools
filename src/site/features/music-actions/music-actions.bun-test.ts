@@ -56,7 +56,7 @@ function setup(options: { view?: SiteView<"music">; casting?: boolean; answer?: 
   void musicActions.start({
     site: "music", scope, document, i18n: englishI18n(), os: "windows",
     view: { read: () => current, subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener) } } },
-    items: { track: () => () => {}, readPointed: () => pointed },
+    items: { track: () => () => {}, readPointed: () => pointed, episodeTarget: () => undefined },
     page: {
       run: async (invocation, context) => {
         if (invocation.job.kind === "nowPlaying") return (options.playing === undefined ? { ok: false, reason: "unavailable" } : { ok: true, data: options.playing, route: "test" }) as never
@@ -75,7 +75,7 @@ function setup(options: { view?: SiteView<"music">; casting?: boolean; answer?: 
     actions: { playlists: async () => ({ kind: "cached", listing: { rows: [{ id: "PL_alpha" as never, title: "Favourites" }], at: 0 } }) },
     notices: { wouldAct: feature => { notices.push(feature) } },
     preload: () => { preloads++ },
-    health: { playerBarMissing: () => { barMissing++ } }
+    health: { playerBarMissing: () => { barMissing++ }, itemUnrecognised() {} }
   })
   running.push(() => { scope.dispose(); timers.restore(); document.body.replaceChildren() })
   return {
@@ -424,4 +424,67 @@ test("once the page settled, a player bar playing a song with no like at all is 
   hidden.timers.advance(3500)
   await settle()
   expect(hidden.barMissing).toBe(0)
+})
+
+for (const wrapping of [true, false]) {
+  test(`card controls isolate clicks and keys from capture handlers with a ${wrapping ? "wrapping" : "sibling"} link`, async () => {
+    const f = setup()
+    const card = row("ytmusic-two-row-item-renderer", songRow)
+    const overlay = card.querySelector("ytmusic-item-thumbnail-overlay-renderer")!
+    const link = document.createElement("a")
+    link.href = "/watch?v=getLucky001"
+    card.prepend(link)
+    if (wrapping) link.append(overlay)
+    const play = document.createElement("button")
+    overlay.append(play)
+    const events: string[] = []
+    let requests = 0, plays = 0
+    link.addEventListener("click", event => { event.preventDefault(); requests++ })
+    play.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); plays++ })
+    for (const type of ["click", "pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "auxclick", "contextmenu"]) {
+      card.addEventListener(type, event => {
+        events.push(type)
+        if (type === "click" && event.target !== link && event.target !== play) link.click()
+      }, true)
+    }
+    await f.hover(card, songRow, "two-row-card")
+    const opts = { bubbles: true, cancelable: true, composed: true }
+    for (const label of ["Play next", "Add to queue"]) {
+      const action = button(`${label}: Get Lucky`, card)
+      for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "auxclick", "contextmenu"]) action.dispatchEvent(new MouseEvent(type, opts))
+      for (const type of ["keydown", "keyup"]) action.dispatchEvent(new KeyboardEvent(type, { ...opts, key: "Enter" }))
+      const click = new MouseEvent("click", opts)
+      action.firstElementChild!.dispatchEvent(click)
+      await settle()
+      expect(requests).toBe(0)
+      expect(click.defaultPrevented).toBe(true)
+      expect(events).toEqual([])
+    }
+    expect(f.acts.map(([action]) => action)).toEqual(["next", "queue"])
+    play.click()
+    link.click()
+    expect([plays, requests]).toEqual([1, 1])
+  })
+}
+
+test("a song row recycled into an unverified episode during an action loses its controls", async () => {
+  const f = setup()
+  const element = row("ytmusic-responsive-list-item-renderer", songRow)
+  await f.hover(element, songRow, "responsive-row")
+  f.info.set(element, { ...songRow, kind:"episode" })
+  button("Play next: Get Lucky").click()
+  await settle()
+  expect(buttons(element)).toEqual([])
+})
+
+test("a removed row's failed reread leaves the next hover request alone", async () => {
+  const f = setup()
+  const queued = row("ytmusic-player-queue-item", ladyQueued)
+  const next = row("ytmusic-responsive-list-item-renderer", songRow)
+  await f.hover(queued, ladyQueued, "queue-item")
+  button("Play next: Lady").click()
+  queued.remove()
+  f.info.delete(queued)
+  await f.hover(next, songRow, "responsive-row")
+  expect(buttons(next).map(item => item.label)).toContain("Play next: Get Lucky")
 })

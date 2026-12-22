@@ -15,7 +15,7 @@ import { offeredButtons, type ButtonAction } from "./offer"
 
 export type MusicActionServices = {
   readonly document: Document
-  readonly items: Pick<MusicItems, "track" | "readPointed">
+  readonly items: Pick<MusicItems, "track" | "readPointed" | "episodeTarget">
   readonly page: {
     run<J extends Job>(invocation: JobInvocation<J>, context?: { target?: Element }): Promise<JobResult<J>>
     watch<S extends Stream>(stream: S, onData: (data: StreamData<S>, stop: () => void) => void): () => void
@@ -26,13 +26,13 @@ export type MusicActionServices = {
   readonly notices: { wouldAct(feature: "music-actions"): void }
   /** Hover intent on a Save preloads `popovers.js` (YM-SAVE-16). */
   readonly preload: () => void
-  /** Hears a player bar that shows a song but drew no like where the Save should sit (YM-FAIL-8). */
-  readonly health?: Pick<SiteHealth, "playerBarMissing">
+  /** Reports missing player-bar controls and conflicting item links. */
+  readonly health?: Pick<SiteHealth, "playerBarMissing" | "itemUnrecognised">
   readonly os: "macos" | "windows" | "linux"
 }
 type State = "idle" | "busy" | "done" | "failed"
 /** What a host shows: one item, the buttons it gets, and whether the queue buttons are dimmed for casting. */
-type Shown = { readonly element: Element; readonly family: MusicItemTarget["family"] | "bar"; item: ItemInfo; actions: readonly ButtonAction[]; casting: boolean }
+type Shown = { readonly element: Element; readonly family: MusicItemTarget["family"] | "bar"; episode?: MusicItemTarget; item: ItemInfo; actions: readonly ButtonAction[]; casting: boolean }
 
 export const settleMs = 1_500
 const leaveMs = 120
@@ -157,7 +157,7 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
   }
   function subject(shown: Shown): QuickTarget {
     const move = shown.family === "queue-item" && !shown.item.selected && !shown.item.autoplay
-    return { title: shown.item.title, videoId: shown.item.videoId ?? null, item: shown.item, element: shown.family === "bar" ? null : shown.element, move }
+    return { title: shown.item.title, videoId: shown.item.videoId ?? null, item: shown.item, element: shown.family === "bar" ? null : shown.element, move, episode: shown.episode }
   }
   function settle(key: string, action: ButtonAction, answer: QuickAnswer, shown: Shown) {
     // Moves, removes and toggles show no done check: the toast or the icon is the answer, and the element may hold another song by then (YM-MOVE-8).
@@ -190,9 +190,15 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
   /** After every action the host reads its item again, so a re-rendered element never keeps another song's state (YM-QA-15). */
   async function reread(shown: Shown) {
     if (shown.family === "bar") return
-    const read = await page.run<JobOf<"itemInfo">>({ job: { kind: "itemInfo" } }, { target: shown.element })
-    if (!read.ok || scope.disposed) return
-    shown.item = read.data
+    const next = await offer(shown.element, shown.family)
+    if (scope.disposed) return
+    if (!next || next.item.kind !== shown.item.kind || next.item.videoId !== shown.item.videoId || next.item.queueItemId !== shown.item.queueItemId) {
+      if (shownHover === shown) hide(shown.element)
+      const entry = headers.get(shown.element)
+      if (entry?.shown === shown) { entry.host.dispose(); headers.delete(shown.element) }
+      return
+    }
+    Object.assign(shown, next)
     redraw()
   }
 
@@ -205,16 +211,21 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     if (status?.state === "not-working") return null
     const read = await page.run<JobOf<"itemInfo">>({ job: { kind: "itemInfo" } }, { target: element })
     if (!read.ok) return null
+    let episode: MusicItemTarget | undefined
+    if (read.data.kind === "episode" && (family === "responsive-row" || family === "header")) {
+      episode = items.episodeTarget(element, read.data)
+      if (!episode) { context.health?.itemUnrecognised("music-actions"); return null }
+    }
     const actions = offeredButtons(read.data, family, settings.buttons, current.signedIn, status)
     if (!actions.length) return null
     const casting = actions.some(action => quickActions[action].queueEdit) && await quick.casting()
     void loadNames()
-    return { element, family, item: read.data, actions, casting }
+    return { element, family, item: read.data, actions, casting, episode }
   }
 
-  function hide() {
+  function hide(stale?: Element) {
     hideTimer(); hideTimer = () => {}
-    hoverRequest = null
+    if (!stale || hoverRequest?.target.element === stale) hoverRequest = null
     shownHover = null
     tip.hide()
     hover.detach()
@@ -234,6 +245,11 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     const next = await offer(target.element, target.family)
     if (request !== hoverRequest || scope.disposed) return
     if (!next) { hide(); return }
+    if (next.episode ? next.episode.signature !== target.signature : target.identity.kind === "episode") {
+      context.health?.itemUnrecognised("music-actions")
+      hide()
+      return
+    }
     // Rows and queue items join their own flex row before YouTube Music's like and ⋮; cards sit on the thumbnail overlay (UI-YM-09 to UI-YM-13).
     const place = target.family === "two-row-card" ? target.element.querySelector("ytmusic-item-thumbnail-overlay-renderer") : menuOf(target.element)
     if (!place) { hide(); return }

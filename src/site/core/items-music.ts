@@ -9,6 +9,7 @@ import { Scope, type Dispose, type ScopeOptions } from "./scope"
 export type MusicFamily = "responsive-row" | "two-row-card" | "queue-item" | "header"
 export type MusicLinkIdentity =
   | { readonly kind: "watch"; readonly videoId: VideoId; readonly origin: string }
+  | { readonly kind: "episode"; readonly videoId: VideoId; readonly origin: string }
   | { readonly kind: "playlist"; readonly playlistId: PlaylistId; readonly origin: string }
   | { readonly kind: "browse"; readonly browseId: string; readonly origin: string }
 const targetAuthority: unique symbol = Symbol("Music item target")
@@ -16,7 +17,7 @@ export type MusicItemTarget = {
   readonly [targetAuthority]: true
   readonly element: Element
   readonly family: MusicFamily
-  readonly identity: MusicLinkIdentity | { readonly kind: "queue" }
+  readonly identity: MusicLinkIdentity | { readonly kind: "queue" | "header" }
   readonly signature: string
 }
 export type MusicPointed =
@@ -109,6 +110,10 @@ function linkIdentity(element: Element, artists: boolean): MusicLinkIdentity | u
   const match = /^\/browse\/([A-Za-z0-9_-]+)\/?$/.exec(url.pathname)
   const browseId = match?.[1]
   if (!browseId || browseId.length > 102) return undefined
+  if (browseId.startsWith("MPED")) {
+    const videoId = browseId.slice(4)
+    return isVideoId(videoId) ? { kind: "episode", videoId, origin } : undefined
+  }
   if (/^MPRE[A-Za-z0-9_-]+$/.test(browseId) || browseId.startsWith("VL") && isPlaylistId(browseId.slice(2)) || artists && isChannelId(browseId)) {
     return { kind: "browse", browseId, origin }
   }
@@ -124,7 +129,7 @@ function linkCensus(element: Element, artists = false) {
     hrefs.push(href)
     const identity = linkIdentity(link, artists)
     if (identity) identities.set(identityKey(identity), identity)
-    else if (/watch(?:\?|$)|playlist(?:\?|$)|\/browse\/(?:MPRE|VL)/.test(href)) malformed = true
+    else if (/watch(?:\?|$)|playlist(?:\?|$)|\/browse\/(?:MPRE|MPED|VL)/.test(href)) malformed = true
   }
   return { identities: [...identities.values()], hrefs: hrefs.sort(), malformed }
 }
@@ -133,7 +138,8 @@ function looksLikeMusicItem(element: Element): boolean {
   let ancestor: Element | null = element
   for (let depth = 0; ancestor && depth <= 6; depth++, ancestor = ancestor.parentElement) {
     if (ancestor.matches(boundaries)) break
-    if (linkCensus(ancestor).identities.length === 1) return true
+    const { identities } = linkCensus(ancestor)
+    if (identities.length === 1 || identities.some(link => link.kind === "episode")) return true
   }
   return false
 }
@@ -145,13 +151,18 @@ export function recogniseMusicItem(element: Element): MusicPointed {
     if (row) {
       const census = linkCensus(ancestor, true)
       const watches = census.identities.filter(identity => identity.kind === "watch")
-      const content = census.identities.filter(identity => identity.kind !== "browse" || !isChannelId(identity.browseId))
-      const identities = watches.length ? watches : content.length ? content : census.identities
-      const identity = identities[0]
-      if (census.malformed || identities.length > 1 || !identity && row.family !== "queue-item") {
+      const episodes = census.identities.filter(identity => identity.kind === "episode")
+      const episodeRow = row.family === "responsive-row" || row.family === "header"
+      if (episodes.length && (episodes.length > 1 || !episodeRow && !watches.length || watches.some(watch => watch.videoId !== episodes[0]?.videoId))) {
         return { kind: "unrecognised-item", element: ancestor }
       }
-      const admitted: MusicItemTarget["identity"] = identity ?? { kind: "queue" }
+      const content = census.identities.filter(identity => identity.kind !== "browse" || !isChannelId(identity.browseId))
+      const identities = episodeRow && episodes.length ? episodes : watches.length ? watches : content.length ? content : census.identities
+      const identity = identities[0]
+      if (census.malformed || identities.length > 1 || !identity && row.family !== "queue-item" && row.family !== "header") {
+        return { kind: "unrecognised-item", element: ancestor }
+      }
+      const admitted: MusicItemTarget["identity"] = identity ?? { kind: row.family === "header" ? "header" : "queue" }
       return { kind: "pointed-item", target: {
         [targetAuthority]: true, element: ancestor, family: row.family, identity: admitted,
         signature: JSON.stringify([row.family, admitted, census.hrefs])
@@ -165,6 +176,8 @@ function itemAgrees(target: MusicItemTarget, item: ItemInfo): boolean {
   if (target.family === "queue-item" && item.queueItemId === undefined) return false
   switch (target.identity.kind) {
     case "watch": return item.videoId === target.identity.videoId
+    case "episode": return item.kind === "episode" && item.videoId === target.identity.videoId
+    case "header": return item.kind === "episode" && item.videoId !== undefined
     case "playlist": return item.kind === "playlist"
     case "browse": return target.identity.browseId.startsWith("MPRE") ? item.kind === "album"
       : target.identity.browseId.startsWith("VL") ? item.kind === "playlist" : item.kind === "artist"
@@ -283,6 +296,13 @@ export class MusicItems {
   }
   readPointed(): MusicPointed {
     return this.tracking && this.live(this.tracking) ? this.pointed(this.options.pointer.read()) : { kind: "no-pointed-item", reason: "inactive" }
+  }
+  episodeTarget(element: Element, item: ItemInfo): MusicItemTarget | undefined {
+    const tracking = this.tracking
+    const found = recogniseMusicItem(element)
+    if (!tracking || !element.isConnected || found.kind !== "pointed-item" || !itemAgrees(found.target, item)) return undefined
+    this.authorities.set(found.target, { tracking, revision: tracking.revision, item })
+    return found.target
   }
   private stale(tracking: Tracking, revision: number, target?: MusicItemTarget): Extract<MusicResolution, { kind: "stale-target" }> | undefined {
     if (!this.live(tracking)) return { kind: "stale-target", reason: "lifetime" }

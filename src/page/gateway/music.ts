@@ -31,7 +31,13 @@ export function musicGateway(port?: MusicPagePort): SiteGateway {
           return typeof value === "boolean" ? value : undefined
         })
         if (inAutomix === undefined) return undefined
-        return reads.parsed(readWatches.targetData, raw, "itemInfo", () => parseItem(raw, inAutomix))
+        return reads.parsed(
+          readWatches.targetData,
+          raw,
+          "itemInfo",
+          () => parseItem(raw, inAutomix),
+          result => result.incompleteQueue
+        )?.info
       }
       const music = port ? createMusicJobs(port) : undefined
       function createMusicJobs(port: MusicPagePort) {

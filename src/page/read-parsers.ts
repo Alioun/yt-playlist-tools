@@ -304,16 +304,20 @@ export function parseNowPlaying(args: Parameters<typeof parseMusicPlayback>[0]):
   return isMusicAdFailure(result) ? undefined : result
 }
 
+const podcastEpisode = "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+function watchType(endpoint: unknown) {
+  return field(endpoint, "watchEndpoint", "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType")
+}
 function itemType(raw: unknown): { kind: ItemKind; type: ItemType } | undefined {
   const endpoint = field(raw, "navigationEndpoint")
   if (endpoint !== undefined && !isNavigationEndpoint(endpoint)) return undefined
-  const music = field(raw, "musicVideoType") ?? field(endpoint, "watchEndpoint", "watchEndpointMusicSupportedConfigs", "watchEndpointMusicConfig", "musicVideoType")
+  const music = field(raw, "musicVideoType") ?? watchType(endpoint)
   if (isMusicType(music)) {
     const kinds: Record<string, ItemKind> = {
       MUSIC_VIDEO_TYPE_ATV: "song",
       MUSIC_VIDEO_TYPE_OMV: "video",
       MUSIC_VIDEO_TYPE_UGC: "video",
-      MUSIC_VIDEO_TYPE_PODCAST_EPISODE: "episode",
+      [podcastEpisode]: "episode",
       MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK: "upload"
     }
     const kind = kinds[music]
@@ -330,16 +334,31 @@ function itemType(raw: unknown): { kind: ItemKind; type: ItemType } | undefined 
   return kind ? { kind, type: { kind: "browse", pageType } } : undefined
 }
 
+function episodeItem(raw: unknown, title: unknown, play: unknown, menu: unknown) {
+  const videoId = field(play, "watchEndpoint", "videoId")
+  if (!raw || typeof raw !== "object" || !isNavigationEndpoint(play) || !isVideoId(videoId)) return undefined
+  if ((field(raw, "musicVideoType") ?? podcastEpisode) !== podcastEpisode) return undefined
+  for (const id of [field(raw, "videoId"), field(raw, "playlistItemData", "videoId")]) {
+    if (id !== undefined && id !== videoId) return undefined
+  }
+  const links = [field(raw, "navigationEndpoint"), ...(list(field(title, "runs")) ?? []).map(run => field(run, "navigationEndpoint"))]
+  for (const link of links) {
+    if (link === undefined) continue
+    if (!isNavigationEndpoint(link)) return undefined
+    if (field(link, "watchEndpoint", "videoId") !== videoId && field(link, "browseEndpoint", "browseId") !== `MPED${videoId}`) return undefined
+  }
+  return { ...raw, title, videoId, navigationEndpoint: play, menu }
+}
+
 /**
  * A list row (musicResponsiveListItemRenderer) has no title of its own. Its first column holds the title, and a
  * song's title run, or else its play button, holds the watch endpoint. The row names its video in playlistItemData.
  */
-function listRow(raw: unknown): unknown {
+function listRow(raw: unknown, play: unknown): unknown {
   const columns = list(field(raw, "flexColumns"))
   if (!columns || typeof raw !== "object" || raw === null || field(raw, "title") !== undefined) return raw
   const title = field(columns[0], "musicResponsiveListItemFlexColumnRenderer", "text")
   const run = list(field(title, "runs"))?.find(entry => field(entry, "navigationEndpoint") !== undefined)
-  const play = field(raw, "overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint")
   const endpoint = field(raw, "navigationEndpoint") ?? field(run, "navigationEndpoint") ?? (isNavigationEndpoint(play) ? play : undefined)
   const videoId = field(raw, "videoId") ?? field(raw, "playlistItemData", "videoId")
   return { ...raw, title, ...(endpoint !== undefined ? { navigationEndpoint: endpoint } : {}), ...(videoId !== undefined ? { videoId } : {}) }
@@ -367,9 +386,37 @@ function pageHeader(raw: unknown): { raw: unknown; classified: { kind: ItemKind;
   return { raw: { ...raw, menu: { menuRenderer: menus[0] } }, classified: { kind: album ? "album" : "playlist", type: { kind: "browse", pageType } } }
 }
 
-export function parseItem(item: unknown, inAutomix: boolean): ItemInfo | undefined {
-  const header = pageHeader(item)
-  const raw = header?.raw ?? listRow(item)
+function episodeCommand(endpoint: unknown, videoId: unknown) {
+  const target = field(endpoint, "queueAddEndpoint", "queueTarget")
+  const start = field(target, "onEmptyQueue")
+  const queued = field(target, "videoId")
+  const played = field(start, "watchEndpoint", "videoId")
+  if (
+    (queued !== undefined && queued !== videoId) ||
+    (played !== undefined && played !== videoId) ||
+    field(target, "playlistId") !== undefined ||
+    field(start, "watchPlaylistEndpoint") !== undefined ||
+    field(start, "browseEndpoint") !== undefined ||
+    field(start, "watchEndpoint", "playlistId") !== undefined
+  )
+    return "conflict"
+  return queued === videoId && played === videoId && isNavigationEndpoint(start) ? "verified" : "incomplete"
+}
+
+export function parseItem(item: unknown, inAutomix: boolean): { info: ItemInfo; incompleteQueue: boolean } | undefined {
+  const buttons = list(field(item, "buttons"))
+  const isRow = Array.isArray(field(item, "flexColumns"))
+  const rowPlay = isRow ? field(item, "overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint") : undefined
+  const row = listRow(item, rowPlay)
+  const plays = buttons ? buttons.flatMap(button => field(button, "musicPlayButtonRenderer", "playNavigationEndpoint") ?? []) : [rowPlay]
+  const episode = plays.some(play => watchType(play) === podcastEpisode)
+  const header = episode ? undefined : pageHeader(item)
+  let raw = header?.raw ?? row
+  if (episode) {
+    const menus = buttons ? buttons.filter(button => field(button, "menuRenderer") !== undefined) : [field(item, "menu")]
+    if (plays.length !== 1 || menus.length !== 1) return undefined
+    raw = episodeItem(item, field(row, "title"), plays[0], menus[0])
+  }
   const declaredVideo = field(raw, "videoId")
   const endpointVideo = field(raw, "navigationEndpoint", "watchEndpoint", "videoId")
   if (declaredVideo !== undefined && endpointVideo !== undefined && declaredVideo !== endpointVideo) return undefined
@@ -377,12 +424,23 @@ export function parseItem(item: unknown, inAutomix: boolean): ItemInfo | undefin
   const title = text(field(raw, "title"))
   if (!classified || title === undefined) return undefined
   const endpoints: ItemEndpoints = {}
-  const items = list(field(raw, "menu", "menuRenderer", "items")) ?? []
-  for (const item of items) {
+  const items = list(field(raw, "menu", "menuRenderer", "items"))
+  if (classified.kind === "episode" && (buttons || isRow) && (!episode || !items)) return undefined
+  let incompleteQueue = false
+  for (const item of items ?? []) {
     const renderer = field(item, "menuServiceItemRenderer")
     const endpoint = field(renderer, "serviceEndpoint")
     if (endpoint !== undefined) {
-      if (isQueueInsertEndpoint(endpoint)) {
+      const insert = isQueueInsertEndpoint(endpoint)
+      if (episode && field(endpoint, "queueAddEndpoint") !== undefined) {
+        const command = episodeCommand(endpoint, declaredVideo)
+        if (command === "conflict") return undefined
+        if (command === "incomplete" || !insert) {
+          incompleteQueue = true
+          continue
+        }
+      }
+      if (insert) {
         if (field(endpoint, "queueAddEndpoint", "queueInsertPosition") === "INSERT_AFTER_CURRENT_VIDEO") endpoints.next = endpoint
         else endpoints.end = endpoint
       } else if (isRemoveFromQueueEndpoint(endpoint)) endpoints.remove = endpoint
@@ -427,5 +485,6 @@ export function parseItem(item: unknown, inAutomix: boolean): ItemInfo | undefin
     ...(videoId !== undefined ? { videoId } : {}),
     ...(queueItemId !== undefined ? { queueItemId } : {})
   }
-  return isItemInfo(value) ? value : undefined
+  if (episode && !endpoints.next && !endpoints.end) incompleteQueue = true
+  return isItemInfo(value) ? { info: value, incompleteQueue } : undefined
 }

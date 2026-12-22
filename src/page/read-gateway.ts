@@ -28,7 +28,7 @@ export interface PageReads {
   readonly account: PageAccountData | null
   read(what: PageRead, job?: JobId | null, target?: Element): unknown
   /** Parses a raw read, and signals the read's watch when the page has a value the parser doesn't recognise. */
-  parsed<T>(watchId: WatchId, raw: unknown, job: JobId | null, parse: () => T | undefined): T | undefined
+  parsed<T>(watchId: WatchId, raw: unknown, job: JobId | null, parse: () => T | undefined, incomplete?: (value: T) => boolean): T | undefined
   present(id: WatchId): boolean
   /** The navigation, location and counting player now, and whether the location shows the given video. */
   current(job: JobId | null): { nav: Navigation | undefined; raw: unknown; source: "watchPlayer" | "shortsPlayer"; player: "watch" | "shorts" }
@@ -120,10 +120,10 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
       return undefined
     }
   }
-  function parsed<T>(watchId: WatchId, raw: unknown, job: JobId | null, parse: () => T | undefined): T | undefined {
+  function parsed<T>(watchId: WatchId, raw: unknown, job: JobId | null, parse: () => T | undefined, incomplete?: (value: T) => boolean): T | undefined {
     try {
       const value = parse()
-      if (value === undefined && raw !== undefined) signal("unrecognised", watchId, job, raw)
+      if (raw !== undefined && (value === undefined || incomplete?.(value))) signal("unrecognised", watchId, job, raw)
       return value
     } catch {
       signal("threw", watchId, job)
