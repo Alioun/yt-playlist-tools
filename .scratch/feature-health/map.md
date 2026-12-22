@@ -60,6 +60,7 @@ The user reports that Perchling's buttons on a YouTube Music card trigger a prom
 - [How can the repository and Firefox listing move without breaking links?](issues/14-rename.md) Move GitHub before the final candidate only if old links and updates survive. Rename the listing with 2.0 and move its address after verifying the upgrade. Either address can stay put.
 - [How should the first public release work without a beta?](issues/15-publication.md) Sign development builds under a separate ID. Hold GitHub downloads until Firefox updates work and Chrome publication until approval and seven stable days on the latest Firefox release.
 - [What can Perchling verify about a playing YouTube queue?](issues/20-youtube-queue-evidence.md) Perchling can confirm an addition in a known tab. Finding the playing queue and restoring it paused at the same entry and time still need browser tests.
+- [How should the picker recover when the song saves but the choice fails?](issues/18-picker-recovery.md) Show playlist membership separately from the next destination. Retry only the failed step and offer Undo only for a confirmed new entry.
 
 ## Not yet specified
 
