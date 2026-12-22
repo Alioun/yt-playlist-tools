@@ -58,6 +58,16 @@ async function check(page) {
   await page.mouse.click(lower.x, upper.y)
   assert.equal(await page.title(), "queue_play_next add_to_queue album artist play queue_play_next add_to_queue album artist card-play card-link")
 
+  for (const [label, key] of [
+    ["queue_play_next", "Enter"],
+    ["add_to_queue", "Space"]
+  ]) {
+    const before = await page.title()
+    await button(card, label).focus()
+    await page.keyboard.press(key)
+    assert.equal(await page.title(), before + " " + label)
+  }
+
   const action = button(row, "artist")
   await action.focus()
   assert.equal(await action.evaluate(element => element.matches(":focus")), true)
