@@ -6,6 +6,8 @@ Labels: wayfinder:map
 
 Plan how Perchling keeps controls available on both sites and restores them after the user unlocks Windows without having to restart Firefox. Define the checks and name changes for a direct public Firefox 2.0 release, then Chrome after seven stable days.
 
+For a follow-up release, plan how users can add videos to the YouTube queue already playing in another tab or window and return to that queue after closing the browser.
+
 ## Notes
 
 Work on shared status, Music item recognition, playlist choices and startup recovery can proceed independently. This map ends with decisions and test cases for implementation and publication.
@@ -21,6 +23,12 @@ Work on shared status, Music item recognition, playlist choices and startup reco
 Move the repository to `Alioun/perchling`. Rename the existing Firefox Add-ons listing to **Perchling for YouTube™** and move it to a Perchling URL. Preserve the add-on ID, updates for existing installations and privacy links. Verify old links across both moves.
 
 Publish Firefox 2.0.0 after verification, without a public beta. Test upgrades before publication. Publish Chrome after seven stable days on public Firefox and store approval. These choices replace the launch assumptions in the [naming decision](../../docs/adr/0013-named-perchling-for-youtube.md), [beta plan](../../docs/adr/0011-betas-from-github-pages.md) and [release workflow decision](../../docs/adr/0014-dev-integrates-main-releases-on-a-version-bump.md). The current workflow still requires the beta.
+
+### YouTube queues after 2.0
+
+Let the user add a video to the end of the playing queue from YouTube cards and watch pages, or through the browser menu on a YouTube link on another website. Keep the current video playing.
+
+When the browser reopens, restore the queue automatically in its original order. Reuse the restored tab when possible. Return to the same entry and playback position, paused until the user presses Play. Neither feature blocks Firefox 2.0.
 
 ### What the reports establish
 
