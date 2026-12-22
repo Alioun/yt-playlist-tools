@@ -61,6 +61,7 @@ The user reports that Perchling's buttons on a YouTube Music card trigger a prom
 - [How should the first public release work without a beta?](issues/15-publication.md) Sign development builds under a separate ID. Hold GitHub downloads until Firefox updates work and Chrome publication until approval and seven stable days on the latest Firefox release.
 - [What can Perchling verify about a playing YouTube queue?](issues/20-youtube-queue-evidence.md) Perchling can confirm an addition in a known tab. Finding the playing queue and restoring it paused at the same entry and time still need browser tests.
 - [How should the picker recover when the song saves but the choice fails?](issues/18-picker-recovery.md) Show playlist membership separately from the next destination. Retry only the failed step and offer Undo only for a confirmed new entry.
+- [What evidence clears each store for publication?](issues/16-launch-checks.md) Verify the public Firefox upgrade from 1.4.5 before counting seven stable days. Chrome also requires approval and fresh checks on the matching build.
 
 ## Not yet specified
 
