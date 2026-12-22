@@ -4,9 +4,7 @@ Labels: wayfinder:map
 
 ## Destination
 
-Plan how Perchling keeps controls available on both sites and restores them after the user unlocks Windows without having to restart Firefox. Define the checks and name changes for a direct public Firefox 2.0 release, then Chrome after seven stable days.
-
-For a follow-up release, plan how users can add videos to the YouTube queue already playing in another tab or window and return to that queue after closing the browser.
+Plan how Perchling keeps controls available on both sites and restores them after Windows unlocks without restarting Firefox. Define the checks and name changes for Firefox 2.0 and Chrome. For a follow-up release, plan how users can add videos to a playing YouTube queue across tabs and windows and return to it after closing the browser.
 
 ## Notes
 
@@ -20,7 +18,7 @@ Work on shared status, Music item recognition, playlist choices and startup reco
 
 ### Release direction
 
-Move the repository to `Alioun/perchling`. Rename the existing Firefox Add-ons listing to **Perchling for YouTube™** and move it to a Perchling URL. Preserve the add-on ID, updates for existing installations and privacy links. Verify old links across both moves.
+Rename the existing Firefox Add-ons listing to **Perchling for YouTube™** with 2.0. Move the repository to `Alioun/perchling` and the listing to a Perchling URL only if [old links and updates survive](issues/14-rename.md).
 
 Publish Firefox 2.0.0 after verification, without a public beta. Test upgrades before publication. Publish Chrome after seven stable days on public Firefox and store approval. These choices replace the launch assumptions in the [naming decision](../../docs/adr/0013-named-perchling-for-youtube.md), [beta plan](../../docs/adr/0011-betas-from-github-pages.md) and [release workflow decision](../../docs/adr/0014-dev-integrates-main-releases-on-a-version-bump.md). The current workflow still requires the beta.
 
@@ -60,6 +58,8 @@ The user reports that Perchling's buttons on a YouTube Music card trigger a prom
 - [How should Perchling restore missing controls without a browser restart?](issues/12-restore-controls.md) Repair confirmed gaps quietly on return or when the popup opens. Allow one delayed recheck before offering Retry. If only the tab stays silent after Retry, let the user choose whether to reload it.
 - [What proves that controls recover on Firefox for Windows?](issues/13-windows-verification.md) Require 14 native Windows cycles per site in each browser plus forced failures. A single confirmed miss of the five-second deadline blocks Firefox publication.
 - [How can the repository and Firefox listing move without breaking links?](issues/14-rename.md) Move GitHub before the final candidate only if old links and updates survive. Rename the listing with 2.0 and move its address after verifying the upgrade. Either address can stay put.
+- [How should the first public release work without a beta?](issues/15-publication.md) Sign development builds under a separate ID. Hold GitHub downloads until Firefox updates work and Chrome publication until approval and seven stable days on the latest Firefox release.
+- [What can Perchling verify about a playing YouTube queue?](issues/20-youtube-queue-evidence.md) Perchling can confirm an addition in a known tab. Finding the playing queue and restoring it paused at the same entry and time still need browser tests.
 
 ## Not yet specified
 
