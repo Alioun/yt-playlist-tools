@@ -48,6 +48,26 @@
     await pageState.refreshAccess()
     musicLine = answer.kind === "refused" ? i18n.message(answer.reason === "site-access" ? "access_musicShortcutsDenied" : "pop_switchFailed") : null
   }
+  let queueFailed = $state(false)
+  let notifications = $state(false)
+  let notificationFailed = $state(false)
+  const linksEnabled = $derived(settings?.queueButton.on && settings.queueButton.links && access.browserMenu)
+  $effect(() => {
+    if (!linksEnabled || pageState.private) return
+    let current = true
+    void backend.access.queueNotifications?.().then(enabled => { if (current) notifications = enabled })
+    return () => { current = false }
+  })
+  async function toggleNotifications(value: boolean) {
+    notifications = await backend.access.queueNotifications?.(value) ?? false
+    notificationFailed = notifications !== value
+  }
+  async function queueLinks(value: boolean) {
+    if (!settings) return
+    const answer = await backend.changeFeatureSetting({ kind: "queue-links", value }, settings)
+    await pageState.refreshAccess()
+    queueFailed = answer.kind !== "confirmed"
+  }
   function giveMusicAccess() {
     void backend.access.request("music").then(() => pageState.refreshAccess())
   }
@@ -95,6 +115,22 @@
       <OptionSwitch {pageState} field="quickSave.feedback" checked={settings.quickSave.feedback} label={i18n.message("set_feedback")} />
     </FeatureSwitchCard>
     <FeatureSwitchCard {pageState} {features} feature="queue-button">
+      <p class="text-muted-foreground text-[12.5px]">{i18n.message("playingQueue_help")}</p>
+      <div class="flex items-start justify-between gap-4 py-1.5 text-[13.5px]">
+        <span>{i18n.message("playingQueue_links")}
+          {#if queueFailed}<span role="status" class="text-destructive block text-[12.5px]">{i18n.message("option_failed")}</span>{/if}
+        </span>
+        <Switch checked={settings.queueButton.links === true && access.browserMenu} label={i18n.message("playingQueue_links")}
+          disabled={!settings.queueButton.on || !pageState.editable} onchange={queueLinks} />
+      </div>
+      {#if linksEnabled && !pageState.private}
+        <div class="flex items-center justify-between gap-3 py-2 text-sm">
+          <span>{i18n.message("playingQueue_notifications")}
+            {#if notificationFailed}<span role="status" class="text-muted-foreground block text-[12.5px]">{i18n.message(notifications ? "option_failed" : "playingQueue_badge")}</span>{/if}
+          </span>
+          <Switch checked={notifications} label={i18n.message("playingQueue_notifications")} disabled={!pageState.editable} onchange={toggleNotifications} />
+        </div>
+      {/if}
       <CornerOption {pageState} value={settings.queueButton.corner} />
       <OptionSwitch {pageState} field="queueButton.feedback" checked={settings.queueButton.feedback} label={i18n.message("set_feedback")} />
     </FeatureSwitchCard>

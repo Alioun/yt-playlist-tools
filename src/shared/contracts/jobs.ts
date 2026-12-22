@@ -1,3 +1,4 @@
+import { isQueueOperation, isQueueReceipt, type QueueOperation, type QueueReceipt } from "./playing-queue"
 import type { AccountKey, AccountLabel, ChannelId, PlaylistId, VideoId } from "../model"
 import { isAccountKey, isChannelId, isPlaylistId, isVideoId } from "../model/validation"
 import type { JobId, Privacy, Site } from "./vocabulary"
@@ -35,6 +36,7 @@ export type JobInputById = {
   videoInfo: EmptyInput
   /** The video that was clicked. The page adds no other, whatever the card holds by then. */
   queueAdd: { videoId: VideoId }
+  playingQueue: { operation: QueueOperation }
   queueUndo: { listId: QueueListId; setVideoId: SetVideoId }
   /** The end-screen video to play now, ahead of the rest of the queue. */
   queuePlayNext: { videoId: VideoId }
@@ -80,6 +82,7 @@ export type JobDataById = {
   resolveChannel: { channelId: ChannelId; title: string; handle?: string }
   videoInfo: VideoInfo
   queueAdd: QueueAddData
+  playingQueue: QueueReceipt
   queueUndo: null
   queuePlayNext: { played: true }
   queueAddList: { confirmed: boolean; count: number }
@@ -149,6 +152,7 @@ const inputFields = {
   resolveChannel: { input: text },
   videoInfo: {},
   queueAdd: { videoId: isVideoId },
+  playingQueue: { operation: isQueueOperation },
   queueUndo: { listId: isQueueListId, setVideoId: isSetVideoId },
   queuePlayNext: { videoId: isVideoId },
   queueAddList: { videoIds: v => list(v, isVideoId, 1, 199) },
@@ -216,6 +220,7 @@ const dataGuards = {
   videoInfo: isVideoInfo,
   queueAdd: v =>
     shape(v, { confirmed: x => x === false, quiet: boolean }) || shape(v, { confirmed: x => x === true, quiet: boolean }, { undo: x => shape(x, { listId: isQueueListId, setVideoId: isSetVideoId }) }),
+  playingQueue: isQueueReceipt,
   queueUndo: noData,
   queuePlayNext: v => shape(v, { played: x => x === true }),
   queueAddList: (v, job) =>
@@ -306,6 +311,7 @@ const jobSites = {
   resolveChannel: ["www"],
   videoInfo: ["www"],
   queueAdd: ["www"],
+  playingQueue: ["www"],
   queueUndo: ["www"],
   queuePlayNext: ["www"],
   queueAddList: ["www"],

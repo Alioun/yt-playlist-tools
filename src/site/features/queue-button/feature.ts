@@ -1,3 +1,4 @@
+import { playingActions, type PlayingServices, type Selection } from "./playing"
 import type { JobOf } from "../../../shared/contracts"
 import type { QueueButtonText, QueueButtonToast } from "../../../shared/copy"
 import type { ToastPlan } from "../../../shared/rules/outcomes"
@@ -18,6 +19,7 @@ export interface QueueNotices {
   wouldAct(feature: "queue-button"): void
 }
 export type QueueButtonServices = {
+  readonly playing?: PlayingServices
   readonly document: Document
   readonly items: Pick<WwwItems, "track" | "readPointed" | "recognise">
   readonly page: Pick<PageLink, "run" | "watch" | "onState">
@@ -83,6 +85,8 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
   const lease = overlay.use(scope, "queue") ?? fail("Queue overlay slot is unavailable")
   items.track(scope)
   const outcomes = pageOutcomes()
+  const playing = context.playing && playingActions(scope, context.playing, () => context.feedback.use(scope), () => authority(view.read())?.feedback === true, () => render())
+  const label = (state: keyof typeof visuals) => context.playing && state === "idle" ? context.playing.i18n.message("playingQueue_add") : text.label(visuals[state].label)
   const button = document.createElement("button")
   button.type = "button"
   button.className = "button"
@@ -115,12 +119,13 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     if (!value) return
     const allowed = authority(view.read())
     if (!allowed?.working) { conceal(); return }
-    const state = outcomes.read(videoOf(value)).kind
+    const state = playing?.busy(videoOf(value)) ? "busy" : outcomes.read(videoOf(value)).kind
     const visual = visuals[state]
-    const coveredByNative = value.kind === "item" && visual.sends && hasNativeQueue(value.target.element)
+    const coveredByNative = value.kind === "item" && (playing || visual.sends) && hasNativeQueue(value.target.element)
     const link = value.kind === "item" ? value.link : value.card.link
-    lease.place(coveredByNative ? null : { kind: "thumbnail", link, corner: allowed.corner })
-    button.setAttribute("aria-label", text.label(visual.label))
+    const corner = playing && coveredByNative && allowed.corner === "top-right" ? "top-left" : allowed.corner
+    lease.place(coveredByNative && !playing ? null : { kind: "thumbnail", link, corner })
+    button.setAttribute("aria-label", label(state))
     button.setAttribute("aria-disabled", String(!visual.sends))
     // Card mutations re-render mid-press. Replacing the pressed glyph then makes the browser drop the click.
     if (button.dataset.state === state) return
@@ -193,13 +198,29 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     if (outcomes.revision === revision && state.kind === "added" && state.entry === entry) { outcomes.write(video, idle); render() }
     return null
   }
-  async function invoke() {
+  function selection(value: Shown): Selection {
+    const revision = outcomes.revision
+    function valid() {
+      if (scope.disposed || revision !== outcomes.revision || !authority(view.read())?.working) return false
+      if (value.kind === "end-card") return value.card.link.isConnected && endCardAt(value.card.link, document)?.videoId === value.card.videoId
+      const fresh = value.target.element.isConnected ? supported(items.recognise(value.target.element)) : null
+      return !!fresh && sameItem(fresh, value.target) && thumbnailOf(fresh) === value.link
+    }
+    return { video: videoOf(value), anchor: value.kind === "item" ? value.link : value.card.link, valid,
+      local() { if (valid()) void local(value) } }
+  }
+  function invoke() {
     const value = current()
     if (!value) return
     if (value.kind === "item") {
       const target = supported(items.readPointed())
       if (!target || !sameItem(target, value.target)) { refresh(); return }
     }
+    if (outcomes.read(videoOf(value)).kind === "busy") return
+    if (playing) playing.start(selection(value))
+    else void local(value)
+  }
+  async function local(value: Shown) {
     const allowed = authority(view.read())
     if (!allowed?.working) return
     const video = videoOf(value)
@@ -215,7 +236,7 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     if (!after) return
     const outcome = outcomeOf(answer)
     if (outcomes.revision === revision) {
-      const next = settled(outcome)
+      const next = playing ? idle : settled(outcome)
       outcomes.write(video, next)
       if (next.kind === "failed") scope.timeout(() => {
         if (outcomes.revision === revision && outcomes.read(video) === next) { outcomes.write(video, idle); render() }
@@ -261,9 +282,32 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
   view.subscribe(() => render())
   lease.tooltip(button, () => {
     const value = shown
-    return text.label(visuals[value ? outcomes.read(videoOf(value)).kind : "idle"].label)
+    return label(value && playing?.busy(videoOf(value)) ? "busy" : value ? outcomes.read(videoOf(value)).kind : "idle")
   })
-  scope.on(button, "click", () => { void invoke() })
+  scope.on(button, "click", invoke)
+  if (playing && context.playing) {
+    const { client } = context.playing
+    scope.on(button, "contextmenu", event => {
+      const value = current()
+      if (!value) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      playing.open(selection(value))
+    })
+    client.watch = (video, here, anchor) => {
+      const valid = () => !scope.disposed && authority(view.read())?.working === true && document.location.pathname === "/watch" &&
+        new URLSearchParams(document.location.search).get("v") === video
+      async function addHere() {
+        if (!valid()) return
+        const revision = outcomes.revision
+        const answer = await page.run<JobOf<"queueAdd">>({ job: { kind: "queueAdd", videoId: video } })
+        if (!scope.disposed) announce(outcomeOf(answer), undefined, video, revision, authority(view.read())?.feedback === true)
+      }
+      if (here) void addHere()
+      else playing.start({ video, anchor, valid, local: () => void addHere() })
+    }
+    scope.add(() => { delete client.watch })
+  }
   scope.on(document, "pointerover", refresh, { capture: true, passive: true })
   scope.on(document, "focusin", refresh, true)
   scope.on(document, "pointerout", event => { if (event.relatedTarget === null) conceal() }, true)

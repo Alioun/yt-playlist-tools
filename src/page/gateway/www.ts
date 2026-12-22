@@ -7,11 +7,12 @@ import { wwwRoutes } from "../routes/www"
 import type { PageUiRoute, RequestRoute } from "./port"
 import { readOwnedPlaylists } from "./owned"
 import { needsAccount } from "./requests"
+import { playingQueueView, queueIdentity } from "./playing-queue"
 import { createWwwQueue } from "./www-queue"
 import type { WwwQueuePort } from "./www-queue"
 
-type QueueJobId = "queueAdd" | "queueUndo" | "queuePlayNext" | "queueAddList" | "openCardMenu"
-const queueJobs: readonly QueueJobId[] = ["queueAdd", "queueUndo", "queuePlayNext", "queueAddList", "openCardMenu"]
+type QueueJobId = "playingQueue" | "queueAdd" | "queueUndo" | "queuePlayNext" | "queueAddList" | "openCardMenu"
+const queueJobs: readonly QueueJobId[] = ["playingQueue", "queueAdd", "queueUndo", "queuePlayNext", "queueAddList", "openCardMenu"]
 
 function commandRoute(job: QueueJobId): RequestRoute | undefined {
   return wwwRoutes[job].find((route): route is RequestRoute => route.kind === "request" && route.via === "command")
@@ -34,10 +35,12 @@ export function wwwGateway(port?: WwwQueuePort): SiteGateway {
     owned: readOwnedPlaylists,
     jobs({ reads, clock, lanes, guard, rejects, signal }) {
       const routes = queueRoutes()
+      const identity = queueIdentity(reads)
       const queue =
         port && routes
           ? createWwwQueue({
               port,
+              playing: () => (identity.valid() ? playingQueueView(reads, port.panel()) : null),
               clock,
               routes,
               card: target => reads.page.read("targetData", target),
@@ -53,6 +56,19 @@ export function wwwGateway(port?: WwwQueuePort): SiteGateway {
         const blocked = guard.check(needsAccount(job))
         if (blocked) return blocked
         switch (job.kind) {
+          case "playingQueue": {
+            const route = wwwRoutes.playingQueue[0]
+            if (!route) return { ok: false, reason: "unavailable" }
+            const operation = job.operation
+            if (operation.kind === "inspect") {
+              const session = await identity.session()
+              if (!identity.valid()) return { ok: false, reason: "unavailable" }
+              return { ok: true, data: { kind: "view", queue: playingQueueView(reads, port?.panel()), session }, route: route.id }
+            }
+            // Cross-tab requests already waited in the background. Never park a stale source check behind a local edit.
+            if (lanes.busy("app-state")) return { ok: false, reason: "unavailable" }
+            return lanes.run("app-state", scope => queue.edit(operation, route, scope), budget)
+          }
           case "openCardMenu":
             return queue.menu(job, target)
           case "queueAdd": {

@@ -1,3 +1,4 @@
+import { queueLink } from "../../shared/rules/playing-queue"
 import type { NativeBrowser } from "../adapters/browser"
 import { tabTarget, timerDeadline } from "../adapters/runtime"
 import type { Registrar } from "../registrar/ports"
@@ -21,6 +22,7 @@ export type CandidateTab = {
   readonly lastAccessed: number
 }
 export type NativeTab = {
+  readonly url?: string
   readonly id?: number
   readonly windowId?: number
   readonly incognito?: boolean
@@ -33,6 +35,7 @@ type MenuInfo = { readonly menuItemId: string | number; readonly linkUrl?: strin
 
 const watchLater = "WL" as PlaylistId
 const musicCommands: Readonly<Record<string, "save" | "like">> = { "save-playing-song": "save", "like-playing-song": "like" }
+export const queueMenuId = "pp-playing-queue"
 export const menuIds = { parent: "pp-save", quickSave: "pp-save-quick", watchLater: "pp-save-later", choose: "pp-save-choose" } as const
 
 /**
@@ -86,6 +89,7 @@ export function composeAnyTab(deps: {
   readonly registrar: Pick<Registrar, "ensure">
   readonly consented: () => boolean
   readonly i18n: I18n
+  readonly queueLink?: (source: { tabId: number; incognito: boolean }, videoId: VideoId) => Promise<void>
   /** Whether the composition root already listens for menu clicks, which it does from the worker's first turn when it can. */
   readonly menuClicksHeard: boolean
   /** The toolbar badge's 3 s ✓ or ✕ on one tab, over anything else there, with the answer as its tooltip (YT-ANY-06). */
@@ -197,6 +201,14 @@ export function composeAnyTab(deps: {
   }
 
   async function clicked(info: MenuInfo, tab: NativeTab | undefined): Promise<void> {
+    if (info.menuItemId === queueMenuId) {
+      if (disposed || !deps.consented() || !tab || typeof tab.id !== "number" || typeof tab.incognito !== "boolean" || !info.linkUrl) return
+      const video = queueLink(info.linkUrl)
+      if (!video || tab.url?.startsWith("https://www.youtube.com/")) return
+      const settings = await actions.settings(tab.incognito)
+      if (!disposed && settings?.queueButton.on && settings.queueButton.links) await deps.queueLink?.({ tabId: tab.id, incognito: tab.incognito }, video)
+      return
+    }
     const target = tab ? candidate(tab) : null
     if (disposed || !target || !deps.consented() || !Object.values(menuIds).includes(String(info.menuItemId) as never)) return
     const settings = await actions.settings(target.incognito)
@@ -239,11 +251,18 @@ export function composeAnyTab(deps: {
     const granted = await native.permissions.contains({ permissions: ["contextMenus"] }).catch(() => false)
     try {
       await menus.removeAll()
-      if (disposed || !settings?.browserMenu.on || !granted) return
+      const links = settings?.queueButton?.on && settings.queueButton.links && deps.queueLink
+      if (disposed || !settings || (!settings.browserMenu.on && !links) || !granted) return
       if (!listening) {
         menus.onClicked.addListener(onClicked)
         listening = true
       }
+      if (links) {
+        const targetUrlPatterns = ["youtube.com", "www.youtube.com", "m.youtube.com"].flatMap(host => ["watch?*", "shorts/*", "live/*", "embed/*"].map(path => "https://" + host + "/" + path))
+        targetUrlPatterns.push("https://youtu.be/*")
+        menus.create({ id: queueMenuId, title: i18n.message("playingQueue_add"), contexts: ["link"], targetUrlPatterns })
+      }
+      if (!settings.browserMenu.on) return
       const documentUrlPatterns = ["https://www.youtube.com/*"]
       menus.create({ id: menuIds.parent, title: i18n.message("browserMenu_saveTo"), contexts: ["link", "page", "video"], documentUrlPatterns })
       for (const [id, title] of [

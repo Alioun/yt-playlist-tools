@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { composeAnyTab, menuIds, tabOrder, videoOfUrl, type CandidateTab } from "./any-tab"
+import { composeAnyTab, menuIds, queueMenuId, tabOrder, videoOfUrl, type CandidateTab } from "./any-tab"
 import type { NativeBrowser } from "../adapters/browser"
 import type { Actions } from "./actions"
 import type { Tabs } from "../tabs/ports"
@@ -119,6 +119,9 @@ function world(options: { settings?: (settings: Settings) => void; video?: boole
     tabs,
     consented: () => true,
     i18n: englishI18n(),
+    async queueLink(source, video) {
+      log.push(`queue ${source.tabId} ${video}`)
+    },
     menuClicksHeard: true,
     registrar: {
       async ensure(tabId) {
@@ -250,6 +253,9 @@ function musicWorld(options: { settings?: (settings: Settings) => void; granted?
     tabs: {} as Tabs,
     consented: () => true,
     i18n: englishI18n(),
+    async queueLink(source, video) {
+      log.push(`queue ${source.tabId} ${video}`)
+    },
     menuClicksHeard: true,
     registrar: {
       async ensure(tabId) {
@@ -305,4 +311,27 @@ test("a tab that doesn't answer gets a ✕, and with the feature off a key reads
   })
   await switchedOff.anyTab.command("like-playing-song")
   expect([switchedOff.ensured, switchedOff.asks, switchedOff.log]).toEqual([[], [], []])
+})
+
+test("the separate link opt-in only uses the clicked video and never injects into the surrounding site", async () => {
+  const page = { id: 8, windowId: 1, incognito: false, active: true } as never
+  const info = { menuItemId: queueMenuId, linkUrl: "https://youtu.be/bbbbbbbbbbb?t=10", pageUrl: "https://example.org/" }
+  const off = world()
+  await off.anyTab.clicked(info, page)
+  expect(off.log).toEqual([])
+  const w = world({
+    settings: settings => {
+      settings.queueButton.on = true
+      settings.queueButton.links = true
+      settings.browserMenu.on = false
+    }
+  })
+  await w.anyTab.reconcileMenu()
+  expect(w.created).toEqual([{ id: queueMenuId }])
+  await w.anyTab.clicked({ ...info, linkUrl: "https://youtu.be/bbbbbbbbbbb?v=aaaaaaaaaaa" }, page)
+  await w.anyTab.clicked(info, page)
+  expect(w.log).toEqual(["queue 8 bbbbbbbbbbb"])
+  expect(w.ensured).toEqual([])
+  expect(w.asks).toEqual([])
+  expect(w.adds).toEqual([])
 })

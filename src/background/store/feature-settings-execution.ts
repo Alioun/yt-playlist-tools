@@ -48,7 +48,8 @@ export async function executeFeatureSetting(
   if (result.kind === "result" && plan?.kind === "refused") return plan
   if (result.kind !== "committed" && result.kind !== "unchanged") return result
   if (!plan || plan.kind !== "planned") return { kind: "refused", reason: "unavailable" }
-  if (change.kind === "feature" && change.feature === "browser-menu" && !change.value) {
+  const menuChange = change.kind === "queue-links" || (change.kind === "feature" && change.feature === "browser-menu")
+  if (menuChange && !change.value && !plan.settings.queueButton.links && !plan.settings.browserMenu.on) {
     const release = await deps.access?.releaseBrowserMenu().catch(() => ({ kind: "unconfirmed" }) as const)
     if (deps.disposed() || release?.kind !== "released") return { kind: "permission-release-unconfirmed", settingsChanged: result.kind === "committed" }
     return { kind: result.kind, limitedMusic: plan.limitedMusic, blocked: plan.blocked, menuPermission: "released" }

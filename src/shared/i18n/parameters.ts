@@ -455,6 +455,33 @@ export type MessageParameters = {
   "notice_feature_gather": readonly []
   "notice_feature_music_actions": readonly []
   "notice_feature_music_keys": readonly []
+  "playingQueue_help": readonly []
+  "playingQueue_links": readonly []
+  "playingQueue_notifications": readonly []
+  "playingQueue_badge": readonly []
+  "playingQueue_open": readonly []
+  "playingQueue_accounts": readonly []
+  "playingQueue_out": readonly []
+  "playingQueue_add": readonly []
+  "playingQueue_local": readonly []
+  "playingQueue_choose": readonly []
+  "playingQueue_missing": readonly []
+  "playingQueue_now": readonly []
+  "playingQueue_duplicate": readonly []
+  "playingQueue_partial": readonly []
+  "playingQueue_again": readonly []
+  "playingQueue_anyway": readonly []
+  "playingQueue_none": readonly []
+  "playingQueue_silent": readonly []
+  "playingQueue_changed": readonly []
+  "playingQueue_refused": readonly []
+  "playingQueue_uncertain": readonly []
+  "playingQueue_present": readonly []
+  "playingQueue_check": readonly []
+  "playingQueue_undoFailed": readonly []
+  "playingQueue_playing": readonly []
+  "playingQueue_paused": readonly []
+  "playingQueue_choice": readonly ["state", "tab", "title", "window"]
   "queueButton_idle": readonly []
   "queueButton_busy": readonly []
   "queueButton_added": readonly []
@@ -1474,6 +1501,7 @@ export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: Me
   "notice_www_other": ["features"],
   "notice_music_one": ["features"],
   "notice_music_other": ["features"],
+  "playingQueue_choice": ["state", "tab", "title", "window"],
   "queueButton_toast_added_named": ["title"],
   "queueButton_toast_unconfirmed_named": ["title"],
   "queueButton_toast_failed_named": ["title"],

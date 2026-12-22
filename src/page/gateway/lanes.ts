@@ -34,6 +34,7 @@ export function createLanes(clock: GatewayClock) {
     }
   }
   return {
+    busy: (lane: Lane) => running[lane] !== undefined,
     run<T>(lane: Lane, work: (scope: JobScope) => Promise<T>, budget = 10_000): Promise<T | JobFailure> {
       if (disposed) return Promise.resolve({ ok: false, reason: "unavailable" })
       return new Promise(resolve => {

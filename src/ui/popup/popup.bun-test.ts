@@ -903,3 +903,22 @@ test("a reset another browser sent shows once, until OK (UI-POP-10 row 2, DATA-4
   await screen.findByRole("list", { name: "YouTube" }, { timeout: 5000 })
   expect(screen.queryByText("Reset from another browser")).toBeNull()
 })
+
+test("the source popup chooses a paused queue and offers the confirmed entry's Undo", async () => {
+  const actions: unknown[] = []
+  popup(
+    { ...agreed, "doc:settings": stamped({ queueButton: { on: true, links: true } }) },
+    {
+      "ui.playingQueue": ({ answer }) => {
+        actions.push(answer?.action)
+        if (!answer) return { token: "source", result: { kind: "choose", silent: false, choices: [{ title: "Video one", playing: false, windowId: 2, tab: 4 }] } }
+        if (answer.action === 0) return { token: "source", result: { kind: "added", undo: true } }
+        return null
+      }
+    },
+    { www: true, music: false, browserMenu: true }
+  )
+  await userEvent.click(await screen.findByRole("button", { name: /Video one.*Paused.*Window 2, tab 4/ }))
+  await userEvent.click(await screen.findByRole("button", { name: "Undo" }))
+  expect(actions).toEqual([undefined, 0, "undo"])
+})

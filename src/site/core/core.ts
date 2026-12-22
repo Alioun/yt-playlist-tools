@@ -1,3 +1,4 @@
+import { createQueueClient, type QueueClient } from "./playing-queue"
 import type { BuildId, DiagnosticVocabulary, JobOf, Site } from "../../shared/contracts"
 import { isMembershipRow } from "../../shared/contracts/jobs"
 import { isTabView, type DueNotice, type PageFeatureId, type TabView } from "../../shared/contracts/tab-view"
@@ -36,6 +37,7 @@ export type CoreServices<S extends Site> = {
   readonly keys: Keys
   readonly i18n: I18n
   /** User actions through the background: adds, removals, Undo, the playlist list and the popovers (06 §6.8.2). */
+  readonly playingQueue?: QueueClient
   readonly actions: TabActions
   /** A feature that isn't working calls this when it would act; the Monitor decides whether this tab shows its notice (YT-BRK-02). */
   readonly notices: { wouldAct(feature: SiteFeatureId<S>): void }
@@ -180,6 +182,8 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   }
   const services: CoreServices<S> = {
     document, page, items, keys, i18n, actions, health, thisVideo,
+    ...(site === "www" ? { playingQueue: createQueueClient(options.runtime, build, page, root, options.deadline ?? timerDeadline,
+      () => link.view?.features.some(f => f.id === "queue-button") === true && !link.view.statuses.some(s => s.feature === "queue-button" && s.state === "not-working")) } : {}),
     notices: { wouldAct(feature) {
       if (!wanted.has(feature)) { wanted.add(feature); actions.wouldAct(feature) }
       void deliver()

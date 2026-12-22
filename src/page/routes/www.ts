@@ -28,6 +28,7 @@ export const wwwRoutes = {
   castState: [],
   queueAdd: [requestRoute("command", "queueAdd")],
   queueUndo: [requestRoute("command", "queueUndo")],
+  playingQueue: [requestRoute("command", "playingQueue")],
   queuePlayNext: [requestRoute("command", "queuePlayNext")],
   queueAddList: [requestRoute("command", "queueAddList")],
   openCardMenu: [cardMenuRoute],

@@ -21,7 +21,7 @@ export function expectedManifest(build: ManifestBuild, version: string): Record<
     permissions: firefox ? ["storage", "scripting", "contextMenus"] : ["storage", "scripting"],
     host_permissions: ["https://www.youtube.com/*"],
     optional_host_permissions: ["https://music.youtube.com/*"],
-    ...(!firefox && { optional_permissions: ["contextMenus"] }),
+    optional_permissions: firefox ? ["notifications"] : ["contextMenus", "notifications"],
     background: firefox ? { scripts: ["background.js"] } : { service_worker: "background.js" },
     action: {
       default_title: "__MSG_actionTitle__",

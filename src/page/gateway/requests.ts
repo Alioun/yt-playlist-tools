@@ -126,6 +126,7 @@ export function needsAccount(job: Job): boolean {
     "resolveChannel",
     "queueAdd",
     "queueUndo",
+    "playingQueue",
     "queuePlayNext",
     "queueAddList",
     "openCardMenu",

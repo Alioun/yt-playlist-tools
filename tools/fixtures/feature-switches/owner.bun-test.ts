@@ -355,3 +355,27 @@ test("runtime payloads cannot supply native access, origin, paths, consent or wh
   ])
     expect(isFeatureSettingChange(raw)).toBe(false)
 })
+
+test("the queue link and playlist menus keep Chrome permission until both opt-ins are off", async () => {
+  const w = world("wire", seed(), false)
+  try {
+    await w.owner.ready()
+    const links = { kind: "queue-links", value: true } as const
+    const saves = { kind: "feature", feature: "browser-menu", value: true } as const
+    expect(w.settings().queueButton.links).toBeUndefined()
+    w.grant.browserMenu = false
+    w.prompt.browserMenu = false
+    expect(await w.change(links)).toEqual({ kind: "refused", reason: "browser-menu-permission" })
+    w.prompt.browserMenu = true
+    expect(await w.change(links)).toMatchObject({ kind: "confirmed" })
+    expect(w.settings().queueButton.links).toBe(true)
+    expect(await w.change(saves)).toMatchObject({ kind: "confirmed" })
+    expect(await w.change({ ...saves, value: false })).toMatchObject({ kind: "confirmed" })
+    expect(w.grant.browserMenu).toBe(true)
+    expect(await w.change({ ...links, value: false })).toMatchObject({ kind: "confirmed", menuPermission: "released" })
+    expect(w.grant.browserMenu).toBe(false)
+    expect(w.settings().queueButton.links).toBeUndefined()
+  } finally {
+    await w.dispose()
+  }
+})

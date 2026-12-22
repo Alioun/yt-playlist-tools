@@ -206,6 +206,11 @@
     {#if pageState.view?.kind === "unavailable"}
       <p class="text-muted-foreground text-sm">{i18n.message("shell_unavailable")}</p>
     {:else if view}
+      {#if pageState.agreed && settings?.queueButton.on && settings.queueButton.links && access.browserMenu}
+        {#await styled(import("./QueueLink.svelte")) then { default: QueueLink }}
+          <QueueLink {pageState} />
+        {/await}
+      {/if}
       {#if banner}
         {#await styled(import("../components/BannerCard.svelte")) then { default: Card }}
           <Card {banner} {i18n} account={pageState.accountName()} accountOf={acct => pageState.accountName(acct as AccountKey)} when={at => relativeTime(i18n, at)} onaction={act} />

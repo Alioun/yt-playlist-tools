@@ -38,6 +38,8 @@ export type Access = {
   request(site: Site): Promise<boolean>
   requestCombined(needs: PermissionNeeds): Promise<PermissionGrant>
   hasBrowserMenu(): Promise<boolean>
+  /** Omit the argument to read the browser's local notification grant. */
+  queueNotifications?(enabled?: boolean): Promise<boolean>
 }
 export type UiCreation = {
   submit(playlist: UiNewPlaylist): Promise<RpcOutcome<UiCreationAnswer>>

@@ -1,3 +1,4 @@
+import type { QueuePopup, QueuePopupRequest } from "../../../shared/contracts/queue-routing"
 import { resolveSenderOrigin } from "../../adapters/sender-origin"
 import { changeFeatureSetting, changeSharedSetting, type SharedSettingsOwner } from "../shared-settings"
 import { isFeatureSettingChange, isSharedSettingChange } from "../../../shared/contracts/shared-settings"
@@ -69,6 +70,7 @@ export type UiRouterPorts = {
     thisTab(requester: Requester, ask: import("../../../shared/contracts/this-video").ThisTabAsk): Promise<import("../../../shared/contracts/this-video").ThisTab>
     skip(requester: Requester, request: import("../../../shared/contracts/this-video").ThisVideoSkip): Promise<import("../../../shared/contracts/this-video").ThisVideoSkipAnswer>
   }
+  readonly queuePopup?: (req: Requester, payload: QueuePopupRequest) => Promise<QueuePopup | null>
   /** Gather tabs' calls (ARC-MSG-16), for the authenticated requester's window. */
   readonly gather?: GatherRoutes
   /** Every UI message wakes automatic gathering's unvisited check, which runs at most once a minute (ARC-MSG-16). */
@@ -499,6 +501,11 @@ export function createUiRouter(ports: UiRouterPorts) {
         if (!active || !ports.add) return { kind: "unavailable" }
         const answer = await ports.add(ui.requester, payload)
         return active ? answer : { kind: "unavailable" }
+      },
+      async "ui.playingQueue"(payload, context) {
+        const ui = requireUi(context)
+        if (!active || ui.ui.page !== "popup" || !ports.queuePopup) return null
+        return ports.queuePopup(ui.requester, payload)
       },
       async "ui.gather"(payload, context) {
         const ui = requireUi(context)

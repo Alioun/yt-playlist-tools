@@ -15,7 +15,7 @@ export function featurePermissionNeeds(change: FeatureSettingChange, settings: S
             change.feature === "music-keys" ||
             change.feature === "any-tab-keys" ||
             (change.feature === "shortcuts" && (!settings.shortcuts.preset || settings.shortcuts.music)))),
-    browserMenu: change.value && change.kind === "feature" && change.feature === "browser-menu"
+    browserMenu: change.value && (change.kind === "queue-links" || (change.kind === "feature" && change.feature === "browser-menu"))
   }
 }
 

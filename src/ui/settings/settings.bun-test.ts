@@ -667,3 +667,13 @@ test("recording a shortcut's key that another key uses names that other key (UI-
   }
   expect(await within(card).findByText("Undo key already uses Alt+W.", {}, { timeout: 5000 })).toBeTruthy()
 }, 20_000)
+
+test("the queue link menu offers notifications separately and explains the badge after denial", async () => {
+  settings({ ...agreed, "doc:settings": stamped({ queueButton: { on: true, links: true, feedback: true, corner: "top-right" } }) })
+  const menu = await screen.findByRole("switch", { name: "Show Add to playing queue on YouTube links on other sites" })
+  expect(menu).toHaveAttribute("aria-checked", "true")
+  const notifications = await screen.findByRole("switch", { name: "Show notifications for links added from other sites" })
+  expect(notifications).toHaveAttribute("aria-checked", "false")
+  await userEvent.click(notifications)
+  expect(await screen.findByText("Notifications are off. Check the Perchling icon instead.")).toBeTruthy()
+})

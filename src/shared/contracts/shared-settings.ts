@@ -12,6 +12,7 @@ export type FeatureSettingChange =
         readonly value: Settings[(typeof featureSettings)[Feature]]["on"]
       }
     }[FirstRunFeature]
+  | { readonly kind: "queue-links"; readonly value: boolean }
   | { readonly kind: "music-section"; readonly value: Settings["musicSection"] }
   | { readonly kind: "shortcuts-music"; readonly value: Settings["shortcuts"]["music"] }
 
@@ -32,7 +33,7 @@ export type FeatureSettingAnswer =
 export function isFeatureSettingChange(raw: unknown): raw is FeatureSettingChange {
   return (
     objectShape(raw, { kind: v => v === "feature", feature: isFirstRunFeature, value: v => typeof v === "boolean" }) ||
-    objectShape(raw, { kind: v => v === "music-section" || v === "shortcuts-music", value: v => typeof v === "boolean" })
+    objectShape(raw, { kind: v => v === "queue-links" || v === "music-section" || v === "shortcuts-music", value: v => typeof v === "boolean" })
   )
 }
 

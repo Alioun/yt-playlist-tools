@@ -350,6 +350,7 @@ export function createBackend(ports: BackendPorts, options: BackendOptions): Bac
   const access: Backend["access"] = {
     has: site => (disposed ? Promise.resolve(false) : ports.access.has(site)),
     request: site => (disposed ? Promise.resolve(false) : ports.access.request(site)),
+    queueNotifications: enabled => (disposed ? Promise.resolve(false) : (ports.access.queueNotifications?.(enabled) ?? Promise.resolve(false))),
     hasBrowserMenu: () => (disposed ? Promise.resolve(false) : ports.access.hasBrowserMenu()),
     requestCombined: needs => (disposed ? Promise.resolve({ music: false, browserMenu: false }) : ports.access.requestCombined(needs))
   }

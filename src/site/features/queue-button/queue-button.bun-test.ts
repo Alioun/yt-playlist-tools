@@ -1,3 +1,4 @@
+import { englishI18n } from "../../../../tools/fixtures/localization/scripted"
 import { afterEach, expect, spyOn, test } from "bun:test"
 import { card, entryA, listId, queueFixture, queueView, recycle, settle, videoA, videoB, type QueueFixture } from "../../../../tools/fixtures/site-queue-button/harness"
 import { video as skippedVideo } from "../../../../tools/fixtures/tab-view/cases"
@@ -673,4 +674,53 @@ test("a row in YouTube's queue panel gets no button, and a playlist panel's row 
       expect(f.button() !== null).toBe(shown)
     } finally { panel.remove() }
   }
+})
+
+test("the playing queue stays beside the native control, combines presses and stops on a recycled card", async () => {
+  const requests: string[] = []
+  const menus: import("../../popovers/watch-menu").WatchMenuRequest[] = []
+  const sources = new Map<string, () => boolean>()
+  const f = await setup({ view: queueView({ corner: "top-right" }), playing: {
+    i18n: englishI18n(),
+    client: {
+      source(token, valid) { sources.set(token, valid); return () => { sources.delete(token) } },
+      async request({ action }) {
+        requests.push(String(action))
+        return { kind: "confirm", risk: "duplicate" }
+      }
+    },
+    async popovers() {
+      return { openWatchMenu(request) { menus.push(request) }, isOpen: () => true, close() {}, openPicker() {} }
+    }
+  } })
+  const target = card()
+  const native = document.createElement("button")
+  native.setAttribute("aria-label", "Add to queue")
+  target.thumbnail.append(native)
+  f.hover(target.thumbnail, [target.element])
+  expect(label(f)).toBe("Add to playing queue")
+  expect(f.button()?.closest("[data-corner]")?.getAttribute("data-corner")).toBe("top-left")
+  expect(native.isConnected).toBe(true)
+  await click(f)
+  await click(f)
+  expect(requests).toEqual(["start"])
+  expect(menus[0]?.status).toBe("Already in queue")
+  expect([...sources.values()].map(valid => valid())).toEqual([true])
+  recycle(target, videoB, "Second video")
+  expect([...sources.values()].map(valid => valid())).toEqual([false])
+  menus[0]?.queueRows?.choices[0]?.select()
+  await settle()
+  expect(requests).toEqual(["start", "cancel"])
+  expect(sources.size).toBe(0)
+  expect(f.runs("queueAdd")).toHaveLength(0)
+  f.hover(target.thumbnail, [target.element])
+  f.respond(confirmed())
+  f.button()?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+  await settle()
+  const local = menus[1]?.queueRows?.choices[1]
+  expect(local?.label).toBe("Add to queue in this tab")
+  local?.select()
+  await settle()
+  expect(f.runs("queueAdd")[0]?.context?.target).toBe(target.element)
+  expect(label(f)).toBe("Add to playing queue")
 })

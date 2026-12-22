@@ -30,6 +30,7 @@ export type WatchMenuRequest = {
   readonly pickerKey: string | null
   /** The Shorts column's menu opens to the left of the button (UI-YT-23). */
   readonly side?: "left"
+  readonly queueRows?: { choices: { label: string; select(): void }[]; cancel(): void }
 }
 
 const width = 280
@@ -189,26 +190,46 @@ export function createWatchMenu(options: {
       redraw()
       void auto.channel.then(found => { channel = found ?? "unknown"; redraw() })
     }
-    const quick = request.quickSave
-    const listed = quick?.name ?? (quick?.playlist === "WL" ? i18n.message("picker_watchLater") : null)
-    if (!quick) row(i18n.message("watchMenu_choose"), () => picker(true))
-    else row(listed ? i18n.message("quickSave_idle", { list: listed }) : i18n.message("quickSave_more"), async button => {
-      if (button.getAttribute("aria-busy") === "true") return
-      button.setAttribute("aria-busy", "true"); button.textContent = i18n.message("quickSave_busy")
-      const answer = await core.actions.add({ site: "www", video: request.video, via: "quick-save", opener: "watch-button", ...(request.title ? { title: request.title } : {}) })
-      button.removeAttribute("aria-busy")
-      if (answer.kind === "choose") { picker(true); return }
-      const outcome = answer.kind === "report" ? answer.outcomes[quick.playlist] : undefined
-      const saved = outcome?.kind === "added" || outcome?.kind === "already-in"
-      button.textContent = saved ? listed ? i18n.message("quickSave_saved", { list: listed }) : i18n.message("quickSave_saved", { list: i18n.message("copy_missingPlaylist") })
-        : i18n.message("quickSave_failed")
-      const session = kit.feedback.use(core.root)
-      if (saved || !session) return
-      const failure = explicitContent({ session, actions: core.actions, i18n, location: window.location }, answer, request.title ? { video: request.title } : {}, { choose: () => picker(true) })
-      if (failure && failure.tone === "failure") session.toaster.show(failure)
-    })
-    row(request.pickerKey ? i18n.message("quickSave_moreKey", { key: request.pickerKey }) : i18n.message("quickSave_more"), () => picker(false))
-    row(i18n.message("watchMenu_settings"), () => { close(); core.actions.settings({ feature: "watch-button" }) })
+    let selected = false
+    if (request.queueRows) {
+      for (const choice of request.queueRows.choices) row(choice.label, () => {
+        if (open !== handle) return
+        selected = true
+        close()
+        choice.select()
+      })
+      row(i18n.message("picker_cancel"), () => close())
+    } else {
+      const quick = request.quickSave
+      const listed = quick?.name ?? (quick?.playlist === "WL" ? i18n.message("picker_watchLater") : null)
+      if (!quick) row(i18n.message("watchMenu_choose"), () => picker(true))
+      else row(listed ? i18n.message("quickSave_idle", { list: listed }) : i18n.message("quickSave_more"), async button => {
+        if (button.getAttribute("aria-busy") === "true") return
+        button.setAttribute("aria-busy", "true"); button.textContent = i18n.message("quickSave_busy")
+        const answer = await core.actions.add({ site: "www", video: request.video, via: "quick-save", opener: "watch-button", ...(request.title ? { title: request.title } : {}) })
+        button.removeAttribute("aria-busy")
+        if (answer.kind === "choose") { picker(true); return }
+        const outcome = answer.kind === "report" ? answer.outcomes[quick.playlist] : undefined
+        const saved = outcome?.kind === "added" || outcome?.kind === "already-in"
+        button.textContent = saved ? listed ? i18n.message("quickSave_saved", { list: listed }) : i18n.message("quickSave_saved", { list: i18n.message("copy_missingPlaylist") })
+          : i18n.message("quickSave_failed")
+        const session = kit.feedback.use(core.root)
+        if (saved || !session) return
+        const failure = explicitContent({ session, actions: core.actions, i18n, location: window.location }, answer, request.title ? { video: request.title } : {}, { choose: () => picker(true) })
+        if (failure && failure.tone === "failure") session.toaster.show(failure)
+      })
+      row(request.pickerKey ? i18n.message("quickSave_moreKey", { key: request.pickerKey }) : i18n.message("quickSave_more"), () => picker(false))
+      const queue = core.playingQueue
+      if (queue?.watch && request.side !== "left") {
+        for (const local of [false, true]) {
+          row(i18n.message(local ? "playingQueue_local" : "playingQueue_add"), () => {
+            close()
+            queue.watch?.(request.video, local, request.anchor)
+          })
+        }
+      }
+      row(i18n.message("watchMenu_settings"), () => { close(); core.actions.settings({ feature: "watch-button" }) })
+    }
 
     function close() {
       if (open !== handle) return
@@ -216,6 +237,7 @@ export function createWatchMenu(options: {
       document.removeEventListener("pointerdown", outside, true)
       document.removeEventListener("keydown", escape, true)
       host.remove()
+      if (!selected) request.queueRows?.cancel()
     }
     const outside = (event: Event) => { if (!event.composedPath().includes(host) && !event.composedPath().includes(request.anchor)) close() }
     const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); close() } }
@@ -227,6 +249,7 @@ export function createWatchMenu(options: {
     const at = placePicker({ kind: request.side === "left" ? "on" : "below", box },
       { width, height: menu.getBoundingClientRect().height || 160 }, { width: view?.innerWidth ?? 1280, height: view?.innerHeight ?? 800 })
     applyPlacement(host, menu, at)
+    if (request.queueRows) menu.querySelector("button")?.focus({ preventScroll: true })
     document.addEventListener("pointerdown", outside, true)
     document.addEventListener("keydown", escape, true)
   }

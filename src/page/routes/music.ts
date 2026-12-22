@@ -24,6 +24,7 @@ export const musicRoutes = {
   castState: [read(readRoutes.castState)],
   queueAdd: [],
   queueUndo: [],
+  playingQueue: [],
   queuePlayNext: [],
   queueAddList: [],
   openCardMenu: [],

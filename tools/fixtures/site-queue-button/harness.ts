@@ -69,7 +69,7 @@ export function recycle(target: ReturnType<typeof card>, video: string, title: s
 }
 
 type Script = (job: Job, context?: { target?: Element }) => Promise<unknown>
-export async function queueFixture(options: { readonly view?: SiteView<"www">; readonly signedInPage?: boolean } = {}) {
+export async function queueFixture(options: { readonly view?: SiteView<"www">; readonly signedInPage?: boolean; readonly playing?: QueueButtonServices["playing"] } = {}) {
   let script: Script = async () => ({ ok: false, reason: "unavailable" })
   const page = pageHarness({
     run: (job, context) => script(job, context),
@@ -110,6 +110,7 @@ export async function queueFixture(options: { readonly view?: SiteView<"www">; r
   const feedback = createFeedbackSession({ owner: root, document, keys, site: "www", i18n, labels, initial: { undoKey, features: [] }, now: timers.now, onError, onCosmetic: () => {} })
   const overlay = createOverlayKit({ owner: root, document, onError })
   const services: QueueButtonServices = {
+    ...(options.playing ? { playing: options.playing } : {}),
     document,
     items,
     page: page.link,

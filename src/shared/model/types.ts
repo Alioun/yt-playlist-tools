@@ -57,7 +57,7 @@ export type Settings = {
     list: Shortcut[]
   }
   quickSave: { on: boolean; feedback: boolean; shortsShelves: boolean }
-  queueButton: { on: boolean; feedback: boolean; corner: ThumbnailCorner }
+  queueButton: { links?: boolean; on: boolean; feedback: boolean; corner: ThumbnailCorner }
   watchButton: { on: boolean; feedback: boolean; shorts: boolean }
   cardMenu: { on: boolean; keepLinkMenu: boolean }
   browserMenu: { on: boolean; feedback: boolean }

@@ -143,6 +143,7 @@ const fixtures = {
   videoInfo: { job: { kind: "videoInfo" }, data: videoInfo },
   queueAdd: { job: { kind: "queueAdd", videoId: video }, data: { confirmed: false, quiet: true } },
   queueUndo: { job: { kind: "queueUndo", listId, setVideoId: setId }, data: null },
+  playingQueue: { job: { kind: "playingQueue", operation: { kind: "inspect" } }, data: { kind: "view", queue: null, session: null } },
   queuePlayNext: { job: { kind: "queuePlayNext", videoId: video }, data: { played: true } },
   queueAddList: { job: { kind: "queueAddList", videoIds: [video, video2] }, data: { confirmed: false, count: 1 } },
   openCardMenu: { job: { kind: "openCardMenu", videoId: video, at: { x: 10, y: 20 } }, data: null },
@@ -585,6 +586,7 @@ describe("account boundary and catalogue support", () => {
       "videoInfo",
       "queueAdd",
       "queueUndo",
+      "playingQueue",
       "queuePlayNext",
       "queueAddList",
       "openCardMenu"

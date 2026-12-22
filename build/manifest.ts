@@ -12,7 +12,7 @@ const commandMessages = {
   "watch-later-current-video": "__MSG_command_watchLaterCurrentVideo__"
 } as const satisfies Record<(typeof keysFromAnyTab)[number], string>
 
-/** The 2.0 manifest (ARC-MAN-01, G21). WXT adds `version`, `background`, `action.default_popup` and `options_ui`. */
+/** The extension manifest (ARC-MAN-01, G21). WXT adds `version`, `background`, `action.default_popup` and `options_ui`. */
 export function perchlingManifest({ browser, mode }: ManifestTarget): UserManifest {
   const firefox = browser === "firefox"
   return {
@@ -27,7 +27,7 @@ export function perchlingManifest({ browser, mode }: ManifestTarget): UserManife
     permissions: firefox ? ["storage", "scripting", "contextMenus"] : ["storage", "scripting"],
     host_permissions: ["https://www.youtube.com/*"],
     optional_host_permissions: ["https://music.youtube.com/*"],
-    ...(!firefox && { optional_permissions: ["contextMenus"] }),
+    optional_permissions: firefox ? ["notifications"] : ["contextMenus", "notifications"],
     action: {
       default_title: "__MSG_actionTitle__",
       default_icon: { 16: "brand/icon-16.png", 24: "brand/icon-24.png", 32: "brand/icon-32.png" }

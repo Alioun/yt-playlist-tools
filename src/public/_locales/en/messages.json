@@ -2931,6 +2931,101 @@
   "notice_feature_music_keys": {
     "message": "Quick-action shortcuts"
   },
+  "playingQueue_help": {
+    "message": "The thumbnail button now adds to a playing YouTube queue, even in another window. Right-click it to add in this tab."
+  },
+  "playingQueue_links": {
+    "message": "Show Add to playing queue on YouTube links on other sites"
+  },
+  "playingQueue_notifications": {
+    "message": "Show notifications for links added from other sites"
+  },
+  "playingQueue_badge": {
+    "message": "Notifications are off. Check the Perchling icon instead."
+  },
+  "playingQueue_open": {
+    "message": "Open Perchling to check the queue"
+  },
+  "playingQueue_accounts": {
+    "message": "Choose a YouTube account"
+  },
+  "playingQueue_out": {
+    "message": "Signed out"
+  },
+  "playingQueue_add": {
+    "message": "Add to playing queue"
+  },
+  "playingQueue_local": {
+    "message": "Add to queue in this tab"
+  },
+  "playingQueue_choose": {
+    "message": "Choose a YouTube queue"
+  },
+  "playingQueue_missing": {
+    "message": "Some tabs didn't answer. Choose a verified queue."
+  },
+  "playingQueue_now": {
+    "message": "Now playing"
+  },
+  "playingQueue_duplicate": {
+    "message": "Already in queue"
+  },
+  "playingQueue_partial": {
+    "message": "Only part of this queue is visible. This video may already be in it."
+  },
+  "playingQueue_again": {
+    "message": "Add again"
+  },
+  "playingQueue_anyway": {
+    "message": "Add anyway"
+  },
+  "playingQueue_none": {
+    "message": "Start a queue on YouTube. Perchling can only add to an existing queue here."
+  },
+  "playingQueue_silent": {
+    "message": "No queue could be verified. Check the YouTube tabs and try again."
+  },
+  "playingQueue_changed": {
+    "message": "The video, queue or account changed. Try again."
+  },
+  "playingQueue_refused": {
+    "message": "YouTube declined the queue edit."
+  },
+  "playingQueue_uncertain": {
+    "message": "Sent, not confirmed"
+  },
+  "playingQueue_present": {
+    "message": "The video is in the queue. This addition is still unconfirmed."
+  },
+  "playingQueue_check": {
+    "message": "Check queue"
+  },
+  "playingQueue_undoFailed": {
+    "message": "Couldn't verify the queue entry. Check the queue before removing it."
+  },
+  "playingQueue_playing": {
+    "message": "Playing"
+  },
+  "playingQueue_paused": {
+    "message": "Paused"
+  },
+  "playingQueue_choice": {
+    "message": "$TITLE$ · $STATE$ · Window $WINDOW$, tab $TAB$",
+    "placeholders": {
+      "title": {
+        "content": "$3"
+      },
+      "state": {
+        "content": "$1"
+      },
+      "window": {
+        "content": "$4"
+      },
+      "tab": {
+        "content": "$2"
+      }
+    }
+  },
   "queueButton_idle": {
     "message": "Add to queue"
   },
@@ -6529,7 +6624,7 @@
     "message": "Point at a thumbnail and click the bookmark to save the video to your quick-save playlist. The arrow opens the playlist picker."
   },
   "feature_example_queue_button": {
-    "message": "Point at a thumbnail and add the video to the end of the queue without opening it. The button steps aside when YouTube shows its own."
+    "message": "Add a video to a playing YouTube queue in any window. Right-click the button to add in this tab."
   },
   "feature_example_watch_button": {
     "message": "Under the video you're watching, click the button to save the video to a playlist, or to keep auto-add from adding it."

@@ -12,9 +12,9 @@ export type BrowserBackendPort = {
     readonly onChanged: Pick<NativeBrowser["storage"]["onChanged"], "addListener" | "removeListener">
   }
   readonly runtime: Pick<NativeBrowser["runtime"], "sendMessage" | "getManifest"> & Partial<Pick<NativeBrowser["runtime"], "id" | "onMessage">>
-  readonly permissions: Pick<NativeBrowser["permissions"], "contains" | "request">
+  readonly permissions: Pick<NativeBrowser["permissions"], "contains" | "request"> & Partial<Pick<NativeBrowser["permissions"], "remove">>
 }
-type PermissionQuery = { origins?: string[]; permissions?: ["contextMenus"] }
+type PermissionQuery = { origins?: string[]; permissions?: ["contextMenus" | "notifications"] }
 const origins = { www: "https://www.youtube.com/*", music: "https://music.youtube.com/*" } as const satisfies Record<Site, string>
 
 export function createBrowserBackend(native: BrowserBackendPort, options: BackendOptions) {
@@ -58,7 +58,15 @@ export function createBrowserBackend(native: BrowserBackendPort, options: Backen
     } catch {}
     return prompt.catch(() => false).then(() => has("www"))
   }
-  const access: Access = { has, request, requestCombined, hasBrowserMenu }
+  async function queueNotifications(enabled?: boolean) {
+    const query: PermissionQuery = { permissions: ["notifications"] }
+    try {
+      if (enabled === true) await native.permissions.request(query)
+      if (enabled === false) await native.permissions.remove?.(query)
+    } catch {}
+    return contains(query)
+  }
+  const access: Access = { has, request, requestCombined, hasBrowserMenu, queueNotifications }
   return createBackend(
     {
       local: {

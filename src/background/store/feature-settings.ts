@@ -25,7 +25,12 @@ export function planFeatureSetting(input: {
   let settings = decodeSettings(input.current)
   const blocked: PresetConflict[] = []
   let limitedMusic = false
-  if (change.kind === "music-section") {
+  if (change.kind === "queue-links") {
+    if (change.value && !access?.www) return { kind: "refused", reason: "site-access" }
+    if (change.value && !access?.browserMenu) return { kind: "refused", reason: "browser-menu-permission" }
+    if (change.value) settings.queueButton.links = true
+    else delete settings.queueButton.links
+  } else if (change.kind === "music-section") {
     settings.musicSection = change.value
   } else if (change.kind === "shortcuts-music") {
     if (change.value && settings.shortcuts.on && !access?.music) return { kind: "refused", reason: access ? "site-access" : "unavailable" }

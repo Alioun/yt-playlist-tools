@@ -11,7 +11,7 @@ export type Proofs = [
   Check<Equal<Parameters<BrowserStartingOwner["changeFeatureSetting"]>[1], FeatureSettingChange>>,
   Check<Equal<ReturnType<BrowserStartingOwner["changeFeatureSetting"]>, Promise<FeatureSettingWriteResult>>>,
   Check<Equal<ReturnType<Backend["changeFeatureSetting"]>, Promise<FeatureSettingAnswer>>>,
-  Check<Equal<Extract<UiMessages["ui.change"]["payload"]["change"], { kind: "feature" | "music-section" | "shortcuts-music" }>, FeatureSettingChange>>,
+  Check<Equal<Extract<UiMessages["ui.change"]["payload"]["change"], { kind: "feature" | "music-section" | "shortcuts-music" | "queue-links" }>, FeatureSettingChange>>,
   Check<Equal<Extract<UiMessages["ui.change"]["result"], { kind: "feature-setting" }>["outcome"], FeatureSettingAnswer>>,
   Check<
     Equal<
@@ -40,6 +40,7 @@ export type Proofs = [
       | "ui.noteAgree"
       | "ui.playingNow"
       | "ui.add"
+      | "ui.playingQueue"
       | "ui.gather"
       | "ui.gatherUndo"
       | "ui.gathers"

@@ -32,6 +32,13 @@ export function createLiveWwwQueue(options: { window: Window; document: Document
       doc.addEventListener("yt-action", listener, true)
       return () => doc.removeEventListener("yt-action", listener, true)
     },
+    onPlaybackChange(changed) {
+      const events = ["loadstart", "emptied", "ended", "playing", "yt-navigate-start", "yt-player-updated", "pagehide"]
+      for (const event of events) win.addEventListener(event, changed, true)
+      return () => {
+        for (const event of events) win.removeEventListener(event, changed, true)
+      }
+    },
     onPanel(changed) {
       // YouTube's playlist manager raises this after it stores new queue data, so the data is readable inside the listener.
       const listener = () => changed()

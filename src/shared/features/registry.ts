@@ -93,7 +93,7 @@ export const features: readonly FeatureDef[] = [
     id: "queue-button",
     setting: "queueButton",
     footprint: "adds-buttons",
-    pages: { www: { file: "feature-queue-button", needs: ["kit"] } },
+    pages: { www: { file: "feature-queue-button", needs: ["kit"], lazy: "popovers" } },
     health: { www: { required: ["queueAdd"], optional: ["queueUndo"], anchors: ["www-cards"] } }
   },
   {

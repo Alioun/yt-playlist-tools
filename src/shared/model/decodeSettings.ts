@@ -1,4 +1,4 @@
-import { boolean, checked, list, nullable, object, oneOf, text, DecodeError } from "./codec"
+import { optional, boolean, checked, list, nullable, object, oneOf, text, DecodeError } from "./codec"
 import { defaultSettings } from "./defaults"
 import { decodeKey } from "./keys"
 import type { Settings, Shortcut } from "./types"
@@ -36,7 +36,7 @@ const decode = object<Settings>(
       () => base.shortcuts
     ),
     quickSave: object({ on: boolean, feedback: boolean, shortsShelves: boolean }, () => base.quickSave),
-    queueButton: object({ on: boolean, feedback: boolean, corner: oneOf(...thumbnailCorners) }, () => base.queueButton),
+    queueButton: object({ links: optional(boolean), on: boolean, feedback: boolean, corner: oneOf(...thumbnailCorners) }, () => base.queueButton),
     watchButton: object({ on: boolean, feedback: boolean, shorts: boolean }, () => base.watchButton),
     cardMenu: object({ on: boolean, keepLinkMenu: boolean }, () => base.cardMenu),
     browserMenu: object({ on: boolean, feedback: boolean }, () => base.browserMenu),

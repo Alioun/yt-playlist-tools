@@ -24,6 +24,7 @@ const rawJobs = {
   videoInfo: { kind: "videoInfo" },
   queueAdd: { kind: "queueAdd", videoId: "synthetic01" },
   queueUndo: { kind: "queueUndo", listId: "list", setVideoId: "entry" },
+  playingQueue: { kind: "playingQueue", operation: { kind: "inspect" } },
   queuePlayNext: { kind: "queuePlayNext", videoId: "synthetic01" },
   queueAddList: { kind: "queueAddList", videoIds: ["synthetic01"] },
   openCardMenu: { kind: "openCardMenu", videoId: "synthetic01", at: { x: 10, y: 20 } },

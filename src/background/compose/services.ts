@@ -1,3 +1,4 @@
+import { composePlayingQueue, notifyQueueLink } from "./playing-queue"
 import { createAccounts } from "../accounts/accounts"
 import { createClaiming, readOwnedPlaylists } from "../accounts/claiming"
 import { seeOpenTabs } from "../accounts/open-tabs"
@@ -210,7 +211,14 @@ export function composeServices(deps: {
     }
   })
   const siteI18n = createSiteI18n({ getMessage: (name, substitutions) => native.i18n.getMessage(name as never, substitutions) })
+  const playingQueue = composePlayingQueue({ ...native, runtime }, deps.browser, build, actions)
   const anyTab = composeAnyTab({
+    async queueLink(source, video) {
+      const result = await playingQueue.link(source, video).catch(() => null)
+      if (!result) return
+      const message = siteI18n.message(result.kind === "added" ? "queueButton_added" : "playingQueue_open")
+      if (!(await notifyQueueLink(native, source, message))) badge.flash(source.tabId, result.kind === "added", message)
+    },
     native,
     build,
     actions,
@@ -400,6 +408,7 @@ export function composeServices(deps: {
       ask
     }),
     gather: gather.routes,
+    queuePopup: playingQueue.popup,
     woke: () => gather.woke("ui"),
     pages: {
       owner,
@@ -455,6 +464,7 @@ export function composeServices(deps: {
         () => accounts.dispose(),
         () => tabClaims.abort(),
         () => claiming.dispose(),
+        playingQueue.dispose,
         () => gather.dispose(),
         stopMenuSettings,
         () => native.permissions.onAdded.removeListener(reconcileMenu),

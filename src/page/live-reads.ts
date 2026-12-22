@@ -226,6 +226,12 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
     return {
       adShowing: root.classList.contains("ad-showing"),
       adActive: roots.get(id)?.node === root && roots.get(id)?.ad === true,
+      get playerState() {
+        return invoke(root, "getPlayerState")
+      },
+      get localPlayback() {
+        return !!video && !video.ended && !root.classList.contains("remote-connected") && !root.classList.contains("ytp-cast-connected") && video.remote?.state === "disconnected"
+      },
       get presentingPlayerType() {
         return invoke(root, "getPresentingPlayerType")
       },

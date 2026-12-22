@@ -1,3 +1,4 @@
+import { queueRisk, type QueueEdit, type QueueView } from "../../shared/contracts/playing-queue"
 import type { BreakageKind, JobFailure, JobOf, QueueListId, SetVideoId } from "../../shared/contracts"
 import type { PageJobResult } from "../../shared/contracts/page"
 import type { VideoId } from "../../shared/model/validation"
@@ -17,6 +18,7 @@ export interface WwwQueuePort {
   connected(target: Element): boolean
   onAction(seen: (detail: unknown) => void): () => void
   /** Calls changed each time YouTube says its queue data changed. The new data is readable inside the call. */
+  onPlaybackChange?(changed: () => void): () => void
   onPanel(changed: () => void): () => void
   /** Moves the next menu YouTube opens from the card's own button to the viewport point, and reports that it opened. */
   onMenu(target: Element, at: { x: number; y: number }, opened: () => void): () => void
@@ -45,6 +47,7 @@ export function createWwwQueue(options: {
   port: WwwQueuePort
   clock: GatewayClock
   routes: QueueRoutes
+  playing(): QueueView | null
   card(target: Element): unknown
   check(): JobFailure | null
   /** The gateway's rule for which refusals count as breakage, so queue edits and playlist requests share it. */
@@ -55,6 +58,7 @@ export function createWwwQueue(options: {
   const menus = new Set<() => void>()
   let disposed = false
 
+  const proofs = new Map<SetVideoId, { listId: QueueListId; videoId: VideoId; stop(): void }>()
   function panel(route: RequestRoute): QueuePanel | undefined {
     let raw: unknown
     try {
@@ -351,6 +355,110 @@ export function createWwwQueue(options: {
     }
   }
 
+  async function edit(job: QueueEdit, route: RequestRoute, scope: JobScope): Promise<PageJobResult<JobOf<"playingQueue">>> {
+    const before = options.playing()
+    if (!before || before.listId !== job.listId) return unavailable
+    const { listId, videoId } = job
+    if (job.kind === "undo") {
+      const proof = proofs.get(job.setVideoId)
+      if (
+        !proof ||
+        proof.listId !== listId ||
+        proof.videoId !== videoId ||
+        !before.complete ||
+        before.current === job.setVideoId ||
+        !before.entries.some(e => e.setVideoId === job.setVideoId && e.videoId === videoId)
+      )
+        return unavailable
+      proof.stop()
+      const removal = await send(queueRemoveEdit(listId, job.setVideoId), scope, route)
+      if (removal.kind !== "sent") return notSent(removal, route) ?? unavailable
+      try {
+        await within(removal.settled, scope, removalAnswer)
+        const refusal = rejected(removal.outcome())
+        if (refusal) return refusal
+        if (options.playing()?.listId !== listId) return unconfirmed
+        const refresh = await send(queueRefresh(listId), scope, route)
+        try {
+          const gone = await observe(scope, confirmChecks, confirmWindow, () => {
+            const now = options.playing()
+            return now?.listId === listId && now.complete && !now.entries.some(e => e.setVideoId === job.setVideoId)
+          })
+          return gone ? { ok: true, data: { kind: "removed" }, route: route.id } : unconfirmed
+        } finally {
+          if (refresh.kind === "sent") refresh.stop()
+        }
+      } finally {
+        removal.stop()
+      }
+    }
+    if (job.playing !== before.playing) return unavailable
+    const risk = queueRisk(before, videoId)
+    if (risk && job.allow !== risk) return { ok: true, data: { kind: "confirm", risk }, route: route.id }
+
+    // A snapshot after playback advances cannot prove that the new entry never played. Start observing before dispatch.
+    let safe = !!port.onPlaybackChange && before.complete
+    let claimed: SetVideoId | undefined
+    const stops: (() => void)[] = []
+    function invalidate() {
+      safe = false
+      if (claimed && proofs.get(claimed)?.stop === invalidate) proofs.delete(claimed)
+      for (const stop of stops.splice(0)) stop()
+    }
+    let retained = false
+    try {
+      if (safe && port.onPlaybackChange) {
+        stops.push(port.onPlaybackChange(invalidate))
+        stops.push(
+          port.onPanel(() => {
+            try {
+              const now = options.playing()
+              if (
+                !now?.complete ||
+                now.listId !== listId ||
+                now.current !== before.current ||
+                now.videoId !== before.videoId ||
+                (claimed && !now.entries.some(e => e.setVideoId === claimed && e.videoId === videoId))
+              )
+                invalidate()
+            } catch {
+              invalidate()
+            }
+          })
+        )
+      }
+      const sent = await send(queueAddEdit(listId, videoId), scope, route)
+      if (sent.kind !== "sent") return notSent(sent, route) ?? unavailable
+      try {
+        await within(sent.settled, scope, addWindow)
+        const result = sent.outcome()
+        const refusal = rejected(result)
+        if (refusal) return refusal
+        if (result?.kind !== "answer" || result.parsed.status !== "STATUS_SUCCEEDED" || result.parsed.videoId !== videoId) return unconfirmed
+        const id = result.parsed.setVideoId
+        if (!id || before.entries.some(e => e.setVideoId === id)) return unconfirmed
+        const visible = await observe(scope, confirmChecks, confirmWindow, () => {
+          const now = options.playing()
+          return now?.listId === listId && now.entries.some(e => e.setVideoId === id && e.videoId === videoId)
+        })
+        const after = options.playing()
+        if (!visible || !after || after.listId !== listId || !scope.active) return unconfirmed
+        if (safe && after.complete && after.current === before.current && after.videoId === before.videoId && after.entries.some(e => e.setVideoId === id && e.videoId === videoId)) {
+          claimed = id
+          proofs.get(id)?.stop()
+          proofs.set(id, { listId, videoId, stop: invalidate })
+          stops.push(clock.after(30_000, invalidate))
+          retained = true
+        }
+        return { ok: true, data: { kind: "added", setVideoId: id, undo: retained }, route: route.id }
+      } finally {
+        sent.stop()
+      }
+    } finally {
+      if (!retained) invalidate()
+    }
+  }
+
   async function undo(job: JobOf<"queueUndo">, scope: JobScope): Promise<PageJobResult<JobOf<"queueUndo">>> {
     const route = routes.undo
     const { listId, setVideoId } = job
@@ -571,6 +679,7 @@ export function createWwwQueue(options: {
   }
   return {
     add,
+    edit,
     undo,
     playNext,
     addList,
@@ -578,6 +687,7 @@ export function createWwwQueue(options: {
     dispose() {
       if (disposed) return
       disposed = true
+      for (const proof of proofs.values()) proof.stop()
       for (const close of [...menus]) close()
     }
   }
