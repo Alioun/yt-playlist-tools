@@ -1,20 +1,10 @@
-/**
- * Builds the AMO metadata file both submit paths read: `wxt submit`
- * (FIREFOX_AMO_METADATA_FILE) and `web-ext sign --amo-metadata`. Both merge
- * the `version` object into the version they create (REL-CI-30).
- *
- * Usage: bun scripts/amo-metadata.ts --version V --kind K --channel C --out F [--previous P] [--strict]
- *
- * With --strict (a release build) a missing notes file or an unfilled
- * placeholder fails; otherwise it's a warning, so a dry run still goes green.
- * The reviewer test account's placeholders in the reviewer notes are the one
- * exception: a later, owner-gated step fills them, so they pass through as
- * they are and are only listed.
+/** Build the listed release notes and the separate private reviewer template.
+ * Usage: bun scripts/amo-metadata.ts --version V --kind K --channel stable --out F [--previous P] [--strict]
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { parseArgs } from "node:util"
 
-export type Template = "full" | "hotfix" | "beta"
+export type Template = "full" | "hotfix"
 
 export type AmoMetadataInput = {
   version: string
@@ -43,17 +33,6 @@ export type AmoMetadataResult = {
 const placeholder = /\{([a-z][a-z0-9]*(?: [a-z0-9]+)*)\}/g
 const testAccount: ReadonlySet<string> = new Set(["{email}", "{password}", "{code1}", "{code2}"])
 
-export function templateFor(channel: string, kind: string): Template {
-  return channel === "beta" ? "beta" : kind === "patch" ? "hotfix" : "full"
-}
-
-/** The release a beta precedes: 1.99.N comes before 2.0.0, X.Y.9NN before X.(Y+1).0 (REL-CI-04). */
-export function nextRelease(version: string): string | undefined {
-  if (/^1\.99\.\d+$/.test(version)) return "2.0.0"
-  const later = /^(\d+)\.(\d+)\.9\d\d$/.exec(version)
-  return later ? `${later[1]}.${Number(later[2]) + 1}.0` : undefined
-}
-
 /** Maintainer comments in the notes files never reach AMO. */
 function withoutComments(text: string): string {
   return text.replace(/<!--[\s\S]*?-->\n?/g, "").trim()
@@ -70,14 +49,16 @@ function fill(text: string, values: Record<string, string | undefined>): { text:
 }
 
 export function buildAmoMetadata({ version, kind, channel, previous, read }: AmoMetadataInput): AmoMetadataResult {
-  const template = templateFor(channel, kind)
+  if (channel !== "stable" || !["major", "minor", "patch"].includes(kind)) throw new Error("Expected a stable major, minor or patch release")
+  const template = kind === "patch" ? "hotfix" : "full"
   const problems: string[] = []
   const deferred: string[] = []
 
   function load(path: string): string | undefined {
     const text = read(path)
-    if (text === undefined) problems.push(`${path} is missing`)
-    return text === undefined ? undefined : withoutComments(text)
+    const content = text === undefined ? undefined : withoutComments(text)
+    if (!content) problems.push(`${path} is ${content === undefined ? "missing" : "empty"}`)
+    return content || undefined
   }
 
   const releaseNotesPath = `store/release-notes/${version}.md`
@@ -90,7 +71,6 @@ export function buildAmoMetadata({ version, kind, channel, previous, read }: Amo
 
   const values = {
     version,
-    "next release": nextRelease(version),
     "previous version": previous,
     fix
   }
@@ -105,6 +85,7 @@ export function buildAmoMetadata({ version, kind, channel, previous, read }: Amo
     const later = key === "approval_notes" ? result.unfilled.filter(name => testAccount.has(name)) : []
     const unfilled = result.unfilled.filter(name => !later.includes(name))
     if (unfilled.length > 0) problems.push(`${path} has no value for ${unfilled.join(", ")}`)
+    if (key === "approval_notes" && later.length !== testAccount.size) problems.push(`${path} needs all four test account fields`)
     deferred.push(...later)
     // AMO's v5 API wants a locale object here and rejects a plain string (REL-CI-31).
     if (key === "release_notes") filled.release_notes = { "en-US": result.text }

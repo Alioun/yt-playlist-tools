@@ -245,8 +245,8 @@ plant ruleset-loop-silent "$docs" 's/^ *\[ -n "\$ids" \] \|\| echo false\n//m' -
 plant ruleset-loop-split "$docs" 's/printf \x27%s\\n\x27 "\$ids" \| while read -r id; do\n *\[ -n "\$id" \] \|\| continue\n/for id in \$ids; do\n/' -- "$ruleset_block"
 plant ruleset-loop-gh-silent "$docs" 's/(\.actor_id == 5\)\x27) \|\| echo false/$1/' -- "$ruleset_block"
 
-# Outside G28: submit-amo can write releases.
-plant submit-amo-keeps-token "$release" 's/(  submit-amo:\n(?:.*\n)*?      - uses: actions\/checkout\@v7\n)        with:\n          persist-credentials: false\n/$1/' -- \
+# The draft job alone can write releases.
+plant draft-keeps-token "$release" 's/(  github-release:\n(?:.*\n)*?      - uses: actions\/checkout\@v7\n)        with:\n          persist-credentials: false\n/$1/' -- \
   "check out without keeping the token in every job that can write"
 plant write-all-keeps-token "$ci" 's/(  build:\n    runs-on: ubuntu-latest\n)/$1    permissions: write-all\n/' -- "check out without keeping the token in every job that can write"
 
