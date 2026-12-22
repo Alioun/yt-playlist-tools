@@ -25,6 +25,14 @@ Record the [signed-in checks](../../.scratch/rebuild/spec/07-quality.md#756-the-
 
 Each check maps its name to `"pass"` or `"fail"`. List the full set with `bun -e 'import {requiredChecks} from "./scripts/check-live-record.ts"; console.log(requiredChecks([]).join("\n"))'`. A scoped run uses the same function with the affected jobs. Every required check must pass in both browsers within seven days. Check the committed result with `bun scripts/check-live-record.ts 2.0.0 major`, substituting the candidate version and kind.
 
+## Local Windows record
+
+Create a blank record outside the repository with `bun scripts/check-recovery.ts --template > recovery.json`. Use a new file for each candidate. Enter the tested commit, numeric Windows and browser versions, and both package SHA-256 values. The [recovery schedule](../../.scratch/feature-health/issues/13-windows-verification.md) defines each observation. Keep its supporting evidence locally, separate from the signed-in record.
+
+For each native cycle, set `ready` only when the independent readiness signal is clear. Enter elapsed milliseconds for the button and key and the number of responses to each fresh input. Record whether rescue was necessary and whether any unsafe effect occurred. The forced popup case starts at popup opening. The planned opening itself counts as no rescue. Use `null` for unknown observations.
+
+Record `pass`, `fail`, `inconclusive` or `not run`. Append a repeat under the same case ID. Never replace a failed result. Run `bun scripts/check-recovery.ts < recovery.json` in the repository with the path to the local file. A hold lists the missing cases. A failure requires a replacement build. This command checks the record only. It cannot observe Windows or prove that a browser test ran.
+
 ## The site and existing updates
 
 Run `bun scripts/build-site.ts --out _site --offline` with an empty output directory to preview the site. [Pages](../../.github/workflows/pages.yml) publishes the reviewed site from `main`. Its links stay on the existing listing while a draft is under review.
@@ -35,7 +43,9 @@ Set `LEGACY_UPDATE_FEED` to `none` only after proving no installation depends on
 
 ## Retrying and holding
 
-Inspect the existing tag, draft, files, store version, sources and signing channel before retrying an interrupted run. Verify hashes against the original candidate. Retry only missing steps with the same files. Hold on any unknown or conflicting result. A new run can skip an existing tag.
+Retain `candidate.txt`, `SHA256SUMS`, both store ZIPs, the sources, manifests, notes and private metadata. Keep `amo-metadata.json` out of the public downloads. Inspect the existing tag, draft, files, store version, sources and signing channel before retrying an interrupted run. Verify hashes against the original candidate. Retry only missing steps with the same files. Hold on any unknown or conflicting result. A new run can skip an existing tag.
+
+With the original artifacts in `dist/`, run `bun scripts/release-firefox.ts inspect` under the protected release environment. Supply `VERSION`, `AMO_GUID`, `AMO_SLUG` and the AMO credentials through that environment. A missing version after an interrupted upload needs investigation. If review is pending, rerun `verify-amo` after approval. Verify the signed package and the actual installed update before releasing downloads.
 
 ## Hotfixes
 
@@ -52,8 +62,6 @@ Once, in the repository settings:
   - Keep `PUBLISH_AMO` disabled during rehearsal. Keep `PUBLISH_CWS=false` throughout launch and patches.
   - Set `SIGN_ISOLATED_DEV_BUILDS=true` only after verifying the separate development ID and signing setup.
 - **A ruleset on `main`:** pull requests required, with at least one approval, review from Code Owners ([`.github/CODEOWNERS`](../../.github/CODEOWNERS)), approval of the most recent push, and stale approvals dismissed. The CI checks `build` and `g28-proof` are required, force pushes are blocked, and the bypass list holds only **Repository admin**. GitHub doesn't let a pull request's author approve it. The reviewer test account's setup below checks this.
-- Before setting `PUBLISH_AMO`, check that the API key works: run `bun scripts/amo-version.ts status 1.4.5` with `FIREFOX_EXTENSION_ID` set to the GUID, braces included, and the JWT pair. It should print `present` or `no-source`. An error means the key is wrong.
-
 ### The reviewer test account (proposed, off until approved)
 
 AMO's full and hotfix reviewer notes carry `{email}`, `{password}`, `{code1}` and `{code2}` (REL-STORE-21, REL-STORE-25). Under decision G28, two jobs in `release.yml` fill them from the secret `AMO_REVIEWER_LOGIN`. `check-reviewer-login` checks it before `submit-amo` sends anything, and `fill-reviewer-notes` puts it into the version's notes once AMO has the version. Both run only for stable releases, in the `amo-reviewer` environment, which no other job uses. Both stay `if: false && …` until the owner approves [the design](../../.audit/2.0-build/ci-reviewer-credentials-design.md), its tests, and a separate review of the secret flow.
