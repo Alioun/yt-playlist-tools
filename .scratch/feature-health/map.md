@@ -62,6 +62,7 @@ The user reports that Perchling's buttons on a YouTube Music card trigger a prom
 - [What can Perchling verify about a playing YouTube queue?](issues/20-youtube-queue-evidence.md) Perchling can confirm an addition in a known tab. Finding the playing queue and restoring it paused at the same entry and time still need browser tests.
 - [How should the picker recover when the song saves but the choice fails?](issues/18-picker-recovery.md) Show playlist membership separately from the next destination. Retry only the failed step and offer Undo only for a confirmed new entry.
 - [What evidence clears each store for publication?](issues/16-launch-checks.md) Verify the public Firefox upgrade from 1.4.5 before counting seven stable days. Chrome also requires approval and fresh checks on the matching build.
+- [How should a video reach the YouTube queue already playing?](issues/21-playing-queue.md) After 2.0, the Perchling button and optional link menu prefer the only playing queue. Ask when the target is unclear and start a queue only where playback can continue uninterrupted.
 
 ## Not yet specified
 
