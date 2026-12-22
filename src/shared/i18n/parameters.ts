@@ -894,6 +894,13 @@ export type MessageParameters = {
   "health_partly_membership_www": readonly []
   "health_partly_membership_music": readonly []
   "health_partly_playlists": readonly []
+  "health_lost_all": readonly ["actions"]
+  "health_lost_controls": readonly ["actions"]
+  "health_lost_move": readonly ["actions"]
+  "health_lost_insert": readonly ["actions"]
+  "health_lost_playing": readonly []
+  "health_lost_rows": readonly []
+  "health_lost_picker": readonly []
   "health_partly_actions": readonly []
   "health_partly_casting": readonly []
   "health_partly_measure": readonly []
@@ -1698,6 +1705,10 @@ export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: Me
   "autoAddList_nothingSaved": ["account"],
   "autoAddList_syncOnly_one": ["account", "count"],
   "autoAddList_syncOnly_other": ["account", "count"],
+  "health_lost_all": ["actions"],
+  "health_lost_controls": ["actions"],
+  "health_lost_move": ["actions"],
+  "health_lost_insert": ["actions"],
   "strip_one_www": ["feature"],
   "strip_one_music": ["feature"],
   "strip_many": ["count"],

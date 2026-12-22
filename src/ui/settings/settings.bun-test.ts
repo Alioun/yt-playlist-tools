@@ -667,3 +667,14 @@ test("recording a shortcut's key that another key uses names that other key (UI-
   }
   expect(await within(card).findByText("Undo key already uses Alt+W.", {}, { timeout: 5000 })).toBeTruthy()
 }, 20_000)
+
+test("switching on empty Quick actions exposes the button choices without enabling the feature", async () => {
+  settings({ ...agreed, "doc:settings": stamped({ musicActions: { on: false, preset: true, buttons: { queue: false, next: false } } }) }, {}, "#music")
+  await waitFor(() => expect(document.querySelector('[data-feature-card="music-actions"]')).toBeTruthy(), { timeout: 5000 })
+  const card = within(document.querySelector('[data-feature-card="music-actions"]') as HTMLElement)
+  const toggle = card.getByRole("switch")
+  expect(card.queryByRole("checkbox")).toBeNull()
+  await userEvent.click(toggle)
+  expect(toggle).toHaveAttribute("aria-checked", "false")
+  expect(card.getAllByRole("checkbox")).toHaveLength(10)
+})

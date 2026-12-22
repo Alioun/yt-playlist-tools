@@ -1,4 +1,5 @@
 import type { FeatureStatus, PageFeatureId } from "../../shared/contracts/tab-view"
+import type { LikeEndpoint } from "../../shared/contracts"
 import type { I18n, SimpleMessageKey } from "../../shared/i18n"
 import { display } from "../../shared/keys/policy"
 import type { Key, MusicAction } from "../../shared/model"
@@ -29,9 +30,22 @@ export const quickActions: Readonly<Record<QuickAction, Spec>> = {
 export function statusOf(view: SiteView<"music">, feature: PageFeatureId): FeatureStatus | undefined {
   return view.statuses.find(status => status.feature === feature)
 }
+export function likeStatusOf(endpoint?: LikeEndpoint): string | undefined {
+  const body = endpoint?.likeEndpoint
+  const status = body !== null && typeof body === "object" && !Array.isArray(body) ? body.status : undefined
+  return typeof status === "string" ? status : undefined
+}
 /** Whether a status withdraws this action here: its feature isn't working, or the action is unavailable (YM-FAIL-4). */
-export function withdrawn(status: FeatureStatus | undefined, action: QuickAction): boolean {
-  return status?.state === "not-working" || status?.state === "partly-working" && status.actions.includes(action === "picker" ? "save" : action)
+export function withdrawn(status: FeatureStatus | undefined, action: QuickAction | "bar"): boolean {
+  if (status?.retrySave) {
+    if (action === "picker") return status.pickerBlocked === true
+    if (action === "bar") return status.jobs.includes("nowPlaying") || status.anchors.includes("music-player-bar")
+    if (action === "save") return false
+  }
+  return status?.state === "not-working" || status?.actions.includes(action) === true
+}
+export function queueBlocked(status: FeatureStatus | undefined, action: QuickAction, move: boolean): boolean {
+  return (action === "queue" || action === "next") && status?.jobs.includes(move ? "queueMove" : "queueInsert") === true
 }
 /**
  * The answer a key gets while its feature isn't working, or its action is unavailable in this tab: always shown,

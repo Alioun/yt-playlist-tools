@@ -1,4 +1,4 @@
-import { isBreakageSignal, type BreakageSignal, type DiagnosticVocabulary } from "../../shared/contracts/diagnostics"
+import { isBreakageSignal, type BreakageSignal, type DiagnosticVocabulary, type WatchId } from "../../shared/contracts/diagnostics"
 import { objectShape } from "../../shared/contracts/object-shape"
 import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import { isSite, isJobId, isFeatureId, type Site, type JobId, type FeatureId } from "../../shared/contracts/vocabulary"
@@ -15,18 +15,24 @@ export type SignalEvidence =
   | { readonly kind: "job"; readonly online: boolean; readonly otherRequestsAnswer: boolean }
   | { readonly kind: "anchor"; readonly anchor: AnchorId }
   | { readonly kind: "gather"; readonly destination: GatherDestination }
+  | { readonly kind: "checks"; readonly pickerBlocked?: true }
   | { readonly kind: "playback" | "diagnostic" }
 export type MonitorOperation = { readonly instance: MonitorInstance; readonly sequence: number; readonly tabId: number; readonly site: Site } & (
   | { readonly kind: "signal"; readonly signal: BreakageSignal; readonly evidence: SignalEvidence }
   | { readonly kind: "success"; readonly job: JobId; readonly at?: number }
   | { readonly kind: "interrupted"; readonly job: JobId }
-  | { readonly kind: "measured" | "reload-passed" }
+  | { readonly kind: "measured" }
+  | { readonly kind: "reload-passed"; readonly at: number }
+  | { readonly kind: "item-read"; readonly at: number }
+  | { readonly kind: "anchor-present"; readonly anchor: AnchorId; readonly at: number }
+  | { readonly kind: "command-present"; readonly watchId: WatchId; readonly at: number }
 )
 export type MonitorRecord = {
   readonly tabId: number
   readonly signal: BreakageSignal
   readonly evidence: SignalEvidence
   readonly active: boolean
+  readonly cleared?: true
 }
 export type MonitorCounter = {
   readonly tabId: number
@@ -38,7 +44,7 @@ export type MonitorCounter = {
   readonly noEffects: number
   readonly cannotMeasure: number
 }
-type Passed = { readonly tabId: number; readonly site: Site; readonly job: JobId | null; readonly at?: number }
+type Passed = { readonly tabId: number; readonly site: Site; readonly job: JobId | null; readonly at?: number; readonly anchor?: AnchorId; readonly watchId?: WatchId }
 export type MonitorJournal = {
   readonly signals: readonly MonitorRecord[]
   readonly counters: readonly MonitorCounter[]
@@ -53,6 +59,7 @@ export function isSignalEvidence(value: unknown): value is SignalEvidence {
     objectShape(value, { kind: v => v === "job", online: v => typeof v === "boolean", otherRequestsAnswer: v => typeof v === "boolean" }) ||
     objectShape(value, { kind: v => v === "anchor", anchor }) ||
     objectShape(value, { kind: v => v === "gather", destination }) ||
+    objectShape(value, { kind: v => v === "checks" }, { pickerBlocked: v => v === true }) ||
     objectShape(value, { kind: v => v === "playback" || v === "diagnostic" })
   )
 }
@@ -70,7 +77,10 @@ export function isMonitorOperation(value: unknown, vocabulary: DiagnosticVocabul
   return (
     objectShape(value, { ...common, kind: v => v === "success", job: isJobId }, { at: isNatural }) ||
     objectShape(value, { ...common, kind: v => v === "interrupted", job: isJobId }) ||
-    objectShape(value, { ...common, kind: v => v === "measured" || v === "reload-passed" })
+    objectShape(value, { ...common, kind: v => v === "measured" }) ||
+    objectShape(value, { ...common, kind: v => v === "reload-passed" || v === "item-read", at: isNatural }) ||
+    objectShape(value, { ...common, kind: v => v === "anchor-present", anchor, at: isNatural }) ||
+    objectShape(value, { ...common, kind: v => v === "command-present", watchId: v => vocabulary.watchIds.some(id => v === id), at: isNatural })
   )
 }
 export function parseMonitorJournal(value: unknown, vocabulary: DiagnosticVocabulary): MonitorJournal | undefined {
@@ -86,18 +96,24 @@ export function parseMonitorJournal(value: unknown, vocabulary: DiagnosticVocabu
       noEffects: v => isNatural(v) && v <= MONITOR_NO_EFFECTS,
       cannotMeasure: v => isNatural(v) && v <= MONITOR_CANNOT_MEASURE
     })
+  const pass = (row: unknown): row is Passed =>
+    objectShape(row, { tabId: isNatural, site: isSite, job: v => v === null || isJobId(v) }, { at: isNatural, anchor, watchId: v => vocabulary.watchIds.some(id => v === id) })
   const record = (v: unknown): v is MonitorRecord =>
-    objectShape(v, {
-      tabId: isNatural,
-      signal: v => isBreakageSignal(v, vocabulary),
-      evidence: isSignalEvidence,
-      active: v => typeof v === "boolean"
-    })
+    objectShape(
+      v,
+      {
+        tabId: isNatural,
+        signal: v => isBreakageSignal(v, vocabulary),
+        evidence: isSignalEvidence,
+        active: v => typeof v === "boolean"
+      },
+      { cleared: v => v === true }
+    )
   if (
     !objectShape(value, {
       signals: v => Array.isArray(v) && v.length <= MONITOR_SIGNALS && v.every(record),
       counters: v => Array.isArray(v) && v.length <= MONITOR_SIGNALS && v.every(counter),
-      passed: v => Array.isArray(v) && v.length <= MONITOR_SIGNALS && v.every(row => objectShape(row, { tabId: isNatural, site: isSite, job: v => v === null || isJobId(v) }, { at: isNatural })),
+      passed: v => Array.isArray(v) && v.length <= MONITOR_SIGNALS && v.every(pass),
       seen: v =>
         v !== null && typeof v === "object" && !Array.isArray(v) && Object.entries(v).length <= MONITOR_SIGNALS && Object.entries(v).every(([key, count]) => isMonitorInstance(key) && isNatural(count))
     }) ||
@@ -113,18 +129,8 @@ export function parseMonitorJournal(value: unknown, vocabulary: DiagnosticVocabu
     if (!isMonitorInstance(key) || !isNatural(count)) return
     seen[key] = count
   }
-  const passed: Passed[] = []
-  if (!Array.isArray(value.passed)) return
-  for (const row of value.passed) {
-    if (
-      !objectShape(row, { tabId: isNatural, site: isSite, job: v => v === null || isJobId(v) }, { at: isNatural }) ||
-      !isNatural(row.tabId) ||
-      !isSite(row.site) ||
-      (row.job !== null && !isJobId(row.job))
-    )
-      return
-    passed.push({ tabId: row.tabId, site: row.site, job: row.job, ...(isNatural(row.at) ? { at: row.at } : {}) })
-  }
+  const passed = value.passed
+  if (!Array.isArray(passed) || !passed.every(pass)) return
   return structuredClone({ signals: value.signals, counters: value.counters, seen, passed })
 }
 export function monitorJson(journal: MonitorJournal): JsonObject {
@@ -132,7 +138,22 @@ export function monitorJson(journal: MonitorJournal): JsonObject {
   if (!isJsonValue(value) || value === null || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid Monitor journal")
   return value
 }
-const diagnostic = (kind: BreakageSignal["kind"]) => kind === "cosmetic" || kind === "fell-back" || kind === "resolver-ambiguous"
+// A field can be present without proving the account or returning usable playlist checks.
+export function missingCommand(signal: BreakageSignal): WatchId | null {
+  if (signal.kind !== "missing" || signal.job === "account" || signal.job === "membership" || signal.watchId?.startsWith("read.")) return null
+  return signal.watchId
+}
+export function diagnosticOnly(signal: BreakageSignal): boolean {
+  return (
+    signal.kind === "cosmetic" ||
+    signal.kind === "fell-back" ||
+    signal.kind === "resolver-ambiguous" ||
+    signal.kind === "item-unrecognised" ||
+    signal.job === "itemInfo" ||
+    signal.watchId === "read.target.data" ||
+    signal.watchId === "read.target.context"
+  )
+}
 export function monitorSignalKey(row: Pick<MonitorRecord, "tabId" | "signal" | "evidence">): string {
   const s = row.signal
   return JSON.stringify([
@@ -157,42 +178,57 @@ export function applyMonitorOperation(journal: MonitorJournal, operation: Monito
     passed = [...journal.passed]
   const inTab = (row: { tabId: number; site: Site }) => row.tabId === operation.tabId && row.site === operation.site
   const seen = { ...journal.seen, [operation.instance]: operation.sequence }
-  // Music picker results arrive independently of the tab's batched parser evidence.
-  const timedJob = operation.kind === "success" ? operation.job : operation.kind === "signal" ? operation.signal.job : null
-  const observedAt = operation.kind === "success" ? operation.at : operation.kind === "signal" ? operation.signal.lastSeen : undefined
-  if (operation.site === "music" && timedJob === "membership" && observedAt !== undefined) {
-    if (passed.some(row => inTab(row) && row.job === timedJob && row.at !== undefined && row.at > observedAt)) return { ...journal, seen }
-    if (
-      operation.kind === "success" &&
-      signals.some(row => row.active && row.tabId === operation.tabId && row.signal.site === operation.site && row.signal.job === timedJob && row.signal.lastSeen > observedAt)
+  const sameTab = (row: MonitorRecord) => row.tabId === operation.tabId && row.signal.site === operation.site
+  const page = (row: Passed) => row.job === null && !row.anchor && !row.watchId
+  const at = operation.kind === "signal" ? operation.signal.lastSeen : "at" in operation ? operation.at : undefined
+  const job = operation.kind === "signal" ? operation.signal.job : operation.kind === "success" ? operation.job : null
+  const stale =
+    at !== undefined &&
+    passed.some(
+      row =>
+        inTab(row) &&
+        row.at !== undefined &&
+        row.at > at &&
+        (page(row) ||
+          (job !== null && row.job === job) ||
+          (operation.kind === "signal" && ((operation.evidence.kind === "anchor" && row.anchor === operation.evidence.anchor) || (row.watchId && row.watchId === missingCommand(operation.signal)))))
     )
-      return { ...journal, seen }
+  if (stale) return { ...journal, seen }
+  const recovered = operation.kind === "success" || (operation.kind === "signal" && operation.signal.kind === "fell-back")
+  if (recovered && job !== null && at !== undefined && signals.some(row => sameTab(row) && row.signal.job === job && !diagnosticOnly(row.signal) && row.signal.lastSeen > at))
+    return { ...journal, seen }
+
+  function remember(key: Pick<Passed, "job" | "anchor" | "watchId">) {
+    passed = passed.filter(row => !inTab(row) || row.job !== key.job || row.anchor !== key.anchor || row.watchId !== key.watchId)
+    passed.push({ tabId: operation.tabId, site: operation.site, ...key, ...(at === undefined ? {} : { at }) })
+    passed = passed.slice(-MONITOR_SIGNALS)
+  }
+  if (recovered && job !== null) {
+    remember({ job })
+    signals = signals.map(row => (sameTab(row) && row.signal.job === job ? { ...row, active: false, cleared: true } : row))
+    counters = counters.filter(row => !inTab(row) || row.job !== job)
   }
   if (operation.kind !== "signal") {
-    if (operation.kind === "success" || operation.kind === "reload-passed") {
-      const job = operation.kind === "success" ? operation.job : null
-      const at = operation.kind === "success" ? operation.at : undefined
-      passed = [...passed.filter(row => !inTab(row) || row.job !== job), { tabId: operation.tabId, site: operation.site, job, ...(at === undefined ? {} : { at }) }].slice(-MONITOR_SIGNALS)
-    }
-    signals = signals.map(row =>
-      inTab({ tabId: row.tabId, site: row.signal.site }) &&
-      (operation.kind === "reload-passed" || (operation.kind === "success" && row.signal.job === operation.job) || (operation.kind === "measured" && row.signal.kind === "cannot-measure"))
-        ? { ...row, active: false }
-        : row
-    )
-    counters = counters.filter(
-      row =>
-        !inTab(row) ||
-        !(
-          operation.kind === "reload-passed" ||
-          ((operation.kind === "success" || operation.kind === "interrupted") && row.job === operation.job) ||
-          (operation.kind === "measured" && row.feature === "auto-add")
-        )
-    )
+    if (operation.kind === "reload-passed") remember({ job: null })
+    if (operation.kind === "anchor-present") remember({ job: null, anchor: operation.anchor })
+    if (operation.kind === "command-present") remember({ job: null, watchId: operation.watchId })
+    signals = signals.map(row => {
+      if (!sameTab(row) || (at !== undefined && row.signal.lastSeen > at)) return row
+      if (
+        (operation.kind === "item-read" && row.signal.kind === "item-unrecognised") ||
+        (operation.kind === "reload-passed" && (row.evidence.kind === "anchor" || row.signal.kind === "item-unrecognised")) ||
+        (operation.kind === "anchor-present" && row.evidence.kind === "anchor" && row.evidence.anchor === operation.anchor) ||
+        (operation.kind === "command-present" && missingCommand(row.signal) === operation.watchId) ||
+        (operation.kind === "measured" && row.signal.kind === "cannot-measure")
+      )
+        return { ...row, active: false, cleared: true }
+      return row
+    })
+    counters = counters.filter(row => !inTab(row) || !((operation.kind === "interrupted" && row.job === operation.job) || (operation.kind === "measured" && row.feature === "auto-add")))
   } else {
-    const signal = operation.signal,
-      evidence = operation.evidence
-    if (!diagnostic(signal.kind)) passed = passed.filter(row => !inTab(row) || (row.job !== null && row.job !== signal.job))
+    const { signal, evidence } = operation
+    const diagnostic = diagnosticOnly(signal)
+    if (!diagnostic && job !== null) passed = passed.filter(row => !inTab(row) || row.job !== job)
     const target = {
       tabId: operation.tabId,
       site: operation.site,
@@ -210,16 +246,11 @@ export function applyMonitorOperation(journal: MonitorJournal, operation: Monito
       noEffects: signal.kind === "no-effect" ? Math.min(MONITOR_NO_EFFECTS, previous.noEffects + signal.count) : 0,
       cannotMeasure: signal.kind === "cannot-measure" ? Math.min(MONITOR_CANNOT_MEASURE, previous.cannotMeasure + signal.count) : previous.cannotMeasure
     }
-    if (!diagnostic(signal.kind)) {
+    if (!diagnostic) {
       if (index < 0) counters.push(next)
       else counters[index] = next
     }
-    if (signal.kind === "fell-back" && signal.job !== null) {
-      signals = signals.map(row => (row.tabId === operation.tabId && row.signal.site === operation.site && row.signal.job === signal.job ? { ...row, active: false } : row))
-      counters = counters.filter(row => !inTab(row) || row.job !== signal.job)
-      passed = [...passed.filter(row => !inTab(row) || row.job !== signal.job), { tabId: operation.tabId, site: operation.site, job: signal.job }].slice(-MONITOR_SIGNALS)
-    }
-    const active = !diagnostic(signal.kind) && (signal.kind !== "timeout" || next.timeouts >= MONITOR_TIMEOUTS) && (signal.kind !== "no-effect" || next.noEffects >= MONITOR_NO_EFFECTS)
+    const active = !diagnostic && (signal.kind !== "timeout" || next.timeouts >= MONITOR_TIMEOUTS) && (signal.kind !== "no-effect" || next.noEffects >= MONITOR_NO_EFFECTS)
     const row: MonitorRecord = { tabId: operation.tabId, signal: structuredClone(signal), evidence: structuredClone(evidence), active }
     const key = monitorSignalKey(row),
       old = signals.find(item => monitorSignalKey(item) === key)

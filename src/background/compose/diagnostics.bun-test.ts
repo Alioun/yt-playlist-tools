@@ -355,6 +355,10 @@ test("a passing check in another tab cannot clear an item failure or count it as
   ])
   evidence.signals[0]!.active = false
   evidence.passed = [{ tabId: 4, site: "music", job: "itemInfo" }]
+  const pending = await diagnostics.read(false)
+  if (pending.kind !== "diagnostics") throw Error("read failed")
+  expect(pending.checks.find(c => c.site === "music")?.skipped).toEqual([{ job: "itemInfo", reason: "item" }])
+  Object.assign(evidence.signals[0]!, { cleared: true })
   const next = await diagnostics.read(false)
   if (next.kind !== "diagnostics") throw Error("read failed")
   expect(next.signals.find(s => s.job === "itemInfo")?.cleared).toBe(true)

@@ -1,5 +1,8 @@
 import { isDiagnosticPageType, type BreakageSignal, type DiagnosticPageType } from "../../shared/contracts/diagnostics"
 import { HEALTH_REPORTS, type TabHealthReport } from "../../shared/contracts/tab-health"
+import type { VideoId } from "../../shared/model"
+import type { AnchorId } from "../../shared/features/registry"
+import type { FeatureStatus } from "../../shared/contracts/tab-view"
 import type { FeatureId, JobId, Site } from "../../shared/contracts/vocabulary"
 import type { WwwSettleObservation } from "./items-www"
 import type { MusicSettleObservation } from "./items-music"
@@ -19,6 +22,9 @@ export type SiteHealth = {
   measured(): void
   /** YouTube Music's player bar shows a song but drew no like for the player-bar Save to sit beside (YM-FAIL-8). */
   playerBarMissing(): void
+  anchorPresent(anchor: AnchorId): void
+  itemRead(): void
+  recheck(video?: VideoId): void
 }
 
 /**
@@ -28,24 +34,32 @@ export type SiteHealth = {
  */
 export function createSiteHealth(options: {
   readonly site: Site
-  readonly page: Pick<PageLink, "onSignal" | "state">
+  readonly page: Pick<PageLink, "onSignal" | "state"> & Partial<Pick<PageLink, "probe">>
+  checkAccount?(): Promise<unknown>
+  checkMembership?(video: VideoId): Promise<void>
   /** Settles once the background has the reports. */
   send(reports: readonly TabHealthReport[]): Promise<boolean>
   now(): number
   online(): boolean
   later(run: () => void, milliseconds: number): () => void
-}): SiteHealth & { answered(job: JobId, complete?: boolean): void; settled(observation: WwwSettleObservation | MusicSettleObservation): void; deliver(): Promise<number | null>; dispose(): void } {
+}): SiteHealth & { answered(job: JobId, complete?: boolean, at?: number): void; navigated(): void; observe(statuses: readonly FeatureStatus[], pendingJobs?: readonly JobId[]): void; settled(observation: WwwSettleObservation | MusicSettleObservation): void; deliver(): Promise<number | null>; dispose(): void } {
   let queue: TabHealthReport[] = [], lastSent = -Infinity, cancel: (() => void) | null = null, answeredAt = -Infinity, disposed = false, unmeasured = false
-  let lost = 0
+  let lost = 0, pageStarted = 0, probing = false, missedItem = false
+  let statuses: readonly FeatureStatus[] = []
+  let checkingAccount = false, checkingMembership = false, lastMembership = -Infinity
+  const latest = new Map<JobId, number>()
+  const missingAnchors = new Set<AnchorId>()
   const sending = new Set<Promise<void>>()
-  const sent = new Map<string, JobId | null>(), batched = new Map<string, number>(), signalled = new Set<JobId>()
+  const sent = new Map<string, BreakageSignal>(), batched = new Map<string, number>(), signalled = new Set<JobId>()
   // A batch the background didn't take was never sent, so each of its reports goes again when it recurs.
   function forget(reports: readonly TabHealthReport[]) {
     lost++
     for (const report of reports) {
       if (report.kind === "success") signalled.add(report.job)
       else if (report.kind === "measured") unmeasured = true
-      else sent.delete(keyOf(report.signal))
+      else if (report.kind === "anchor-present") missingAnchors.add(report.anchor)
+      else if (report.kind === "item-read") missedItem = true
+      else if ("signal" in report) sent.delete(keyOf(report.signal))
     }
   }
   function send() {
@@ -78,7 +92,7 @@ export function createSiteHealth(options: {
       // The background can clear this job through a YouTube fallback without the tab seeing a success.
       if (options.site === "music" && signal.job === "membership") return true
       if (sent.has(key)) return false
-      if (sent.size < 200) sent.set(key, signal.job)
+      if (sent.size < 200) sent.set(key, signal)
       return true
     }
     const count = batched.get(key) ?? 0
@@ -96,23 +110,86 @@ export function createSiteHealth(options: {
     return { site: options.site, feature, job: null, route: null, kind, watchId: null, shape: null, clientVersion: null, pageType: pageType(), count: 1, firstSeen: at, lastSeen: at }
   }
   const stop = options.page.onSignal(signal => {
+    if (signal.lastSeen < pageStarted) return
+    if (signal.job !== null) {
+      if ((latest.get(signal.job) ?? -Infinity) > signal.lastSeen) return
+      latest.set(signal.job, signal.lastSeen)
+    }
     if (!admit(signal)) return
+    if (signal.kind === "item-unrecognised") missedItem = true
     if (signal.job === null) { push({ kind: "signal", signal, evidence: "diagnostic" }); return }
     signalled.add(signal.job)
     push({ kind: "signal", signal, evidence: "job", online: options.online(), answered: options.now() - answeredAt < ANSWERED_MS })
   })
+  function anchorPresent(anchor: AnchorId) {
+    if (!missingAnchors.delete(anchor)) return
+    const signal = own("anchor-missing", anchor === "music-player-bar" ? "music-actions" : null)
+    sent.delete(keyOf(signal))
+    push({ kind: "anchor-present", anchor, at: options.now() })
+  }
+  function recheck(video?: VideoId) {
+    if (disposed || !statuses.length) return
+    if (!checkingAccount && options.checkAccount && statuses.some(status => status.jobs.includes("account"))) {
+      checkingAccount = true
+      void options.checkAccount().catch(() => {}).finally(() => { checkingAccount = false })
+    }
+    if (video && options.checkMembership && !checkingMembership && options.now() - lastMembership >= HEALTH_SEND_MS && statuses.some(status => status.pickerBlocked)) {
+      checkingMembership = true
+      lastMembership = options.now()
+      void options.checkMembership(video).catch(() => {}).finally(() => { checkingMembership = false })
+    }
+    const watches = new Set(statuses.flatMap(status => status.missingCommands ?? []))
+    if (probing || !options.page.probe || !watches.size) return
+    const at = options.now()
+    probing = true
+    void options.page.probe().then(answer => {
+      if (!answer.ok || disposed || at < pageStarted) return
+      for (const { id, present } of answer.report.entries) {
+        if (!present || !watches.has(id)) continue
+        push({ kind: "command-present", watchId: id, at })
+        for (const [key, signal] of sent) if (signal.kind === "missing" && signal.watchId === id) sent.delete(key)
+      }
+    }).catch(() => {}).finally(() => { probing = false })
+  }
   return {
-    answered(job, complete = true) {
+    recheck,
+    anchorPresent,
+    observe(next, pendingJobs = []) {
+      statuses = next
+      for (const job of pendingJobs) if (!latest.has(job)) signalled.add(job)
+      for (const status of next) {
+        for (const job of status.jobs) signalled.add(job)
+        for (const anchor of status.anchors) missingAnchors.add(anchor)
+      }
+    },
+    navigated() {
+      pageStarted = options.now()
+      sent.clear()
+      latest.clear()
+      missingAnchors.clear()
+      push({ kind: "navigation", at: pageStarted })
+      recheck()
+    },
+    itemRead() {
+      if (!missedItem) return
+      missedItem = false
+      for (const [key, signal] of sent) if (signal.kind === "item-unrecognised") sent.delete(key)
+      push({ kind: "item-read", at: options.now() })
+    },
+    answered(job, complete = true, at = options.now()) {
+      if (at < pageStarted || at < (latest.get(job) ?? -Infinity)) return
+      latest.set(job, at)
       answeredAt = options.now()
       if (!complete) {
         signalled.add(job)
         return
       }
       if (!signalled.delete(job)) return
-      for (const [key, sentJob] of sent) if (sentJob === job) sent.delete(key)
-      push(options.site === "music" && job === "membership" ? { kind: "success", job, at: answeredAt } : { kind: "success", job })
+      for (const [key, signal] of sent) if (signal.job === job) sent.delete(key)
+      push({ kind: "success", job, at })
     },
     itemUnrecognised(feature) {
+      missedItem = true
       const signal = own("item-unrecognised", feature)
       if (admit(signal)) push({ kind: "signal", signal, evidence: "diagnostic" })
     },
@@ -122,6 +199,7 @@ export function createSiteHealth(options: {
       if (admit(signal)) push({ kind: "signal", signal, evidence: "playback" })
     },
     playerBarMissing() {
+      missingAnchors.add("music-player-bar")
       const signal = own("anchor-missing", "music-actions")
       if (!admit(signal)) return
       push({ kind: "anchor", anchor: "music-player-bar", signal, observation: { kind: "player-bar", requiredHere: true, visible: true, settledMs: 3_000, present: false } })
@@ -130,7 +208,12 @@ export function createSiteHealth(options: {
     measured() { if (unmeasured) { unmeasured = false; push({ kind: "measured" }) } },
     // HEALTH-02: only a visible, settled page with enough links and too few recognised reports its cards missing.
     settled(observation) {
-      if (!observation.anchorMissing || !observation.visible) return
+      if (!observation.visible || !observation.relevant) return
+      if (!observation.anchorMissing) {
+        if (observation.recognised) anchorPresent(observation.anchor)
+        return
+      }
+      missingAnchors.add(observation.anchor)
       const signal = own("anchor-missing", null)
       if (!admit(signal)) return
       push({ kind: "anchor", anchor: observation.anchor, signal, observation: { relevant: observation.relevant, visible: observation.visible,

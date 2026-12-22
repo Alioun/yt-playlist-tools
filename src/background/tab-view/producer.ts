@@ -22,7 +22,9 @@ import { isTabPing } from "../../shared/contracts/tabs"
 import type { BuildId, Site } from "../../shared/contracts/vocabulary"
 import type { Settings } from "../../shared/model/types"
 
-export type StatusRead = { readonly kind: "statuses"; readonly facts: TabViewFacts; readonly statuses: readonly FeatureStatus[]; current(): boolean } | { readonly kind: "unavailable" }
+export type StatusRead =
+  | { readonly kind: "statuses"; readonly facts: TabViewFacts; readonly statuses: readonly FeatureStatus[]; readonly pendingJobs?: TabView["pendingJobs"]; current(): boolean }
+  | { readonly kind: "unavailable" }
 export type NoticeRead = { readonly kind: "notices"; readonly facts: TabViewFacts; readonly notices: readonly DueNotice[]; current(): boolean } | { readonly kind: "unavailable" }
 export type StatusProducer = { read(context: TabContext, enabled: readonly TabFeature[]): Promise<StatusRead> }
 export type NoticeProducer = { read(context: TabContext, statuses: readonly FeatureStatus[]): Promise<NoticeRead> }
@@ -133,6 +135,7 @@ export function createTabViewProducer(ports: TabViewPorts): TabViewProducer<TabV
         filters,
         skips,
         statuses,
+        ...(health.pendingJobs ? { pendingJobs: [...health.pendingJobs] } : {}),
         notices
       }
       return !disposed && health.current() && due.current() && isTabViewFor(facts, view) ? { kind: "view", view } : unavailable

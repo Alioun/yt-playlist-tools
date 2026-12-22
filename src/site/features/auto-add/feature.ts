@@ -34,6 +34,7 @@ export type AutoAddServices = {
   readonly thisVideo?: (view: ThisVideo | null) => void
   readonly log?: (message: string) => void
   /** Hears each playback auto-add can't measure, and the next one it can (HEALTH-11). */
+  readonly notices?: { wouldAct(feature: "auto-add"): void }
   readonly health?: Pick<SiteHealth, "cantMeasure" | "measured">
 }
 
@@ -230,13 +231,8 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     if (target === playback) { publish(); sync() }
   }
 
-  async function channelFor(video: VideoId, due: readonly string[]): Promise<ChannelId | null> {
-    const filters = current()?.filters ?? []
-    if (!filters.some(row => due.includes(row.playlist) && row.state.filter.on)) return null
-    const answer = await page.run<JobOf<"channelOf">>({ job: { kind: "channelOf", videoId: video } })
-    if (!answer.ok || answer.data.channelId === null) return null
-    if (answer.data.title) noteLabel(filters, answer.data.channelId, channelLabel(answer.data.title, answer.data.handle))
-    return answer.data.channelId
+  function needsChannel(view: SiteView<"www">, due: readonly string[]) {
+    return view.filters.some(row => due.includes(row.playlist) && row.state.filter.on)
   }
   // A read of a listed channel writes back only a changed label, so an unchanged one sends nothing (YT-CF-10).
   function noteLabel(filters: SiteView<"www">["filters"], channel: ChannelId, label: ReturnType<typeof channelLabel>) {
@@ -245,13 +241,29 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
       actions.channelLabel(label.handle === undefined ? [channel, label.title] : [channel, label.title, label.handle])
     }
   }
-  async function send(target: Playback, due: readonly string[]) {
+  async function send(target: Playback, reserved: readonly string[]) {
     const video = target.tracker.video
     const view = current()
     if (!view || view.paused) return
-    const channel = await channelFor(video, due)
-    if (scope.disposed || target !== playback || current() !== view) return
+    const checked = needsChannel(view, reserved)
+    const answer = await (checked ? page.run<JobOf<"channelOf">>({ job: { kind: "channelOf", videoId: video } }) : null)
+    if (scope.disposed || target !== playback) return
+    const latest = current()
+    if (!latest || latest.acct !== view.acct) {
+      playback = null
+      publish(); sync()
+      return
+    }
+    const { tracker, due } = evaluateGoals(target.tracker, reserved)
+    target.tracker = tracker
+    if (due.length !== reserved.length) evaluate(target)
+    if (!due.length) return
+    if (!checked && needsChannel(latest, due)) return send(target, due)
+    const details = answer?.ok ? answer.data : null
+    const channel = details?.channelId ?? null
+    if (details?.channelId && details.title) noteLabel(latest.filters, details.channelId, channelLabel(details.title, details.handle))
     const named = target.title === undefined ? {} : { title: target.title }
+    if (latest.statuses.some(row => row.feature === "auto-add" && row.state === "not-working")) context.notices?.wouldAct("auto-add")
     const report = await actions.add({ site: "www", video, via: "auto-add", playlists: due as PlaylistId[], channel, ...named })
     if (scope.disposed) return
     const outcomes: Readonly<Partial<Record<PlaylistId, Outcome>>> = report.kind === "report" || report.kind === "stopped" ? report.outcomes : {}

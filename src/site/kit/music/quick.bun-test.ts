@@ -25,6 +25,20 @@ test("Play next on a song inserts it after the playing song, and Undo takes out 
   expect(w.sent("queueRemoveIds")).toEqual([{ kind: "queueRemoveIds", ids: [100] }])
 })
 
+for (const read of ["castState", "nowPlaying"] as const) {
+  test(`disabling a control during ${read} stops the pending queue edit`, async () => {
+    let active = true
+    const w = world({ answers: { [read]: () => {
+      active = false
+      return read === "castState" ? { casting: false } : nowPlaying
+    } } })
+    const input = { ...click, current: () => active }
+    await w.quick.act("next", target(ladyQueued, read === "castState"), input)
+    expect(w.sent("queueMove")).toEqual([])
+    expect(w.sent("queueInsert")).toEqual([])
+  })
+}
+
 test("Add to queue on an album adds its songs as one block and names the count", async () => {
   const w = world({ answers: { queueInsert: () => ({ ids: Array.from({ length: 13 }, (_, n) => n) }) } })
   await w.quick.act("queue", target(album), click)
@@ -257,7 +271,7 @@ test("while Quick-action shortcuts isn't working each key still answers, names i
 test("an action unavailable in this tab answers its key with a pointer to the popup, and the others still run", async () => {
   const w = world({ view: withStatus("music-keys", { state: "partly-working", actions: ["next", "queue"] }) })
   expect(await w.quick.press("queue", { ...key, key: altN })).toEqual({ kind: "failed", text: "Add to queue isn't working right now. The popup shows why." })
-  expect(w.notices).toEqual([])
+  expect(w.notices).toEqual(["music-keys"])
   expect((await w.quick.press("like", { ...key, key: altN })).kind).toBe("done")
 })
 
@@ -267,4 +281,19 @@ test("while Playlist shortcuts isn't working its keys answer as Save to playlist
     .toBe("Save to playlist (Alt+J) isn't working right now because YouTube Music changed something. Use its ⋮ menu for now.")
   expect(w.notices).toEqual(["shortcuts"])
   expect(w.adds).toEqual([])
+})
+
+test("each queue action rejects only the failed operation after resolving its target", async () => {
+  for (const action of ["next", "queue"] as const) {
+    for (const job of ["queueMove", "queueInsert"] as const) {
+      const view = withStatus("music-keys", { state: "partly-working" })
+      const w = world({ view: { ...view, statuses: view.statuses.map(status => status.feature === "music-keys" ? { ...status, jobs: [job] } : status) } })
+      const insert = target(), move = target(ladyQueued, true)
+      const blocked = job === "queueMove" ? move : insert
+      for (let n = 0; n < 2; n++) expect((await w.quick.act(action, blocked, key)).kind).toBe("failed")
+      expect((await w.quick.act(action, blocked === move ? insert : move, key)).kind).toBe("done")
+      expect(w.sent(job)).toEqual([])
+      expect(w.sent(job === "queueMove" ? "queueInsert" : "queueMove")).toHaveLength(1)
+    }
+  }
 })

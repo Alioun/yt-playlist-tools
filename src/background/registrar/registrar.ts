@@ -20,6 +20,7 @@ const sites: readonly Site[] = ["www", "music"]
 type Snapshot = {
   readonly until: number
   readonly activeOnly?: boolean
+  readonly requestingDocument?: string
   readonly owner: Extract<OwnerSnapshot, { kind: "ok" }>
   readonly epoch: number
   readonly scripts: RegisteredScript[]
@@ -206,6 +207,7 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
     const after = await boundary("probe", () => beforeDeadline(Math.min(snapshot.until, Date.now() + 2000), ports.probe.inspect({ tabId: tab.id, site: tab.site, build: ports.build })))
     current(snapshot)
     if (after.kind === "unavailable") return failed({ kind: "probe-unavailable", after })
+    if (snapshot.requestingDocument && snapshot.requestingDocument !== (after.isolatedDocumentId ?? after.documentId)) refuse("document-changed")
     return after
   }
   async function tab(snapshot: Snapshot, tabId: number, site?: Site, script?: RegisteredScript): Promise<TabFact> {
@@ -393,6 +395,29 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
     return scheduled
   }
   async function ensure(tabId: number, what: EnsureWhat): Promise<void> {
+    if (what.features) {
+      const { site, documentId } = what.features
+      const until = Math.min(what.features.until, Date.now() + 2000)
+      return beforeDeadline(
+        until,
+        serialize(tabId, async () => {
+          if (Date.now() >= until) refuse("superseded")
+          const state = { ...(await snapshot(epoch, site, until)), activeOnly: true, requestingDocument: documentId }
+          const script = isolated(state.scripts, site)
+          if (!script || !featureFiles(script, site).length) refuse("prerequisite-missing")
+          const target = await tab(state, tabId, site, script)
+          if (!target.active) refuse("tab-unavailable")
+          const core = `${siteBundles[site].core}.js`
+          await inject(
+            state,
+            target,
+            script.js.filter(file => file !== core),
+            script,
+            [`${siteBundles[site].page}.js`, core]
+          )
+        })
+      )
+    }
     return serialize(tabId, async () => {
       const state = await snapshot(epoch)
       if (!state.owner.consent) refuse("consent")

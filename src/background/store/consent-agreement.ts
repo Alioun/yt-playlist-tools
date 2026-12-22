@@ -1,3 +1,4 @@
+import { needsMusicChoice } from "../../shared/features/access"
 import type { SyncJoinReview, SyncJoinPreparation, SyncJoinResult } from "./sync-join-execution"
 import type { Origin } from "../../shared/contracts/results"
 import type { FeatureId } from "../../shared/contracts/vocabulary"
@@ -288,7 +289,7 @@ export function prepareCanonicalAgreement(input: {
             ? ["music"]
             : ["www"]
     const primary = feature === "browser-menu" ? access.www && access.browserMenu : feature === "music-actions" || feature === "music-keys" ? access.music : access.www
-    const on = chosen && (choice.kind !== "feature" || primary || feature === "any-tab-keys")
+    const on = chosen && !needsMusicChoice(settings, feature) && (choice.kind !== "feature" || primary || feature === "any-tab-keys")
     settings = { ...settings, [path]: { ...settings[path], on } }
     if (feature === "shortcuts" && choice.kind === "feature" && on && !access.music) settings.shortcuts = { ...settings.shortcuts, music: false }
     if (!chosen) continue

@@ -6,6 +6,7 @@ import { display } from "$kit"
 import type { Key, PlaylistId } from "../../../shared/model"
 import type { TabActions } from "../../core/actions"
 import type { FeatureContext, FeatureDefinition, SiteView } from "../../core/feature-host"
+import type { SiteHealth } from "../../core/health"
 import type { PageLink } from "../../core/page-link"
 import type { Dispose } from "../../core/scope"
 import type { Popovers } from "../../popovers/types"
@@ -16,6 +17,7 @@ export type WatchButtonServices = {
   readonly page: Pick<PageLink, "watch" | "run" | "onState">
   readonly actions: Pick<TabActions, "playlists">
   readonly i18n: I18n
+  readonly health?: Pick<SiteHealth, "anchorPresent" | "recheck">
   readonly notices: { wouldAct(feature: "watch-button"): void }
   readonly popovers: () => Promise<Popovers | null>
   /** Auto-add's view of the playing video (YT-AA-38). With none, the button is the untracked icon. */
@@ -201,7 +203,9 @@ function start(context: FeatureContext<"www", WatchButtonServices>): void {
     if (document.hidden) return false
     const target = document.querySelector(onShorts ? shortsColumn : row)
     if (!target) return false
+    context.health?.anchorPresent("www-watch-actions")
     if (!current.working) {
+      context.health?.recheck()
       host.remove()
       if (!noticed) { noticed = true; notices.wouldAct("watch-button") }
       return true

@@ -36,7 +36,7 @@ YouTube Music
   account: check ok
   castState: check ok
   nowPlaying: check ok
-  itemInfo: not checked | session: unrecognised ×3 | required: music-actions, music-keys | optional: shortcuts | action: any-tab-keys`)
+  itemInfo: not checked | session: unrecognised ×3 | optional: shortcuts, music-actions, music-keys | action: any-tab-keys`)
 })
 
 test("reads the internal state names and empty status in older reports", () => {
@@ -58,7 +58,7 @@ test("keeps a successful check and healthy features separate from earlier signal
 
 test("only connects a job to features listed on that site", () => {
   const input = report.replace(/  shortcuts on YouTube Music:.*\n/, "")
-  expect(diagnose(input)?.split("\n").at(-1)).toBe("  itemInfo: not checked | session: unrecognised ×3 | required: music-actions, music-keys | action: any-tab-keys")
+  expect(diagnose(input)?.split("\n").at(-1)).toBe("  itemInfo: not checked | session: unrecognised ×3 | optional: music-actions, music-keys | action: any-tab-keys")
 })
 
 test("handles a report without jobs, including held features and closed tabs", () => {

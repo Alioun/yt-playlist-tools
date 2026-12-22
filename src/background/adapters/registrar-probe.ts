@@ -79,7 +79,7 @@ export function nativeRegistrarProbe(browser: ProbeBrowser): ProbePort {
         const [page, jobs] = Array.isArray(main.result) ? main.result : []
         if (page === true) files.push({ file: fileOf(siteBundles[site].page), build })
         if (jobs === true) files.push({ file: fileOf(siteBundles[site].jobs), build })
-        return { kind: "observed", documentId: nativeDocument, ...(isolated.documentId ? { nativeDocument: true } : {}), loaded: files }
+        return { kind: "observed", documentId: nativeDocument, ...(isolated.documentId ? { nativeDocument: true, isolatedDocumentId: documentId } : {}), loaded: files }
       } catch {
         return { kind: "unavailable", reason: "inaccessible" }
       }

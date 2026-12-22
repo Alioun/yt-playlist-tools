@@ -5250,6 +5250,47 @@
   "health_partly_playlists": {
     "message": "Partly working, because it can't refresh the playlist list."
   },
+  "health_lost_all": {
+    "message": "Not working. Unavailable controls include $ACTIONS$.",
+    "placeholders": {
+      "actions": {
+        "content": "$1"
+      }
+    }
+  },
+  "health_lost_controls": {
+    "message": "Partly working. You can't use $ACTIONS$ right now.",
+    "placeholders": {
+      "actions": {
+        "content": "$1"
+      }
+    }
+  },
+  "health_lost_move": {
+    "message": "Partly working. $ACTIONS$ cannot move songs already in the queue.",
+    "placeholders": {
+      "actions": {
+        "content": "$1"
+      }
+    }
+  },
+  "health_lost_insert": {
+    "message": "Partly working. $ACTIONS$ cannot add new songs to the queue.",
+    "placeholders": {
+      "actions": {
+        "content": "$1"
+      }
+    }
+  },
+  "health_lost_playing": {
+    "message": "Perchling cannot read the playing song."
+  },
+  "health_lost_rows": {
+    "message": "Perchling cannot read items on the page."
+  },
+  "health_lost_picker": {
+    "message": "Perchling cannot open the playlist picker."
+  },
   "health_partly_actions": {
     "message": "Partly working, because some of its buttons can't run."
   },

@@ -34,7 +34,17 @@ for (const mode of ["running", "just woken"] as const) {
   test(`Check now runs its reads in a ${mode} worker`, async () => {
     const { worker } = await watching(mode)
     const answer = await worker.settings.call("ui.diagnostics", { check: true })
-    expect(answer).toMatchObject({ kind: "answered", result: { kind: "diagnostics", tabs: { www: true }, checks: [{ site: "www", jobs: expect.arrayContaining([{ job: "account", ok: true }]) }] } })
+    expect(answer).toMatchObject({
+      kind: "answered",
+      result: {
+        kind: "diagnostics",
+        tabs: { www: true, music: false },
+        checks: [
+          { site: "www", jobs: expect.arrayContaining([{ job: "account", ok: true }]) },
+          { site: "music", jobs: [], skipped: expect.arrayContaining([{ job: "account", reason: "tab" }]) }
+        ]
+      }
+    })
   })
 
   test(`a key from any tab saves the playing video in a ${mode} worker`, async () => {

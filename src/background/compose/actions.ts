@@ -204,7 +204,7 @@ export function composeActions(deps: {
   readonly tabs: Tabs
   readonly playlists: Playlists
   /** `newest` is false once a read asked later has recorded. The recorder asks it again right before it writes. */
-  readonly musicMembershipHealth?: (tab: ActingTab, acct: AccountKey, outcome: { readonly checks: MusicChecks; readonly at: number; newest(): boolean }) => Promise<void>
+  readonly musicMembershipHealth?: (tab: ActingTab, acct: AccountKey, outcome: { readonly checks: MusicChecks; readonly pickerBlocked?: true; readonly at: number; newest(): boolean }) => Promise<void>
   readonly registrar: Pick<Registrar, "ensure">
   readonly writable: () => boolean
   readonly requester: (origin: Extract<Origin, { kind: "ui" }>) => Promise<Requester | null>
@@ -280,18 +280,19 @@ export function composeActions(deps: {
    * requests so the picker can show the tab's rows before the YouTube tab answers.
    */
   async function membership(tab: ActingTab, acct: AccountKey, video: VideoId, req: Requester, youtube?: YouTubeChecks): Promise<UiMembershipAnswer> {
+    const at = Date.now(),
+      asked = ++membershipReads
     const [known] = await tabs.known({ kind: "tab", tabId: tab.tabId })
     if (!known) return { kind: "no-tab" }
     if (known.acct !== acct || known.privateTab !== tab.incognito) return { kind: "account-changed" }
     const request = { job: { kind: "membership", videoId: video }, acct } as const
     const account = { kind: "account", acct, signedIn: true } as const
     // A read that ends after a later one's result was recorded says nothing about the tab's check marks now.
-    const asked = ++membershipReads
     const newest = () => (membershipRecorded.get(tab.tabId) ?? 0) <= asked
-    async function health(checks: MusicChecks) {
+    async function health(checks: MusicChecks, blocked = false) {
       if (!newest()) return
       membershipRecorded.set(tab.tabId, asked)
-      await deps.musicMembershipHealth?.(tab, acct, { checks, at: Date.now(), newest }).catch(() => {})
+      await deps.musicMembershipHealth?.(tab, acct, { checks, at, newest, ...(blocked ? { pickerBlocked: true } : {}) }).catch(() => {})
     }
     if (!youtube) {
       const outcome = await tabs.runIn<JobOf<"membership">>(tab.tabId, request, { site: tab.site, req, account })
@@ -313,10 +314,13 @@ export function composeActions(deps: {
       }
     }
     const rows = outcome?.kind === "result" && outcome.result.ok ? outcome.result.data.filter(row => row.id !== "WL") : null
-    const listed = new Set(rows?.map(row => row.id))
+    const listed = new Set(rows?.filter(row => row.contains !== null).map(row => row.id))
     const { need } = youtube
     // With no list from either site the picker has nothing to show, and the tab's own read already reported why.
-    if (rows || need) await health(rows && (!need || need.every(id => listed.has(id))) ? "complete" : "incomplete")
+    if (rows || need) {
+      const complete = rows && (need ? need.every(id => listed.has(id)) : rows.every(row => row.contains !== null))
+      await health(complete ? "complete" : "incomplete", !complete && (need ? !need.some(id => listed.has(id)) : !listed.size))
+    }
     return rows ? { kind: "read", rows } : { kind: "unreadable" }
   }
   const unbind = rpc.handle({
@@ -382,7 +386,7 @@ export function composeActions(deps: {
       },
       async "tab.need"(request, context) {
         try {
-          await registrar.ensure(context.origin.tabId, request)
+          await registrar.ensure(context.origin.tabId, "features" in request ? { features: { site: context.site, documentId: request.documentId, until: request.until } } : request)
           return { kind: "ok" }
         } catch {
           return { kind: "failed" }

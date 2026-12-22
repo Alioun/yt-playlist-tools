@@ -4,6 +4,7 @@
   import type { createFeatureCopy, PageFeatureId } from "../onboarding/features"
   import type { PageState } from "../lib/page-state.svelte"
   import { accessSite, heldMessage, heldReason, isOn } from "../lib/held"
+  import { needsMusicChoice } from "../../shared/features/access"
   import { healthLine } from "../lib/health"
   import FeatureCard from "./FeatureCard.svelte"
 
@@ -26,9 +27,14 @@
   const health = $derived(pageState.status?.kind === "status" ? pageState.status.health.find(row => row.feature === feature && row.site === site) : undefined)
   let line = $state<string | null>(null)
   let consenting = $state(false)
+  let choosing = $state(false)
+  const empty = $derived(settings && needsMusicChoice(settings, feature))
+  const configured = $derived(empty && pageState.agreed && access.music && (choosing || location.hash === `#feature-${feature}`))
   async function change(next: boolean) {
     if (next && !pageState.agreed) { consenting = true; return }
+    if (next && empty && access.music) { choosing = true; return }
     const answer = await pageState.switchFeature(feature, next)
+    choosing = next && empty === true && answer.kind === "confirmed"
     line = answer.kind === "refused" ? i18n.message(answer.reason === "sync-full" ? "pop_switchRefused_sync_full" : answer.reason === "update-needed" ? "pop_switchRefused_update_needed"
       : answer.reason === "site-access" ? "pop_switchRefused_site_access" : "pop_switchFailed")
       : feature === "shortcuts" && next && answer.limitedMusic ? i18n.message("access_musicShortcutsDenied") : null
@@ -45,7 +51,7 @@
   <FeatureCard {feature} name={copy.name} description={copy.description} footprint={copy.footprint} footprintLabel={features.footprintText[copy.footprint]}
     {on} held={held ? i18n.message(heldMessage[held]) : null} line={line ?? healthLine(i18n, health)}
     action={held === "site-access" || held === "browser-menu" ? { label: i18n.message(held === "browser-menu" ? "held_allow" : "held_giveAccess"), run: giveAccess } : null}
-    disabled={!pageState.editable} onswitch={change} status={offLine && !on ? off : undefined} {children} />
+    disabled={!pageState.editable} onswitch={change} status={offLine && !on ? off : undefined} after={!on && configured ? children : undefined} {children} />
 {/if}
 {#if consenting}
   <div class="fixed inset-0 z-30 flex items-center justify-center bg-black/40 p-6">

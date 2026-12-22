@@ -120,6 +120,79 @@ test("a video played to its playlist's goal is auto-added once, named, with the 
   expect(h.states.at(-1)).toEqual({ kind: "added", playlists: [music] })
 })
 
+const listedChannel = "UCAAAAAAAAAAAAAAAAAAAAAA"
+function filteredView(): SiteView<"www"> {
+  const view = { ...wwwView(), filters: [{ playlist: music, state: { kind: "value", filter: { mode: "allow", on: true, channels: [[listedChannel, "Old name"]] } } }] }
+  if (!isTabView(view) || view.site !== "www") throw Error("Invalid filtered view")
+  return view
+}
+
+test("an equivalent settings push during the channel check still adds exactly once", async () => {
+  const view = filteredView()
+  const h = world(view, { channel: { channelId: listedChannel } })
+  h.navigate(first)
+  await h.play(0, 49)
+  h.reading(50)
+  h.publish(structuredClone(view))
+  await settle()
+  await h.play(51, 80)
+  expect(h.adds).toEqual([expect.objectContaining({ channel: listedChannel, playlists: [music] })])
+  expect(h.states.at(-1)).toEqual({ kind: "added", playlists: [music] })
+})
+
+test("turning a filter on before the add sends the channel for the new filter", async () => {
+  const h = world(wwwView(), { channel: { channelId: listedChannel } })
+  h.navigate(first)
+  await h.play(0, 49)
+  h.reading(50)
+  h.publish(filteredView())
+  await settle()
+  expect(h.adds).toEqual([expect.objectContaining({ channel: listedChannel, playlists: [music] })])
+})
+
+test("changing account during the channel check sends neither the old label nor an add", async () => {
+  const view = filteredView()
+  if (!view.signedIn) throw Error("Expected signed-in view")
+  const h = world(view, { channel: { channelId: listedChannel, title: "New name" } })
+  h.navigate(first)
+  await h.play(0, 49)
+  h.reading(50)
+  h.publish({ ...view, acct: id("BBBBBBBBBBBBBBBB", isAccountKey) })
+  await settle()
+  expect(h.adds).toEqual([])
+  expect(h.labels).toEqual([])
+})
+
+test("pausing or skipping during the channel check releases the goal for resumed playback", async () => {
+  for (const changed of [wwwView({ paused: true }), wwwView({ skip: "all" })]) {
+    const h = world()
+    h.navigate(first)
+    await h.play(0, 49)
+    h.reading(50)
+    h.publish(changed)
+    await settle()
+    h.publish(wwwView())
+    await settle()
+    expect(h.adds).toEqual([])
+    await h.play(51, 55)
+    expect(h.adds).toEqual([expect.objectContaining({ playlists: [music] })])
+  }
+})
+
+test("raising one goal during the channel check keeps the other add and waits for the new goal", async () => {
+  const view = (pct: number) => wwwView({ playlists: [{ pl: music, takes: "videos" }, { pl: talks, takes: "both", pct }] })
+  const h = world(view(50))
+  h.navigate(first)
+  await h.play(0, 49)
+  h.reading(50)
+  h.publish(view(75))
+  await settle()
+  await h.play(51, 74)
+  expect(h.adds).toEqual([expect.objectContaining({ playlists: [music] })])
+  await h.play(75, 80)
+  expect(h.adds).toEqual([expect.objectContaining({ playlists: [music] }), expect.objectContaining({ playlists: [talks] })])
+})
+
 test("an auto-add into a Missing playlist toasts with Settings, which opens Settings at that playlist (YT-ADD-29)", async () => {
   const h = world()
   h.respond(() => ({ kind: "report", feedback: true, undo: null, titles: { [music]: "Music videos" }, outcomes: { [music]: { kind: "failed", failure: "missing" } },

@@ -53,6 +53,28 @@ function gaps(status: Pick<FeatureStatus, "jobs" | "actions" | "kinds">): Health
   return result
 }
 
+function musicLosses(status: Pick<MonitorStatus, "feature" | "actions" | "jobs" | "anchors" | "pickerBlocked">, settings: Settings) {
+  if (status.feature !== "music-actions" && status.feature !== "music-keys") return {}
+  const queueActions = (["next", "queue"] as const).filter(
+    action => !status.actions.includes(action) && (status.feature === "music-actions" ? settings.musicActions.buttons[action] : settings.musicKeys.keys[action] !== null)
+  )
+  const move = status.jobs.includes("queueMove"),
+    insert = status.jobs.includes("queueInsert")
+  const operation = move ? ("move" as const) : ("insert" as const)
+  const target = status.pickerBlocked
+    ? ("picker" as const)
+    : status.jobs.includes("itemInfo") || status.anchors.includes("music-items")
+      ? ("rows" as const)
+      : status.jobs.includes("nowPlaying")
+        ? ("playing" as const)
+        : undefined
+  return {
+    ...(status.actions.length ? { controls: status.actions } : {}),
+    ...(queueActions.length && move !== insert ? { operation, queueActions } : {}),
+    ...(target ? { target } : {})
+  }
+}
+
 type StatusDeps = { readonly statuses: StatusProducer; readonly tab: (tabId: number) => Promise<TabLookup>; readonly build: BuildId }
 type HealthDeps = StatusDeps & { readonly monitor?: MonitorStatuses; readonly syncOn?: () => Promise<boolean> }
 /** One known tab's feature statuses, from the status producer, as the tab view and the badge read them. */
@@ -69,7 +91,14 @@ export async function readTabStatuses(deps: StatusDeps, settings: Settings, tabI
 /** An open tab's health rows for the popup and settings: its page features' statuses and the background features' (HEALTH-29). */
 async function readTabHealth(deps: HealthDeps, settings: Settings, syncOn: boolean, tab: NativeTab & { readonly site: Site }, record: TabRecord): Promise<readonly UiFeatureHealth[]> {
   const site = tab.site
-  if (!deps.monitor) return (await readTabStatuses(deps, settings, tab.tabId, record, null)).map(status => ({ feature: status.feature, site, state: status.state, gaps: gaps(status) }))
+  if (!deps.monitor)
+    return (await readTabStatuses(deps, settings, tab.tabId, record, null)).map(status => ({
+      feature: status.feature,
+      site,
+      state: status.state,
+      gaps: gaps(status),
+      ...musicLosses(status, settings)
+    }))
   const paged = enabledTabFeatures(settings, site) ?? []
   const enabled = [...paged, ...backgroundFeatures(settings, syncOn, site, paged)]
   if (!enabled.length) return []
@@ -80,6 +109,7 @@ async function readTabHealth(deps: HealthDeps, settings: Settings, syncOn: boole
     feature: status.feature,
     site,
     state: status.state,
+    ...musicLosses(status, settings),
     gaps:
       status.feature === "gather"
         ? [...status.destinations.map(destination => destinationGaps[destination]), ...(status.jobs.includes("removeBatch") ? ["undo" as const] : []), ...gaps(status)].slice(0, 6)

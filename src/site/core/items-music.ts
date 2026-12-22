@@ -342,7 +342,8 @@ export class MusicItems {
       if (!sameItem(first.data, fresh.data) || !itemAgrees(target, fresh.data)) return { kind: "stale-target", reason: "identity" }
       const item = fresh.data
       if (action) {
-        const reason = musicUnsupported(item, target.family, action)
+        const move = target.family === "queue-item" && !item.selected && (action === "next" || action === "end")
+        const reason = musicUnsupported(item, target.family, move ? "move" : action)
         if (reason) {
           this.authorities.set(target, { tracking, revision, item })
           return { kind: "unsupported-item", target, item, action, reason }

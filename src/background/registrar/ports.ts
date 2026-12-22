@@ -45,7 +45,13 @@ export type TabsPort = {
 
 export type ProbeRequest = { readonly tabId: number; readonly site: Site; readonly build: BuildId }
 export type ProbeObservation =
-  | { readonly kind: "observed"; readonly documentId: string; readonly nativeDocument?: true; readonly loaded: readonly { readonly file: string; readonly build: BuildId }[] }
+  | {
+      readonly kind: "observed"
+      readonly documentId: string
+      readonly nativeDocument?: true
+      readonly isolatedDocumentId?: string
+      readonly loaded: readonly { readonly file: string; readonly build: BuildId }[]
+    }
   | { readonly kind: "unavailable"; readonly reason: "closed" | "inaccessible" | "no-receiver" | "unsupported" | "not-observed" }
 export type ProbePort = {
   inspect(request: ProbeRequest): Promise<ProbeObservation>
@@ -72,7 +78,13 @@ export type AccessPort = {
 }
 export type StartupPort = { subscribe(started: () => void): () => void }
 
-export type EnsureWhat = { readonly core?: boolean; readonly kit?: boolean; readonly popovers?: boolean; readonly jobs?: boolean }
+export type EnsureWhat = {
+  readonly features?: { readonly site: Site; readonly documentId: string; readonly until: number }
+  readonly core?: boolean
+  readonly kit?: boolean
+  readonly popovers?: boolean
+  readonly jobs?: boolean
+}
 
 export type Refusal = "disposed" | "superseded" | "owner-not-ready" | "consent" | "schema" | "access" | "tab-unavailable" | "document-changed" | "prerequisite-missing"
 export type FailureFact =

@@ -1,3 +1,4 @@
+import { needsMusicChoice } from "../../shared/features/access"
 import { decodeSettings, isShortcutId, readStoredUnclaimed, type Settings, type ShortcutId } from "../../shared/model"
 import type { Snapshot } from "../../shared/model/settings-view"
 import { featureSettings } from "../../shared/model/first-run-view"
@@ -71,6 +72,7 @@ export function planFeatureSetting(input: {
       blocked.push(...preset.blocked)
     }
     if (change.value && change.feature === "music-actions" && !settings.musicActions.preset) settings.musicActions.preset = true
+    if (change.value && needsMusicChoice(settings, change.feature)) settings[path].on = false
     if (change.value && change.feature === "shortcuts" && settings.shortcuts.music && !access?.music) {
       settings.shortcuts.music = false
       limitedMusic = true

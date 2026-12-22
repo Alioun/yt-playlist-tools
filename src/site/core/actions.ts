@@ -24,6 +24,7 @@ export type TabActions = {
   need(): Promise<boolean>
   /** Asks the background to inject this page's jobs file into this tab, for the page half's first job (G42). */
   loadJobs(): Promise<boolean>
+  loadFeatures(documentId: string, until: number): Promise<boolean>
   playlists(refresh: boolean): Promise<TabPlaylists>
   /** This tab's own list, or with `youtube` the check marks a YouTube tab supplies for it (YM-PICK-6). */
   membership(video: VideoId, youtube?: YouTubeChecks): Promise<TabMembershipAnswer>
@@ -103,6 +104,7 @@ export function createTabActions(options: {
     release(handle) { void rpc.call("tab.release", { handle }) },
     need: () => need({ popovers: true }),
     loadJobs: () => need({ jobs: true }),
+    loadFeatures: (documentId, until) => need({ features: true, documentId, until }),
     playlists: refresh => call("tab.playlists", { refresh }, { kind: "failed" } as const),
     membership: (video, youtube) => call("tab.membership", youtube ? { video, youtube } : { video }, { kind: "unreadable" } as const),
     create: playlist => call("tab.create", playlist, { kind: "failed", reason: "failed" } as const),

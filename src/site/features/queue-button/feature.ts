@@ -1,3 +1,4 @@
+import type { SiteHealth } from "../../core/health"
 import type { JobOf } from "../../../shared/contracts"
 import type { QueueButtonText, QueueButtonToast } from "../../../shared/copy"
 import type { ToastPlan } from "../../../shared/rules/outcomes"
@@ -18,6 +19,7 @@ export interface QueueNotices {
   wouldAct(feature: "queue-button"): void
 }
 export type QueueButtonServices = {
+  readonly health?: Pick<SiteHealth, "anchorPresent" | "recheck">
   readonly document: Document
   readonly items: Pick<WwwItems, "track" | "readPointed" | "recognise">
   readonly page: Pick<PageLink, "run" | "watch" | "onState">
@@ -153,6 +155,8 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     const card = endCardAt(event?.target ?? null, document)
     const target = card ? null : supported(items.readPointed())
     if (!card && !target) { conceal(); return }
+    context.health?.recheck()
+    if (target) context.health?.anchorPresent("www-cards")
     const allowed = authority(view.read())
     if (!allowed) { conceal(); return }
     if (!allowed.working) {
@@ -258,7 +262,7 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     }))
   }))
   scope.add(() => { stopNav(); conceal() })
-  view.subscribe(() => render())
+  view.subscribe(() => { if (!shown) refresh(); else render() })
   lease.tooltip(button, () => {
     const value = shown
     return text.label(visuals[value ? outcomes.read(videoOf(value)).kind : "idle"].label)

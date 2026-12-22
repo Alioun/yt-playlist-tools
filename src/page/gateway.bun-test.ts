@@ -1,3 +1,4 @@
+import { drain, held, recorded } from "../../tools/fixtures/gateway-playlists/specimens"
 import { expect, test } from "bun:test"
 import { isBreakageSignal, isJob, isJobResultFor, isProbeReportFor } from "../shared/contracts"
 import type { BreakageSignal, PlayerData, Stream } from "../shared/contracts"
@@ -714,4 +715,17 @@ test("without its page port a site's page jobs answer unavailable, and the gatew
     }
     g.dispose()
   }
+})
+
+test("a late route timeout keeps the check's start time across a navigation", async () => {
+  const page = recorded()
+  page.scripts.push(held().script)
+  page.clock.advance(15)
+  const pending = page.gateway.run({ kind: "playlists" })
+  await drain()
+  page.clock.advance(10_100)
+  await pending
+  await drain()
+  expect(page.signals).toContainEqual(expect.objectContaining({ kind: "timeout", lastSeen: 15 }))
+  page.gateway.dispose()
 })

@@ -7,7 +7,7 @@ import type { FeatureContext, FeatureDefinition, SiteView } from "../../core/fea
 import type { MusicItems, MusicItemTarget } from "../../core/items-music"
 import type { Dispose } from "../../core/scope"
 import type { SiteHealth } from "../../core/health"
-import { quickActions, statusOf, withdrawn, type QuickAction } from "../../music/actions"
+import { likeStatusOf, quickActions, statusOf, withdrawn, type QuickAction } from "../../music/actions"
 import type { MusicQuick, QuickAnswer, QuickTarget } from "../../kit/music/quick"
 import { createHost, tooltip, type Drawn, type Host, type HostKind } from "./host"
 import type { IconName } from "./icons"
@@ -20,14 +20,14 @@ export type MusicActionServices = {
     run<J extends Job>(invocation: JobInvocation<J>, context?: { target?: Element }): Promise<JobResult<J>>
     watch<S extends Stream>(stream: S, onData: (data: StreamData<S>, stop: () => void) => void): () => void
   }
-  readonly quick: Pick<MusicQuick, "act" | "casting" | "playing" | "openPicker" | "watch">
+  readonly quick: Pick<MusicQuick, "act" | "casting" | "playing" | "openPicker" | "watch" | "unreadable">
   readonly actions: Pick<TabActions, "playlists">
   readonly i18n: I18n
   readonly notices: { wouldAct(feature: "music-actions"): void }
   /** Hover intent on a Save preloads `popovers.js` (YM-SAVE-16). */
   readonly preload: () => void
   /** Reports missing player-bar controls and conflicting item links. */
-  readonly health?: Pick<SiteHealth, "playerBarMissing" | "itemUnrecognised">
+  readonly health?: Pick<SiteHealth, "playerBarMissing" | "itemUnrecognised"> & Partial<Pick<SiteHealth, "recheck" | "anchorPresent">>
   readonly os: "macos" | "windows" | "linux"
 }
 type State = "idle" | "busy" | "done" | "failed"
@@ -55,6 +55,21 @@ function keyOf(view: SiteView<"music"> | null, action: QuickAction): Key | null 
 }
 function menuOf(element: Element): Element | null {
   return [...element.children].find(child => child.localName === "ytmusic-menu-renderer") ?? null
+}
+function destination(item: ItemInfo, position: "next" | "end") {
+  const command = item.endpoints[position]?.queueAddEndpoint
+  if (!command || typeof command !== "object" || Array.isArray(command)) return
+  const target = command.queueTarget
+  if (!target || typeof target !== "object" || Array.isArray(target)) return
+  return target.playlistId ?? target.videoId
+}
+function sameTarget(before: ItemInfo, after: ItemInfo) {
+  if (before.kind !== after.kind || before.videoId !== after.videoId || before.queueItemId !== after.queueItemId) return false
+  if (before.videoId !== undefined) return true
+  // The library toggle changes after a successful click. The queue destinations stay the same.
+  const next = destination(before, "next"), end = destination(before, "end")
+  if (next || end) return next === destination(after, "next") && end === destination(after, "end")
+  return JSON.stringify(before.endpoints) === JSON.stringify(after.endpoints)
 }
 
 /**
@@ -129,6 +144,10 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
         }
         const list = names?.get(playlist) ?? null
         const main = list ? i18n.message("quickSave_idle", { list }) : i18n.message("picker_saveMusicTitle")
+        const current = view.read()
+        if (current && statusOf(current, "music-actions")?.pickerBlocked) {
+          return [{ id: "save", icon: stateIcon ?? "playlist_add", ...labels(shown, "save", main), disabled: state === "busy", pressed: null, split: null }]
+        }
         return [
           { id: "save", icon: stateIcon ?? "playlist_add", ...labels(shown, "save", main), disabled: state === "busy", pressed: null, split: "main" },
           { id: "more", icon: "arrow_drop_down", ...labels(shown, "picker", i18n.message("musicAction_savePicker")), disabled: false, pressed: null, split: "more" }
@@ -136,7 +155,9 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
       }
       const name = i18n.message(quickActions[action].name)
       const text = labels(shown, action, name, action === "mix" ? i18n.message("musicAction_mixTip") : name)
-      const on = action === "like" ? shown.item.likeState === "liked" : action === "library" ? shown.item.endpoints.library?.inLibrary === true : null
+      // Cards without a native Like button expose only the next command. INDIFFERENT removes the current like.
+      const liked = shown.item.likeState === null ? likeStatusOf(shown.item.endpoints.like) === "INDIFFERENT" : shown.item.likeState === "liked"
+      const on = action === "like" ? liked : action === "library" ? shown.item.endpoints.library?.inLibrary === true : null
       const resting: IconName = action === "like" && on ? "thumb_up_filled" : action === "library" && on ? "library_add_check" : icons[action]
       return [{ id: action, icon: stateIcon ?? resting, label: text.label, tip: dimmed ? casting : text.tip, disabled: dimmed || state === "busy", pressed: on, split: null }]
     })
@@ -168,14 +189,44 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
   }
   async function press(shown: Shown, host: Host, id: string, button: HTMLElement) {
     const current = view.read(), settings = settingsOf(current)
-    if (!settings) return
-    const input = { opener: "music-actions" as const, feedback: settings.feedback, by: "click" as const, button: host.anchor ?? button }
+    if (!settings || !current) return
     let target: QuickTarget = subject(shown)
     if (shown.family === "bar") {
       const playing = await quick.playing("save")
       if (playing.kind !== "target") return
+      if (playing.target.videoId !== target.videoId) { quick.unreadable(); return }
       target = playing.target
+    } else if (!shown.episode || (id !== "next" && id !== "queue")) {
+      // The queue action verifies an episode and its command immediately before dispatch.
+      const read = await page.run<JobOf<"itemInfo">>({ job: { kind: "itemInfo" } }, { target: shown.element })
+      if (scope.disposed) return
+      if (!read.ok || !shown.element.isConnected || !sameTarget(shown.item, read.data) || read.data.selected !== shown.item.selected) {
+        discard(shown)
+        quick.unreadable()
+        return
+      }
+      if ((id === "library" && target.item?.endpoints.library?.inLibrary !== read.data.endpoints.library?.inLibrary) ||
+          (id === "like" && (target.item?.likeState !== read.data.likeState || likeStatusOf(target.item?.endpoints.like) !== likeStatusOf(read.data.endpoints.like)))) {
+        await reread(shown)
+        return
+      }
+      target = subject({ ...shown, item: read.data })
     }
+    if (scope.disposed) return
+    const control = id === "more" || id === "choose" ? "save" : id as ButtonAction
+    const active = () => {
+      const latest = view.read(), options = settingsOf(latest)
+      if (scope.disposed || !latest || latest.acct !== current.acct || !options) return
+      const status = statusOf(latest, "music-actions")
+      if ((id === "more" || id === "choose") && status?.pickerBlocked) return
+      const available = shown.family === "bar"
+        ? options.buttons.bar && latest.signedIn && !withdrawn(status, "bar")
+        : offeredButtons(target.item ?? shown.item, shown.family, options.buttons, latest.signedIn, status).includes(control)
+      return available ? options : undefined
+    }
+    const options = active()
+    if (!options) { quick.unreadable(); return }
+    const input = { opener: "music-actions" as const, feedback: options.feedback, by: "click" as const, button: host.anchor ?? button, current: () => !!active() }
     if (id === "more") { await quick.act("picker", target, input); return }
     if (id === "choose") { await quick.openPicker(target, input, "choose"); return }
     const action = id as ButtonAction
@@ -187,17 +238,17 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     settle(key, action, answer, shown)
     void reread(shown)
   }
+  function discard(shown: Shown) {
+    if (shownHover === shown) hide(shown.element)
+    const entry = headers.get(shown.element)
+    if (entry?.shown === shown) { entry.host.dispose(); headers.delete(shown.element) }
+  }
   /** After every action the host reads its item again, so a re-rendered element never keeps another song's state (YM-QA-15). */
   async function reread(shown: Shown) {
     if (shown.family === "bar") return
     const next = await offer(shown.element, shown.family)
     if (scope.disposed) return
-    if (!next || next.item.kind !== shown.item.kind || next.item.videoId !== shown.item.videoId || next.item.queueItemId !== shown.item.queueItemId) {
-      if (shownHover === shown) hide(shown.element)
-      const entry = headers.get(shown.element)
-      if (entry?.shown === shown) { entry.host.dispose(); headers.delete(shown.element) }
-      return
-    }
+    if (!next || !sameTarget(shown.item, next.item)) return discard(shown)
     Object.assign(shown, next)
     redraw()
   }
@@ -207,15 +258,17 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     const current = view.read(), settings = settingsOf(current)
     if (!current || !settings) return null
     const status = statusOf(current, "music-actions")
-    if (status && status.state !== "working" && !noticed) { noticed = true; notices.wouldAct("music-actions") }
-    if (status?.state === "not-working") return null
+    if (status && (status.state === "not-working" || status.actions.length) && !noticed) { noticed = true; notices.wouldAct("music-actions") }
+    context.health?.recheck?.()
     const read = await page.run<JobOf<"itemInfo">>({ job: { kind: "itemInfo" } }, { target: element })
-    if (!read.ok) return null
+    if (!read.ok || scope.disposed || view.read() !== current) return null
     let episode: MusicItemTarget | undefined
     if (read.data.kind === "episode" && (family === "responsive-row" || family === "header")) {
       episode = items.episodeTarget(element, read.data)
       if (!episode) { context.health?.itemUnrecognised("music-actions"); return null }
     }
+    if (status?.pickerBlocked && read.data.videoId) context.health?.recheck?.(read.data.videoId)
+    context.health?.anchorPresent?.(family === "header" ? "music-headers" : "music-items")
     const actions = offeredButtons(read.data, family, settings.buttons, current.signedIn, status)
     if (!actions.length) return null
     const casting = actions.some(action => quickActions[action].queueEdit) && await quick.casting()
@@ -244,7 +297,7 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     hideTimer()
     const next = await offer(target.element, target.family)
     if (request !== hoverRequest || scope.disposed) return
-    if (!next) { hide(); return }
+    if (!next) { hide(); hoverRequest = request; return }
     if (next.episode ? next.episode.signature !== target.signature : target.identity.kind === "episode") {
       context.health?.itemUnrecognised("music-actions")
       hide()
@@ -316,12 +369,23 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
   function syncBar() {
     const current = view.read(), settings = settingsOf(current)
     const status = current ? statusOf(current, "music-actions") : undefined
-    const on = settings?.buttons.bar === true && current?.signedIn === true && !withdrawn(status, "save") && !document.hidden
+    const on = settings?.buttons.bar === true && current?.signedIn === true && !document.hidden
+    if (on && status && (status.state === "not-working" || status.actions.length) && !noticed) { noticed = true; notices.wouldAct("music-actions") }
     const classicLike = on ? document.querySelector("ytmusic-player-bar #like-button-renderer") : null
     const wizBar = on && !classicLike ? document.querySelector("ytmusic-miniplayer yt-video-action-bar-view-model") : null
     watchLike(classicLike ?? wizBar)
     const classic = shownLike(classicLike)
-    const anchor = classic ?? shownLike(wizBar)
+    const found = classic ?? shownLike(wizBar)
+    if (found) {
+      context.health?.anchorPresent?.("music-player-bar")
+      context.health?.recheck?.()
+      if (status?.jobs.includes("nowPlaying") || status?.pickerBlocked) {
+        void page.run<JobOf<"nowPlaying">>({ job: { kind: "nowPlaying" } }).then(answer => {
+          if (!scope.disposed && answer.ok && answer.data && status.pickerBlocked) context.health?.recheck?.(answer.data.videoId)
+        })
+      }
+    }
+    const anchor = withdrawn(status, "bar") ? null : found
     if (bar && bar.anchor !== anchor) { bar.stop(); bar.host.dispose(); bar = null }
     if (!anchor) return
     if (!bar) {
@@ -343,9 +407,9 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
   // YouTube Music hides, in a narrow window or for an ad, is still there and isn't (YM-BAR-3). PROVISIONAL until a live check.
   async function checkBar() {
     const current = view.read(), settings = settingsOf(current)
-    if (settings?.buttons.bar !== true || current?.signedIn !== true || document.hidden || withdrawn(current ? statusOf(current, "music-actions") : undefined, "save")) return
+    if (settings?.buttons.bar !== true || current?.signedIn !== true || document.hidden) return
     const playerBar = document.querySelector("ytmusic-player-bar")
-    if (!playerBar || playerBar.hasAttribute("hidden") || playerBar.querySelector("#like-button-renderer, ytmusic-like-button-renderer")) return
+    if (!shownLike(playerBar) || !playerBar || playerBar.querySelector("#like-button-renderer, ytmusic-like-button-renderer")) return
     const song = await page.run<JobOf<"nowPlaying">>({ job: { kind: "nowPlaying" } })
     if (!scope.disposed && song.ok && song.data !== null) context.health?.playerBarMissing()
   }
@@ -365,12 +429,13 @@ function start(context: FeatureContext<"music", MusicActionServices>): void {
     else { settle(key, action, { kind: progress.state, text: null }, shown); void reread(shown) }
   }))
   let applied: string | undefined
-  view.subscribe(next => {
-    const signature = JSON.stringify([next.features, statusOf(next, "music-actions"), next.signedIn, quickSave()])
+  view.subscribe(current => {
+    const signature = JSON.stringify([current.features, statusOf(current, "music-actions"), current.signedIn, quickSave()])
     if (applied === signature) return
     applied = signature
     tip.hide()
     names = null
+    if (!statusOf(current, "music-actions")?.actions.length) noticed = false
     if (hoverRequest) void show(hoverRequest.target, true)
     dropHeaders(); void syncHeaders(); syncBar()
   })

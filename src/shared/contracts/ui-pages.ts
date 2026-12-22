@@ -1,3 +1,4 @@
+import { musicControls, type MusicControl } from "../features/registry"
 import { objectShape } from "./object-shape"
 import { isBreakageKind, isFeatureId, isJobId, isSite, type BreakageKind, type FeatureId, type JobId, type Privacy, type Site } from "./vocabulary"
 import { isUiUnavailable, type UiUnavailable } from "./ui-playlists"
@@ -11,7 +12,16 @@ type WindowClaim = { readonly windowId?: number }
 export type HealthState = "working" | "partly-working" | "not-working"
 /** What a partly working feature can't do (UI-SET-09): the copy names the gap. */
 export type HealthGap = "membership" | "playlists" | "actions" | "casting" | "measure" | "player" | "queue" | "playlist" | "undo"
-export type UiFeatureHealth = { readonly feature: FeatureId; readonly site: Site; readonly state: HealthState; readonly gaps: readonly HealthGap[] }
+export type UiFeatureHealth = {
+  readonly feature: FeatureId
+  readonly site: Site
+  readonly state: HealthState
+  readonly gaps: readonly HealthGap[]
+  readonly controls?: readonly MusicControl[]
+  readonly operation?: "move" | "insert"
+  readonly queueActions?: readonly ("next" | "queue")[]
+  readonly target?: "rows" | "playing" | "picker"
+}
 /** The popup's tab: a YouTube or YouTube Music tab our site core answered from, or any other tab. */
 export type UiTabFacts = { readonly kind: "site"; readonly site: Site; readonly tabId: number; readonly signedIn: boolean; readonly acct: AccountKey | null } | { readonly kind: "other" }
 /**
@@ -218,7 +228,16 @@ const windowClaim = { windowId: natural }
 const gap = oneOf<HealthGap>("membership", "playlists", "actions", "casting", "measure", "player", "queue", "playlist", "undo")
 
 export function isUiFeatureHealth(value: unknown): value is UiFeatureHealth {
-  return objectShape(value, { feature: isFeatureId, site: isSite, state: oneOf<HealthState>("working", "partly-working", "not-working"), gaps: list(gap, 6) })
+  return objectShape(
+    value,
+    { feature: isFeatureId, site: isSite, state: oneOf<HealthState>("working", "partly-working", "not-working"), gaps: list(gap, 6) },
+    {
+      controls: list(oneOf(...musicControls), musicControls.length),
+      operation: oneOf("move", "insert"),
+      queueActions: list(oneOf("next", "queue"), 2),
+      target: oneOf("rows", "playing", "picker")
+    }
+  )
 }
 export function isUiTabFacts(value: unknown): value is UiTabFacts {
   return (

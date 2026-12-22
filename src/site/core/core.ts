@@ -1,7 +1,7 @@
 import type { BuildId, DiagnosticVocabulary, JobOf, Site } from "../../shared/contracts"
 import { isMembershipRow } from "../../shared/contracts/jobs"
 import { confirmsGatherJob } from "./gather-confirmation"
-import { isTabView, type DueNotice, type PageFeatureId, type TabView } from "../../shared/contracts/tab-view"
+import { isTabView, warrantsNotice, type DueNotice, type PageFeatureId, type TabView } from "../../shared/contracts/tab-view"
 import { noticeText, siteFeedbackText } from "../../shared/copy"
 import type { I18n } from "../../shared/i18n"
 import type { PageChannel } from "../../shared/rpc/page-channel"
@@ -105,15 +105,26 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   } })
   const link_ = createPageLink({ site, build, vocabulary: options.vocabulary, loadJobs: actions.loadJobs }, options.channel)
   const health = createSiteHealth({ site, page: link_, send: reports => actions.health(reports), now: () => Date.now(),
+    checkAccount: () => page.run({ job: { kind: "account" } }),
+    async checkMembership(video) {
+      if (site !== "music" || document.hidden || !link.view?.signedIn) return
+      const acct = link.view.acct
+      const answer = await actions.membership(video)
+      if (root.disposed || link.view?.acct !== acct) return
+      const need = answer.kind === "read" ? answer.rows.filter(row => row.contains === null).map(row => row.id) : null
+      if (need === null || need.length) await actions.membership(video, { need })
+    },
     online: () => typeof navigator === "undefined" || navigator.onLine !== false, later: (run, ms) => root.timeout(run, ms) })
   // Every job answered here, the background's included, can clear its earlier signals in this tab (HEALTH-12).
   const page: PageLink = Object.create(link_, { run: { value: async (...args: Parameters<PageLink["run"]>) => {
     if (!link.confirmed) return { ok: false, reason: "unavailable" }
+    const at = Date.now()
     const answer = await link_.run(...args)
     const job = args[0].job
     if (answer.ok) {
       const partial = job.kind === "membership" && Array.isArray(answer.data) && answer.data.some(row => isMembershipRow(row) && row.contains === null)
-      health.answered(job.kind, !partial && confirmsGatherJob(job, answer.data))
+      health.answered(job.kind, !partial && confirmsGatherJob(job, answer.data), at)
+      if (args[1]?.target && (job.kind === "itemInfo" || job.kind === "videoInfo" || job.kind === "queueAdd" || job.kind === "openCardMenu")) health.itemRead()
     }
     return answer
   } } })
@@ -146,8 +157,13 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     return mount.mount(component, props, where)
   } }
 
+  function noticeMessage(due: DueNotice) {
+    const controls = link.view?.statuses.filter(status => due.features.includes(status.feature)).flatMap(status => status.actions)
+    const unavailableActionNames = [...new Set(controls)].map(action => i18n.message(`musicButton_${action}`))
+    return noticeText({ due, site, unavailableActionNames }, i18n)
+  }
   function request(due: DueNotice, presented: () => void) {
-    notices.update({ due, generation: {}, text: noticeText({ due, site, unavailableActionNames: [] }, i18n),
+    notices.update({ due, generation: {}, text: noticeMessage(due),
       detailsLabel: labels.details, dismissLabel: labels.dismiss, dismiss: ignore, presented,
       details: () => { actions.settings({ section: "diagnostics" }); notices.update(null) } })
   }
@@ -171,7 +187,7 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     if (cantShow() || !link.view?.notices.some(notice => notice.features.some(id => wanted.has(id) && !shown.has(id)))) return
     const claim = await actions.claimNotice()
     if (!claim || root.disposed) return
-    if (cantShow()) return giveBack(claim.token)
+    if (cantShow() || !claim.due.features.every(id => link.view?.statuses.some(status => status.feature === id && warrantsNotice(status)))) return giveBack(claim.token)
     const before = notices.read()
     unshown = { token: claim.token, before }
     request({ kind: "not-working", features: [...new Set([...(before?.due.features ?? []), ...claim.due.features])] }, () => {
@@ -224,12 +240,23 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     const ready = host.recover(keys.missing(view))
     return ready && !keys.missing(view)
   }
+  const verifiedFiles = new Set<PageFeatureId>()
   async function restore(refresh = false) {
+    const until = Date.now() + 2000
     const ticket = ++attempt
     const result = await page.reconnect()
     if (!result.ok || ticket !== attempt || !eligible()) return false
-    const current = await link.recover(refresh)
-    return ticket === attempt && eligible() && current && verifyFeatures()
+    // A settings request and an inventory check share the single wake allowed per attempt.
+    if (link.confirmed && !refresh) {
+      const missing = host.missingDefinitions().filter(id => !verifiedFiles.has(id))
+      if (missing.length) {
+        const documentId = pageGlobal().documentId ??= crypto.randomUUID()
+        const loaded = await actions.loadFeatures(documentId, until)
+        if (ticket !== attempt || !eligible() || !link.confirmed) return false
+        if (loaded) for (const id of missing) verifiedFiles.add(id)
+      }
+    } else if (!await link.recover(refresh)) return false
+    return ticket === attempt && eligible() && verifyFeatures()
   }
   const checks = returnChecks({
     deadline: options.deadline ?? timerDeadline,
@@ -285,7 +312,26 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     }
   }
   root.add(link.onView(view => { if (view === null && link.state.kind === "disposed") dispose() }))
-  root.add(link.onView(() => void deliver()))
+  root.add(link.onView(view => {
+    health.observe(view?.statuses ?? [], view?.pendingJobs)
+    const needed = (id: PageFeatureId) => view?.statuses.some(status => status.feature === id && warrantsNotice(status))
+    for (const id of wanted) if (!needed(id)) wanted.delete(id)
+    const current = notices.read()
+    if (current && !current.due.features.every(needed)) {
+      const remaining = current.due.features.filter(needed)
+      const held = unshown
+      unshown = null
+      notices.update(null)
+      if (held) void giveBack(held.token)
+      else if (remaining.length) request({ kind: "not-working", features: remaining }, ignore)
+    } else if (current && !unshown && current.text !== noticeMessage(current.due)) {
+      request(current.due, ignore)
+    }
+    void deliver()
+  }))
+  void page.hello.then(answer => {
+    if (!root.disposed && answer.ok) root.add(page.watch("nav", () => health.navigated()))
+  })
   for (const event of ["visibilitychange", "fullscreenchange"] as const) root.on(document, event, () => void deliver())
   return {
     ...services, site, build, root, pointer, link,

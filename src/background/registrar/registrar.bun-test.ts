@@ -618,3 +618,45 @@ test("a pending file execution cannot block a different tab or be repeated on ti
   expect(executed(fake).filter(([id, , file]) => id === 1 && file === "page-www.js")).toHaveLength(1)
   registrar.dispose()
 })
+
+for (const site of ["www", "music"] as const) {
+  test(`${site}: a return fills only this document's missing enabled files and never scans tabs`, async () => {
+    const fake = scriptedRegistrar({ settings: settings("autoAdd", "musicActions") })
+    const registrar = createRegistrar(fake.ports)
+    const target = tabFact(1, { site, url: `https://${site}.youtube.com/`, active: true })
+    const loaded = [`page-${site}.js`, `core-${site}.js`, `kit-${site}.js`].map(file => ({ file, build: fixtureBuild }))
+    fake.open(target, loaded)
+    fake.open(tabFact(2))
+    const what = { features: { site, documentId: "document-1", until: Date.now() + 2000 } }
+    await registrar.ensure(1, what)
+    await registrar.ensure(1, what)
+    expect(executed(fake)).toEqual([[1, "ISOLATED", site === "www" ? "feature-auto-add.js" : "feature-music-actions.js"]])
+    expect(fake.calls.filter(call => call.operation === "tabs-list" || call.operation === "list")).toEqual([])
+    fake.open(target, loaded, "new-document")
+    expect(await failure(registrar.ensure(1, what))).toEqual({ kind: "refused", reason: "document-changed" })
+    expect(executed(fake)).toHaveLength(1)
+    registrar.dispose()
+  })
+}
+
+test("return inventory refuses silence, expired requests and a feature disabled mid-probe", async () => {
+  const fake = scriptedRegistrar({ settings: settings("autoAdd") })
+  const registrar = createRegistrar(fake.ports)
+  fake.open(
+    tabFact(1, { active: true }),
+    ["page-www.js", "core-www.js"].map(file => ({ file, build: fixtureBuild }))
+  )
+  const features = { site: "www", documentId: "document-1", until: Date.now() + 2000 } as const
+  expect((await failure(registrar.ensure(1, { features: { ...features, until: 1 } }))).kind).toBe("refused")
+  expect(fake.calls).toEqual([])
+  fake.scriptNext("probe", { probe: { kind: "unavailable", reason: "no-receiver" } })
+  expect((await failure(registrar.ensure(1, { features }))).kind).toBe("probe-unavailable")
+  const blocked = fake.pauseNext("probe")
+  const pending = failure(registrar.ensure(1, { features }))
+  await blocked.entered
+  fake.changeOwner({ settings: settings() }, false)
+  blocked.release()
+  expect(await pending).toEqual({ kind: "refused", reason: "superseded" })
+  expect(executed(fake)).toEqual([])
+  registrar.dispose()
+})

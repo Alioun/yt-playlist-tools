@@ -61,6 +61,8 @@ test("two no-effects are required and an intervening success resets the run", as
     await h.monitor.signal(c, signalValue("no-effect"), answered)
     expect(await state(h, c)).toBe("not-working")
     await h.monitor.reloadPassed(c)
+    expect(await state(h, c)).toBe("not-working")
+    await h.monitor.succeeded(c, "add")
     expect(await state(h, c)).toBe("working")
   } finally {
     await h.dispose()
@@ -162,6 +164,8 @@ test("Music action detail names unavailable enabled actions and preserves queue 
       { feature: "music-actions", state: "partly-working", jobs: ["account"], anchors: [], actions: ["save", "like"], kinds: ["missing"], destinations: [] }
     ])
     h.routes(c, "queueInsert", "missing")
+    expect(await state(h, c, enabled)).toBe("partly-working")
+    h.routes(c, "queueMove", "missing")
     expect((await statuses(h, c, enabled))[0]?.actions).toEqual(["next", "queue", "save", "like"])
     expect(await state(h, c, enabled)).toBe("not-working")
     const keys = pageFeature("music-keys")
@@ -189,7 +193,7 @@ test("an unreadable Music cast state leaves queue actions available", async () =
 test("Music membership health follows observation time when reports arrive out of order", async () => {
   const c = context("music"),
     { h } = seeded(c)
-  const enabled = [pageFeature("music-actions")]
+  const enabled = [pageFeature("music-keys")]
   const miss = (at: number) => signalValue("unrecognised", { site: "music", feature: null, job: "membership", firstSeen: at, lastSeen: at })
   try {
     h.routes(c, "membership", "usable", "missing")
@@ -804,6 +808,178 @@ test("a due-notice transition notifies the observed tab only after the actual de
     expect(view.kind === "view" && view.view.notices).toEqual([{ kind: "not-working", features: ["auto-add"] }])
   } finally {
     stop()
+    await h.dispose()
+  }
+})
+
+test("misses stay in history without withdrawing controls on either site", async () => {
+  for (const site of ["www", "music"] as const) {
+    const { h, c } = seeded(context(site))
+    const enabled = site === "www" ? [pageFeature("queue-button"), pageFeature("card-menu"), pageFeature("shortcuts")] : [pageFeature("music-actions"), pageFeature("music-keys")]
+    try {
+      for (const feature of enabled)
+        for (let n = 0; n < 4; n++) await h.monitor.signal(c, signalValue("item-unrecognised", { site, job: null, route: null, feature: feature.id }), { kind: "diagnostic" })
+      if (site === "music") {
+        h.routes(c, "itemInfo", "usable")
+        await h.monitor.signal(c, signalValue("unrecognised", { site, job: "itemInfo", feature: null }), answered)
+      }
+      expect((await statuses(h, c, enabled)).every(row => row.state === "working")).toBe(true)
+      const records = (await h.monitor.diagnostics(c))?.signals
+      expect(records?.[0]?.signal.count).toBe(4)
+      expect(records?.every(row => row.tabId === c.tab.tabId && !row.active)).toBe(true)
+    } finally {
+      await h.dispose()
+    }
+  }
+})
+
+test("a fresh view carries a below-threshold job once and drops it on success", async () => {
+  const { h, c } = seeded()
+  try {
+    await h.monitor.signal(c, signalValue("timeout"), answered)
+    await h.monitor.signal(c, signalValue("timeout"), answered)
+    const fresh = await h.producer.produce(c)
+    if (fresh.kind !== "view") throw Error("Expected tab view")
+    expect(fresh.view.statuses[0]?.state).toBe("working")
+    expect(fresh.view.pendingJobs).toEqual(["add"])
+    expect(isTabView({ ...fresh.view, pendingJobs: ["itemInfo"] })).toBe(false)
+    expect(isTabView({ ...fresh.view, pendingJobs: ["add", "add"] })).toBe(false)
+    await h.monitor.succeeded(c, "add")
+    const recovered = await h.producer.produce(c)
+    expect(recovered.kind === "view" && recovered.view.pendingJobs).toBeUndefined()
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("reload retires anchors alone and late job results cannot cross page or check boundaries", async () => {
+  const { h, c } = seeded()
+  const enabled = [pageFeature("quick-save")]
+  const fail = (at: number) => h.monitor.signal(c, signalValue("missing", { feature: null, firstSeen: at, lastSeen: at }), answered)
+  try {
+    h.routes(c, "add", "usable", "missing")
+    await h.monitor.succeeded(c, "add", 20)
+    await fail(10)
+    expect(await state(h, c, enabled)).toBe("working")
+    await fail(30)
+    await h.monitor.succeeded(c, "add", 25)
+    expect(await state(h, c, enabled)).toBe("not-working")
+    await h.monitor.observeAnchor(c, {
+      anchor: "www-cards",
+      signal: signalValue("anchor-missing", { feature: null, job: null, route: null }),
+      observation: { kind: "content", relevant: true, visible: true, navigationAt: 0, observedAt: 3000, distinctMainLinks: 8, recognised: 0 }
+    })
+    await h.monitor.reloadPassed(c, 50)
+    await h.monitor.succeeded(c, "add", 40)
+    expect((await statuses(h, c, enabled))[0]).toMatchObject({ state: "not-working", anchors: [], jobs: ["add"] })
+    await h.monitor.succeeded(c, "add", 60)
+    await fail(45)
+    expect(await state(h, c, enabled)).toBe("working")
+    expect((await h.monitor.diagnostics(c))?.signals.every(row => !row.active)).toBe(true)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("Music counts the bar and picker independently and keeps the remaining target or operation", async () => {
+  const { h, c } = seeded(context("music"))
+  const settings = defaultSettings()
+  const buttons = { id: "music-actions", options: { ...settings.musicActions, on: true, buttons: { ...settings.musicActions.buttons, next: false, queue: false, bar: true } } } as const
+  const keys = { id: "music-keys", options: { ...settings.musicKeys, on: true, keys: { ...settings.musicKeys.keys, picker: settings.undoKey } } } as const
+  const enabled = [buttons, keys]
+  try {
+    h.routes(c, "like", "missing")
+    expect((await statuses(h, c, enabled)).map(row => row.state)).toEqual(["working", "working"])
+    const both = [
+      { ...buttons, options: { ...buttons.options, buttons: { ...buttons.options.buttons, like: true } } },
+      { ...keys, options: { ...keys.options, keys: { ...keys.options.keys, like: settings.undoKey } } }
+    ]
+    expect((await statuses(h, c, both)).map(row => row.state)).toEqual(["partly-working", "partly-working"])
+    h.routes(c, "itemInfo", "missing")
+    expect((await statuses(h, c, enabled)).map(row => row.state)).toEqual(["working", "partly-working"])
+    h.routes(c, "nowPlaying", "missing")
+    expect((await statuses(h, c, enabled)).map(row => row.state)).toEqual(["not-working", "not-working"])
+    h.routes(c, "itemInfo", "usable")
+    h.routes(c, "nowPlaying", "usable")
+    h.routes(c, "save", "missing")
+    expect((await statuses(h, c, enabled)).map(row => row.actions)).toEqual([["bar"], ["picker"]])
+    h.routes(c, "save", "usable")
+    h.routes(c, "membership", "missing")
+    h.changeHealth(c, facts => ({ ...facts, musicSave: true }))
+    expect((await statuses(h, c, enabled)).map(row => row.state)).toEqual(["partly-working", "not-working"])
+    h.changeHealth(c, facts => ({ ...facts, musicSave: false }))
+    expect((await statuses(h, c, enabled)).map(row => row.state)).toEqual(["not-working", "not-working"])
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("confirmed commands recover only missing routes and do not clear a failed save", async () => {
+  const { h, c } = seeded(context("music"))
+  const settings = defaultSettings()
+  const enabled = [{ id: "music-actions", options: { ...settings.musicActions, on: true, buttons: { ...settings.musicActions.buttons, next: false, queue: false, save: true, like: true } } }] as const
+  try {
+    h.routes(c, "save", "usable", "missing")
+    h.routes(c, "like", "usable", "missing")
+    const miss = signalValue("missing", { site: "music", feature: null, job: "like", firstSeen: 10, lastSeen: 10 })
+    await h.monitor.signal(c, miss, answered)
+    await h.monitor.signal(c, signalValue("rejected", { site: "music", feature: null, job: "save", firstSeen: 11, lastSeen: 11 }), answered)
+    expect((await statuses(h, c, enabled))[0]).toMatchObject({ state: "not-working", retrySave: true, missingCommands: [miss.watchId] })
+    await h.monitor.commandPresent(c, miss.watchId!, 12)
+    expect((await statuses(h, c, enabled))[0]).toMatchObject({ state: "partly-working", actions: ["save"], retrySave: true })
+    await h.monitor.succeeded(c, "save", 13)
+    expect(await state(h, c, enabled)).toBe("working")
+    expect((await h.monitor.diagnostics(c))?.signals.map(row => row.cleared)).toEqual([true, true])
+    await h.monitor.signal(c, { ...miss, firstSeen: 14, lastSeen: 14 }, answered)
+    expect((await h.monitor.diagnostics(c))?.signals.find(row => row.signal.job === "like")?.cleared).toBeUndefined()
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("finding a config field does not prove which account owns the tab", async () => {
+  const { h, c } = seeded()
+  try {
+    h.routes(c, "account", "usable", "missing")
+    const miss = signalValue("missing", { feature: null, job: "account" })
+    await h.monitor.signal(c, miss, answered)
+    expect((await statuses(h, c))[0]?.missingCommands).toBeUndefined()
+    await h.monitor.commandPresent(c, miss.watchId!, 10)
+    expect(await state(h, c)).toBe("not-working")
+    await h.monitor.succeeded(c, "account", 11)
+    expect(await state(h, c)).toBe("working")
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("losing the bar alone warrants a notice, losing just queue moves does not", async () => {
+  const { h, c } = seeded(context("music"))
+  const settings = defaultSettings()
+  const enabled = [{ id: "music-actions", options: { ...settings.musicActions, on: true, buttons: { ...settings.musicActions.buttons, bar: true, save: true } } }] as const
+  const due = async () => {
+    await h.monitor.wouldAct(c, enabled, "music-actions")
+    await h.advance(61)
+    const result = await h.monitor.statusProducer.read(c, enabled)
+    if (result.kind !== "statuses") throw Error(result.kind)
+    const notices = await h.monitor.noticeProducer.read(c, result.statuses)
+    if (notices.kind !== "notices") throw Error(notices.kind)
+    return notices.notices
+  }
+  try {
+    h.routes(c, "queueMove", "missing")
+    expect(await due()).toEqual([])
+    await h.monitor.observeAnchor(c, {
+      anchor: "music-player-bar",
+      signal: signalValue("anchor-missing", { site: "music", feature: "music-actions", job: null, route: null }),
+      observation: { kind: "player-bar", requiredHere: true, visible: true, navigationAt: 0, observedAt: 3000, present: false }
+    })
+    expect((await statuses(h, c, enabled))[0]).toMatchObject({ state: "partly-working", actions: ["bar"] })
+    expect(await due()).toEqual([{ kind: "not-working", features: ["music-actions"] }])
+    await h.monitor.anchorPresent(c, "music-player-bar", 123)
+    expect(await due()).toEqual([])
+    expect((await statuses(h, c, enabled))[0]).toMatchObject({ state: "partly-working", actions: [], jobs: ["queueMove"] })
+  } finally {
     await h.dispose()
   }
 })

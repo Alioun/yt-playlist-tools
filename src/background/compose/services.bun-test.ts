@@ -35,9 +35,9 @@ function wired() {
   const tab = { tabId: 7, windowId: 1, incognito: false, site: "music", lastAccessed: 0, active: true, discarded: false, frozen: false } as const
   const context = { tab, info: { site: "music", build: "test", signedIn: true, acct } } as never
   const record = createMusicMembershipHealth({ tab: async () => ({ kind: "tab", tab }), monitor, build: "test" as never, route })
-  const enabled = [{ id: "music-actions", options: { ...defaultSettings().musicActions, on: true } }] as never
-  async function status() {
-    const answer = await monitor.statusProducer.read(context, enabled)
+  const enabled = [{ id: "music-actions", options: { ...defaultSettings().musicActions, on: true, buttons: { ...defaultSettings().musicActions.buttons, save: true } } }] as never
+  async function status(features = enabled) {
+    const answer = await monitor.statusProducer.read(context, features)
     if (answer.kind !== "statuses") throw Error(answer.kind)
     return answer.statuses.map(row => ({ state: row.state, jobs: row.jobs }))
   }
@@ -103,5 +103,18 @@ test("a Music record isn't lost when another tab's report lands while the Monito
   held.release()
   await recorded
   expect(await status()).toEqual([{ state: "working", jobs: [] }])
+  monitor.dispose()
+})
+
+test("missing marks keep the picker usable until no playlist can be checked", async () => {
+  const { monitor, record, status } = wired()
+  const settings = defaultSettings()
+  const picker = [{ id: "music-keys", options: { ...settings.musicKeys, on: true, keys: { ...settings.musicKeys.keys, picker: settings.undoKey } } }] as never
+  await record(acting, acct, { checks: "incomplete", at: 1, newest })
+  expect(await status(picker)).toEqual([{ state: "partly-working", jobs: ["membership"] }])
+  await record(acting, acct, { checks: "incomplete", pickerBlocked: true, at: 2, newest })
+  expect(await status(picker)).toEqual([{ state: "not-working", jobs: ["membership"] }])
+  await record(acting, acct, { checks: "complete", at: 3, newest })
+  expect(await status(picker)).toEqual([{ state: "working", jobs: [] }])
   monitor.dispose()
 })

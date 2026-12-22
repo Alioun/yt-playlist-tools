@@ -8,6 +8,7 @@
   import SiteTabs from "../components/SiteTabs.svelte"
   import type { RecoveryResult, RecoveryTarget } from "../../shared/contracts/ui-pages"
   import type { Site } from "../../shared/contracts/vocabulary"
+  import { needsMusicChoice } from "../../shared/features/access"
   import type { FeatureSettingAnswer } from "../../shared/contracts/shared-settings"
   import { createFeatureCopy, type PageFeatureId } from "../onboarding/features"
   import type { ExtensionPage } from "../shell/start"
@@ -32,7 +33,7 @@
   const gatherRow = new GatherRow(untrack(() => page))
   onDestroy(() => { pageState.dispose(); gatherRow.dispose() })
   type Unverified = Extract<RecoveryResult, { kind: "unverified" }>
-  type Warning = { kind: "service"; repeat: boolean } | { kind: "tab"; result: Unverified; reload: boolean }
+  type Warning = { kind: "service"; repeat: boolean } | { kind: "tab"; target?: RecoveryTarget; step?: Unverified["step"]; reload: boolean }
   const serviceKey = "perchling.serviceUnavailable"
   let warning = $state.raw<Warning | null>(null)
   let checking = $state(false)
@@ -46,7 +47,7 @@
     checking = false
   }
   onDestroy(stopCheck)
-  async function check(action: "check" | "retry" | "reload", target?: RecoveryTarget) {
+  async function check(action: "check" | "retry" | "reload", target?: RecoveryTarget, delayed = false) {
     if (checking || !pageState.agreed) return
     const ticket = ++generation
     checking = true
@@ -63,15 +64,17 @@
     }
     if (!page.private) localStorage.removeItem(serviceKey)
     const result = answer.result
-    if (result.kind !== "unverified") {
+    if (result.kind === "ready") {
       warning = null
       return
     }
-    if (action === "check" && !target) {
-      timer = setTimeout(() => { void check("check", result) }, 1000)
+    const selected = result.kind === "unverified" ? result : target
+    if (action === "check" && !delayed) {
+      timer = setTimeout(() => { void check("check", selected, true) }, 1000)
       return
     }
-    warning = { kind: "tab", result, reload: action === "retry" && (result.step === "files" || result.step === "connection") }
+    const step = result.kind === "unverified" ? result.step : undefined
+    warning = { kind: "tab", target: selected, step, reload: action === "retry" && !!target && (step === "files" || step === "connection") }
   }
   $effect(() => {
     if (!pageState.agreed) {
@@ -159,6 +162,9 @@
   async function toggle(feature: PageFeatureId, next: boolean) {
     if (next && !pageState.agreed) { sheet = { kind: "consent", feature }; return }
     const answer = await pageState.switchFeature(feature, next)
+    if (next && answer.kind === "confirmed" && pageState.settings && needsMusicChoice(pageState.settings, feature)) {
+      page.openSettings(feature === "music-keys" ? "feature-music-keys" : "feature-music-actions")
+    }
     const { [feature]: _, ...rest } = lines
     lines = answer.kind === "refused" ? { ...rest, [feature]: { text: refusal(answer), tone: "destructive" } }
       : feature === "shortcuts" && next && answer.limitedMusic ? { ...rest, shortcuts: { text: i18n.message("access_musicShortcutsDenied"), tone: "warning" } } : rest
@@ -255,16 +261,16 @@
         {:else}
           <div class="min-w-0 flex-1">
             <p>{i18n.message("pop_unverified")}</p>
-            {#if shownWarning.result.step === "connection"}<p>{i18n.message("pop_filesConfirmed")}</p>
-            {:else if shownWarning.result.step === "files"}<p>{i18n.message("pop_registrationConfirmed")}</p>{/if}
+            {#if shownWarning.step === "connection"}<p>{i18n.message("pop_filesConfirmed")}</p>
+            {:else if shownWarning.step === "files"}<p>{i18n.message("pop_registrationConfirmed")}</p>{/if}
             {#if shownWarning.reload}<p>{i18n.message("pop_reloadWarning")}</p>{/if}
           </div>
           <div class="flex flex-col">
             {#if shownWarning.reload}
-              <Button variant="link" size="sm" disabled={checking} onclick={() => check("reload", shownWarning.result)}>{i18n.message("toast_action_reload")}</Button>
+              <Button variant="link" size="sm" disabled={checking} onclick={() => check("reload", shownWarning.target)}>{i18n.message("toast_action_reload")}</Button>
               <Button variant="link" size="sm" disabled={checking} onclick={stopCheck}>{i18n.message("recovery_cancel")}</Button>
             {:else}
-              <Button variant="link" size="sm" disabled={checking} onclick={() => check("retry", shownWarning.result)}>{i18n.message("pop_retry")}</Button>
+              <Button variant="link" size="sm" disabled={checking} onclick={() => check("retry", shownWarning.target)}>{i18n.message("pop_retry")}</Button>
             {/if}
           </div>
         {/if}
@@ -335,7 +341,7 @@
             {/if}
           {:else if site === "music"}
             {#await styled(import("./MusicTab.svelte")) then { default: Music }}
-              <Music {pageState} {features} {lines} ontoggle={toggle} ongiveaccess={giveAccess} onsave={save} />
+              <Music {pageState} {features} lines={{ ...lines, "music-actions": line("music-actions") ?? undefined, "music-keys": line("music-keys") ?? undefined }} ontoggle={toggle} ongiveaccess={giveAccess} onsave={save} />
             {/await}
           {/if}
         </div>

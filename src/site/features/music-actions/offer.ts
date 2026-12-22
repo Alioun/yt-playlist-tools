@@ -2,7 +2,7 @@ import type { FeatureStatus } from "../../../shared/contracts/tab-view"
 import type { ItemInfo, ItemKind } from "../../../shared/contracts"
 import type { Settings } from "../../../shared/model"
 import { musicUnsupported, type MusicFamily } from "../../core/items-music"
-import { quickActions, withdrawn, type QuickAction } from "../../music/actions"
+import { quickActions, queueBlocked, withdrawn, type QuickAction } from "../../music/actions"
 
 /** YouTube Music's own menu order, then §21's four, so switching one on never moves a known button (YM-QA-11, YM-MORE-6). */
 export const buttonOrder = ["next", "queue", "save", "like", "remove", "library", "mix", "album", "artist"] as const satisfies readonly QuickAction[]
@@ -22,6 +22,7 @@ export function offeredButtons(item: ItemInfo, family: MusicFamily, buttons: Set
     if ((action === "save" || action === "like") && !songs.includes(item.kind)) return false
     if (action === "like" && (family === "responsive-row" || item.hasOwnLike)) return false
     const move = family === "queue-item" && (action === "next" || action === "queue")
+    if (queueBlocked(status, action, move)) return false
     return musicUnsupported(item, family, move ? "move" : quickActions[action].item) === undefined
   })
 }

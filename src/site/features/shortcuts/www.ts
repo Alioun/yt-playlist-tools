@@ -20,7 +20,7 @@ export type ShortcutServices = {
   readonly i18n: I18n
   readonly notices: { wouldAct(feature: "shortcuts"): void }
   /** Hears a key pointed at a card it can't recognise (HEALTH-01). */
-  readonly health?: Pick<SiteHealth, "itemUnrecognised">
+  readonly health?: Pick<SiteHealth, "itemUnrecognised"> & Partial<Pick<SiteHealth, "recheck" | "anchorPresent" | "itemRead">>
   /** Loads `popovers.js`, null when it didn't load within 5 s (YT-PK-11). */
   readonly popovers: () => Promise<Popovers | null>
   readonly location: Pick<Location, "href" | "assign">
@@ -49,17 +49,26 @@ function start(context: FeatureContext<"www", ShortcutServices>): void {
   async function target(feedback: Feedback): Promise<Target | null> {
     const resolved = await items.resolve()
     switch (resolved.kind) {
-      case "pointed-item": return { video: resolved.video.videoId, title: resolved.video.title || undefined, element: resolved.target.element }
+      case "pointed-item":
+        context.health?.anchorPresent?.("www-cards")
+        context.health?.itemRead?.()
+        return { video: resolved.video.videoId, title: resolved.video.title || undefined, element: resolved.target.element }
       case "current-video": return { video: resolved.video.videoId, title: resolved.video.title || undefined, element: null }
       case "unsupported-item": hint(feedback, { kind: "unsupported-item", reason: resolved.reason }); return null
+      case "detail-failed":
+      case "stale-target":
       case "unrecognised-item": context.health?.itemUnrecognised("shortcuts"); hint(feedback, { kind: "unrecognised-item" }); return null
       case "inactive": return null
       default: hint(feedback, { kind: "no-pointed-item" }); return null
     }
   }
-  function working(current: SiteView<"www">): boolean {
-    if (current.statuses.find(status => status.feature === "shortcuts")?.state !== "not-working") return true
+  function working(current: SiteView<"www">, feedback: Feedback): boolean {
+    const status = current.statuses.find(status => status.feature === "shortcuts")
+    context.health?.recheck?.()
+    if (status?.state !== "not-working") return true
     notices.wouldAct("shortcuts")
+    if (status.retrySave) return true
+    feedback.toaster.show({ text: i18n.message("notice_one_shortcuts"), tone: "failure", auto: false, action: null })
     return false
   }
   async function openPicker(feedback: Feedback, video: VideoId, title: string | undefined, element: Element | null, shortcut: ShortcutId | null) {
@@ -76,7 +85,7 @@ function start(context: FeatureContext<"www", ShortcutServices>): void {
   async function save(id: ShortcutId) {
     const current = view.read(), options = feature(current)
     const feedback = session()
-    if (!current || !options || !feedback || !working(current)) return
+    if (!current || !options || !feedback || !working(current, feedback)) return
     const found = await target(feedback)
     if (!found || scope.disposed) return
     const shortcut = options.options.list.find(entry => entry.id === id)
@@ -97,7 +106,7 @@ function start(context: FeatureContext<"www", ShortcutServices>): void {
   async function pick() {
     const current = view.read()
     const feedback = session()
-    if (!current || !feedback || !working(current)) return
+    if (!current || !feedback || !working(current, feedback)) return
     const found = await target(feedback)
     if (!found || scope.disposed) return
     if (!current.signedIn) {

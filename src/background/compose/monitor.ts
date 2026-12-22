@@ -21,6 +21,7 @@ export function composeMonitor(deps: {
   readonly clock: { now(): number; after(milliseconds: number, run: () => void): () => void }
   /** The page halves' shipped routes and vocabulary. Without them every job reads as one usable route and no signal validates. */
   readonly sites?: SiteDiagnostics
+  musicSave?(context: TabContext): Promise<boolean>
   /** Whether YouTube's player showed Gather's lists lately, which only the Gather module sees. */
   readonly player?: (context: TabContext) => "usable" | "no-effect"
 }) {
@@ -58,6 +59,7 @@ export function composeMonitor(deps: {
         facts: {
           site: context.tab.site,
           core: "present",
+          musicSave: context.tab.site === "music" && !!(await deps.musicSave?.(context)),
           accountKeys: "present",
           jobs: new Map([...jobs].map(job => [job, shipped(context.tab.site, job)])),
           anchors: new Map([...anchorIds].map(anchor => [anchor, notApplicable])),

@@ -973,3 +973,51 @@ test("cancelling the reload warning leaves the tab alone", async () => {
   expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
   expect(calls).toEqual(["check", "check", "retry"])
 })
+
+test("the open Music popup names lost queue moves and clears the line when they recover", async () => {
+  let failed = true
+  const { scripted } = popup(
+    { ...agreed, "doc:settings": stamped({ musicActions: { on: true, feedback: true } }) },
+    { "ui.status": () => status({ health: failed ? [{ site: "music", feature: "music-actions", state: "partly-working", gaps: [], operation: "move", queueActions: ["next"] }] : [] }) },
+    { www: true, music: true, browserMenu: false }
+  )
+  await userEvent.click(await screen.findByRole("tab", { name: "YouTube Music" }))
+  const message = "Partly working. Play next cannot move songs already in the queue."
+  expect(await screen.findByText(message)).toBeTruthy()
+  failed = false
+  scripted.replace({ breakage: {} }, "session")
+  await waitFor(() => expect(screen.queryByText(message)).toBeNull())
+})
+
+test("an answered unavailable check gets one delayed check and stays unverified until ready", async () => {
+  const calls: string[] = []
+  popup(agreed, {
+    "ui.recover": payload => {
+      calls.push(payload.action)
+      return calls.length < 4 ? { kind: "unavailable", reason: "operation" } : { kind: "ready" }
+    }
+  })
+  await screen.findByText("Perchling couldn't verify this tab.", {}, { timeout: 2500 })
+  expect(calls).toEqual(["check", "check"])
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+  expect(calls).toHaveLength(3)
+  expect(screen.queryByText(/Close and reopen the popup/)).toBeNull()
+  expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(screen.queryByText("Perchling couldn't verify this tab.")).toBeNull())
+  expect(calls).toHaveLength(4)
+})
+
+test("an unavailable retry preserves the selected tab without offering reload", async () => {
+  const calls: unknown[] = []
+  popup(agreed, {
+    "ui.recover": payload => {
+      calls.push(payload)
+      return payload.action === "retry" ? { kind: "unavailable", reason: "owner" } : { kind: "unverified", tabId: 7, site: "music", step: "connection" }
+    }
+  })
+  await userEvent.click(await screen.findByRole("button", { name: "Retry" }, { timeout: 2500 }))
+  expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+  expect(calls.at(-1)).toMatchObject({ action: "retry", tabId: 7, site: "music" })
+})

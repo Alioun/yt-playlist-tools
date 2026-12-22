@@ -1,4 +1,4 @@
-import type { TabView } from "../../shared/contracts/tab-view"
+import type { PageFeatureId, TabView } from "../../shared/contracts/tab-view"
 import type { Site } from "../../shared/contracts/vocabulary"
 import type { ExtLink } from "./extlink"
 import type { Dispose, Scope } from "./scope"
@@ -34,6 +34,7 @@ export interface FeatureHostOptions<S extends Site, Services extends object> {
 export interface FeatureHost<S extends Site, Services extends object> {
   define(definition: FeatureDefinition<S, Services>): void
   connect(link: Pick<ExtLink<TabView>, "onView">): void
+  missingDefinitions(): PageFeatureId[]
   ready(): boolean
   recover(missing?: "shortcuts" | "music-keys"): boolean
   dispose(): void
@@ -182,6 +183,9 @@ export function createFeatureHost<S extends Site, Services extends object>(optio
         stop()
         throw error
       }
+    },
+    missingDefinitions() {
+      return current?.features.filter(feature => feature.id !== "gather" && !entries.has(feature.id)).map(feature => feature.id) ?? []
     },
     ready() {
       return !stopped && current !== null && current.features.every(feature => {

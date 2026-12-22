@@ -84,7 +84,7 @@ export function createDiagnostics(deps: {
       for (const row of journal?.signals ?? []) {
         const s = row.signal,
           shape = s.shape === null ? null : JSON.stringify(s.shape).slice(0, 2048)
-        const cleared = !row.active && journal?.passed.some(pass => pass.tabId === row.tabId && pass.site === s.site && (pass.job === null || pass.job === s.job))
+        const cleared = row.cleared
         if (!cleared && isCheckRead(s.job) && s.kind !== "fell-back" && s.kind !== "cosmetic" && s.kind !== "resolver-ambiguous") {
           const pending = outstanding[s.site]
           const tabs = pending.get(s.job) ?? new Set<number>()

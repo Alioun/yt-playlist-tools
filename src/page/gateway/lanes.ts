@@ -13,12 +13,13 @@ export const systemClock: GatewayClock = {
 }
 export type Lane = "playlist" | "app-state"
 export type JobScope = {
+  readonly askedAt: number
   readonly deadline: number
   readonly active: boolean
   remaining(): number
   onClose(cleanup: () => void): () => void
 }
-type Entry = { start(): void; expire(): void }
+type Entry = { readonly askedAt: number; start(): void; expire(): void }
 
 export function createLanes(clock: GatewayClock) {
   const queues: Record<Lane, Entry[]> = { playlist: [], "app-state": [] }
@@ -34,6 +35,9 @@ export function createLanes(clock: GatewayClock) {
     }
   }
   return {
+    requestedAt(lane: Lane) {
+      return running[lane]?.askedAt
+    },
     run<T>(lane: Lane, work: (scope: JobScope) => Promise<T>, budget = 10_000): Promise<T | JobFailure> {
       if (disposed) return Promise.resolve({ ok: false, reason: "unavailable" })
       return new Promise(resolve => {
@@ -41,8 +45,10 @@ export function createLanes(clock: GatewayClock) {
           started = false
         let stopTimer = () => {}
         const cleanups = new Set<() => void>()
-        const deadline = clock.now() + budget
+        const askedAt = clock.now()
+        const deadline = askedAt + budget
         const scope: JobScope = {
+          askedAt,
           deadline,
           get active() {
             return active && !disposed && clock.now() < deadline
@@ -77,6 +83,7 @@ export function createLanes(clock: GatewayClock) {
           pump(lane)
         }
         const entry: Entry = {
+          askedAt,
           start() {
             if (!scope.active) {
               entry.expire()

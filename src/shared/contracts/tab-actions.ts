@@ -117,8 +117,11 @@ export type TabActionMessages = {
   "tab.remove": { payload: Pinned<TabRemoveRequest>; result: TabRemoveReport }
   "tab.undo": { payload: Pinned<UndoHandle>; result: TabUndoReport }
   "tab.release": { payload: { readonly handle: UndoHandle }; result: null }
-  /** Loads the picker, or this page's jobs file on its first job (G42), into the asking tab. */
-  "tab.need": { payload: { readonly popovers: true } | { readonly jobs: true }; result: { readonly kind: "ok" | "failed" } }
+  /** Loads the picker, the first job file, or missing enabled features in the requesting tab. */
+  "tab.need": {
+    payload: { readonly popovers: true } | { readonly jobs: true } | { readonly features: true; readonly until: number; readonly documentId: string }
+    result: { readonly kind: "ok" | "failed" }
+  }
   "tab.playlists": { payload: Pinned<{ readonly refresh: boolean }>; result: TabPlaylists }
   "tab.membership": { payload: Pinned<TabMembershipRequest>; result: TabMembershipAnswer }
   "tab.create": { payload: Pinned<{ readonly title: string; readonly privacy: Privacy; readonly video: VideoId | null }>; result: TabCreated }
@@ -246,7 +249,10 @@ export const tabActionContract: RpcContract<TabActionMessages> = {
   "tab.undo": { payload: (v): v is TabActionMessages["tab.undo"]["payload"] => pinned(isUndoHandle)(v), result: isTabUndoReport, timeoutMs: 60_000 },
   "tab.release": { payload: (v): v is TabActionMessages["tab.release"]["payload"] => objectShape(v, { handle: isUndoHandle }), result: (v): v is null => v === null, timeoutMs: 2_000 },
   "tab.need": {
-    payload: (v): v is TabActionMessages["tab.need"]["payload"] => objectShape(v, { popovers: oneOf(true) }) || objectShape(v, { jobs: oneOf(true) }),
+    payload: (v): v is TabActionMessages["tab.need"]["payload"] =>
+      objectShape(v, { popovers: oneOf(true) }) ||
+      objectShape(v, { jobs: oneOf(true) }) ||
+      objectShape(v, { features: oneOf(true), until: n => typeof n === "number" && Number.isSafeInteger(n) && n > 0, documentId: id => typeof id === "string" && id.length > 0 && id.length <= 128 }),
     result: (v): v is TabActionMessages["tab.need"]["result"] => objectShape(v, { kind: oneOf("ok", "failed") }),
     timeoutMs: 5_000
   },

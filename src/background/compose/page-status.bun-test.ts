@@ -154,3 +154,20 @@ test("the popup never borrows health from another tab when this site's tab has n
   })(ui)
   expect(answer?.health).toEqual([])
 })
+
+test("the popup names the enabled queue control and the operation it lost", async () => {
+  const settings = defaultSettings()
+  settings.musicActions.on = true
+  settings.musicActions.buttons.queue = false
+  const answer = await createPageStatus({
+    owner: {
+      readSession: async () => ({ kind: "memory", memory: { tabs: new Map([[4, { site: "music", signedIn: true, acct }]]) } }) as never,
+      read: async () => ({ kind: "value", settings }) as never
+    },
+    statuses: { read: async () => ({ kind: "unavailable" }) },
+    tab: async tabId => native(tabId, "music"),
+    build: "build" as never,
+    monitor: async () => ({ kind: "statuses", statuses: [{ ...status("music-actions", "partly-working"), jobs: ["queueMove"] }] })
+  })(ui)
+  expect(answer?.health).toContainEqual({ feature: "music-actions", site: "music", state: "partly-working", gaps: [], operation: "move", queueActions: ["next"] })
+})

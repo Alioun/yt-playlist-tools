@@ -14,12 +14,14 @@ export const anchors = {
 } as const satisfies Record<string, { readonly site: Site }>
 export type AnchorId = keyof typeof anchors
 
+export type MusicControl = MusicAction | "bar" | "picker"
+export const musicControls = ["bar", "picker", "next", "queue", "save", "like", "remove", "library", "mix", "album", "artist"] as const satisfies readonly MusicControl[]
 export type HealthDependencies = {
   readonly required: readonly JobId[]
   readonly optional: readonly JobId[]
   readonly anchors: readonly AnchorId[]
   readonly optionalAnchors?: readonly AnchorId[]
-  readonly actions?: Readonly<Partial<Record<MusicAction, readonly JobId[]>>>
+  readonly actions?: Readonly<Partial<Record<MusicControl, readonly JobId[]>>>
 }
 export type FeatureHealth = Readonly<Partial<Record<Site, HealthDependencies>>>
 export type FeatureDef = RegistrationFeature & {
@@ -149,11 +151,11 @@ export const features: readonly FeatureDef[] = [
     pages: { music: { file: "feature-music-actions", needs: ["kit"], lazy: "popovers" } },
     health: {
       music: {
-        required: ["itemInfo"],
-        optional: ["membership", "unsave", "create", "accountLabel", "nowPlaying", "queueRemoveIds", "queueReinsert", "castState"],
+        required: [],
+        optional: ["itemInfo", "membership", "unsave", "create", "accountLabel", "nowPlaying", "queueRemoveIds", "queueReinsert", "castState"],
         anchors: [],
         optionalAnchors: ["music-items", "music-headers", "music-player-bar"],
-        actions: musicActionJobs
+        actions: { ...musicActionJobs, bar: ["account", "nowPlaying", "save"] }
       }
     }
   },
@@ -164,11 +166,11 @@ export const features: readonly FeatureDef[] = [
     pages: { music: { file: "feature-music-keys", needs: ["kit"], lazy: "popovers" } },
     health: {
       music: {
-        required: ["itemInfo"],
-        optional: ["membership", "unsave", "create", "accountLabel", "nowPlaying", "queueRemoveIds", "queueReinsert", "castState"],
+        required: [],
+        optional: ["itemInfo", "membership", "unsave", "create", "accountLabel", "nowPlaying", "queueRemoveIds", "queueReinsert", "castState"],
         anchors: [],
         optionalAnchors: ["music-items"],
-        actions: musicActionJobs
+        actions: { ...musicActionJobs, picker: ["account", "save"] }
       }
     }
   },

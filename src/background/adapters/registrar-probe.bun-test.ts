@@ -21,7 +21,7 @@ function tab(): ProbeBrowser {
             frameId: 0,
             documentId: "document-1",
             result: {
-              documentId: "document-1",
+              documentId: "isolated-1",
               loaded: [
                 ["core-www", build],
                 ["kit-www", build],
@@ -47,6 +47,7 @@ test("the files a page recorded by bundle name read as the files the Registrar i
   expect(await nativeRegistrarProbe(tab()).inspect({ tabId: 5, site: "www", build })).toEqual({
     kind: "observed",
     nativeDocument: true,
+    isolatedDocumentId: "isolated-1",
     documentId: "document-1",
     loaded: [
       { file: "core-www.js", build },

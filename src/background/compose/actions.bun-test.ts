@@ -394,7 +394,7 @@ test("an older YouTube lookup that fails after a newer one answered leaves the n
   lookups[0]?.({ kind: "result", tabId: 10, result: { ok: false, reason: "unavailable" } })
   expect(await opened).toEqual({ kind: "unreadable" })
   const status = await monitor.statusProducer.read({ tab: musicTab, info: { site: "music", build, signedIn: true, acct: a } }, [
-    { id: "music-actions", options: { ...defaultSettings().musicActions, on: true } }
+    { id: "music-actions", options: { ...defaultSettings().musicActions, on: true, buttons: { ...defaultSettings().musicActions.buttons, save: true } } }
   ] as never)
   expect(status.kind === "statuses" && status.statuses.map(row => row.state)).toEqual(["working"])
 })
@@ -442,7 +442,7 @@ test("an older failed lookup whose health record is still on its way can't land 
   slow.resolve({ kind: "tab", tab: musicTab })
   expect(await older).toEqual({ kind: "unreadable" })
   const status = await monitor.statusProducer.read({ tab: musicTab, info: { site: "music", build, signedIn: true, acct: a } }, [
-    { id: "music-actions", options: { ...defaultSettings().musicActions, on: true } }
+    { id: "music-actions", options: { ...defaultSettings().musicActions, on: true, buttons: { ...defaultSettings().musicActions.buttons, save: true } } }
   ] as never)
   expect(status.kind === "statuses" && status.statuses.map(row => row.state)).toEqual(["working"])
 })
@@ -494,7 +494,7 @@ for (const first of ["older", "newer"] as const) {
     expect(await older).toEqual({ kind: "unreadable" })
     expect(await newer).toEqual({ kind: "read", rows: youtubeRows.slice(0, 2) })
     const status = await monitor.statusProducer.read({ tab: musicTab, info: { site: "music", build, signedIn: true, acct: a } }, [
-      { id: "music-actions", options: { ...defaultSettings().musicActions, on: true } }
+      { id: "music-actions", options: { ...defaultSettings().musicActions, on: true, buttons: { ...defaultSettings().musicActions.buttons, save: true } } }
     ] as never)
     expect(status.kind === "statuses" && status.statuses.map(row => row.state)).toEqual(["working"])
   })
@@ -723,6 +723,14 @@ test("an untick removes the entry and offers Undo, and a pick in choose mode sto
   expect(answer).toEqual({ kind: "confirmed", playlist: beta })
   const setup = await store.owner.readSetup(a)
   expect(setup.kind === "value" && setup.view.kind === "live" && setup.view.setup.quickSave).toBe(beta)
+})
+
+test("feature inventory uses the authenticated tab and site", async () => {
+  const { page, ensured, site } = world()
+  const until = Date.now() + 2000
+  expect(await page.loadFeatures("this-document", until)).toBe(true)
+  expect(ensured).toEqual([{ tabId: 9, what: { features: { site: "www", documentId: "this-document", until } } }])
+  expect(site.jobs).toEqual([])
 })
 
 test("the picker's cached list never reaches YouTube, a refresh does, and popovers and the jobs file load through the Registrar", async () => {
