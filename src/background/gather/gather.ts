@@ -31,8 +31,9 @@ export type GatherPorts = {
   readonly session: Pick<SessionPort, "read" | "change">
   settings(): Readonly<Settings["gather"]>
   access(): GatherAccess
-  target(req: Requester): Promise<GatherTarget>
-  health(to: Destination): "working" | "not-working"
+  target(req: Requester, exclude: ReadonlySet<number>): Promise<GatherTarget>
+  candidates(req: Requester, exclude: ReadonlySet<number>, acct: AccountKey): Promise<readonly number[]>
+  current(acct: AccountKey, playlist: PlaylistId, auto: boolean): Promise<boolean>
   // The browser's own detection (i18n.detectLanguage) for a title without YouTube's ending or count. Never a character test.
   language(title: string): Promise<GatherLanguage>
   random(): number
@@ -44,7 +45,7 @@ export type GatherPorts = {
 export type AutomaticServing = { readonly tabId: number; readonly acct: AccountKey; readonly playlist: PlaylistId; readonly title: string }
 export type AutomaticRun = { readonly windowId: number; readonly tabIds: readonly number[]; readonly serving: AutomaticServing }
 
-export type Failed = { readonly video: VideoId; readonly failure: Extract<VideoOutcome, { kind: "failed" }>["failure"] }
+export type Failed = { readonly video: VideoId } & Omit<Extract<VideoOutcome, { kind: "failed" }>, "kind">
 // `auto` marks a gather automatic gathering ran (YT-GT-22). `served` is the tab a playlist gather saved from, where its toast shows.
 export type GatherResult = { readonly id: string; readonly windowId: number; readonly scope: Scope; readonly at: number; readonly auto?: true } & (
   | { readonly kind: "off" | "busy" | "no-videos" | "unavailable" | "stopped" | "signed-out" | "no-tab" }
@@ -84,7 +85,7 @@ export type GatherEvent =
   | { readonly kind: "progress"; readonly id: string; readonly windowId: number; readonly scope: Scope; readonly done: number; readonly total: number }
   | { readonly kind: "result"; readonly result: GatherResult }
   | { readonly kind: "undo"; readonly id: string; readonly scope: Scope; readonly result: GatherUndoResult }
-  | { readonly kind: "signal"; readonly scope: Scope; readonly destination: "player"; readonly signal: "no-effect" }
+  | { readonly kind: "player"; readonly scope: Scope; readonly windowId: number; readonly tabId: number; readonly order: number; readonly confirmed: boolean }
 // `history` is the canonical record for the normal realm, so it survives a worker restart; `last` is this worker's own results.
 export type GatherState = { readonly last: readonly GatherResult[]; readonly undoable: readonly string[]; readonly kept: readonly number[]; readonly history: readonly GatherRecord[] }
 
@@ -92,6 +93,7 @@ export type Gather = {
   now(req: Requester): Promise<GatherResult>
   // An automatic gather of the tabs the triggers picked: into the serving account's gather playlist, always closing what it saved.
   automatic(run: AutomaticRun): Promise<GatherResult>
+  review(req: Requester): Promise<GatherResult | null>
   retry(id: string, req: Requester): Promise<GatherResult>
   undo(id: string, req: Requester): Promise<GatherUndoResult>
   last(scope: Scope): Promise<GatherState>
@@ -101,7 +103,15 @@ export type Gather = {
 }
 
 type Source = { readonly tab: GatherTab; readonly video: VideoId }
-type Retry = { readonly acct: AccountKey; readonly playlist: PlaylistId; readonly revision: SessionRevision; readonly videos: readonly VideoId[]; readonly sources: readonly Source[] }
+type PlaylistSource = { readonly tab: Pick<GatherTab, "tabId" | "windowId" | "incognito"> & { readonly title?: string }; readonly video: VideoId }
+type Retry = {
+  readonly windowId: number
+  readonly acct: AccountKey
+  readonly playlist: PlaylistId
+  readonly revision: SessionRevision
+  readonly videos: readonly VideoId[]
+  readonly sources: readonly PlaylistSource[]
+}
 type Planned = GatherClosing & { readonly windowId: number }
 type Closing = { readonly plan: readonly Planned[]; readonly navigated: number }
 type Closed = { readonly closed: readonly GatherClosedTab[]; readonly navigated: number; readonly unconfirmed: number }
@@ -128,6 +138,7 @@ function showsList(url: string): boolean {
 export function createGather(ports: GatherPorts): Gather {
   const instance = `${ports.clock.now()}:${Math.floor(ports.random() * 1e9)}`
   let serial = 0
+  let playerOrder = 0
   let disposed = false
   const busy = new Set<number>()
   const timers = new Set<() => void>()
@@ -145,7 +156,7 @@ export function createGather(ports: GatherPorts): Gather {
     if (disposed) return result
     const list = results[result.scope]
     list.unshift(result)
-    list.splice(KEPT_GATHERS)
+    for (const expired of list.splice(KEPT_GATHERS)) retries.delete(expired.id)
     emit({ kind: "result", result })
     return result
   }
@@ -213,20 +224,20 @@ export function createGather(ports: GatherPorts): Gather {
   }
 
   // A tab closes only while it still shows the video it was gathered for, in the window it was gathered from.
-  async function recheck(sources: readonly Source[], videos: ReadonlySet<VideoId>): Promise<Closing> {
+  async function recheck(sources: readonly PlaylistSource[], videos: ReadonlySet<VideoId>): Promise<Closing> {
     const access = ports.access()
     const plan: Planned[] = []
     let navigated = 0
-    for (const { tab, video } of [...sources].sort((a, b) => a.tab.index - b.tab.index)) {
+    for (const { tab, video } of sources) {
       if (!videos.has(video)) continue
       const now = await ports.native.read(tab.tabId)
-      if (now.kind !== "tab" || now.tab.windowId !== tab.windowId || videoOf(now.tab.url, access) !== video) {
+      if (now.kind !== "tab" || now.tab.windowId !== tab.windowId || now.tab.incognito !== tab.incognito || videoOf(now.tab.url, access) !== video) {
         navigated++
         continue
       }
       plan.push({ tabId: tab.tabId, video, windowId: tab.windowId, tab: { url: now.tab.url, index: now.tab.index, title: now.tab.title } })
     }
-    return { plan, navigated }
+    return { plan: plan.sort((a, b) => a.tab.index - b.tab.index), navigated }
   }
 
   // Each tab is read again right before the one remove call, and again after it. Only a tab read back as gone is closed:
@@ -283,19 +294,20 @@ export function createGather(ports: GatherPorts): Gather {
 
   async function player(base: Base, ordered: readonly GatherOrderedVideo[], sources: readonly Source[]): Promise<GatherResult> {
     const videos = ordered.map(({ video }) => video)
+    const order = ++playerOrder
     const created = await ports.native.create({ windowId: base.windowId, url: listUrl(videos), active: true })
     if (created.kind !== "created") return { ...base, kind: "player", count: videos.length, confirmed: false, closed: 0, navigated: 0 }
     const confirmed = await checks(
       CONFIRM_MS,
       async () => {
         const read = await ports.native.read(created.tabId)
-        return read.kind === "tab" && showsList(read.tab.url) ? true : null
+        return read.kind === "tab" && read.tab.incognito === (base.scope === "private") && showsList(read.tab.url) && videoOf(read.tab.url, ports.access()) === videos[0] ? true : null
       },
       false
     )
     if (disposed) return { ...base, kind: "stopped" }
+    emit({ kind: "player", scope: base.scope, windowId: base.windowId, tabId: created.tabId, order, confirmed })
     if (!confirmed) {
-      emit({ kind: "signal", scope: base.scope, destination: "player", signal: "no-effect" })
       return { ...base, kind: "player", count: videos.length, confirmed, closed: 0, navigated: 0 }
     }
     await sent(base, "player", videos.length)
@@ -326,7 +338,7 @@ export function createGather(ports: GatherPorts): Gather {
       LOAD_MS,
       async () => {
         const read = await ports.native.read(created.tabId)
-        return read.kind === "tab" && read.status === "complete" && videoOf(read.tab.url, ports.access()) === first ? true : null
+        return read.kind === "tab" && read.tab.incognito === req.incognito && read.status === "complete" && videoOf(read.tab.url, ports.access()) === first ? true : null
       },
       false
     )
@@ -336,19 +348,21 @@ export function createGather(ports: GatherPorts): Gather {
       const answer = await ports.tabs.runIn<JobOf<"queueAddList">>(created.tabId, { job: { kind: "queueAddList", videoIds: rest } }, { site: "www", req, account: { kind: "any" } })
       if (disposed) return { ...base, kind: "stopped" }
       // Only the queue panel's own data holding every submitted occurrence confirms; a delivered call or a partial count does not.
-      const whole = answer.kind === "result" && answer.result.ok && answer.result.data.confirmed && answer.result.data.count === rest.length
+      const whole = answer.kind === "result" && answer.tabId === created.tabId && answer.result.ok && answer.result.data.confirmed && answer.result.data.count === rest.length
       if (!whole) return report("not-confirmed")
+      const destination = await ports.native.read(created.tabId)
+      if (destination.kind !== "tab" || destination.tab.incognito !== req.incognito || videoOf(destination.tab.url, ports.access()) !== first) return report("not-confirmed")
     }
     await sent(base, "queue", taken.length)
     if (!ports.settings().close) return report("confirmed")
     return report("confirmed", await close(await recheck(sources, new Set(taken.map(({ video }) => video)))))
   }
 
-  async function playlist(base: Base, origin: Origin, sources: readonly Source[], videos: readonly VideoId[], target: Extract<GatherTarget, { kind: "playlist" }>): Promise<GatherResult> {
+  async function playlist(base: Base, req: Requester, sources: readonly PlaylistSource[], videos: readonly VideoId[], target: Extract<GatherTarget, { kind: "playlist" }>): Promise<GatherResult> {
     const scope = base.scope
     const auto = base.auto === true
     const titles = new Map<VideoId, string>()
-    for (const { tab, video } of sources) if (!titles.has(video)) titles.set(video, languageTitle(tab.title))
+    for (const { tab, video } of sources) if (tab.title && !titles.has(video)) titles.set(video, languageTitle(tab.title))
     let closing: Closing = { plan: [], navigated: 0 }
     let lastProgress = -Infinity
     const progress = (done: number, total: number) => {
@@ -362,7 +376,6 @@ export function createGather(ports: GatherPorts): Gather {
       closing = auto || ports.settings().close ? await recheck(sources, settled) : closing
       const [firstAdded, ...moreAdded] = outcomes.flatMap(({ video, outcome }) => (outcome.kind === "added" ? [{ id: video, title: titles.get(video) ?? "" }] : []))
       const recent: BatchRecord["recent"] = firstAdded ? { playlist: { id: target.playlist, title: target.title }, videos: [firstAdded, ...moreAdded] } : null
-      // Only YouTube refusing a video is taken as lasting here. Which other failures are lasting is the automatic unit's open rule.
       const refused = outcomes.flatMap(({ video, outcome }) => (outcome.kind === "failed" && outcome.failure === "refused" ? [video] : []))
       return {
         windowId: base.windowId,
@@ -372,32 +385,59 @@ export function createGather(ports: GatherPorts): Gather {
         ...(refused.length ? { refused } : {})
       }
     }
-    const report = await ports.addFlow.batch({ playlist: target.playlist, videos, auto, acct: target.acct, progress, record }, origin)
+    const exclude = new Set(sources.map(({ tab }) => tab.tabId))
+    const candidates = await ports.candidates(req, exclude, target.acct)
+    const preferred = auto ? req.activeTabId : null
+    const order = preferred === null ? candidates : [preferred, ...candidates.filter(id => id !== preferred)]
+    const current = async () => !disposed && ports.current(target.acct, target.playlist, auto)
+    const request: BatchRequest = {
+      playlist: target.playlist,
+      videos,
+      auto,
+      acct: target.acct,
+      progress,
+      record,
+      current,
+      sources: { id: base.id, windowId: base.windowId, at: base.at, tabs: sources.map(({ tab, video }) => ({ tabId: tab.tabId, video })) }
+    }
+    let report: BatchReport = { kind: "no-tab" }
+    const choices = order.filter(tabId => !exclude.has(tabId)).slice(0, 3)
+    for (const [index, tabId] of choices.entries()) {
+      if (!(await current())) break
+      report = await ports.addFlow.batch({ ...request, hasAlternate: index + 1 < choices.length }, { kind: "tab", tabId, incognito: req.incognito })
+      if (report.kind === "no-tab" || report.kind === "signed-out") continue
+      if (report.kind !== "report" || !report.canSwitch) break
+    }
     if (disposed || report.kind === "stopped") return { ...base, kind: "stopped" }
     if (report.kind === "signed-out" || report.kind === "no-tab") return { ...base, kind: report.kind }
     const count = (kind: VideoOutcome["kind"]) => report.outcomes.filter(({ outcome }) => outcome.kind === kind).length
-    const failed = report.outcomes.flatMap(({ video, outcome }) => (outcome.kind === "failed" ? [{ video, failure: outcome.failure }] : []))
+    const failed = report.outcomes.flatMap(({ video, outcome }) =>
+      outcome.kind === "failed" ? [{ video, failure: outcome.failure, ...(outcome.membership ? { membership: outcome.membership } : {}) }] : []
+    )
     // Tabs close only once the record that can reopen them is remembered. With nothing planned to close, no record is needed.
     const keptRecord = report.undo !== null || closing.plan.length === 0
     const done = keptRecord ? await close(closing, report.served ?? null) : nothingClosed(closing)
     let settledRecord = true
     if (report.undo && closing.plan.length && !disposed) {
-      const settledWrite = await ports.addFlow.settle(report.undo, done.closed, origin)
+      const settledWrite = await ports.addFlow.settle(report.undo, done.closed, originOf(req))
       settledRecord = settledWrite.kind === "remembered"
     }
-    const id = report.undo?.id ?? base.id
-    if (failed.length) {
-      const read = await ports.session.read()
+    // A retry can inherit a review even when no new write reached YouTube.
+    const read = failed.length ? await ports.session.read() : null
+    const storedReview = scope === "normal" && read?.kind === "memory" && read.memory.gather.review.some(row => row.attempt?.id === base.id)
+    const needsReview = storedReview || (scope === "normal" && failed.some(row => row.membership))
+    const id = needsReview ? base.id : (report.undo?.id ?? base.id)
+    if (!needsReview && read?.kind === "memory" && !disposed) {
       const failing = new Set(failed.map(({ video }) => video))
-      if (read.kind === "memory" && !disposed)
-        retries.set(id, {
-          scope,
-          acct: target.acct,
-          playlist: target.playlist,
-          revision: read.revision,
-          videos: failed.map(({ video }) => video),
-          sources: sources.filter(({ video }) => failing.has(video))
-        })
+      retries.set(id, {
+        scope,
+        windowId: base.windowId,
+        acct: target.acct,
+        playlist: target.playlist,
+        revision: read.revision,
+        videos: failed.map(({ video }) => video),
+        sources: sources.filter(({ video }) => failing.has(video))
+      })
     }
     return {
       ...base,
@@ -413,7 +453,7 @@ export function createGather(ports: GatherPorts): Gather {
       navigated: done.navigated,
       kept: keptRecord && settledRecord,
       undo: report.undo?.id ?? null,
-      retry: retries.has(id),
+      retry: storedReview || retries.has(id),
       ...(done.unconfirmed ? { unconfirmed: done.unconfirmed } : {}),
       ...(typeof report.served === "number" ? { served: report.served } : {})
     }
@@ -444,16 +484,15 @@ export function createGather(ports: GatherPorts): Gather {
       if (!sources.length) return { ...base, kind: "no-videos" }
       const ordered = await arrange(sources)
       const to: Destination = settings.to === "player" && ordered.length > PLAYER_LIMIT ? "queue" : settings.to
-      if (ports.health(to) === "not-working") return { ...base, kind: "unhealthy", to }
       if (to === "player") return player(base, ordered, sources)
       if (to === "queue") return queue(base, req, ordered, sources, settings.to === "player" ? "player-takes-50" : "chosen")
-      const target = await ports.target(req)
+      const target = await ports.target(req, new Set(sources.map(({ tab }) => tab.tabId)))
       if (disposed) return { ...base, kind: "stopped" }
       if (target.kind === "choose") return { ...base, kind: "choose", acct: target.acct }
       if (target.kind !== "playlist") return { ...base, kind: target.kind }
       return playlist(
         base,
-        originOf(req),
+        req,
         sources,
         ordered.map(({ video }) => video),
         target
@@ -472,14 +511,24 @@ export function createGather(ports: GatherPorts): Gather {
         const captured = await capture(req)
         if (disposed) return { ...base, kind: "stopped" }
         if (!captured) return { ...base, kind: "unavailable" }
-        const sources = captured.filter(({ tab }) => picked.has(tab.tabId) && tab.tabId !== job.serving.tabId)
+        const read = await ports.session.read()
+        if (read.kind !== "memory") return { ...base, kind: "unavailable" }
+        const { refused, review } = read.memory.gather
+        const sources = captured.filter(
+          ({ tab, video }) =>
+            picked.has(tab.tabId) &&
+            tab.tabId !== job.serving.tabId &&
+            !refused.get(job.serving.acct)?.has(video) &&
+            !review.some(row =>
+              row.video === null ? row.tabId === tab.tabId : row.video === video && (row.tabId === tab.tabId || (row.acct === job.serving.acct && row.playlist === job.serving.playlist))
+            )
+        )
         if (!sources.length) return { ...base, kind: "no-videos" }
         const videos = (await arrange(sources)).slice(0, AUTO_LIMIT).map(({ video }) => video)
-        if (ports.health("playlist") === "not-working") return { ...base, kind: "unhealthy", to: "playlist" }
         const taken = new Set(videos)
         return playlist(
           base,
-          { kind: "tab", tabId: job.serving.tabId, incognito: false },
+          { ...req, activeTabId: job.serving.tabId },
           sources.filter(({ video }) => taken.has(video)),
           videos,
           { kind: "playlist", ...job.serving }
@@ -489,21 +538,79 @@ export function createGather(ports: GatherPorts): Gather {
     )
   }
 
+  // Session reviews outlive both the five recent results and the worker that sent the batch.
+  async function pendingReview(req: Requester, id?: string) {
+    if (req.incognito || disposed) return null
+    const read = await ports.session.read()
+    if (read.kind !== "memory") return null
+    const pending = read.memory.gather.review.filter(row => row.attempt?.windowId === req.windowId && (id === undefined || row.attempt.id === id))
+    if (!pending.length) return null
+    const target = await ports.target(req, new Set(pending.map(row => row.tabId)))
+    if (target.kind !== "playlist" || disposed) return null
+    const matching = pending.filter(row => row.acct === target.acct && row.playlist === target.playlist)
+    const attempt = matching.at(-1)?.attempt
+    if (!attempt) return null
+    // Only a retry needs titles for Recent adds. A navigated tab cannot supply the old video's title.
+    const live = new Map((id ? await capture(req) : [])?.map(source => [source.tab.tabId, source]))
+    const sources: PlaylistSource[] = []
+    const failures = new Map<VideoId, Failed>()
+    for (const { tabId, video, attempt: original } of matching) {
+      if (!video || original?.id !== attempt.id) continue
+      const current = live.get(tabId)
+      sources.push({ tab: current?.video === video ? current.tab : { tabId, windowId: req.windowId, incognito: false }, video })
+      failures.set(video, { video, failure: "unconfirmed", membership: original.membership })
+    }
+    const { acct, playlist, title } = target
+    const scope = "normal" as const
+    const windowId = req.windowId
+    const retry = { acct, playlist, scope, windowId, sources, revision: read.revision, videos: [...failures.keys()] }
+    const result: GatherResult = {
+      id: attempt.id,
+      at: attempt.at,
+      windowId,
+      scope,
+      kind: "playlist",
+      acct,
+      playlist,
+      title,
+      saved: 0,
+      already: 0,
+      closed: 0,
+      navigated: 0,
+      kept: true,
+      undo: null,
+      retry: true,
+      failed: [...failures.values()]
+    }
+    return { result, retry }
+  }
+
+  async function review(req: Requester): Promise<GatherResult | null> {
+    if (!req.incognito) return (await pendingReview(req))?.result ?? null
+    const latest = results.private.find(row => row.windowId === req.windowId && row.kind === "playlist" && row.failed.some(failure => failure.membership) && retries.has(row.id))
+    if (!latest) return null
+    const found = retries.get(latest.id)
+    if (!found) return null
+    const read = await ports.session.read()
+    if (read.kind !== "memory" || !sessionAccountCurrent(found.revision, read.revision, found.acct)) return null
+    const target = await ports.target(req, new Set(found.sources.map(({ tab }) => tab.tabId)))
+    return target.kind === "playlist" && target.acct === found.acct && target.playlist === found.playlist ? latest : null
+  }
+
   function retry(id: string, req: Requester): Promise<GatherResult> {
     return run(req, async base => {
       const scope = scopeOf(req)
-      const found = retries.get(id)
-      if (!found || found.scope !== scope) return { ...base, kind: "unavailable" }
-      retries.delete(id)
+      const found = retries.get(id) ?? (await pendingReview(req, id))?.retry
+      if (!found || found.scope !== scope || found.windowId !== req.windowId) return { ...base, kind: "unavailable" }
       const read = await ports.session.read()
       if (disposed) return { ...base, kind: "stopped" }
       if (read.kind !== "memory" || !sessionAccountCurrent(found.revision, read.revision, found.acct)) return { ...base, kind: "unavailable" }
-      if (ports.health("playlist") === "not-working") return { ...base, kind: "unhealthy", to: "playlist" }
-      const target = await ports.target(req)
+      const target = await ports.target(req, new Set(found.sources.map(({ tab }) => tab.tabId)))
       if (target.kind !== "playlist" || target.acct !== found.acct || target.playlist !== found.playlist) {
         return target.kind === "playlist" ? { ...base, kind: "unavailable" } : target.kind === "choose" ? { ...base, kind: "choose", acct: target.acct } : { ...base, kind: target.kind }
       }
-      return playlist(base, originOf(req), found.sources, found.videos, target)
+      retries.delete(id)
+      return playlist(base, req, found.sources, found.videos, target)
     })
   }
 
@@ -613,5 +720,5 @@ export function createGather(ports: GatherPorts): Gather {
     kept.private.clear()
   }
 
-  return { now, automatic, retry, undo, last, activated, dispose }
+  return { now, automatic, review, retry, undo, last, activated, dispose }
 }

@@ -80,6 +80,7 @@ function reconcilePrivate(memory: SessionMemory, reset: boolean, current: (acct:
     gather: {
       ...memory.gather,
       last: memory.gather.last.filter(record => record.kind === "sent" || current(record.record.acct)),
+      review: memory.gather.review.filter(row => current(row.acct)),
       refused: new Map([...memory.gather.refused].filter(([acct]) => current(acct)))
     }
   }

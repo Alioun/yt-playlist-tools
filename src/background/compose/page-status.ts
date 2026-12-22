@@ -80,7 +80,10 @@ async function readTabHealth(deps: HealthDeps, settings: Settings, syncOn: boole
     feature: status.feature,
     site,
     state: status.state,
-    gaps: [...gaps(status), ...status.destinations.map(destination => destinationGaps[destination])].slice(0, 6)
+    gaps:
+      status.feature === "gather"
+        ? [...status.destinations.map(destination => destinationGaps[destination]), ...(status.jobs.includes("removeBatch") ? ["undo" as const] : []), ...gaps(status)].slice(0, 6)
+        : gaps(status)
   }))
 }
 /**

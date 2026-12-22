@@ -119,23 +119,20 @@ export function deriveStatus(input: {
     }
     const destinations: MonitorStatus["destinations"][number][] = []
     if (feature.id === "gather") {
-      // YouTube's player is no tab's, so its evidence counts from any of the account's tabs on the site.
-      const playerFailed =
-        facts.gather.player === "no-effect" &&
-        input.journal.signals.some(row => row.active && row.signal.site === facts.site && row.evidence.kind === "gather" && row.evidence.destination === "player" && row.signal.kind === "no-effect")
-      if (playerFailed) {
-        whole = true
+      // Player misses come from distinct destination tabs. Gather has already scoped and ordered them.
+      if (facts.gather.player === "no-effect") {
+        partial = true
         destinations.push("player")
         kinds.push("no-effect")
       }
       for (const target of ["queue", "playlist"] as const) {
-        const destinationJobs: readonly JobId[] = target === "queue" ? ["queueAddList"] : ["account", "membership", "addBatch", "removeBatch", "playlists"]
+        const destinationJobs: readonly JobId[] = target === "queue" ? ["queueAddList"] : ["account", "membership", "addBatch"]
         if (facts.gather[target] !== "usable" || destinationJobs.some(job => jobs.includes(job))) {
           partial = true
           destinations.push(target)
         }
       }
-      if (!playerFailed && facts.core === "present") whole = false
+      whole = facts.core === "missing" || destinations.length === 3
     }
     if ((whole || partial) && !jobs.length && !missingAnchors.length && !actions.length && !kinds.length) kinds.push("no-effect")
     statuses.push({

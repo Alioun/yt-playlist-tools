@@ -1,5 +1,6 @@
 import type { BuildId, DiagnosticVocabulary, JobOf, Site } from "../../shared/contracts"
 import { isMembershipRow } from "../../shared/contracts/jobs"
+import { confirmsGatherJob } from "./gather-confirmation"
 import { isTabView, type DueNotice, type PageFeatureId, type TabView } from "../../shared/contracts/tab-view"
 import { noticeText, siteFeedbackText } from "../../shared/copy"
 import type { I18n } from "../../shared/i18n"
@@ -106,7 +107,7 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     const job = args[0].job
     if (answer.ok) {
       const partial = job.kind === "membership" && Array.isArray(answer.data) && answer.data.some(row => isMembershipRow(row) && row.contains === null)
-      health.answered(job.kind, !partial)
+      health.answered(job.kind, !partial && confirmsGatherJob(job, answer.data))
     }
     return answer
   } } })

@@ -35,7 +35,10 @@ test("the popup's health list carries the background features: the browser's men
     syncOn: async () => true,
     monitor: async (_context, enabled: readonly EnabledMonitorFeature[]) => {
       asked.push(enabled.map(feature => feature.id))
-      return { kind: "statuses", statuses: [status("browser-menu", "not-working"), status("any-tab-keys", "working"), status("gather", "partly-working", ["queue"]), status("sync", "working")] }
+      return {
+        kind: "statuses",
+        statuses: [status("browser-menu", "not-working"), status("any-tab-keys", "working"), { ...status("gather", "partly-working", ["queue"]), jobs: ["removeBatch"] }, status("sync", "working")]
+      }
     }
   })
   const answer = await source(ui)
@@ -43,7 +46,7 @@ test("the popup's health list carries the background features: the browser's men
   expect(answer?.health).toEqual([
     { feature: "browser-menu", site: "www", state: "not-working", gaps: [] },
     { feature: "any-tab-keys", site: "www", state: "working", gaps: [] },
-    { feature: "gather", site: "www", state: "partly-working", gaps: ["queue"] },
+    { feature: "gather", site: "www", state: "partly-working", gaps: ["queue", "undo"] },
     { feature: "sync", site: "www", state: "working", gaps: [] }
   ])
 })

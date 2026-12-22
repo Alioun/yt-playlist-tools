@@ -643,6 +643,7 @@ export type MessageParameters = {
   "breakage_site_music": readonly []
   "gather_player_one": readonly ["count"]
   "gather_player_other": readonly ["count"]
+  "gather_switched": readonly []
   "gather_playerOverflow": readonly ["count"]
   "gather_queue_one": readonly ["count"]
   "gather_queue_other": readonly ["count"]
@@ -676,6 +677,10 @@ export type MessageParameters = {
   "gather_destination_queue": readonly []
   "gather_unsaved_one": readonly ["count"]
   "gather_unsaved_other": readonly ["count"]
+  "gather_review": readonly ["playlist"]
+  "gather_present": readonly ["videos"]
+  "gather_absent": readonly ["videos"]
+  "gather_unverified": readonly ["videos"]
   "gather_unsavedRefused_one": readonly ["count"]
   "gather_unsavedRefused_other": readonly ["count"]
   "gather_unsavedRateLimited_one": readonly ["count"]
@@ -874,6 +879,7 @@ export type MessageParameters = {
   "health_partly_measure": readonly []
   "health_partly_player": readonly []
   "health_partly_queue": readonly []
+  "health_partly_undo": readonly []
   "health_partly_playlist": readonly []
   "health_partly_other": readonly []
   "pop_recentAdds": readonly []
@@ -1591,6 +1597,10 @@ export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: Me
   "gather_last_other": ["count", "destination", "when"],
   "gather_unsaved_one": ["count"],
   "gather_unsaved_other": ["count"],
+  "gather_review": ["playlist"],
+  "gather_present": ["videos"],
+  "gather_absent": ["videos"],
+  "gather_unverified": ["videos"],
   "gather_unsavedRefused_one": ["count"],
   "gather_unsavedRefused_other": ["count"],
   "gather_unsavedRateLimited_one": ["count"],

@@ -38,7 +38,7 @@ describe("normal manual history in the canonical session record", () => {
     expect(f.tabs.sessionWrites().length).toBe(before)
   })
 
-  test("a gather saves its record twice, the close plan and then what closed, and its Undo twice, the ended record and then the reopened tabs", async () => {
+  test("Gather reserves the tabs before delivery, saves the close plan and records what closed", async () => {
     const f = gatherFixture({ settings: { to: "playlist" } })
     f.window.open(10, watch(v[0]!), "One")
     f.window.open(11, watch(v[1]!), "Two")
@@ -50,7 +50,7 @@ describe("normal manual history in the canonical session record", () => {
     let before = f.tabs.sessionWrites().length
     const gathered = await f.drive(f.gather.now(normalWindow))
     expect(gathered).toMatchObject({ kind: "playlist", saved: 2, closed: 2 })
-    expect(gatherSaves(before)).toBe(2)
+    expect(gatherSaves(before)).toBe(3)
     if (gathered.kind !== "playlist" || !gathered.undo) throw new Error("expected an undoable gather")
     before = f.tabs.sessionWrites().length
     expect(await f.drive(f.gather.undo(gathered.undo, normalWindow))).toEqual({ kind: "undone", reopened: 2 })
@@ -279,16 +279,16 @@ describe("revocation during an awaited boundary", () => {
 })
 
 describe("the real AddFlow execution adapter over Tabs", () => {
-  test("a popup gather serves from the account in view through Tabs.serve and closes the serving source tab last", async () => {
+  test("a popup gather runs every job on its destination without contacting the source tabs", async () => {
     const f = gatherFixture({ settings: { to: "playlist" } })
-    f.tabs.seedTab(nativeTab(10, { windowId: 1, active: true }), signedIn(a))
+    f.tabs.seedTab(nativeTab(1, { windowId: 1, active: true }), signedIn(a))
     f.tabs.seedTab(nativeTab(11, { windowId: 1 }), signedIn(a))
     f.window.open(10, watch(v[0]!), "One", { index: 0 })
     f.window.open(11, watch(v[1]!), "Two", { index: 1 })
     const jobs: string[] = []
     f.tabs.hooks.run = async (tabId, invocation) => {
       jobs.push(`${tabId}:${invocation.job.kind}`)
-      if (invocation.job.kind === "membership") return { ok: true, data: { rows: [] }, route: f.ok(null).route }
+      if (invocation.job.kind === "membership") return { ok: true, data: [{ id: later, title: "Watch later", contains: false }], route: f.ok(null).route }
       if (invocation.job.kind === "addBatch") return { ok: true, data: { results: invocation.job.videoIds.map(videoId => ({ videoId, setVideoId: null })) }, route: f.ok(null).route }
       return { ok: false, reason: "unavailable" }
     }
@@ -306,8 +306,8 @@ describe("the real AddFlow execution adapter over Tabs", () => {
     const gather = createGather({ ...f.ports(), addFlow: viewed(flow, view) })
     const gathered = await f.drive(gather.now(normalWindow))
     expect(gathered).toMatchObject({ kind: "playlist", saved: 2, closed: 2 })
-    expect(jobs.length > 0 && jobs.every(job => job.startsWith("10:"))).toBe(true)
-    expect(f.window.removeCalls()).toEqual([[11, 10]])
+    expect(jobs.length > 0 && jobs.every(job => job.startsWith("1:"))).toBe(true)
+    expect(f.window.removeCalls()).toEqual([[10, 11]])
   })
 })
 

@@ -164,7 +164,7 @@ export function composeServices(deps: {
     // Session memory keeps the Monitor's times past a worker restart and accepts only whole wall-clock milliseconds.
     clock: { now: () => Date.now(), after: timerDeadline },
     sites: deps.sites,
-    player: () => gather.player()
+    player: context => gather.player(context)
   })
   const badge = createToolbarBadge({
     action: {

@@ -3928,6 +3928,9 @@
       }
     }
   },
+  "gather_switched": {
+    "message": "Gather switched to YouTube's queue because the player takes up to 50 videos."
+  },
   "gather_playerOverflow": {
     "message": "Gathered $COUNT$ videos into YouTube's queue, because YouTube's player takes 50.",
     "placeholders": {
@@ -4231,6 +4234,38 @@
     "message": "Couldn't save $COUNT$ videos. Their tabs stay open.",
     "placeholders": {
       "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "gather_review": {
+    "message": "YouTube didn't confirm the save to $PLAYLIST$. These tabs stay open.",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "gather_present": {
+    "message": "Already in the playlist: $VIDEOS$.",
+    "placeholders": {
+      "videos": {
+        "content": "$1"
+      }
+    }
+  },
+  "gather_absent": {
+    "message": "Missing from the playlist: $VIDEOS$.",
+    "placeholders": {
+      "videos": {
+        "content": "$1"
+      }
+    }
+  },
+  "gather_unverified": {
+    "message": "Couldn't check: $VIDEOS$.",
+    "placeholders": {
+      "videos": {
         "content": "$1"
       }
     }
@@ -5118,6 +5153,9 @@
   },
   "health_partly_queue": {
     "message": "Partly working, because it can't gather into YouTube's queue."
+  },
+  "health_partly_undo": {
+    "message": "Partly working, because it can't undo a playlist gather."
   },
   "health_partly_playlist": {
     "message": "Partly working, because it can't gather into a playlist."

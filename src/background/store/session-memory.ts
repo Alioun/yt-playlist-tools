@@ -28,6 +28,7 @@ export type GatherClosedTab = { readonly url: string; readonly index: number; re
 // It is a plan, never evidence. Only the after-close check turns it into `closed`.
 export type GatherClosing = { readonly tabId: number; readonly video: VideoId; readonly tab: GatherClosedTab }
 export type GatherUndo = {
+  readonly recheck?: true
   readonly id: string
   readonly seq: number
   readonly at: number
@@ -65,14 +66,23 @@ export type GatherRecord =
   | { readonly to: "playlist"; readonly kind: "undo"; readonly record: GatherUndo }
   | { readonly to: "playlist"; readonly kind: "reopen"; readonly record: GatherReopen }
   | { readonly to: "player" | "queue"; readonly kind: "sent"; readonly record: GatherSent }
+// A reservation holds only the tab ID until dispatch ends. A lost reply leaves the original attempt available for Try again.
+export type GatherReview = {
+  readonly acct: AccountKey
+  readonly playlist: PlaylistId
+  readonly video: VideoId | null
+  readonly tabId: number
+  readonly attempt?: { readonly id: string; readonly windowId: number; readonly at: number; readonly membership: "present" | "absent" | "unverified" }
+}
 // DATA-58's `gather` session record. Newest first, at most GATHERS records across every kind and account.
 export type GatherMemory = {
+  readonly review: readonly GatherReview[]
   readonly last: readonly GatherRecord[]
   readonly paced: ReadonlyMap<number, number>
   readonly kept: ReadonlySet<number>
   readonly refused: ReadonlyMap<AccountKey, ReadonlySet<VideoId>>
 }
-export const emptyGatherMemory: GatherMemory = { last: [], paced: new Map(), kept: new Set(), refused: new Map() }
+export const emptyGatherMemory: GatherMemory = { review: [], last: [], paced: new Map(), kept: new Set(), refused: new Map() }
 export const PACED_WINDOWS = 50
 export const KEPT_TABS = 200
 // DATA-52's entry for one gather, committed in the same change as its DATA-58 record.
@@ -128,6 +138,14 @@ export type SessionEdit =
   | { readonly kind: "gather-sent"; readonly record: Omit<GatherSent, "seq"> }
   // The after-close check: `closed` holds only the planned tabs read back as gone. The plan ends with it.
   | { readonly kind: "gather-closed"; readonly id: string; readonly acct: AccountKey | null; readonly closed: readonly GatherClosedTab[] }
+  | { readonly kind: "gather-attempt"; readonly acct: AccountKey; readonly windowId: number; readonly refused: readonly VideoId[] }
+  | {
+      readonly kind: "gather-review"
+      readonly acct: AccountKey
+      readonly playlist: PlaylistId
+      readonly replace: readonly Pick<GatherReview, "tabId" | "video">[]
+      readonly pending: readonly Pick<GatherReview, "tabId" | "video" | "attempt">[]
+    }
   | { readonly kind: "gather-kept"; readonly add: readonly number[]; readonly remove: readonly number[] }
 // `now` prunes recent rows; one change commits in one native set() so a later Gather caller can add its recentAdds entry beside its gather.
 // One counter per removed account, rather than a growing removal event log. Reset revokes every account.
@@ -225,6 +243,7 @@ function gatherRecord(raw: JsonValue, acct: AccountKey): GatherUndo | undefined 
     raw.to !== "playlist" ||
     raw.acct !== acct ||
     !isPlaylistId(raw.playlist) ||
+    (raw.recheck !== undefined && raw.recheck !== true) ||
     !Array.isArray(raw.added)
   )
     return
@@ -245,6 +264,7 @@ function gatherRecord(raw: JsonValue, acct: AccountKey): GatherUndo | undefined 
     acct,
     playlist: raw.playlist,
     added: [first, ...rest],
+    ...(raw.recheck === true ? { recheck: true } : {}),
     ...(isNatural(raw.windowId) ? { windowId: raw.windowId } : {}),
     ...(closed ? { closed } : {}),
     ...(closing ? { closing } : {})
@@ -331,9 +351,25 @@ function gatherMemory(outer: { global: JsonObject; accounts: JsonObject }): Gath
     if (!Array.isArray(global.kept) || !global.kept.every(isTabId)) return
     for (const tabId of global.kept) if (isTabId(tabId)) kept.add(tabId)
   }
+  const review: GatherReview[] = []
   const refused = new Map<AccountKey, ReadonlySet<VideoId>>()
   for (const [acct, bucket] of Object.entries(outer.accounts)) {
     if (!isJsonObject(bucket) || !isAccountKey(acct)) return
+    if (bucket.review !== undefined) {
+      if (!Array.isArray(bucket.review)) return
+      for (const row of bucket.review) {
+        if (!isJsonObject(row) || !isPlaylistId(row.playlist) || (row.video !== null && !isVideoId(row.video)) || !isTabId(row.tabId)) return
+        const source = { acct, playlist: row.playlist, video: row.video, tabId: row.tabId }
+        if (row.attempt === undefined) review.push(source)
+        else {
+          if (row.video === null || !isJsonObject(row.attempt)) return
+          const { id, windowId, at, membership } = row.attempt
+          if (typeof id !== "string" || !id || id.length > 200 || !isNatural(windowId) || !isNatural(at)) return
+          if (membership !== "present" && membership !== "absent" && membership !== "unverified") return
+          review.push({ ...source, attempt: { id, windowId, at, membership } })
+        }
+      }
+    }
     if (bucket.refused !== undefined) {
       if (!Array.isArray(bucket.refused) || !bucket.refused.every(isVideoId)) return
       refused.set(acct, new Set(bucket.refused.filter(isVideoId)))
@@ -349,7 +385,7 @@ function gatherMemory(outer: { global: JsonObject; accounts: JsonObject }): Gath
     }
   }
   last.sort((a, b) => b.record.seq - a.record.seq)
-  return { last, paced, kept, refused }
+  return { last, paced, kept, refused, review }
 }
 function sentJson(record: GatherSent): JsonObject {
   return { id: record.id, seq: record.seq, at: record.at, auto: record.auto, to: record.to, windowId: record.windowId, count: record.count }
@@ -408,12 +444,15 @@ function gatherEnvelope(raw: JsonValue | undefined, memory: GatherMemory): JsonO
   const kept = [...memory.kept].slice(-KEPT_TABS)
   if (kept.length || Object.hasOwn(global, "kept")) global.kept = kept
   const accounts: JsonObject = { ...outer.accounts }
-  const named = new Set([...Object.keys(accounts), ...last.flatMap(record => recordAccount(record) ?? []), ...memory.refused.keys()])
+  const named = new Set([...Object.keys(accounts), ...last.flatMap(record => recordAccount(record) ?? []), ...memory.refused.keys(), ...memory.review.map(row => row.acct)])
   for (const acct of named) {
     const inner = accounts[acct]
     const bucket: JsonObject = isJsonObject(inner) ? { ...inner } : {}
     const rows = last.filter(record => recordAccount(record) === acct).map(gatherRecordJson)
     if (rows.length || Object.hasOwn(bucket, "last")) bucket.last = rows
+    const review = memory.review.filter(row => row.acct === acct).map(({ playlist, video, tabId, attempt }) => ({ playlist, video, tabId, ...(attempt ? { attempt } : {}) }))
+    if (review.length) bucket.review = review
+    else delete bucket.review
     const refused = isAccountKey(acct) ? [...(memory.refused.get(acct) ?? [])] : []
     if (refused.length || Object.hasOwn(bucket, "refused")) bucket.refused = refused
     if (Object.keys(bucket).length || isJsonObject(inner)) accounts[acct] = bucket
@@ -503,6 +542,7 @@ function gatherJson(record: GatherUndo): JsonObject {
     auto: record.auto,
     to: "playlist",
     count: record.added.length,
+    ...(record.recheck ? { recheck: true } : {}),
     acct: record.acct,
     playlist: record.playlist,
     added: record.added.map(({ video, setVideoId }) => ({ video, setVideoId })),
@@ -696,11 +736,14 @@ export function planSessionChange(raw: unknown, change: Omit<SessionChange, "rev
       case "gather-reopen":
       case "gather-sent":
       case "gather-closed":
+      case "gather-attempt":
+      case "gather-review":
       case "gather-kept": {
         const current = parseSessionMemory(next)
         if (!current) throw new TypeError("Planned session record no longer parses")
         const before = current.gather
         let last = [...before.last]
+        let review = before.review
         const paced = new Map(before.paced),
           kept = new Set(before.kept),
           refused = new Map(before.refused)
@@ -708,7 +751,16 @@ export function planSessionChange(raw: unknown, change: Omit<SessionChange, "rev
         const refuse = (acct: AccountKey, videos: readonly VideoId[] | undefined) => {
           if (videos?.length) refused.set(acct, new Set([...(refused.get(acct) ?? []), ...videos]))
         }
-        if (edit.kind === "gather") {
+        if (edit.kind === "gather-attempt") {
+          paced.set(edit.windowId, change.now)
+          refuse(edit.acct, edit.refused)
+        } else if (edit.kind === "gather-review") {
+          const tabs = new Map(edit.replace.map(row => [row.tabId, row.video]))
+          review = [
+            ...review.filter(row => row.acct !== edit.acct || row.playlist !== edit.playlist || !tabs.has(row.tabId) || (row.video !== null && tabs.get(row.tabId) !== row.video)),
+            ...edit.pending.map(({ tabId, video, attempt }) => ({ acct: edit.acct, playlist: edit.playlist, tabId, video, ...(attempt ? { attempt } : {}) }))
+          ]
+        } else if (edit.kind === "gather") {
           last.unshift({ to: "playlist", kind: "undo", record: { ...edit.record, seq } })
           if (edit.record.windowId !== undefined) paced.set(edit.record.windowId, edit.record.at)
           refuse(edit.record.acct, edit.refused)
@@ -729,7 +781,7 @@ export function planSessionChange(raw: unknown, change: Omit<SessionChange, "rev
           const [first, ...rest] = edit.added
           last =
             first && found.kind === "undo"
-              ? last.map((record, at) => (at === index ? { ...found, record: { ...found.record, added: [first, ...rest] } } : record))
+              ? last.map((record, at) => (at === index ? { ...found, record: { ...found.record, recheck: true, added: [first, ...rest] } } : record))
               : last.filter((_, at) => at !== index)
         } else if (edit.kind === "gather-closed") {
           const index = last.findIndex(record => record.kind !== "sent" && record.record.id === edit.id && record.record.acct === edit.acct)
@@ -749,7 +801,7 @@ export function planSessionChange(raw: unknown, change: Omit<SessionChange, "rev
             kept.add(tabId)
           }
         }
-        const written = gatherEnvelope(next.gather, { last: last.slice(0, GATHERS), paced, kept, refused })
+        const written = gatherEnvelope(next.gather, { last: last.slice(0, GATHERS), paced, kept, refused, review })
         if (!written) throw new TypeError("Parsed session envelope changed")
         set("gather", written)
         if (edit.kind === "gather" && edit.recent) {

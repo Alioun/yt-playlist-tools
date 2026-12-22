@@ -56,6 +56,7 @@ const gapWords = {
   measure: "can't follow a video's progress",
   player: "can't gather into YouTube's player",
   queue: "can't gather into YouTube's queue",
+  undo: "can't undo a playlist gather",
   playlist: "can't gather into a playlist"
 } as const satisfies Record<Exclude<HealthGap, "membership">, string>
 const gapText = (gap: HealthGap, site: Site) => (gap === "membership" ? `can't show where a ${site === "music" ? "song" : "video"} is already saved` : gapWords[gap])

@@ -59,10 +59,25 @@ function playlistText(result: Extract<GatherResult, { kind: "playlist" }>, conte
           ? i18n.message(one ? "gather_savedClosed_one" : "gather_savedClosed_other", { count, playlist })
           : i18n.message(one ? "gather_saved_one" : "gather_saved_other", { count, playlist })
   const already = result.already > 0 ? i18n.message(i18n.plural(result.already) === "one" ? "gather_alreadyIn_one" : "gather_alreadyIn_other", { count: n(i18n, result.already) }) : null
-  const failure = unsaved(i18n, result.failed)
-  const text = [first, already, failure].filter((part): part is string => part !== null).join(" ")
-  const action: GatherLineAction | null = failure && result.retry && surface === "row" ? { kind: "retry", id: result.id } : result.undo ? { kind: "undo", id: result.undo } : null
-  return line(text, failure ? "failure" : "confirmation", action)
+  const review = result.failed.filter(row => row.membership)
+  const failure = unsaved(
+    i18n,
+    result.failed.filter(row => !row.membership)
+  )
+  const parts = [review.length && !result.saved ? null : first, already, failure]
+  if (review.length) {
+    parts.push(i18n.message("gather_review", { playlist }))
+    for (const membership of ["present", "absent", "unverified"] as const) {
+      const videos = review
+        .filter(row => row.membership === membership)
+        .map(row => row.video)
+        .join(", ")
+      if (videos) parts.push(i18n.message(`gather_${membership}`, { videos }))
+    }
+  }
+  const text = parts.filter((part): part is string => part !== null).join(" ")
+  const action: GatherLineAction | null = result.failed.length && result.retry && surface === "row" ? { kind: "retry", id: result.id } : result.undo ? { kind: "undo", id: result.undo } : null
+  return line(text, result.failed.length ? "failure" : "confirmation", action)
 }
 
 /** A gather's result in YT-GT-32 and YT-GT-33's words. Null for answers the row doesn't put in words: off, busy and stopped. */
@@ -74,9 +89,11 @@ export function resultLine(result: GatherResult, context: CopyContext, surface: 
         ? line(i18n.message(i18n.plural(result.count) === "one" ? "gather_player_one" : "gather_player_other", { count: n(i18n, result.count) }), "confirmation")
         : line(i18n.message("gather_playerUnconfirmed"), "failure")
     case "queue": {
-      if (result.outcome === "not-loaded") return line(i18n.message("gather_queueTabTimeout"), "failure")
-      if (result.outcome === "not-confirmed") return line(i18n.message("gather_queueUnconfirmed", { count: n(i18n, result.count) }), "failure")
-      if (result.left > 0) return line(i18n.message(i18n.plural(result.left) === "one" ? "gather_queueOverflow_one" : "gather_queueOverflow_other", { count: n(i18n, result.left) }), "confirmation")
+      const prefix = result.why === "player-takes-50" ? i18n.message("gather_switched") + " " : ""
+      if (result.outcome === "not-loaded") return line(prefix + i18n.message("gather_queueTabTimeout"), "failure")
+      if (result.outcome === "not-confirmed") return line(prefix + i18n.message("gather_queueUnconfirmed", { count: n(i18n, result.count) }), "failure")
+      if (result.left > 0)
+        return line(prefix + i18n.message(i18n.plural(result.left) === "one" ? "gather_queueOverflow_one" : "gather_queueOverflow_other", { count: n(i18n, result.left) }), "confirmation")
       if (result.why === "player-takes-50") return line(i18n.message("gather_playerOverflow", { count: n(i18n, result.count) }), "confirmation")
       return line(i18n.message(i18n.plural(result.count) === "one" ? "gather_queue_one" : "gather_queue_other", { count: n(i18n, result.count) }), "confirmation")
     }

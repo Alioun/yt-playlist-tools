@@ -206,7 +206,7 @@ test("Music membership health follows observation time when reports arrive out o
   }
 })
 
-test("Gather failures name destinations and only a failed player stops Gather", async () => {
+test("Gather stops only after all three destinations fail", async () => {
   const { h, c } = seeded()
   try {
     h.changeHealth(c, facts => ({ ...facts, gather: { player: "usable", queue: "unavailable", playlist: "usable" } }))
@@ -216,13 +216,15 @@ test("Gather failures name destinations and only a failed player stops Gather", 
     await h.monitor.signal(c, signal, { kind: "gather", destination: "player" })
     expect(await state(h, c, [pageFeature("gather")])).toBe("partly-working")
     await h.monitor.signal(c, signal, { kind: "gather", destination: "player" })
-    expect((await statuses(h, c, [pageFeature("gather")]))[0]).toMatchObject({ state: "not-working", destinations: ["player", "queue"] })
+    expect((await statuses(h, c, [pageFeature("gather")]))[0]).toMatchObject({ state: "partly-working", destinations: ["player", "queue"] })
+    h.changeHealth(c, facts => ({ ...facts, gather: { ...facts.gather, playlist: "unavailable" } }))
+    expect(await state(h, c, [pageFeature("gather")])).toBe("not-working")
   } finally {
     await h.dispose()
   }
 })
 
-test("YouTube's player failing in one tab stops Gather in the account's other tabs too, and a gather the player confirms restarts it", async () => {
+test("a shared player warning leaves other destinations working until a new list clears it", async () => {
   const { h, c } = seeded(context("www", false, 1))
   const other = context("www", false, 2)
   try {
@@ -230,7 +232,7 @@ test("YouTube's player failing in one tab stops Gather in the account's other ta
     for (const tab of [c, other]) h.changeHealth(tab, facts => ({ ...facts, gather: { ...facts.gather, player: "no-effect" } }))
     const signal = signalValue("no-effect", { feature: "gather", job: null, route: null })
     for (let n = 0; n < 2; n++) await h.monitor.signal(c, signal, { kind: "gather", destination: "player" })
-    expect((await statuses(h, other, [pageFeature("gather")]))[0]).toMatchObject({ state: "not-working", destinations: ["player"] })
+    expect((await statuses(h, other, [pageFeature("gather")]))[0]).toMatchObject({ state: "partly-working", destinations: ["player"] })
     h.changeHealth(other, facts => ({ ...facts, gather: { ...facts.gather, player: "usable" } }))
     expect(await state(h, other, [pageFeature("gather")])).toBe("working")
   } finally {
@@ -642,6 +644,9 @@ test("Gather names playlist exhaustion without stopping its working player", asy
   if (gather.id !== "gather") throw Error("Expected Gather options")
   const enabled = [{ ...gather, options: { ...gather.options, to: "playlist" as const } }]
   try {
+    h.routes(c, "removeBatch", "rejected")
+    expect((await statuses(h, c, enabled))[0]).toMatchObject({ state: "partly-working", jobs: ["removeBatch"], destinations: [] })
+    h.routes(c, "removeBatch", "usable")
     h.routes(c, "addBatch", "rejected")
     expect((await statuses(h, c, enabled))[0]).toMatchObject({ state: "partly-working", jobs: ["addBatch"], destinations: ["playlist"] })
     h.routes(c, "addBatch", "usable")

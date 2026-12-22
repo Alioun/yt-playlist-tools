@@ -24,6 +24,7 @@ const partlyLines = {
   measure: "health_partly_measure",
   player: "health_partly_player",
   queue: "health_partly_queue",
+  undo: "health_partly_undo",
   playlist: "health_partly_playlist"
 } as const satisfies Record<Exclude<HealthGap, "membership">, SimpleMessageKey>
 /** A feature's health line on one site (UI-SET-09), for its settings card, its popup row and its Diagnostics row. */
