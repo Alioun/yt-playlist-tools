@@ -20,6 +20,7 @@ import cardMenuEntry from "../../entrypoints/feature-card-menu"
 import queueButtonEntry from "../../entrypoints/feature-queue-button"
 import autoAddEntry from "../../entrypoints/feature-auto-add"
 import { pageGlobal } from "../global"
+import * as kitLibrary from "../kit"
 import { startKit } from "../kit/start"
 import { createOverlayKit } from "../kit/overlay"
 import { emptyTabView } from "../../background/tabs/teardown"
@@ -123,7 +124,7 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
 test("the assembled core runs the real queue-button and card-menu files once the tab view switches them on", async () => {
   const tab = await startTab(withCardMenu(queueView()))
   expect(tab.core.link.state.kind).toBe("ready")
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   queueButtonEntry.main()
   cardMenuEntry.main()
   await settle()
@@ -152,7 +153,7 @@ test("the assembled core runs the real queue-button and card-menu files once the
 test("the view the background sends at withdrawal or Clear all removes every feature the tab drew", async () => {
   const view = withCardMenu(queueView())
   const tab = await startTab(view)
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   queueButtonEntry.main()
   cardMenuEntry.main()
   await settle()
@@ -560,7 +561,7 @@ test("the Monitor's notice reaches a tab that was hidden and shown again before 
 test("a broken queue button tells the background at the first hover and draws nothing (YT-Q-10)", async () => {
   const heard: string[] = []
   const tab = await startTab({ ...queueView({ state: "not-working" }), notices: [] }, { heard, claim: () => null })
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   queueButtonEntry.main()
   await settle()
   const first = card()
@@ -573,21 +574,21 @@ test("a broken queue button tells the background at the first hover and draws no
 
 test("a core that replaces a retired one gets a kit of its own", async () => {
   const first = await startTab(queueView())
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   expect(pageGlobal().kit?.core).toBe(first.core)
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   const kit = pageGlobal().kit
   expect(kit?.core).toBe(first.core)
   first.core.dispose()
   const second = await startTab(queueView())
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   expect(pageGlobal().kit).not.toBe(kit)
   expect(pageGlobal().kit?.core).toBe(second.core)
 })
 
 test("the assembled core keeps ten focus and visibility returns local", async () => {
   const tab = await startTab(queueView())
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   queueButtonEntry.main()
   await settle()
   const before = tab.sent()

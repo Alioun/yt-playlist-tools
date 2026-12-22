@@ -7,7 +7,6 @@ import { PickerModel, type Picked, type UntickOutcome } from "../../shared/picke
 import type { ToastPlan } from "../../shared/rules/outcomes"
 import type { AnySiteCore, SiteCore } from "../core/core"
 import type { Kit } from "../kit/install"
-import { explicitContent } from "../explicit"
 import { applyPlacement, placePicker, type PlacementAnchor } from "./placement"
 import { pagePickerSource } from "./source"
 import { createWatchMenu } from "./watch-menu"
@@ -52,7 +51,7 @@ export function createPopovers(options: {
     if (!view.signedIn) {
       const session = kit.feedback.use(core.root)
       if (session) {
-        const message = explicitContent({ session, actions: core.actions, i18n: core.i18n, location: window.location }, { kind: "signed-out" }, {}, {})
+        const message = kit.lib.explicitContent({ session, actions: core.actions, i18n: core.i18n, location: window.location }, { kind: "signed-out" }, {}, {})
         if (message) session.toaster.show(message)
       }
       return

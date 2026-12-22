@@ -2,7 +2,6 @@ import type { PlaylistId, VideoId } from "../../shared/model"
 import type { ThisVideo, VideoChannel } from "../../shared/contracts/this-video"
 import type { TabFilter } from "../../shared/contracts/tab-view"
 import type { SiteCore } from "../core/core"
-import { explicitContent } from "../explicit"
 import type { Kit } from "../kit/install"
 import { applyPlacement, placePicker } from "./placement"
 import type { OpenPicker } from "./types"
@@ -209,7 +208,7 @@ export function createWatchMenu(options: {
         : i18n.message("quickSave_failed")
       const session = kit.feedback.use(core.root)
       if (saved || !session) return
-      const failure = explicitContent({ session, actions: core.actions, i18n, location: window.location }, answer, request.title ? { video: request.title } : {}, { choose: () => picker(true) })
+      const failure = kit.lib.explicitContent({ session, actions: core.actions, i18n, location: window.location }, answer, request.title ? { video: request.title } : {}, { choose: () => picker(true) })
       if (failure && failure.tone === "failure") session.toaster.show(failure)
     })
     row(request.pickerKey ? i18n.message("quickSave_moreKey", { key: request.pickerKey }) : i18n.message("quickSave_more"), () => picker(false))
