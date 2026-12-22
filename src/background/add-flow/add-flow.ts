@@ -16,7 +16,7 @@ import {
   type Skip
 } from "../store/session-memory"
 import { isTabPing, type TabPing } from "../../shared/contracts/tabs"
-import { createRequests, hold, holds, lacks, type Entry } from "./requests"
+import { createRequests, hold, holds, lacks, type Entry, type Read } from "./requests"
 import { createSessionFacts, type MemoryFailure, type MemoryReport, type PrivateSkipChange, type Scope } from "./session-facts"
 import type { TabAddRequest, TabRemoveRequest, UndoHandle } from "../../shared/contracts/tab-actions"
 import type { PopupAddRequest, PopupRemoveRequest } from "../../shared/contracts/ui-add"
@@ -73,6 +73,7 @@ export type View = {
 // `now` is wall time, because persisted deadlines must compare across workers. `generation` names this engine so no handle outlives it by accident.
 export type Ports = {
   execution(origin: Origin, site: Site, gatherAccount?: AccountKey): Promise<Execution | null>
+  musicChecks?(origin: Extract<Origin, { kind: "tab" }>, acct: AccountKey, video: VideoId, playlist: PlaylistId): Promise<Read>
   owner: Owner
   session: SessionPort
   now(): number
@@ -316,7 +317,12 @@ export function createAddFlow(ports: Ports): AddFlow {
       return false
     })
     if (!pendingTargets.length) return written
-    const membership = await read(exec, acct, scope, request.video)
+    const picker = "playlist" in request
+    if (picker) await ripen(created[request.playlist])
+    const { musicChecks } = ports
+    const fallback =
+      picker && request.site === "music" && origin.kind === "tab" && musicChecks ? { playlist: request.playlist, check: () => musicChecks(origin, acct, request.video, request.playlist) } : undefined
+    const membership = await read(exec, acct, scope, request.video, fallback)
     if (membership.kind === "failed") {
       for (const playlist of pendingTargets) written.outcomes[playlist] = { kind: "failed", failure: membership.failure }
       return written
@@ -330,7 +336,11 @@ export function createAddFlow(ports: Ports): AddFlow {
         written.outcomes[playlist] = { kind: "already-in" }
         continue
       }
-      await ripen(created[playlist])
+      if (picker && !lacks(membership, playlist)) {
+        written.outcomes[playlist] = { kind: "failed", failure: "not-sent" }
+        continue
+      }
+      if (!picker) await ripen(created[playlist])
       const stop = blocked(exec, acct, scope)
       if (stop) {
         written.outcomes[playlist] = { kind: "failed", failure: stop }
@@ -577,7 +587,8 @@ export function createAddFlow(ports: Ports): AddFlow {
         )
         active()
         const listed = scope === "normal" && view.recentAdds
-        const undo = keep({ kind: "add", acct, site: request.site, auto: request.via === "auto-add", entries: written.entries, listed }, scope, exec.lane, revisionOf(exec))
+        const entries = feature.kind === "picker" ? written.entries.filter(entry => entry.identity.setVideoId !== undefined) : written.entries
+        const undo = keep({ kind: "add", acct, site: request.site, auto: request.via === "auto-add", entries, listed }, scope, exec.lane, revisionOf(exec))
         if (listed) listRecent(view, scope, acct, request, written.outcomes, undo, revisionOf(exec))
         if (request.via === "auto-add") {
           const outcomes: Record<PlaylistId, Outcome> = { ...early, ...written.outcomes }
@@ -627,8 +638,10 @@ export function createAddFlow(ports: Ports): AddFlow {
         return hold(tuples, [key], async (): Promise<RemoveReport> => {
           const found = request.tick?.kind === "add" ? undos.get(request.tick.id) : undefined
           const undo = found?.scope === scope ? found : undefined
+          if (request.tick && !undo) return { kind: "failed", failure: "not-sent" }
           if (undo && undo.acct !== acct) return { kind: "failed", failure: "account-changed" }
           const entry = undo?.acct === acct ? undo.entries.find(({ playlist, video }) => playlist === request.playlist && video === request.video) : undefined
+          if (request.tick && !entry) return { kind: "failed", failure: "not-sent" }
           const stop = blocked(exec, acct, scope)
           if (stop) return { kind: "failed", failure: stop }
           const membership = await read(exec, acct, scope, request.video)

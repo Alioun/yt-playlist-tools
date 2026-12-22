@@ -19,6 +19,13 @@ const labels = {
   remove: "picker_remove",
   busy: "picker_busy",
   alreadyIn: "picker_alreadyIn",
+  duplicateRisk: "picker_duplicateRisk",
+  noYouTubeCheck: "picker_noYouTubeCheck",
+  checkChoice: "picker_checkChoice",
+  finishChoice: "picker_finishChoice",
+  missingShortcut: "picker_missingShortcut",
+  rejectedChoice: "picker_rejectedChoice",
+  privateChoice: "picker_privateChoice",
   couldNotSave: "picker_couldNotSave",
   couldNotRemove: "picker_couldNotRemove",
   removed: "picker_removed",
@@ -160,7 +167,15 @@ export function createPickerText(i18n: I18n) {
       return i18n.message("picker_savedList", { time: relativeTime(i18n, at, now) })
     },
     duplicate: (playlist: string) => i18n.message("picker_duplicate", { playlist }),
+    useInstead: (playlist: string) => i18n.message("picker_useInstead", { playlist }),
+    currentChoice(name: string | undefined, playlist: string | null | undefined) {
+      const shortcut = name || i18n.message("picker_shortcutName")
+      if (playlist === undefined) return name === undefined ? i18n.message("picker_checkQuick") : i18n.message("picker_checkShortcut", { shortcut })
+      if (playlist === null) return name === undefined ? i18n.message("picker_noQuick") : i18n.message("picker_noShortcut", { shortcut })
+      return name === undefined ? i18n.message("picker_currentQuick", { playlist }) : i18n.message("picker_currentShortcut", { shortcut, playlist })
+    },
     pickSaved(save: Saved, site: Site, playlist: string): string {
+      if (save === "present") return i18n.message("picker_inPlaylist", { playlist })
       if (save === "already-in") return i18n.message(site === "music" ? "feedback_music_manual_untitled_already_in" : "feedback_www_manual_untitled_already_in", { targets: playlist })
       return i18n.message(site === "music" ? "feedback_music_manual_untitled_saved" : "feedback_www_manual_untitled_saved", { targets: playlist })
     },

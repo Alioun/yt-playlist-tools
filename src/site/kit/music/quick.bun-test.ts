@@ -138,6 +138,14 @@ test("Save adds the song as a YouTube Music quick-save, logs the outcome, and an
   expect(w.toast()?.content).toMatchObject({ text: "Saved “Get Lucky” to Favourites", action: { label: "Undo" } })
 })
 
+test("an unreadable Music destination opens a one-off picker for Save and a shortcut", async () => {
+  const w = world({ add: async () => ({ kind: "choose", once: true }) })
+  await w.quick.act("save", target(), key)
+  await w.quick.pressShortcut(shortcutEntry, shortcutKey)
+  await settle()
+  expect(w.opened.map(request => request.mode)).toEqual([{ kind: "save" }, { kind: "save" }])
+})
+
 test("with no quick-save playlist, Save opens the picker in choose mode, but a key from any tab only says to choose one in the popup", async () => {
   const base = wireView("music")
   const none = { ...base, setup: base.signedIn && base.setup.kind === "live" ? { kind: "live", setup: { ...base.setup.setup, musicSave: null } } : base.setup } as TabView

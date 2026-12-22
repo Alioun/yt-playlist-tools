@@ -191,6 +191,12 @@ test("Quick-save playlist from the menu saves the link's video, and with no quic
   const choosing = world({ answer: { kind: "choose" } })
   await choosing.anyTab.clicked({ menuItemId: menuIds.quickSave, linkUrl: "https://www.youtube.com/shorts/bbbbbbbbbbb" }, page)
   expect(choosing.asks).toEqual([{ tabId: 7, kind: "bg.picker", payload: { video: "bbbbbbbbbbb", title: null, choose: true, opener: "browser-menu" } }])
+  const once = world({ answer: { kind: "choose", once: true } })
+  await once.anyTab.clicked({ menuItemId: menuIds.quickSave, linkUrl: "https://www.youtube.com/shorts/bbbbbbbbbbb" }, page)
+  expect(once.asks).toMatchObject([
+    { tabId: 7, kind: "bg.toast", payload: { answer: { kind: "choose", once: true } } },
+    { tabId: 7, kind: "bg.picker", payload: { video: "bbbbbbbbbbb", choose: false, opener: "browser-menu" } }
+  ])
   const picking = world()
   await picking.anyTab.clicked({ menuItemId: menuIds.choose, pageUrl: "https://www.youtube.com/watch?v=aaaaaaaaaaa" }, page)
   expect(picking.adds).toEqual([])

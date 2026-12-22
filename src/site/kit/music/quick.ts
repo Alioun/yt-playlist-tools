@@ -309,9 +309,9 @@ export function createMusicQuick(deps: MusicQuickDeps) {
     return { kind: "idle", text: null }
   }
 
-  function outcomeOf(answer: TabAddReport | Unanswered, playlist: PlaylistId | null): QuickAnswer["kind"] {
+  function outcomeOf(answer: TabAddReport | Unanswered): QuickAnswer["kind"] {
     if (answer.kind === "choose") return "idle"
-    const outcome = answer.kind === "report" && playlist ? answer.outcomes[playlist] : undefined
+    const outcome = answer.kind === "report" ? Object.values(answer.outcomes)[0] : undefined
     return outcome?.kind === "added" ? "done" : outcome?.kind === "already-in" ? "already" : "failed"
   }
   async function save(subject: QuickTarget, input: QuickInput): Promise<QuickAnswer> {
@@ -326,11 +326,11 @@ export function createMusicQuick(deps: MusicQuickDeps) {
     const answer = await explicitAdd({ session: feedback, actions, i18n, location: deps.location }, {
       feedback: input.feedback, keyWithoutButton: input.by === "key" && !input.button, pending: playlist ? [playlist] : [],
       titles: subject.title ? { video: subject.title } : {},
-      handlers: { choose: () => { void openPicker(subject, input, "choose") } }
+      handlers: { choose: () => { void openPicker(subject, input, "choose") }, once: () => { void openPicker(subject, input, "save") } }
     }, () => actions.add({ site: "music", video, via: "quick-save", opener: input.opener }))
     // Every save logs its outcome in the tab, whatever Show feedback says (YM-FB-12).
     log(`save ${video} ${answer.kind === "report" && playlist ? answer.outcomes[playlist]?.kind ?? answer.kind : answer.kind}`)
-    return { kind: outcomeOf(answer, playlist), text: saveText(answer, subject.title) }
+    return { kind: outcomeOf(answer), text: saveText(answer, subject.title) }
   }
   function saveText(answer: TabAddReport | Unanswered, title: string): string | null {
     switch (answer.kind) {
@@ -347,14 +347,14 @@ export function createMusicQuick(deps: MusicQuickDeps) {
     const video = subject.videoId
     if (!feedback || !view || video === null) return { kind: "idle", text: null }
     const setup = view.setup?.kind === "live" ? view.setup.setup : null
-    const playlist = (entry.watchLaterOnEveryAccount ? "WL" : setup?.targets[entry.id] ?? null) as PlaylistId | null
+    const playlist = (setup?.targets[entry.id] ?? (entry.watchLaterOnEveryAccount ? "WL" : null)) as PlaylistId | null
     const answer = await explicitAdd({ session: feedback, actions, i18n, location: deps.location }, {
       feedback: input.feedback, keyWithoutButton: true, pending: playlist ? [playlist] : [],
       titles: { ...(subject.title ? { video: subject.title } : {}), ...(entry.label ? { shortcut: entry.label } : {}), ...(setup?.label?.name ? { account: setup.label.name } : {}) },
-      handlers: { choose: () => { void openPicker(subject, input, "choose", entry.id) } }
+      handlers: { choose: () => { void openPicker(subject, input, "choose", entry.id) }, once: () => { void openPicker(subject, input, "save") } }
     }, () => actions.add({ site: "music", video, via: "shortcut", shortcut: entry.id }))
     log(`save ${video} ${answer.kind === "report" && playlist ? answer.outcomes[playlist]?.kind ?? answer.kind : answer.kind}`)
-    return { kind: outcomeOf(answer, playlist), text: saveText(answer, subject.title) }
+    return { kind: outcomeOf(answer), text: saveText(answer, subject.title) }
   }
 
   /** Runs one action on a known target, after the signed-in and casting checks it needs (YM-ACC-5, YM-CAST-2). */

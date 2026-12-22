@@ -238,6 +238,22 @@ describe("membership and the account guard", () => {
     expect(outcomes(await h.flow.add(key, tab1))).toEqual({ [music]: { kind: "added" } })
   })
 
+  for (const via of ["picker", "choose-shortcut", "choose-quick-save"] as const) {
+    test(`${via} requires a fresh negative membership result for this playlist`, async () => {
+      const h = ready()
+      h.script.membership.push(
+        () => fact<"membership">("unreadable"),
+        () => ok<"membership">([{ id: learning, title: "Lessons", contains: false }]),
+        () => ok<"membership">([{ id: music, title: "Music", contains: null }])
+      )
+      for (let i = 0; i < 3; i++) {
+        expect(await h.flow.add({ ...pick(), via }, tab1)).toMatchObject({ outcomes: { [music]: { kind: "failed" } }, undo: null })
+      }
+      expect(h.count("add")).toBe(0)
+      expect(outcomes(await h.flow.add({ ...pick(), via }, tab1))).toEqual({ [music]: { kind: "added" } })
+    })
+  }
+
   test("a playlist absent from the membership list is still tried", async () => {
     const h = ready()
     h.script.membership.push(() => ok<"membership">([]))
@@ -283,6 +299,14 @@ describe("adds", () => {
     h.script.add.push(() => fact<"add">("duplicate"))
     expect(outcomes(await h.flow.add(key, tab1))).toEqual({ [music]: { kind: "already-in" } })
   })
+
+  for (const site of ["www", "music"] as const) {
+    test(`${site}: the site's duplicate status settles an existing item without Undo`, async () => {
+      const h = ready()
+      h.script[site === "www" ? "add" : "save"].push(() => ({ kind: "result", result: { ok: false, reason: "failed", status: "STATUS_VIDEO_ALREADY_IN_PLAYLIST" } }))
+      expect(await h.flow.add({ ...pick(), site }, tab1)).toMatchObject({ outcomes: { [music]: { kind: "already-in" } }, undo: null })
+    })
+  }
 
   test("YouTube Music saves and undoes through save and unsave", async () => {
     const h = ready()
@@ -770,7 +794,7 @@ describe("settled untick and restoration", () => {
 
 describe("confirmed missing identity and partial progress", () => {
   for (const site of ["www", "music"] as const) {
-    test(`${site}: a confirmed add without an entry ID gets guarded video fallback`, async () => {
+    test(`${site}: a confirmed picker add without an entry ID has no Undo`, async () => {
       const h = ready()
       const operation = site === "www" ? "add" : "save"
       const missing = () => {
@@ -781,11 +805,9 @@ describe("confirmed missing identity and partial progress", () => {
       else h.script.save.push(missing)
       const report = await h.flow.add({ ...pick(), site }, tab1)
       expect(outcomes(report)).toEqual({ [music]: { kind: "added" } })
-      if (report.kind !== "report" || !report.undo) throw new Error("expected guarded Undo")
-      expect(await h.flow.undo(report.undo, tab1)).toEqual({ kind: "undone" })
-      expect(h.calls.at(-2)).toMatchObject({ acct: a, job: { kind: "membership", videoId: video } })
-      expect(h.calls.at(-1)).toMatchObject({ acct: a, job: { kind: site === "www" ? "remove" : "unsave", playlistId: music, videoId: video } })
-      expect(h.calls.at(-1)?.job).not.toHaveProperty("setVideoId")
+      expect(report).toMatchObject({ undo: null })
+      expect(h.count("remove") + h.count("unsave")).toBe(0)
+      expect(h.has(a, music, video)).toBe(true)
     })
   }
 
@@ -798,9 +820,9 @@ describe("confirmed missing identity and partial progress", () => {
         return ok<"add">({ setVideoId: null })
       }
     )
-    expect(await h.flow.add(pick(), tab1)).toMatchObject({ outcomes: { [music]: { kind: "failed", failure: "unconfirmed" } }, undo: null })
+    expect(await h.flow.add(quick, tab1)).toMatchObject({ outcomes: { [music]: { kind: "failed", failure: "unconfirmed" } }, undo: null })
     h.script.membership.push(() => fact<"membership">("unreadable"))
-    const confirmed = await h.flow.add(pick(), tab1)
+    const confirmed = await h.flow.add(quick, tab1)
     expect(confirmed).toMatchObject({ outcomes: { [music]: { kind: "added" } }, undo: { kind: "add" } })
     expect(h.count("remove")).toBe(0)
     if (confirmed.kind !== "report" || !confirmed.undo) throw new Error("expected positive confirmation")
@@ -815,7 +837,7 @@ describe("confirmed missing identity and partial progress", () => {
       h.put(a, music, video)
       return ok<"add">({ setVideoId: null })
     })
-    const added = await h.flow.add(pick(), tab1)
+    const added = await h.flow.add(quick, tab1)
     if (added.kind !== "report" || !added.undo) throw new Error("expected fallback Undo")
     h.script.membership.push(() => no<"membership">("accountChanged"))
     expect(await h.flow.undo(added.undo, tab1)).toEqual(undoFailed(0, 1, "account-changed"))

@@ -28,7 +28,8 @@ export type UiAddPayload = { readonly windowId?: number; readonly tabId: number;
 export type UiAddAnswer =
   | { readonly kind: "added"; readonly text: string; readonly undo?: UndoHandle }
   | { readonly kind: "already-in" | "failed"; readonly text: string }
-  | { readonly kind: "choose" | "signed-out" | "no-tab" | "account-changed" | "unavailable" }
+  | { readonly kind: "choose"; readonly once?: true }
+  | { readonly kind: "signed-out" | "no-tab" | "account-changed" | "unavailable" }
 /** Undo of Playing now's save, in the same tab as the same account (YM-POP-3). */
 export type UiAddUndoPayload = { readonly windowId?: number; readonly tabId: number; readonly acct: AccountKey; readonly handle: UndoHandle; readonly site?: Site }
 export type UiAddUndoAnswer = { readonly kind: "undone" | "expired" | "no-tab" | "account-changed" | "unavailable" } | { readonly kind: "failed"; readonly text: string }
@@ -65,7 +66,8 @@ export const uiAddContract: RpcContract<UiAddMessages> = {
     result: (value): value is UiAddAnswer =>
       objectShape(value, { kind: oneOf("added"), text: text => typeof text === "string" && text.length <= 2000 }, { undo: isUndoHandle }) ||
       objectShape(value, { kind: oneOf("already-in", "failed"), text: text => typeof text === "string" && text.length <= 2000 }) ||
-      objectShape(value, { kind: oneOf("choose", "signed-out", "no-tab", "account-changed", "unavailable") }),
+      objectShape(value, { kind: is("choose") }, { once: once => once === true }) ||
+      objectShape(value, { kind: oneOf("signed-out", "no-tab", "account-changed", "unavailable") }),
     // A save waits for the tab's membership read and the write, and for a playlist made under 30 s ago to be 30 s old (YM-SAVE-13).
     timeoutMs: 60_000
   },

@@ -23,6 +23,7 @@ export type ExplicitContext = {
 export type ExplicitHandlers = {
   /** Opens the picker in choose mode, for a toast's **Choose** (YT-PK-09). */
   readonly choose?: () => void
+  readonly once?: () => void
   readonly retry?: () => void
 }
 
@@ -65,7 +66,13 @@ export function explicitContent(context: ExplicitContext, answer: TabAddReport |
       return session.format(answer.toast, named(titles, answer.titles, i18n), actionFor(context, answer.toast.action, answer.undo, handlers))
     }
     case "signed-out": return session.format(signedOutPlan, titles, actionFor(context, { kind: "sign-in" }, null, handlers))
-    case "choose": handlers.choose?.(); return null
+    case "choose":
+      if (answer.once) {
+        handlers.once?.()
+        return { text: i18n.message("picker_oneOff"), tone: "failure", auto: false, action: null }
+      }
+      handlers.choose?.()
+      return null
     case "stopped":
     case "no-tab":
     case "unanswered": return { text: i18n.message("site_addUnanswered"), tone: "failure", auto: false, action: null }

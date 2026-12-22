@@ -2,13 +2,14 @@
   import { display } from "../../shared/keys"
   import type { Platform } from "../../shared/keys"
   import type { PickerModel, PickerRow } from "../../shared/picker/model.svelte"
+  import type { ChoiceAction } from "../../shared/picker/source"
   import type { PickerText } from "./text"
   import Glyph from "../components/Glyph.svelte"
   import { checkGlyph, loaderGlyph } from "../components/glyphs"
   import PickerIcon from "./PickerIcon.svelte"
 
   let {
-    picker, row, check, text, platform, everyAccount, result, onactivate, onpin, onremove, onundo
+    picker, row, check, text, platform, everyAccount, result, onactivate, onrefresh, onpin, onremove, onundo
   }: {
     picker: PickerModel
     row: PickerRow
@@ -17,7 +18,8 @@
     platform: Platform["os"]
     everyAccount: boolean
     result: string | null
-    onactivate: () => void
+    onactivate: (action?: ChoiceAction | "retry") => void
+    onrefresh: () => void
     onpin: () => void
     onremove: () => void
     onundo: () => void
@@ -26,15 +28,36 @@
   const uid = $props.id()
   const title = $derived(text.rowTitle(row, everyAccount))
   const key = $derived(row.key === null ? null : display(row.key, platform))
-  const saved = $derived(!row.busy && !result && row.status.kind === "unchosen" ? text.pickSaved(row.status.save, picker.site, title) : null)
-  const retry = $derived(row.status.kind === "unchosen" && !row.busy && !picker.closed)
+  const saved = $derived.by(() => {
+    if (row.status.kind === "unchosen") return text.pickSaved(row.status.save, picker.site, title)
+    if (row.busy && picker.mode === "choose" && (row.status.kind === "added" || row.status.kind === "already-in")) {
+      return text.pickSaved(row.status.kind, picker.site, title)
+    }
+    return null
+  })
+  const recovery = $derived(row.status.kind === "unchosen" ? row.status.recovery : undefined)
+  const retry = $derived((row.status.kind === "unchosen" || row.status.kind === "save-failed" || row.status.kind === "unchecked") && !row.busy && !picker.closed)
   const marked = $derived(row.mark !== null && picker.mode !== "save")
   const describedby = $derived([`${uid}-details`, `${uid}-status`, check === "unknown" ? `${uid}-unknown` : null, marked ? `${uid}-mark` : null].filter(Boolean).join(" "))
   const status = $derived.by(() => {
     if (row.busy) return text.label("busy")
     if (result) return result
     switch (row.status.kind) {
-      case "unchosen": return row.status.undo === "failed" ? text.label("undoFailed") : text.refusal[row.status.reason]
+      case "unchosen": {
+        if (row.status.undo === "failed") return text.label("undoFailed")
+        if (!recovery) return text.refusal[row.status.reason]
+        if (recovery.kind === "finish") return ""
+        if (recovery.kind === "deleted") return text.label("missingShortcut")
+        if (recovery.kind === "unreadable") return text.currentChoice(picker.shortcutName, undefined)
+        const current = recovery.current ? picker.playlistTitle(recovery.current) ?? text.label("titleUnavailable") : null
+        const destination = text.currentChoice(picker.shortcutName, current)
+        if (recovery.kind === "conflict") return destination
+        const reason = row.status.reason === "invalid" ? text.label("rejectedChoice") : text.refusal[row.status.reason]
+        return `${reason} ${destination}`
+      }
+      case "added": return text.pickSaved("added", picker.site, title)
+      case "present": return text.pickSaved("present", picker.site, title)
+      case "unchecked": return text.label(picker.needsYouTube ? "noYouTubeCheck" : "duplicateRisk")
       case "already-in": return text.label("alreadyIn")
       case "save-failed": return text.label("couldNotSave")
       case "remove-failed": return text.label("couldNotRemove")
@@ -60,7 +83,7 @@
   <button
     type="button"
     role="checkbox"
-    aria-checked={check === "on"}
+    aria-checked={check === "unknown" || check === "loading" ? "mixed" : check === "on"}
     aria-readonly={row.busy || picker.closed}
     aria-disabled={row.busy || picker.closed || undefined}
     aria-busy={row.busy || check === "loading" || undefined}
@@ -82,11 +105,11 @@
         {/if}
         <span>{text.rowDetails(row, picker.site)}</span>
       </span>
-      <span id="{uid}-status" class="row-status" class:empty={status === null} aria-live="polite">{#if saved}<span class="row-saved">{saved}</span>{/if}<span>{status ?? ""}</span></span>
+      <span id="{uid}-status" class="row-status" class:empty={status === null} class:confirmed={["present", "added", "already-in", "removed"].includes(row.status.kind)} aria-live="polite">{#if saved}<span class="row-saved">{saved}</span>{/if}<span>{status ?? ""}</span></span>
     </span>
     {#if key}<kbd aria-label={text.shortcutLabel(key)}>{key}</kbd>{/if}
     <span aria-hidden="true" class="check" class:checking={check === "loading"} title={check === "unknown" ? text.label("uncheckedRow") : undefined}>
-      {#if row.busy}<Glyph glyph={loaderGlyph} class="motion-safe:animate-spin" />{:else if check === "on"}<Glyph glyph={checkGlyph} />{:else if check === "unknown"}?{/if}
+      {#if row.busy && !(saved && check === "on")}<Glyph glyph={loaderGlyph} class="motion-safe:animate-spin" />{:else if check === "on"}<Glyph glyph={checkGlyph} />{:else if check === "unknown"}?{/if}
     </span>
     {#if check === "unknown"}<span class="sr-only" id="{uid}-unknown">{text.label("uncheckedRow")}</span>{/if}
   </button>
@@ -108,7 +131,14 @@
     <span class="row-extras">
       {#if retry}
         {#if row.status.kind === "unchosen" && row.status.undo === "offered"}<button type="button" class="row-action" onclick={onundo}>{text.label("undo")}</button>{/if}
-        <button type="button" class="row-action" onclick={onactivate}>{text.label("tryAgain")}</button>
+        {#if row.status.kind === "unchecked"}
+          <button type="button" class="row-action" onclick={onrefresh} disabled={picker.list.refreshing}>{text.label("refresh")}</button>
+        {:else if recovery?.kind === "conflict"}
+          {@const current = recovery.current}
+          <button type="button" class="row-action" onclick={() => onactivate({ kind: "replace", current })}>{text.useInstead(title)}</button>
+        {:else if recovery?.kind !== "deleted"}
+          <button type="button" class="row-action" onclick={() => onactivate("retry")}>{text.label(recovery?.kind === "unreadable" ? "checkChoice" : recovery?.kind === "finish" ? "finishChoice" : "tryAgain")}</button>
+        {/if}
       {/if}
       {#if marked}
         <span id="{uid}-mark" class="mark">{row.mark === "missing" ? text.label("missing") : text.label("full")}</span>
@@ -130,9 +160,10 @@
   .row-title { display: block; font-size: 14px; font-weight: 550; line-height: 1.35; overflow-wrap: anywhere; }
   .row-details { display: flex; align-items: center; gap: 4px; margin-top: 2px; color: var(--muted-foreground); font-size: 12px; line-height: 1.4; }
   .row-details :global(svg) { width: 13px; height: 13px; flex-shrink: 0; }
-  .row-status { display: block; color: var(--destructive); font-size: 12px; line-height: 1.4; }
+  .row-status { display: block; overflow-wrap: anywhere; color: var(--destructive); font-size: 12px; line-height: 1.4; }
   .row-status.empty { display: none; }
   .row-saved { display: block; color: var(--muted-foreground); }
+  .row-status.confirmed { color: var(--muted-foreground); }
   [data-busy="true"] .row-status { color: var(--muted-foreground); }
   kbd { flex-shrink: 0; color: var(--muted-foreground); background: var(--card); border: 1px solid var(--border); border-radius: 5px; padding: 2px 5px; font: inherit; font-size: 11px; line-height: 1.4; white-space: nowrap; }
   .check { display: grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; border: 1.5px solid var(--input); border-radius: 5px; }
@@ -149,7 +180,7 @@
   .pin:disabled { cursor: not-allowed; opacity: .45; }
   .pin:hover:not(:disabled), .row-action:hover { background: var(--accent); }
   .mark { color: var(--warning); font-size: 12px; font-weight: 600; }
-  .row-action { margin-inline: -4px; padding: 2px 4px; border: 0; border-radius: 4px; background: transparent; color: var(--primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .row-action { min-height: 24px; overflow-wrap: anywhere; margin-inline: -4px; padding: 2px 4px; border: 0; border-radius: 4px; background: transparent; color: var(--primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @keyframes checking { 50% { opacity: .4; } }
   @media (prefers-reduced-motion: reduce) { .checking { animation: none; } }

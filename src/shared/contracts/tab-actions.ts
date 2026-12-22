@@ -48,7 +48,7 @@ export type TabAddReport =
       readonly undo: null
       readonly titles: PlaylistTitles
     }
-  | { readonly kind: "choose" }
+  | { readonly kind: "choose"; readonly once?: true }
   | Ended
 export type TabRemoveReport =
   | {
@@ -77,6 +77,16 @@ export type TabDeviceAnswer = { readonly kind: "confirmed" } | { readonly kind: 
 export type TabPlaylists = { readonly kind: "cached"; readonly listing: TabListing | null } | { readonly kind: "listed"; readonly listing: TabListing } | { readonly kind: "noTab" | "failed" }
 export type TabCreateFailure = "rateLimited" | "publicCap" | "noChannel" | "notAllowed" | "failed"
 export type TabCreated = { readonly kind: "created"; readonly id: PlaylistId } | { readonly kind: "failed"; readonly reason: TabCreateFailure }
+export type TabDestinations =
+  | { readonly kind: "unreadable" }
+  | {
+      readonly kind: "read"
+      readonly acct: AccountKey
+      readonly live: boolean
+      readonly quickSave: PlaylistId | null
+      readonly shortcuts: Readonly<Record<string, PlaylistId | null>>
+      readonly watchLater: readonly string[]
+    }
 export type TabDestinationChange = { readonly destination: SetupDestination; readonly expected: DestinationExpectation; readonly playlist: PlaylistId | null }
 /** Watch progress at DATA-27's checkpoints. A private tab keeps its own and never sends these (DATA-28). */
 export type TabProgress = { readonly len: number; readonly parts: readonly (readonly [number, number])[] }
@@ -112,6 +122,7 @@ export type TabActionMessages = {
   "tab.playlists": { payload: Pinned<{ readonly refresh: boolean }>; result: TabPlaylists }
   "tab.membership": { payload: Pinned<TabMembershipRequest>; result: TabMembershipAnswer }
   "tab.create": { payload: Pinned<{ readonly title: string; readonly privacy: Privacy; readonly video: VideoId | null }>; result: TabCreated }
+  "tab.destinations": { payload: Pinned<null>; result: TabDestinations }
   "tab.destination": { payload: Pinned<TabDestinationChange>; result: DestinationAnswer }
   "tab.device": { payload: { readonly change: TabDeviceChange }; result: TabDeviceAnswer }
   "tab.settings": { payload: TabSettingsTarget; result: null }
@@ -176,7 +187,8 @@ export function isTabAddReport(value: unknown): value is TabAddReport {
   return (
     objectShape(value, { kind: oneOf("report"), outcomes: v => record(v, kinded), toast: nullable(plan), feedback: bool, undo, titles }) ||
     objectShape(value, { kind: oneOf("stopped"), outcomes: v => record(v, kinded), pending: playlists, feedback: bool, toast: v => v === null, undo: v => v === null, titles }) ||
-    objectShape(value, { kind: oneOf("choose", "signed-out", "no-tab") })
+    objectShape(value, { kind: oneOf("choose") }, { once: oneOf(true) }) ||
+    objectShape(value, { kind: oneOf("signed-out", "no-tab") })
   )
 }
 export function isTabRemoveReport(value: unknown): value is TabRemoveReport {
@@ -249,6 +261,20 @@ export const tabActionContract: RpcContract<TabActionMessages> = {
     payload: (v): v is TabActionMessages["tab.create"]["payload"] => pinned(r => objectShape(r, { title, privacy: isPrivacy, video: nullable(isVideoId) }))(v),
     result: isTabCreated,
     timeoutMs: 45_000
+  },
+  "tab.destinations": {
+    payload: (v): v is TabActionMessages["tab.destinations"]["payload"] => pinned(r => r === null)(v),
+    result: (v): v is TabDestinations =>
+      objectShape(v, { kind: oneOf("unreadable") }) ||
+      objectShape(v, {
+        kind: oneOf("read"),
+        acct: isAccountKey,
+        live: bool,
+        quickSave: nullable(isPlaylistId),
+        watchLater: value => Array.isArray(value) && value.every(isShortcutId),
+        shortcuts: value => value !== null && typeof value === "object" && !Array.isArray(value) && Object.entries(value).every(([key, target]) => isShortcutId(key) && nullable(isPlaylistId)(target))
+      }),
+    timeoutMs: 15_000
   },
   "tab.destination": {
     payload: (v): v is TabActionMessages["tab.destination"]["payload"] =>

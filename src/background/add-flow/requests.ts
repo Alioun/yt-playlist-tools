@@ -81,14 +81,22 @@ export function createRequests(ports: { facts: SessionFacts; now(): number; acti
     return null
   }
 
-  async function read(exec: Execution, acct: AccountKey, scope: Scope, video: VideoId): Promise<Read> {
+  async function read(exec: Execution, acct: AccountKey, scope: Scope, video: VideoId, fallback?: { playlist: PlaylistId; check(): Promise<Read> }): Promise<Read> {
     const answer = await send(exec, acct, scope, () => exec.run.membership({ job: { kind: "membership", videoId: video }, acct }))
     if (answer.kind === "held") return { kind: "failed", failure: answer.failure }
-    if (answer.kind === "fact") {
-      return answer.fact === "unreadable" ? { kind: "unreadable" } : { kind: "failed", failure: observe(exec, acct, scope, answer.fact) }
+    if (answer.kind === "fact" && answer.fact !== "unreadable") return { kind: "failed", failure: observe(exec, acct, scope, answer.fact) }
+    let membership: Read = { kind: "unreadable" }
+    if (answer.kind === "result") {
+      if (answer.result.ok) membership = { kind: "rows", rows: answer.result.data }
+      else if (!fallback || (answer.result.reason !== "unavailable" && answer.result.reason !== "unconfirmed")) {
+        return { kind: "failed", failure: observe(exec, acct, scope, failureOf(answer.result)) }
+      }
     }
-    if (answer.result.ok) return { kind: "rows", rows: answer.result.data }
-    return { kind: "failed", failure: observe(exec, acct, scope, failureOf(answer.result)) }
+    if (!fallback || holds(membership, fallback.playlist) || lacks(membership, fallback.playlist)) return membership
+    const lookup = await send(exec, acct, scope, fallback.check)
+    if (lookup.kind === "held") return { kind: "failed", failure: lookup.failure }
+    if (lookup.kind === "failed") return { kind: "failed", failure: observe(exec, acct, scope, lookup.failure) }
+    return lookup
   }
 
   async function addOne(
@@ -112,7 +120,10 @@ export function createRequests(ports: { facts: SessionFacts; now(): number; acti
       if (answer.fact === "missing" || answer.fact === "full") mark(marks, { acct, playlist, mark: answer.fact }, origin)
       return [{ kind: "failed", failure: observe(exec, acct, scope, answer.fact) }, null]
     }
-    if (!answer.result.ok) return [{ kind: "failed", failure: observe(exec, acct, scope, failureOf(answer.result)) }, null]
+    if (!answer.result.ok) {
+      if (answer.result.reason === "failed" && answer.result.status === "STATUS_VIDEO_ALREADY_IN_PLAYLIST") return [{ kind: "already-in" }, null]
+      return [{ kind: "failed", failure: observe(exec, acct, scope, failureOf(answer.result)) }, null]
+    }
     facts.note(scope, [{ kind: "recent", tuple: { acct, playlist, video, at: ports.now() } }], authorities.get(exec))
     mark(marks, { acct, playlist, mark: "clear" }, origin)
     const id = answer.result.data.setVideoId

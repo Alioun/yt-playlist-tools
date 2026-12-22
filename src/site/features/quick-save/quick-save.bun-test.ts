@@ -102,15 +102,24 @@ test("a failed save shows the failed state for 1.5 s, then idle again", async ()
 })
 
 test("with no quick-save playlist the button is one Save to… that opens choose mode", async () => {
-  const f = await setup({ view: quickView({ quickSave: false }) })
+  const f = await setup({ view: quickView({ quickSave: false }), answer: { kind: "choose" } })
   f.hover()
   await settle()
   expect(f.main()?.getAttribute("aria-label")).toBe("Save to…")
   expect(f.more()?.hidden).toBe(true)
   f.main()?.click()
   await settle()
-  expect(f.adds).toEqual([])
+  expect(f.adds).toMatchObject([{ via: "quick-save" }])
   expect(f.opened.map(({ mode, opener }) => ({ mode, opener }))).toEqual([{ mode: { kind: "choose", shortcut: null }, opener: "quick-save" }])
+})
+
+test("an unknown destination opens a one-off picker", async () => {
+  const f = await setup({ answer: { kind: "choose", once: true } })
+  f.hover()
+  await settle()
+  f.main()?.click()
+  await settle()
+  expect(f.opened.map(request => request.mode)).toEqual([{ kind: "save" }])
 })
 
 test("▾ opens the picker below the split button and names the picker key in its tooltip", async () => {

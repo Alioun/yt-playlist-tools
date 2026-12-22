@@ -182,8 +182,8 @@ function start(context: FeatureContext<"www", QuickSaveServices>): void {
     states.set(video, state)
     render()
   }
-  function settle(video: VideoId, answer: TabAddReport | Unanswered, playlist: PlaylistId | null, at: number) {
-    const outcome = answer.kind === "report" && playlist ? answer.outcomes[playlist] : undefined
+  function settle(video: VideoId, answer: TabAddReport | Unanswered, at: number) {
+    const outcome = answer.kind === "report" ? Object.values(answer.outcomes)[0] : undefined
     if (answer.kind === "choose") { set(video, "idle", at); return }
     if (outcome?.kind === "added") {
       set(video, "done", at)
@@ -211,15 +211,14 @@ function start(context: FeatureContext<"www", QuickSaveServices>): void {
     if (!value || !options?.working || !feedback) return
     const video = value.target.identity.videoId
     if (states.get(video) === "busy") return
-    if (view.read()?.signedIn && options.playlist === null) { void openPicker(value, true); return }
     const at = revision
     set(video, "busy", at)
     const answer = await explicitAdd(explicit(feedback), {
       feedback: options.feedback, keyWithoutButton: false, pending: options.playlist ? [options.playlist] : [],
       titles: value.title ? { video: value.title } : {},
-      handlers: { choose: () => { void openPicker(value, true) }, retry: () => { void save() } }
+      handlers: { choose: () => { void openPicker(value, true) }, once: () => { void openPicker(value, false) }, retry: () => { void save() } }
     }, () => actions.add({ site: "www", video, via: "quick-save", opener: "quick-save", ...(value.title ? { title: value.title } : {}) }))
-    if (!scope.disposed) settle(video, answer, options.playlist, at)
+    if (!scope.disposed) settle(video, answer, at)
   }
   function pick() {
     const value = current()

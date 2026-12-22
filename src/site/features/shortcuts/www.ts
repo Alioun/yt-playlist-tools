@@ -81,13 +81,14 @@ function start(context: FeatureContext<"www", ShortcutServices>): void {
     if (!found || scope.disposed) return
     const shortcut = options.options.list.find(entry => entry.id === id)
     const setup = current.setup?.kind === "live" ? current.setup.setup : null
-    const playlist = shortcut?.watchLaterOnEveryAccount ? "WL" : setup?.targets[id]
+    const playlist = setup?.targets[id] ?? (shortcut?.watchLaterOnEveryAccount ? "WL" : null)
     await explicitAdd(explicit(feedback), {
       feedback: options.options.feedback, keyWithoutButton: true, pending: playlist ? [playlist as PlaylistId] : [],
       titles: { ...(found.title ? { video: found.title } : {}), ...(shortcut?.label ? { shortcut: shortcut.label } : {}),
         ...(setup?.label?.name ? { account: setup.label.name } : {}) },
       handlers: {
         choose: () => { void openPicker(feedback, found.video, found.title, found.element, id) },
+        once: () => { void openPicker(feedback, found.video, found.title, found.element, null) },
         retry: () => { void save(id) }
       }
     }, () => actions.add({ site: "www", video: found.video, via: "shortcut", shortcut: id, ...(found.title ? { title: found.title } : {}) }))

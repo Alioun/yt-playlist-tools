@@ -59,9 +59,16 @@ export function createPopovers(options: {
     }
     open?.close()
     const account = view.acct
+    const location = document.location.href
+    let invalidated = false
+    const live = () => {
+      const current = core.link.view
+      return !invalidated && !core.disposed && core.page.state.kind === "ready" && current?.signedIn === true && current.acct === account && document.location.href === location
+    }
+    if (!live()) return
     const source = pagePickerSource({
       actions: core.actions, page: core.page, view, request, now: () => Date.now(),
-      live: () => { const current = core.link.view; return !core.disposed && current?.signedIn === true && current.acct === account }
+      live
     })
     const picker = request.mode.kind === "save"
       ? new PickerModel({ source, site: view.site, mode: "save" })
@@ -69,15 +76,15 @@ export function createPopovers(options: {
     const purpose = request.mode.kind === "save" ? "save" : request.mode.shortcut ? "shortcut" : "quickSave"
     const feedback = feedbackFor(view, request.opener)
     const shortcutId = request.mode.kind === "choose" ? request.mode.shortcut : null
-    const shortcut = shortcutId === null ? undefined
-      : view.features.flatMap(feature => feature.id === "shortcuts" ? feature.options.list : []).find(entry => entry.id === shortcutId)?.label
+    const shortcut = picker.shortcutName
     const titles = (id: PlaylistId): Titles => ({
       ...(request.title ? { video: request.title } : {}), ...(shortcut ? { shortcut } : {}),
-      playlists: { [id]: picker.rows.find(row => row.id === id)?.title ?? undefined }
+      playlists: { [id]: picker.playlistTitle(id) ?? undefined }
     })
     let closed = false
     let release = () => {}
     let stopOutside = () => {}
+    const observers: (() => void)[] = []
     // Toasts whose Undo still needs this open's handles. They go once the picker is closed and no toast holds them.
     let holding = 0
 
@@ -86,42 +93,57 @@ export function createPopovers(options: {
       closed = true
       if (open === handle) open = null
       stopOutside()
+      for (const stop of observers) stop()
       picker.close()
       release()
       if (holding === 0) source.release()
     }
     const handle = { close }
     open = handle
+    function invalidate() {
+      invalidated = true
+      close()
+    }
+    observers.push(core.link.onView(() => { if (!live()) invalidate() }))
+    observers.push(core.page.onState(state => { if (state.kind !== "ready") invalidate() }))
+    observers.push(core.page.watch("nav", () => { if (!live()) invalidate() }))
+    if (view.site === "music") {
+      let playing = false
+      observers.push(core.page.watch("nowPlaying", song => {
+        if (playing && song?.videoId !== request.video) invalidate()
+        playing = song?.videoId === request.video
+      }))
+    }
 
-    function confirm(plan: ToastPlan, id: PlaylistId, undo: (() => Promise<{ kind: "undone" | "failed" }>) | null) {
+    function confirm(message: ToastPlan | string, id: PlaylistId, undo: (() => Promise<{ kind: "undone" | "failed" }>) | null) {
       const session = kit!.feedback.use(core!.root)
       if (!session) return
-      const action = undo && plan.action?.kind === "undo" ? { ...session.action("undo", async () => {
+      const action = undo ? { ...session.action("undo", async () => {
         const answer = await undo()
         return answer.kind === "undone" ? null : session.format({ tone: "failure", auto: false, message: { kind: "undo-failed" }, action: null, remember: nothing }, {}, null)
       }), release() { holding--; if (closed && holding === 0) source.release() } } : null
       if (action) holding++
-      session.toaster.show(session.format(plan, titles(id), action))
+      session.toaster.show(typeof message === "string" ? { text: message, tone: "confirmation", auto: false, action } : session.format(message, titles(id), action))
     }
     function picked(outcome: Picked) {
       const choice = outcome.choice
-      if ("skipped" in choice && choice.skipped === "private") {
-        const session = kit!.feedback.use(core!.root)
-        session?.toaster.show({ text: options.renderer.pickedPrivate(core!.i18n), tone: "confirmation", auto: false, action: null })
-        close()
-        return
-      }
+      if (!live() || ("skipped" in choice && choice.skipped === "unauthorized")) { close(); return }
       if ("refused" in choice) return
-      if (feedback) {
-        const message = shortcutId
-          ? { kind: "shortcut-set" as const, playlist: outcome.id }
-          : { kind: "first-pick" as const, playlists: [outcome.id] }
-        confirm({ tone: "confirmation", auto: false, message, action: outcome.undo ? { kind: "undo" } : null, remember: nothing }, outcome.id, outcome.undo)
+      if (feedback || "skipped" in choice) {
+        const i18n = core!.i18n
+        const playlist = picker.playlistTitle(outcome.id) ?? i18n.message("picker_titleUnavailable")
+        const item = outcome.save === "present" ? i18n.message("picker_inPlaylist", { playlist })
+          : outcome.save === "already-in" ? i18n.message("picker_alreadyThere", { playlist })
+          : i18n.message(picker.site === "music" ? "feedback_music_manual_untitled_saved" : "feedback_www_manual_untitled_saved", { targets: playlist })
+        const destination = "skipped" in choice ? i18n.message("picker_privateChoice")
+          : shortcutId ? i18n.message("picker_shortcutConfirmed", { shortcut: shortcut || i18n.message("picker_shortcutName"), playlist })
+          : i18n.message("picker_quickConfirmed", { playlist })
+        confirm(`${item}. ${destination}`, outcome.id, outcome.undo)
       }
       close()
     }
     function onoutcome(event: PickerViewEvent) {
-      if (event.kind === "tick" && event.outcome.kind === "picked") picked(event.outcome as Picked)
+      if ((event.kind === "tick" || event.kind === "create") && event.outcome.kind === "picked") picked(event.outcome as Picked)
       else if (event.kind === "untick" && event.outcome.kind === "removed" && event.id !== undefined && feedback) {
         const { undo } = event.outcome as UntickOutcome & { readonly kind: "removed" }
         confirm({ tone: "confirmation", auto: false, message: { kind: "removed", playlist: event.id }, action: { kind: "undo" }, remember: nothing }, event.id, undo)

@@ -2,7 +2,7 @@ import type { DestinationAnswer } from "../../shared/contracts/first-run"
 import type { BuildId, Privacy } from "../../shared/contracts/vocabulary"
 import {
   tabActionContract, tabGatherContract, tabProgressContract, TITLE_LIMIT, type GatherToastLine, type TabActionMessages, type TabAddReport, type TabAddRequest, type TabCreated,
-  type TabDestinationChange, type TabChannelLabel, type TabDeviceAnswer, type TabDeviceChange, type TabGatherMessages, type TabPlaylists, type TabProgress, type TabProgressMessages,
+  type TabDestinations, type TabDestinationChange, type TabChannelLabel, type TabDeviceAnswer, type TabDeviceChange, type TabGatherMessages, type TabPlaylists, type TabProgress, type TabProgressMessages,
   type TabRemoveReport, type TabRemoveRequest, type TabSettingsTarget, type TabUndoReport, type UndoHandle, type TabFilterChannel, type TabMembershipAnswer, type YouTubeChecks
 } from "../../shared/contracts/tab-actions"
 import type { AccountKey, VideoId } from "../../shared/model"
@@ -28,6 +28,7 @@ export type TabActions = {
   /** This tab's own list, or with `youtube` the check marks a YouTube tab supplies for it (YM-PICK-6). */
   membership(video: VideoId, youtube?: YouTubeChecks): Promise<TabMembershipAnswer>
   create(playlist: { readonly title: string; readonly privacy: Privacy; readonly video: VideoId | null }): Promise<TabCreated>
+  destinations(): Promise<TabDestinations>
   destination(change: TabDestinationChange): Promise<DestinationAnswer>
   /** Breakage evidence for the Monitor, batched by the site's health reporter (HEALTH-28). Settles once the background has it. */
   health(reports: readonly TabHealthReport[]): Promise<boolean>
@@ -105,6 +106,7 @@ export function createTabActions(options: {
     playlists: refresh => call("tab.playlists", { refresh }, { kind: "failed" } as const),
     membership: (video, youtube) => call("tab.membership", youtube ? { video, youtube } : { video }, { kind: "unreadable" } as const),
     create: playlist => call("tab.create", playlist, { kind: "failed", reason: "failed" } as const),
+    destinations: () => call("tab.destinations", null, { kind: "unreadable" } as const),
     destination: change => call("tab.destination", change, { kind: "refused", reason: "unavailable" } as const),
     channelLabel(channel) { void call("tab.channelLabel", { channel }, null) },
     health: reports => call("tab.health", { reports }, false),

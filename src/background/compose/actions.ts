@@ -29,6 +29,7 @@ import {
   type TabAddReport,
   type TabAddRequest,
   type TabCreated,
+  type TabDestinations,
   type TabMembershipAnswer,
   type TabPlaylists,
   type TabUndoReport,
@@ -82,7 +83,7 @@ export function createAddFlowOwner(owner: Pick<StartingOwner, "readTabProjection
     if (origin.kind !== "tab" && origin.kind !== "ui") return
     void owner.markPlaylists({ acct: change.acct, private: origin.incognito, marks: [{ playlist: change.playlist, mark: change.mark }] }).catch(() => {})
   }
-  async function load(incognito: boolean, acct: AccountKey | null, site: Site): Promise<View | null> {
+  async function load(incognito: boolean, acct: AccountKey | null, site: Site): Promise<(View & { destinationsKnown: boolean }) | null> {
     const read = await owner.readTabProjection({ private: incognito, account: acct === null ? { kind: "unknown" } : { kind: "signed-in", acct } }).catch(() => null)
     if (read?.kind !== "projection") return null
     const projection = read.projection
@@ -104,6 +105,7 @@ export function createAddFlowOwner(owner: Pick<StartingOwner, "readTabProjection
     }
     const of = (acct: AccountKey) => (account?.acct === acct ? account : null)
     return {
+      destinationsKnown: projection.account.kind === "signed-in" && projection.account.acct === acct && projection.account.setup.kind === "value" && projection.account.setup.view.acct === acct,
       shared(feature): Shared {
         const opener = opened(feature)
         // Playing now shows only while the YouTube Music section is on, whichever of its features are (YM-POP-10).
@@ -150,8 +152,7 @@ export function createAddFlowOwner(owner: Pick<StartingOwner, "readTabProjection
       case "shortcut": {
         const shortcut = settings.shortcuts.list.find(entry => entry.id === feature.shortcut)
         if (!shortcut) return []
-        if (shortcut.watchLaterOnEveryAccount) return [{ playlist: "WL" as PlaylistId }]
-        const playlist = setup?.targets[feature.shortcut]
+        const playlist = setup?.targets[feature.shortcut] ?? (shortcut.watchLaterOnEveryAccount ? "WL" : null)
         return playlist ? [{ playlist: playlist as PlaylistId }] : []
       }
       case "quick-save": {
@@ -219,6 +220,12 @@ export function composeActions(deps: {
   const flow = createAddFlow({
     log,
     execution: createTabsExecution(tabs, deps.requester),
+    async musicChecks({ tabId, incognito }, acct, video, playlist) {
+      const req = { windowId: -1, activeTabId: tabId, incognito }
+      const result = await membership({ site: "music", tabId, incognito }, acct, video, req, { need: [playlist] })
+      if (result.kind === "account-changed") return { kind: "failed", failure: "account-changed" }
+      return result.kind === "read" ? { kind: "rows", rows: result.rows } : { kind: "unreadable" }
+    },
     owner: view.port,
     session: { read: () => owner.readSession(), change: change => owner.changeSession(change) },
     now: () => Date.now(),
@@ -241,6 +248,10 @@ export function composeActions(deps: {
   }
   async function addIn(tab: ActingTab, acct: AccountKey | null, request: TabAddRequest | PopupAddRequest): Promise<TabAddReport> {
     const loaded = await view.load(tab.incognito, acct, tab.site)
+    if (acct && (request.via === "quick-save" || request.via === "shortcut") && !loaded?.destinationsKnown) {
+      const [current] = await tabs.known({ kind: "tab", tabId: tab.tabId })
+      return current?.acct === acct && current.privateTab === tab.incognito ? { kind: "choose", once: true } : { kind: "no-tab" }
+    }
     if (!loaded) return { kind: "stopped", outcomes: {}, pending: [], feedback: false, toast: null, undo: null, titles: {} }
     const { memory: _memory, ...report } = await flow.add(request, { kind: "tab", tabId: tab.tabId, incognito: tab.incognito }, loaded)
     if (report.kind !== "report" && report.kind !== "stopped") return report
@@ -425,6 +436,20 @@ export function composeActions(deps: {
           return { kind: "refused", reason: "unavailable" }
         }
       },
+      async "tab.destinations"({ acct }, context): Promise<TabDestinations> {
+        const unavailable = { kind: "unreadable" } as const
+        if (!acct || !(await pinned(context, acct))) return unavailable
+        const read = await owner.readTabProjection({ private: context.origin.incognito, account: { kind: "signed-in", acct } }).catch(() => null)
+        if (read?.kind !== "projection" || !(await pinned(context, acct))) return unavailable
+        const { account, settings } = read.projection
+        if (settings.kind !== "value" || account.kind !== "signed-in" || account.acct !== acct || account.setup.kind !== "value" || account.setup.view.acct !== acct) return unavailable
+        const setup = account.setup.view.kind === "live" ? account.setup.view.setup : null
+        const quickSave = (context.site === "music" ? setup?.musicSave : setup?.quickSave) ?? null
+        const list = settings.settings.shortcuts.list
+        const shortcuts = Object.fromEntries(list.map(entry => [entry.id, (setup?.targets[entry.id] ?? null) as PlaylistId | null]))
+        const watchLater = list.filter(entry => entry.watchLaterOnEveryAccount).map(entry => entry.id)
+        return { kind: "read", acct, live: setup !== null, quickSave: quickSave as PlaylistId | null, shortcuts, watchLater }
+      },
       async "tab.destination"({ acct, request }, context) {
         if (acct === null || !(await pinned(context, acct))) return { kind: "refused", reason: "unavailable" }
         const change = { kind: "setup-destination", acct, ...request } as const
@@ -433,6 +458,16 @@ export function composeActions(deps: {
             { kind: "ui", windowId: context.windowId, incognito: context.origin.incognito },
             { acct, destination: request.destination, expected: request.expected, playlist: request.playlist }
           )
+          if (!(await pinned(context, acct))) return { kind: "refused", reason: "unavailable" }
+          if (result.kind === "unchanged") {
+            const read = await owner.readTabProjection({ private: context.origin.incognito, account: { kind: "signed-in", acct } })
+            if (read.kind !== "projection" || !(await pinned(context, acct))) return { kind: "refused", reason: "unavailable" }
+            const { account, settings } = read.projection
+            const target = request.destination
+            if (settings.kind !== "value" || account.kind !== "signed-in" || account.acct !== acct || account.setup.kind !== "value") return { kind: "refused", reason: "unconfirmed" }
+            if (target.kind === "shortcut" && !settings.settings.shortcuts.list.some(row => row.id === target.shortcut)) return { kind: "refused", reason: "stale" }
+            return projectDestination(change, { kind: "committed", view: account.setup.view })
+          }
           return projectDestination(change, result)
         } catch {
           return { kind: "refused", reason: "rejected" }

@@ -20,8 +20,8 @@ export async function progressiveConsumer() {
       "actual PickerModel receives cached rows before native refresh"
     )
     deepStrictEqual(picker.membership, { kind: "checking" })
-    deepStrictEqual(await picker.tick(beta), { kind: "already-in" })
-    equal(fixture.added, 1)
+    const pending = picker.tick(beta)
+    equal(fixture.added, 0)
     transcript.push({
       case: "cached-before-native-and-membership",
       rows: picker.rows.map(row => row.id),
@@ -30,6 +30,9 @@ export async function progressiveConsumer() {
       nativePending: !h.resolved,
       fixtureAdds: fixture.added
     })
+    fixture.membership.resolve({ kind: "read", rows: [{ id: beta, title: "Beta", contains: true }] })
+    deepStrictEqual(await pending, { kind: "already-in" })
+    equal(fixture.added, 0)
     const refreshed = operation.freshList()
     h.resolve()
     const answer = await refreshed

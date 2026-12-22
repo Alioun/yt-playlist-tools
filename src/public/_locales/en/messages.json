@@ -2805,6 +2805,117 @@
   "clearAll_syncedKeptNewer": {
     "message": "Cleared on this browser. Your synced settings stay as the newer version of Perchling saved them. Update Perchling here to clear them too."
   },
+  "picker_duplicateRisk": {
+    "message": "Couldn't check this playlist. Refresh before saving to avoid a duplicate."
+  },
+  "picker_noYouTubeCheck": {
+    "message": "Open YouTube on the same account in the same kind of window, then refresh playlists."
+  },
+  "picker_inPlaylist": {
+    "message": "In $playlist$",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_alreadyThere": {
+    "message": "Already in $playlist$",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_useInstead": {
+    "message": "Use $playlist$ instead",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_checkChoice": {
+    "message": "Check choice"
+  },
+  "picker_finishChoice": {
+    "message": "Finish choosing"
+  },
+  "picker_missingShortcut": {
+    "message": "This shortcut no longer exists."
+  },
+  "picker_checkQuick": {
+    "message": "Couldn't verify the playlist for one-click Save."
+  },
+  "picker_checkShortcut": {
+    "message": "Couldn't verify the playlist for $shortcut$.",
+    "placeholders": {
+      "shortcut": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_currentQuick": {
+    "message": "One-click Save still uses $playlist$.",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_currentShortcut": {
+    "message": "$shortcut$ still uses $playlist$.",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      },
+      "shortcut": {
+        "content": "$2"
+      }
+    }
+  },
+  "picker_noQuick": {
+    "message": "One-click Save has no playlist."
+  },
+  "picker_noShortcut": {
+    "message": "$shortcut$ has no playlist.",
+    "placeholders": {
+      "shortcut": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_shortcutName": {
+    "message": "This shortcut"
+  },
+  "picker_rejectedChoice": {
+    "message": "Couldn't save this choice."
+  },
+  "picker_oneOff": {
+    "message": "Couldn't verify the destination. Choose a playlist for this item only."
+  },
+  "picker_quickConfirmed": {
+    "message": "One-click Save now uses $playlist$.",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_shortcutConfirmed": {
+    "message": "$shortcut$ now uses $playlist$.",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      },
+      "shortcut": {
+        "content": "$2"
+      }
+    }
+  },
+  "picker_privateChoice": {
+    "message": "Private windows don't keep your playlist choice."
+  },
   "picker_pickedPrivate": {
     "message": "Saved. Private windows don't keep your playlist choice."
   },

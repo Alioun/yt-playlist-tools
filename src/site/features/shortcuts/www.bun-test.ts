@@ -107,6 +107,13 @@ test("a shortcut with no playlist on this account offers Choose, which opens cho
   expect(f.opened).toEqual([{ video, title: "First video", anchor: { kind: "beside", element: f.card }, mode: { kind: "choose", shortcut: "orig01" as never }, opener: "shortcuts" }])
 })
 
+test("a shortcut whose destination cannot be read opens a one-off picker", async () => {
+  const f = setup({ answer: async () => ({ kind: "choose", once: true }) })
+  press(document.body, { key: "w", code: "KeyW", altKey: true })
+  await settle()
+  expect(f.opened.map(request => request.mode)).toEqual([{ kind: "save" }])
+})
+
 test("the picker key opens the picker beside the pointed card", async () => {
   const f = setup()
   press(document.body, { key: "P", code: "KeyP", altKey: true, shiftKey: true })

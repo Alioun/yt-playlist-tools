@@ -833,6 +833,30 @@ test("Music feature refusals explain why the switch stayed on", async () => {
   expect(await screen.findByText("Synced settings are full, so this wasn't saved.")).toHaveAttribute("role", "status")
 })
 
+test("Playing now opens a one-off sheet for an uncertain destination and waits for a row", async () => {
+  const adds: unknown[] = []
+  popup(
+    { ...agreed, [`doc:setup:${acct}`]: stamped({ musicSave: "PLa" }), [`cache:${acct}`]: { listAt: 1, playlists: [{ id: "PLa", title: "Music" }], order: {}, created: [], labelAt: null } },
+    {
+      ...sheetList,
+      "ui.playingNow": () => ({ kind: "song", tabId: 9, acct: acct as never, song: { videoId: "bbbbbbbbbbb" as never, title: "Song", artist: "Band", pos: 1, len: 100 } }),
+      "ui.membership": () => ({ kind: "read", rows: [{ id: "PLb" as never, title: "Talks", contains: false }] }),
+      "ui.add": payload => {
+        adds.push(payload)
+        return adds.length === 1 ? { kind: "choose", once: true } : { kind: "added", text: "Saved" }
+      }
+    },
+    { www: true, music: true, browserMenu: false }
+  )
+  await userEvent.click(await screen.findByRole("tab", { name: "YouTube Music" }))
+  await userEvent.click(await screen.findByRole("button", { name: "Save Song to Music" }))
+  const sheet = await screen.findByRole("dialog")
+  expect(within(sheet).getByText(/Couldn't verify the destination/)).toBeTruthy()
+  expect(adds).toHaveLength(1)
+  await userEvent.click(await within(sheet).findByRole("checkbox", { name: "Talks" }))
+  await waitFor(() => expect(adds[1]).toMatchObject({ tabId: 9, acct, request: { via: "picker", video: "bbbbbbbbbbb", playlist: "PLb" } }))
+})
+
 test("Playing now's ▾ opens the picker sheet for the playing song, in its own tab (YM-POP-4)", async () => {
   const adds: unknown[] = []
   popup(

@@ -424,6 +424,26 @@ export type MessageParameters = {
   "picker_create_failed": readonly []
   "picker_createChoiceRefused": readonly []
   "clearAll_syncedKeptNewer": readonly []
+  "picker_duplicateRisk": readonly []
+  "picker_noYouTubeCheck": readonly []
+  "picker_inPlaylist": readonly ["playlist"]
+  "picker_alreadyThere": readonly ["playlist"]
+  "picker_useInstead": readonly ["playlist"]
+  "picker_checkChoice": readonly []
+  "picker_finishChoice": readonly []
+  "picker_missingShortcut": readonly []
+  "picker_checkQuick": readonly []
+  "picker_checkShortcut": readonly ["shortcut"]
+  "picker_currentQuick": readonly ["playlist"]
+  "picker_currentShortcut": readonly ["playlist", "shortcut"]
+  "picker_noQuick": readonly []
+  "picker_noShortcut": readonly ["shortcut"]
+  "picker_shortcutName": readonly []
+  "picker_rejectedChoice": readonly []
+  "picker_oneOff": readonly []
+  "picker_quickConfirmed": readonly ["playlist"]
+  "picker_shortcutConfirmed": readonly ["playlist", "shortcut"]
+  "picker_privateChoice": readonly []
   "picker_pickedPrivate": readonly []
   "picker_sortPending": readonly []
   "picker_sortRefused": readonly []
@@ -1491,6 +1511,15 @@ export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: Me
   "picker_pinnedFor": ["playlist"],
   "picker_removeChoice": ["playlist"],
   "picker_duplicate": ["playlist"],
+  "picker_inPlaylist": ["playlist"],
+  "picker_alreadyThere": ["playlist"],
+  "picker_useInstead": ["playlist"],
+  "picker_checkShortcut": ["shortcut"],
+  "picker_currentQuick": ["playlist"],
+  "picker_currentShortcut": ["playlist", "shortcut"],
+  "picker_noShortcut": ["shortcut"],
+  "picker_quickConfirmed": ["playlist"],
+  "picker_shortcutConfirmed": ["playlist", "shortcut"],
   "picker_chooserName": ["label", "playlist"],
   "picker_shortcutLabel": ["key"],
   "notice_www_one": ["features"],

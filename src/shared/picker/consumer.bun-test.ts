@@ -53,7 +53,7 @@ test("a compiled Svelte container renders cached rows, then membership checks, t
   picker.close()
 })
 
-test("a choose consumer renders fresh membership independently of selected checks", async () => {
+test("a choose consumer checks membership independently of the destination", async () => {
   const { source, ledger } = itemSource({ chosen: [ROAD] })
   const picker = new PickerModel({ source, site: "www", mode: "choose" })
   render(Consumer, { props: { picker } })
@@ -67,7 +67,7 @@ test("a choose consumer renders fresh membership independently of selected check
   await settle()
   flushSync()
   expect(screen.getByTestId("membership")).toHaveTextContent("checking")
-  expect(screen.getByRole("button", { name: "Road trip" })).toHaveAttribute("aria-pressed", "true")
+  expect(screen.getByRole("button", { name: "Road trip" })).toHaveAttribute("aria-pressed", "false")
   ledger.answer("membership", {
     kind: "read",
     rows: [
@@ -78,7 +78,7 @@ test("a choose consumer renders fresh membership independently of selected check
   await settle()
   flushSync()
   expect(screen.getByTestId("membership")).toHaveTextContent("in 1")
-  expect(screen.getByRole("button", { name: "Watch later" })).toHaveAttribute("aria-pressed", "false")
-  expect(screen.getByRole("button", { name: "Road trip" })).toHaveAttribute("aria-pressed", "true")
+  expect(screen.getByRole("button", { name: "Watch later" })).toHaveAttribute("aria-pressed", "true")
+  expect(screen.getByRole("button", { name: "Road trip" })).toHaveAttribute("aria-pressed", "false")
   picker.close()
 })
