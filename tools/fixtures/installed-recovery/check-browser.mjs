@@ -65,7 +65,8 @@ async function configure(mode) {
 
 async function exercise(page, site, stage, cycle, { select = false, started = performance.now() } = {}) {
   const button = page.locator(sites[site].host).locator("button")
-  await button.waitFor()
+  // Sample each frame so the runner can click as soon as the recovered button has a layout box.
+  await page.waitForFunction(host => document.querySelector(host)?.shadowRoot?.querySelector("button")?.getClientRects().length, sites[site].host)
   const ready = {}
   const picker = page.locator("pp-picker")
   const row = picker.getByText("Fixture list", { exact: true })
@@ -89,6 +90,7 @@ async function exercise(page, site, stage, cycle, { select = false, started = pe
     await row.waitFor()
     const elapsed = performance.now() - started
     ready[input] = Math.round(elapsed)
+    if (elapsed > 5000) console.error("Missed deadline", site, stage, input, ready[input], "ms")
     assert.ok(elapsed <= 5000, stage + " " + input + " took more than five seconds to show the playlist")
     if (select && input === "key") {
       await row.click()
