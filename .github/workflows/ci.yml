@@ -223,6 +223,17 @@ jobs:
           bun run zip:firefox
           bun run check:pilot
 
+      - name: Check installed queues in Chromium and Firefox
+        run: node tools/fixtures/installed-queue/check-browser.mjs
+
+      - name: Check installed control recovery in Chromium and Firefox
+        run: node tools/fixtures/installed-recovery/check-browser.mjs
+
+      - name: Check installed pages and controls for accessibility and reduced motion
+        run: |
+          node tools/fixtures/installed-accessibility/check-browser.mjs
+          node tools/fixtures/installed-recovery/check-browser.mjs --accessibility
+
   # Firefox drops an unsigned add-on when it restarts, so on dev the Firefox
   # build is also signed on AMO's unlisted channel (R149). Chrome keeps an
   # unpacked extension across restarts and won't install a CRX from outside

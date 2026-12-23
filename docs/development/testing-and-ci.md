@@ -30,6 +30,8 @@ Run `bun run check:build`. It checks formatting, builds Chrome, packages Firefox
 
 ## Check installed builds
 
+The `svelte-pilot` CI job installs the production builds in disposable Chromium and Firefox profiles. The [queue check](../../tools/fixtures/installed-queue/README.md) verifies that an add reaches the chosen tab once, that opt-in works in open tabs and that disabling saving erases the copies. These checks use local pages. Native Windows and signed-in testing remain separate [launch checks](../../RELEASING.md).
+
 The [accessibility checks](../../tools/fixtures/installed-accessibility/README.md) run axe-core and check reduced motion on extension pages and controls in both browsers.
 
 The [control recovery check](../../tools/fixtures/installed-recovery/README.md) runs Firefox and Chromium against local YouTube and Music pages. It counts picker openings and simulated playlist edits after a failure. The [Firefox upgrade rehearsal](../../tools/fixtures/firefox-upgrade/README.md) checks migration, rollback, repair and development build isolation in disposable profiles.
