@@ -3,6 +3,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { Background } from "../../src/background/boot"
 import { mountQueueRestoration } from "../../src/background/queue-restore/compose"
 import { mountLiveQueues } from "../../src/background/queue-restore/live"
+import { createQueueSaves } from "../../src/background/queue-restore/saves"
 import { isQueueCopy } from "../../src/shared/contracts/queue-copy"
 import { isAccountKey } from "../../src/shared/model/validation"
 import { acct, browser, started } from "./world"
@@ -23,6 +24,57 @@ test("a verified signed-in tab can save queues without a playlist setup", async 
   await started(worker)
   await worker.settings.call("ui.queueRecovery", { action: "enable", value: true })
   expect(await worker.hello(1)).toMatchObject({ result: { acct, setup: { kind: "none" }, queueGrant: expect.any(String) } })
+})
+
+test.each(["queue", "setup"])("synced removal erases saves and revokes capture across an interrupted %s write", async interruption => {
+  if (!isAccountKey(acct)) throw Error()
+  const world = browser({})
+  const name = `doc:setup:${acct}`
+  world.tabs.open(1, "https://www.youtube.com/", { active: true })
+  await world.seed({
+    device: { id: "e2e-device", consent: { v: 2, at: 1 }, syncOn: true },
+    sync: { joined: "history", pushed: { [name]: "gen-setup", "doc:settings": "gen-settings" }, status: "ok", editedSinceOff: false, everEdited: true }
+  })
+  const { local, session, sync } = fakeBrowser.storage
+  const tombstone = { v: 1, gen: "removed", at: Date.now(), by: "remote", deleted: true }
+  await sync.set({ "s:meta": { v: 1, id: "history", created: 1 }, [`s:setup:${acct}`]: tombstone, "s:settings": (await local.get("doc:settings"))["doc:settings"] })
+  const context = { acct, container: "default", private: false }
+  const queues = createQueueSaves({ local, session, now: Date.now, allowed: () => true, context: () => context })
+  await queues.enable()
+  const ref = crypto.randomUUID()
+  const observer = await queues.track(context, ref, false, undefined, { tab: 1, window: 1, document: "test-document" })
+  const copy = { order: ["queueVideoA"], current: null }
+  if (!isQueueCopy(copy)) throw Error()
+  expect(await observer?.capture({ kind: "edit", copy })).toBe("saved")
+  const mount = mountQueueRestoration({ context: () => context, inspect: async () => ({ kind: "waiting" }) })
+  async function start() {
+    const worker = world.worker(mount)
+    background = worker.background
+    await started(worker)
+    await background.lifecycle.owner()!.startSync()
+    return worker
+  }
+  const set = local.set.bind(local)
+  try {
+    local.set = async items => {
+      if (interruption === "queue" && "queueRestore.v1" in items) return
+      await set(items)
+      if (interruption === "setup" && name in items) throw Error("Stopped after saving the tombstone")
+    }
+    const first = await start()
+    await first.background.dispose()
+    expect((await local.get(name))[name]).toMatchObject({ gen: interruption === "queue" ? "gen-setup" : "removed" })
+  } finally {
+    local.set = set
+  }
+  const restarted = await start()
+  expect((await local.get(name))[name]).toEqual(tombstone)
+  expect(JSON.stringify(await local.get("queueRestore.v1"))).not.toContain("queueVideoA")
+  expect(JSON.stringify(await session.get("queueRestore.tabs"))).not.toContain(ref)
+  expect(await restarted.background.queues!.preferences()).toMatchObject({ grant: expect.any(String) })
+  const hello = await restarted.hello(1)
+  expect(hello).toMatchObject({ result: { acct, setup: { kind: "none" } } })
+  expect(hello).not.toHaveProperty("result.queueGrant")
 })
 
 for (const interruption of ["none", "setup", "queue", "readback", "tabs", "retirement"]) {
