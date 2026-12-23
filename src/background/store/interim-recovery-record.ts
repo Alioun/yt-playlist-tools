@@ -18,7 +18,7 @@ import type { Snapshot } from "../../shared/model/settings-view"
 import { deriveInterimInstallationEffect, type ConfirmedRetainedAgreementV2, type RetainedInstallationV3, type RetainedInstallationHistory } from "./interim-installation"
 import type { RetainedInterim, RetainedAgreementV2, InterimPersistenceSnapshot } from "./interim-persistence"
 import type { InterimConversionPlan } from "./interim-conversion"
-import { openInterimRecoveryReview, type RecoveryItemId, type RecoveryItem, type RecoveryObservation } from "./interim-recovery-review"
+import { recoveryCandidates, type RecoveryItemId, type RecoveryCandidate, type RecoveryObservation } from "./interim-recovery-review"
 import { prepareFirstEditHistory, readFirstEditProvenance } from "./first-edit-provenance"
 import { prepareDocumentBody } from "./write-preparation"
 import { readSyncDocument } from "./sync-codec"
@@ -182,9 +182,9 @@ export function observation(original: Snapshot<RetainedInterim>, canonical: Json
     }
   }
 }
-type AccountFilter = Extract<RecoveryItem, { kind: "filter" }> & {
+type AccountFilter = Extract<RecoveryCandidate, { kind: "filter" }> & {
   readonly source: { readonly kind: "account-body"; readonly account: AccountKey }
-  readonly destination: Extract<Extract<RecoveryItem, { kind: "filter" }>["destination"], { kind: "account-filter" }>
+  readonly destination: Extract<Extract<RecoveryCandidate, { kind: "filter" }>["destination"], { kind: "account-filter" }>
 }
 export function recoveryLocatorIdentity(item: RecoveryLocator): string {
   return JSON.stringify([item.sourceKey, item.path])
@@ -193,11 +193,9 @@ type ResolutionOccurrence = RecoveryDiscardResolution | { readonly kind: "filter
 export function resolutionItem(resolution: ResolutionOccurrence): RecoveryLocator {
   return copyJson(resolution.kind === "discarded" ? resolution.item : resolution.effect.item)
 }
-export function selectedOccurrence(original: Snapshot<RetainedInterim>, canonical: JsonObject, item: RecoveryLocator): RecoveryItem | undefined {
-  const current = observation(original, canonical, "validated-occurrence"),
-    read = openInterimRecoveryReview(current).read(current)
-  if (read.kind !== "review") return
-  const row = read.view.items.find(row => sameJson({ sourceKey: row.id.sourceKey, path: row.id.path }, item))
+export function selectedOccurrence(original: Snapshot<RetainedInterim>, canonical: JsonObject, item: RecoveryLocator): RecoveryCandidate | undefined {
+  const current = observation(original, canonical, "validated-occurrence")
+  const row = recoveryCandidates(current).find(row => sameJson({ sourceKey: row.id.sourceKey, path: row.id.path }, item))
   const source: unknown = original.source
   if (!row || !isJsonObject(source) || !Object.hasOwn(source, item.sourceKey)) return
   let raw: unknown = source[item.sourceKey]
@@ -240,10 +238,8 @@ export function validateDiscardResolution(raw: unknown, original: Snapshot<Retai
   return selectedOccurrence(original, canonical, item) ? { kind: "discarded", item } : undefined
 }
 export function selectedFilter(original: Snapshot<RetainedInterim>, canonical: JsonObject, item: RecoveryLocator): AccountFilter | undefined {
-  const current = observation(original, canonical, "validated-occurrence"),
-    read = openInterimRecoveryReview(current).read(current)
-  if (read.kind !== "review") return
-  const row = read.view.items.find(row => sameJson({ sourceKey: row.id.sourceKey, path: row.id.path }, item))
+  const current = observation(original, canonical, "validated-occurrence")
+  const row = recoveryCandidates(current).find(row => sameJson({ sourceKey: row.id.sourceKey, path: row.id.path }, item))
   if (
     row?.kind !== "filter" ||
     row.source.kind !== "account-body" ||

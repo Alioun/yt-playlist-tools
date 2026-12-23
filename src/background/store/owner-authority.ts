@@ -45,10 +45,8 @@ type AuthorityObservation = {
 }
 type AuthorityCapture = { readonly origin: JsonObject; readonly observation: AuthorityObservation; readonly revision: number; readonly sourceEpoch: string; consumed: boolean }
 
-/** Retained canonical authority: observing, releasing and resuming it, and the capabilities it holds. */
+/** Startup and disposal share the capabilities even when the caller never requests a handoff. */
 export function createOwnerAuthority(owner: Owner) {
-  const { ownerStartup: startup } = owner
-
   function retainedOriginal(checkpoint: Snapshot<RetainedInterim | RetainedAgreementV2 | RetainedInstallationV3 | RetainedRecoveryV4 | RetainedCanonicalAuthorityV5>) {
     return checkpoint.v === 5 ? archiveRetained(checkpoint.archive) : recoveryRetained(checkpoint)
   }
@@ -61,6 +59,11 @@ export function createOwnerAuthority(owner: Owner) {
     if (controller) await controller.capability.release()
     for (const capability of owned) await capability.release()
   }
+  return { retainedOriginal, ownedCapabilities, releaseCapabilities }
+}
+
+export function createOwnerAuthorityWriter(owner: Owner) {
+  const { ownerStartup: startup } = owner
   const authorityReviews = new WeakMap<CanonicalAuthorityReview, AuthorityCapture>()
   const authorityUnavailable = (reason: CanonicalAuthorityUnavailable["reason"]): CanonicalAuthorityUnavailable => ({ kind: "unavailable", reason })
   function authorityBlocked(): CanonicalAuthorityUnavailable | undefined {
@@ -172,7 +175,7 @@ export function createOwnerAuthority(owner: Owner) {
       observed = await owner.ownerLocal.get(null)
       if (!startup) throw new TypeError("Authority handoff requires retained startup")
       const host = await startup.readInterimSnapshot(),
-        original = retainedOriginal(
+        original = owner.ownerCommands.authority.retainedOriginal(
           owner.ownerState.interimResult && "checkpoint" in owner.ownerState.interimResult
             ? owner.ownerState.interimResult.checkpoint
             : (() => {
@@ -379,5 +382,5 @@ export function createOwnerAuthority(owner: Owner) {
     releaseRetainedAuthority,
     resumeRetainedAuthority
   }
-  return { retainedOriginal, ownedCapabilities, releaseCapabilities, writer }
+  return writer
 }

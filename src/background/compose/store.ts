@@ -1,8 +1,7 @@
-import { createBrowserStoreLifecycle, type ClearAllTeardown } from "../adapters/store-lifecycle"
+import { createBackgroundLifecycle, type BackgroundLifecycle, type ClearAllTeardown } from "../adapters/store-lifecycle"
 import { deleteRetiredDatabase, keyPlatform, openFirstRun, type NativeBrowser } from "../adapters/browser"
 import { nativeStartupInventory } from "../adapters/startup-inventory"
 import { createStoreStartupHost } from "../adapters/startup-source"
-import type { StoreLifecycle } from "../store/store-lifecycle"
 import type { Platform } from "../../shared/platform"
 
 const shortcutAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -14,7 +13,7 @@ function shortcutId(): string {
  * The store owner and its start (06 §6.9, R64): the 1.x migration runs inside the owner's first startup job,
  * the interim conversion stays off (G29: no conversion host is supplied), and sync starts once it's ready.
  */
-export function composeStore(native: NativeBrowser, platform: Platform, teardown: () => ClearAllTeardown): StoreLifecycle {
+export function composeStore(native: NativeBrowser, platform: Platform, teardown: () => ClearAllTeardown): BackgroundLifecycle {
   const clock = {
     now: () => performance.now(),
     wallNow: () => Date.now(),
@@ -34,7 +33,7 @@ export function composeStore(native: NativeBrowser, platform: Platform, teardown
       removeSession: keys => native.storage.session.remove([...keys])
     }
   })
-  const lifecycle = createBrowserStoreLifecycle(native, {
+  const lifecycle = createBackgroundLifecycle(native, {
     owner: {
       local: { get: keys => native.storage.local.get(keys === null ? null : [...keys]), set: items => native.storage.local.set(items) },
       startup,

@@ -3,7 +3,7 @@ import { isJsonValue, type JsonValue } from "../../shared/contracts/json"
 import type { Origin } from "../../shared/contracts/results"
 import { consentDeviceKeys, isAgreement, readConsentDevice, withdrawalItems, withdrawalIntentItems, type Agreement, type ConsentDevicePort } from "./consent-withdrawal"
 import { sameSyncJson } from "./sync-write-admission"
-import { StartupReadinessError } from "./local-filter-writer"
+import { StartupReadinessError, type BackgroundWriter } from "./owner-start"
 import { readSyncedClearMarker, type SyncedClearMarker, type SyncedResetResult, type createSyncReset } from "./sync-reset"
 
 export type StartingOwner = ReturnType<typeof createStartingLocalFilterWriter>
@@ -68,16 +68,15 @@ export type BlockedState =
   | { readonly kind: "blocked"; readonly reason: "marker-read-failed"; readonly read: MarkerReadFailure }
   | { readonly kind: "blocked"; readonly reason: "clear-incomplete"; readonly result: IncompleteClear }
   | { readonly kind: "blocked"; readonly reason: "owner-start-failed"; readonly error: unknown }
-export type LifecycleState =
+export type LifecycleState<Owner = StartingOwner> =
   | { readonly kind: "starting" | "clearing" | "disposed" | "withdrawing" | "withdrawal-stopped" | "opening-held" }
-  | { readonly kind: "held"; readonly owner: StartingOwner }
-  | { readonly kind: "active"; readonly owner: StartingOwner }
+  | { readonly kind: "held"; readonly owner: Owner }
+  | { readonly kind: "active"; readonly owner: Owner }
   | BlockedState
 export type LifecycleEvent =
   | { readonly kind: "cleared"; readonly next: "first-run" }
   | { readonly kind: "consent-withdrawn"; readonly shutdown: Extract<Shutdown, { kind: "confirmed" }> }
   | { readonly kind: "reactivating" }
-type Stop = { readonly owner: StartingOwner | null; readonly ownerStop: Outcome | { readonly kind: "no-owner" }; readonly producerStop: Outcome }
 export type Shutdown =
   | { readonly kind: "confirmed"; readonly owner: { readonly kind: "resolved" | "no-owner" }; readonly producers: { readonly kind: "resolved" } }
   | { readonly kind: "unconfirmed"; readonly owner: Outcome | { readonly kind: "no-owner" }; readonly producers: Outcome }
@@ -112,20 +111,20 @@ export type LifecycleSessionPort = {
   clear(): Promise<void>
   names?(): Promise<readonly string[]>
 }
-export type StoreLifecycleDependencies = {
+export type StoreLifecycleDependencies<Owner = StartingOwner> = {
   readonly syncedReset?: ReturnType<typeof createSyncReset>
   readonly openFirstRun?: () => Promise<FirstRunOpening>
-  readonly startOwner: () => StartingOwner
+  readonly startOwner: () => Owner
   readonly local: LifecycleLocalPort
   readonly consentDevice?: ConsentDevicePort
   readonly session: LifecycleSessionPort
   readonly deleteDatabase: (name: typeof clearDatabaseName) => Promise<void>
   readonly producers: { quiesce(): Promise<void> }
 }
-export type StoreLifecycle = {
-  state(): LifecycleState
-  owner(): StartingOwner | undefined
-  ready(): Promise<LifecycleState>
+export type StoreLifecycle<Owner = StartingOwner> = {
+  state(): LifecycleState<Owner>
+  owner(): Owner | undefined
+  ready(): Promise<LifecycleState<Owner>>
   clearAll(origin: SettingsPageOrigin, options: ClearAllOptions): Promise<ClearAllResult>
   withdrawConsent(origin: SettingsPageOrigin, expected: Agreement | null): Promise<WithdrawalResult>
   /**
@@ -133,32 +132,10 @@ export type StoreLifecycle = {
    * takes effect without a restart. Work that still holds the store keeps the fresh owner held (R167). Any other state is
    * returned unchanged, and concurrent calls share one replacement.
    */
-  activate(): Promise<LifecycleState>
+  activate(): Promise<LifecycleState<Owner>>
   subscribe(listener: (event: LifecycleEvent) => void): () => void
   dispose(): Promise<void>
 }
-
-type Phase =
-  | { readonly kind: "starting" }
-  | { readonly kind: "disposed" }
-  | { readonly kind: "active"; readonly owner: StartingOwner }
-  | { readonly kind: "held"; readonly owner: StartingOwner }
-  | WithdrawalPhase
-  | { readonly kind: "withdrawal-stopped"; readonly stopping: Promise<Stop> }
-  | { readonly kind: "opening-held"; readonly owner: StartingOwner; readonly stopping: Promise<Stop>; readonly withdrawal: WithdrawalPhase | null }
-  | ClearingPhase
-  | { readonly kind: "blocked"; readonly state: BlockedState; readonly retiring: StartingOwner | null }
-
-type ClearingPhase = { readonly kind: "clearing"; readonly scope: ClearAllOptions; readonly operation: Promise<ClearAllResult>; owner: StartingOwner | null }
-type WithdrawalPhase = {
-  readonly kind: "withdrawing"
-  readonly expected: Agreement | null
-  readonly operation: Promise<WithdrawalResult>
-  readonly settle: (result: WithdrawalResult) => void
-  stopping: Promise<Stop>
-  mutation?: Promise<Outcome>
-}
-type ClearCompletion = { readonly result: ClearAllResult; readonly phase: Exclude<Phase, { kind: "clearing" | "starting" }> }
 
 const resolved: Outcome = { kind: "resolved" }
 const refuse = (reason: Extract<ClearAllResult, { kind: "unavailable" }>["reason"]) => Promise.resolve<ClearAllResult>({ kind: "unavailable", reason })
@@ -247,14 +224,37 @@ function inventoryShortfall(stage: InventoryStage, effects: readonly ClearEffect
   if (!sameNames(listed.names, expected)) return { kind: "partial", stage, effects: [...effects], names: listed.names }
 }
 
-export function createStoreLifecycle(deps: StoreLifecycleDependencies): StoreLifecycle {
+export function createStoreLifecycle<Owner extends BackgroundWriter>(deps: StoreLifecycleDependencies<Owner>): StoreLifecycle<Owner> {
+  type Stop = { readonly owner: Owner | null; readonly ownerStop: Outcome | { readonly kind: "no-owner" }; readonly producerStop: Outcome }
+  type Phase =
+    | { readonly kind: "starting" }
+    | { readonly kind: "disposed" }
+    | { readonly kind: "active"; readonly owner: Owner }
+    | { readonly kind: "held"; readonly owner: Owner }
+    | WithdrawalPhase
+    | { readonly kind: "withdrawal-stopped"; readonly stopping: Promise<Stop> }
+    | { readonly kind: "opening-held"; readonly owner: Owner; readonly stopping: Promise<Stop>; readonly withdrawal: WithdrawalPhase | null }
+    | ClearingPhase
+    | { readonly kind: "blocked"; readonly state: BlockedState; readonly retiring: Owner | null }
+
+  type ClearingPhase = { readonly kind: "clearing"; readonly scope: ClearAllOptions; readonly operation: Promise<ClearAllResult>; owner: Owner | null }
+  type WithdrawalPhase = {
+    readonly kind: "withdrawing"
+    readonly expected: Agreement | null
+    readonly operation: Promise<WithdrawalResult>
+    readonly settle: (result: WithdrawalResult) => void
+    stopping: Promise<Stop>
+    mutation?: Promise<Outcome>
+  }
+  type ClearCompletion = { readonly result: ClearAllResult; readonly phase: Exclude<Phase, { kind: "clearing" | "starting" }> }
+
   let phase: Phase = { kind: "starting" }
   const listeners = new Set<(event: LifecycleEvent) => void>()
   const operations = new Set<Promise<unknown>>()
   let disposal: Promise<void> | undefined
-  let reactivation: Promise<LifecycleState> | undefined
+  let reactivation: Promise<LifecycleState<Owner>> | undefined
 
-  function state(): LifecycleState {
+  function state(): LifecycleState<Owner> {
     switch (phase.kind) {
       case "active":
         return { kind: "active", owner: phase.owner }
@@ -291,8 +291,8 @@ export function createStoreLifecycle(deps: StoreLifecycleDependencies): StoreLif
   }
 
   // Clear completion or disposal settles readiness when it supersedes an unsettled marker read.
-  let settleStartup: (state: LifecycleState) => void = () => {}
-  const startup = new Promise<LifecycleState>(resolve => {
+  let settleStartup: (state: LifecycleState<Owner>) => void = () => {}
+  const startup = new Promise<LifecycleState<Owner>>(resolve => {
     settleStartup = resolve
   })
   const gate = phase
@@ -326,7 +326,7 @@ export function createStoreLifecycle(deps: StoreLifecycleDependencies): StoreLif
   })()
 
   // A store with consent records opens held until the fresh owner's readiness says its features may run.
-  async function open(owner: StartingOwner): Promise<void> {
+  async function open(owner: Owner): Promise<void> {
     const opening = {
       kind: "opening-held",
       owner,
@@ -344,7 +344,7 @@ export function createStoreLifecycle(deps: StoreLifecycleDependencies): StoreLif
     if (phase === opening) phase = { kind: classified, owner }
   }
 
-  function start(): { readonly kind: "started"; readonly owner: StartingOwner } | { readonly kind: "rejected"; readonly error: unknown } {
+  function start(): { readonly kind: "started"; readonly owner: Owner } | { readonly kind: "rejected"; readonly error: unknown } {
     try {
       const owner = deps.startOwner()
       return { kind: "started", owner }
@@ -509,7 +509,7 @@ export function createStoreLifecycle(deps: StoreLifecycleDependencies): StoreLif
   async function erase(stopping: ReturnType<typeof fence>, clearing: ClearingPhase): Promise<ClearCompletion> {
     const live = () => phase === clearing
     const interrupted: ClearCompletion = { result: { kind: "unavailable", reason: "disposed" }, phase: { kind: "disposed" } }
-    const block = (result: IncompleteClear, retiring: StartingOwner | null = null): ClearCompletion => {
+    const block = (result: IncompleteClear, retiring: Owner | null = null): ClearCompletion => {
       if (!live()) return interrupted
       return { result, phase: { kind: "blocked", state: { kind: "blocked", reason: "clear-incomplete", result }, retiring } }
     }

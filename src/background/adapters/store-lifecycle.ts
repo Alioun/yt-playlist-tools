@@ -1,4 +1,5 @@
-import { createBrowserStartingLocalFilterWriter, type BrowserStartingOwnerOptions } from "./starting-owner"
+import type { BackgroundWriter } from "../store/owner-start"
+import { createBackgroundOwner, createBrowserStartingLocalFilterWriter, type BrowserStartingOwnerOptions } from "./starting-owner"
 import { createStoreLifecycle, type FirstRunOpening, type StoreLifecycle } from "../store/store-lifecycle"
 import { createSyncReset } from "../store/sync-reset"
 import { createSyncMutationPace } from "../store/sync-mutation-pacing"
@@ -55,18 +56,27 @@ export function createClearAllTeardown(ports: {
   }
 }
 
-export function createBrowserStoreLifecycle(
-  native: ClearAllNative,
-  options: {
-    readonly owner: Omit<BrowserStartingOwnerOptions, "syncMutationPace" | "resetReceive">
-    readonly clock: SyncClock
-    readonly generation: () => string
-    readonly teardown: ClearAllTeardown
-    readonly database: { delete(name: "yt-playlist-tools"): Promise<"deleted" | "unconfirmed"> }
-    readonly firstRun: { open(): Promise<FirstRunOpening> }
-    readonly notices: { publish(notice: ResetNotice): Promise<"published" | "already-published" | "unconfirmed"> }
-  }
-): StoreLifecycle {
+export type BackgroundLifecycle = StoreLifecycle<BackgroundWriter>
+
+type LifecycleOptions = {
+  readonly owner: Omit<BrowserStartingOwnerOptions, "syncMutationPace" | "resetReceive">
+  readonly clock: SyncClock
+  readonly generation: () => string
+  readonly teardown: ClearAllTeardown
+  readonly database: { delete(name: "yt-playlist-tools"): Promise<"deleted" | "unconfirmed"> }
+  readonly firstRun: { open(): Promise<FirstRunOpening> }
+  readonly notices: { publish(notice: ResetNotice): Promise<"published" | "already-published" | "unconfirmed"> }
+}
+
+export function createBrowserStoreLifecycle(native: ClearAllNative, options: LifecycleOptions): StoreLifecycle {
+  return bindLifecycle(native, options, createBrowserStartingLocalFilterWriter)
+}
+
+export function createBackgroundLifecycle(native: ClearAllNative, options: LifecycleOptions): BackgroundLifecycle {
+  return bindLifecycle(native, options, createBackgroundOwner)
+}
+
+function bindLifecycle<T extends BackgroundWriter>(native: ClearAllNative, options: LifecycleOptions, start: (native: ClearAllNative, options: BrowserStartingOwnerOptions) => T): StoreLifecycle<T> {
   const pace = createSyncMutationPace(options.clock)
   const reset = createSyncReset({
     local: { get: keys => native.storage.local.get([...keys]), set: items => native.storage.local.set(items) },
@@ -77,7 +87,7 @@ export function createBrowserStoreLifecycle(
   })
   return createStoreLifecycle({
     startOwner: () =>
-      createBrowserStartingLocalFilterWriter(native, {
+      start(native, {
         ...options.owner,
         syncClock: options.clock,
         generation: options.generation,

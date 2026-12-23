@@ -5,7 +5,7 @@ import { decodeSettings } from "../../shared/model/decodeSettings"
 import { decodeSetup } from "../../shared/model/decodeSetup"
 import { readStoredUnclaimed } from "../../shared/model/decodeUnclaimed"
 import { decodeDocument, type DecodedDocument } from "../../shared/model/documents"
-import type { Filter, Settings, Shortcut } from "../../shared/model/types"
+import type { Filter, Settings, Setup, Shortcut } from "../../shared/model/types"
 import { parseDocumentKey, type AccountKey, type PlaylistId, type ShortcutId } from "../../shared/model/validation"
 import type { InterimConversionInput, InterimConversionPlan, ReviewInspection } from "./interim-conversion"
 import { sameSyncJson, sameJson } from "./sync-write-admission"
@@ -268,15 +268,15 @@ function blockerPath(path: string): string {
     : "retained-evidence"
 }
 
-function project(initial: RecoveryObservation): RecoveryReviewView {
+type WithoutComparison<T> = T extends RecoveryItem ? Omit<T, "comparison"> : never
+export type RecoveryCandidate = WithoutComparison<RecoveryItem>
+
+function inventoryOf(initial: RecoveryObservation) {
   const conversion = initial.conversion
   if (conversion.kind !== "blocked" && conversion.kind !== "inactive-proposal") throw new Error("review requires inspected conversion")
   const reviewFacts = conversion.reviewFacts
-  const documents = isRecord(initial.canonical.documents) ? initial.canonical.documents : {}
-  const settings = compareDocument(documents, "doc:settings", decodeSettings)
-  const items: RecoveryItem[] = [],
+  const items: RecoveryCandidate[] = [],
     retainedEvidence: RetainedEvidence[] = []
-  const unknown: UnknownComparison = { kind: "unknown", reason: "destination-unresolved" }
   function inventory(inspection: ReviewInspection, scope: "accounts" | "globals"): void {
     if (inspection.kind === "not-inspected") {
       retainedEvidence.push({ kind: "not-inspected", scope })
@@ -305,7 +305,6 @@ function project(initial: RecoveryObservation): RecoveryReviewView {
           labels: facts.labels.length
         })
       const setupPath = `doc:setup:${account.identity.key}`
-      const setup = scope === "accounts" ? compareDocument(documents, setupPath, decodeSetup) : null
       const id = (globalKey: string, path: readonly (string | number)[], accountPath = path): RecoveryItemId => ({
         captureId: initial.captureId,
         sourceKey: scope === "accounts" ? `account:${account.identity.kind === "representable" ? account.identity.key : ""}` : globalKey,
@@ -313,29 +312,13 @@ function project(initial: RecoveryObservation): RecoveryReviewView {
       })
       const base = { intent: "none", inactive: true, restoration: "not-proven", source } satisfies Omit<RowBase, "id">
       facts.playlists.forEach((playlist, index) => {
-        const currentChoices: PlaylistChoice[] =
-          setup?.decoded.kind === "value"
-            ? setup.decoded.document.data.autoAdd.map(choice => ({
-                playlist: choice.pl,
-                takes: choice.takes,
-                percentage: choice.pct === undefined ? { kind: "shared-default" } : { kind: "override", value: choice.pct }
-              }))
-            : []
         items.push({
           ...base,
           id: id("playlists", [index], ["playlists", index]),
           kind: "playlist",
           facts: { playlist, takes: "videos", percentage: "shared-default" },
           destination:
-            source.kind === "account-body" ? { kind: "account-playlist", account: source.account, path: setupPath, field: ["autoAdd"] } : { kind: "unresolved-account", expected: "setup.autoAdd" },
-          comparison: setup
-            ? {
-                kind: "playlist",
-                setup: setup.fact,
-                currentChoices,
-                currentChoiceMatch: currentChoices.some(choice => choice.playlist === playlist && choice.takes === "videos" && choice.percentage.kind === "shared-default")
-              }
-            : unknown
+            source.kind === "account-body" ? { kind: "account-playlist", account: source.account, path: setupPath, field: ["autoAdd"] } : { kind: "unresolved-account", expected: "setup.autoAdd" }
         })
       })
       for (const filter of facts.filters) {
@@ -345,38 +328,18 @@ function project(initial: RecoveryObservation): RecoveryReviewView {
         })
         const value: Filter = { mode: filter.mode, on: filter.on, channels }
         const path = `doc:filter:${account.identity.key}:${filter.playlist}`
-        const canonical = setup ? compareDocument(documents, path, decodeFilter) : null
-        const current = canonical?.decoded.kind === "value" ? canonical.decoded.document.data : null
         items.push({
           ...base,
           id: id("channelFilters", [filter.playlist], ["filters", filter.playlist]),
           kind: "filter",
           facts: { playlist: filter.playlist, ...value, kept: filter.kept },
           destination:
-            source.kind === "account-body" ? { kind: "account-filter", account: source.account, path, parentPath: setupPath } : { kind: "unresolved-account", expected: "filter-with-parent-setup" },
-          comparison:
-            setup && canonical
-              ? {
-                  kind: "filter",
-                  filter: canonical.fact,
-                  parentSetup: setup.fact,
-                  current: current ? { kind: "live", value: displayFilter(current), currentChoiceMatch: sameJson(current, value) } : { kind: "unavailable" }
-                }
-              : unknown
+            source.kind === "account-body" ? { kind: "account-filter", account: source.account, path, parentPath: setupPath } : { kind: "unresolved-account", expected: "filter-with-parent-setup" }
         })
       }
       if (facts.shortcut) {
         const playlist = facts.shortcut.playlist,
           allocation = reviewFacts.conversionShortcut
-        const row = allocation.kind === "validated-context" ? sharedRow(settings, allocation.id) : null
-        const targets = setup?.decoded.kind === "value" ? setup.decoded.document.data.targets : null
-        const targetValue = targets && allocation.kind === "validated-context" ? targets[allocation.id] : undefined
-        const target: TargetFact =
-          targets && allocation.kind === "validated-context"
-            ? typeof targetValue === "string" && Object.hasOwn(targets, allocation.id)
-              ? { kind: "present", playlist: targetValue, currentChoiceMatch: targetValue === playlist }
-              : { kind: "absent" }
-            : { kind: "unknown" }
         items.push({
           ...base,
           id: id("addToPlaylistID", [], ["shortcutPlaylistId"]),
@@ -395,26 +358,94 @@ function project(initial: RecoveryObservation): RecoveryReviewView {
                     rowId: allocation.id,
                     association: "conversion-allocation"
                   }
-                : { kind: "unallocated-account", account: source.account },
-          comparison:
-            setup && row
-              ? {
-                  kind: "shortcut",
-                  setup: setup.fact,
-                  settings: settings.fact,
-                  row,
-                  sharedRowDependency: settings.decoded.kind !== "value" && settings.decoded.kind !== "absent" ? "conflicting-settings" : row.kind === "present" ? "present" : "missing",
-                  target
-                }
-              : source.kind === "global"
-                ? unknown
-                : { kind: "unknown", reason: "allocation-unvalidated" }
+                : { kind: "unallocated-account", account: source.account }
         })
       }
     }
   }
   inventory(reviewFacts.accounts, "accounts")
   inventory(reviewFacts.globals, "globals")
+  return { items, retainedEvidence, conversion }
+}
+
+// Stored receipts need the same inventory and snapshot checks as a review, without display comparisons.
+export function recoveryCandidates(current: RecoveryObservation): readonly RecoveryCandidate[] {
+  const baseline = snapshot(current)
+  if (baseline.kind !== "snapshot") return []
+  const { items } = inventoryOf(current)
+  const observed = snapshot(current)
+  return observed.kind === "snapshot" && sameSyncJson(baseline.json, observed.json) ? structuredClone(items) : []
+}
+
+function project(initial: RecoveryObservation): RecoveryReviewView {
+  const { items: candidates, retainedEvidence, conversion } = inventoryOf(initial)
+  const documents = isRecord(initial.canonical.documents) ? initial.canonical.documents : {}
+  const settings = compareDocument(documents, "doc:settings", decodeSettings)
+  const unknown: UnknownComparison = { kind: "unknown", reason: "destination-unresolved" }
+  const setups = new Map<AccountKey, Compared<Setup>>()
+  const items = candidates.map((item): RecoveryItem => {
+    if (item.source.kind !== "account-body") return { ...item, comparison: unknown }
+    const { account } = item.source
+    let setup = setups.get(account)
+    if (!setup) {
+      setup = compareDocument(documents, `doc:setup:${account}`, decodeSetup)
+      setups.set(account, setup)
+    }
+    if (item.kind === "playlist") {
+      const currentChoices: PlaylistChoice[] =
+        setup.decoded.kind === "value"
+          ? setup.decoded.document.data.autoAdd.map(choice => ({
+              playlist: choice.pl,
+              takes: choice.takes,
+              percentage: choice.pct === undefined ? { kind: "shared-default" } : { kind: "override", value: choice.pct }
+            }))
+          : []
+      return {
+        ...item,
+        comparison: {
+          kind: "playlist",
+          setup: setup.fact,
+          currentChoices,
+          currentChoiceMatch: currentChoices.some(choice => choice.playlist === item.facts.playlist && choice.takes === "videos" && choice.percentage.kind === "shared-default")
+        }
+      }
+    }
+    if (item.kind === "filter") {
+      const canonical = compareDocument(documents, `doc:filter:${item.source.account}:${item.facts.playlist}`, decodeFilter)
+      const current = canonical.decoded.kind === "value" ? canonical.decoded.document.data : null
+      const { mode, on, channels } = item.facts
+      return {
+        ...item,
+        comparison: {
+          kind: "filter",
+          filter: canonical.fact,
+          parentSetup: setup.fact,
+          current: current ? { kind: "live", value: displayFilter(current), currentChoiceMatch: sameJson(current, { mode, on, channels }) } : { kind: "unavailable" }
+        }
+      }
+    }
+    const allocation = conversion.reviewFacts.conversionShortcut
+    if (allocation.kind !== "validated-context") return { ...item, comparison: { kind: "unknown", reason: "allocation-unvalidated" } }
+    const row = sharedRow(settings, allocation.id)
+    const targets = setup.decoded.kind === "value" ? setup.decoded.document.data.targets : null
+    const targetValue = targets?.[allocation.id]
+    const target: TargetFact = targets
+      ? typeof targetValue === "string" && Object.hasOwn(targets, allocation.id)
+        ? { kind: "present", playlist: targetValue, currentChoiceMatch: targetValue === item.facts.playlist }
+        : { kind: "absent" }
+      : { kind: "unknown" }
+    return {
+      ...item,
+      comparison: {
+        kind: "shortcut",
+        setup: setup.fact,
+        settings: settings.fact,
+        row,
+        sharedRowDependency: settings.decoded.kind !== "value" && settings.decoded.kind !== "absent" ? "conflicting-settings" : row.kind === "present" ? "present" : "missing",
+        target
+      }
+    }
+  })
   return {
     captureId: initial.captureId,
     execution: "unavailable",

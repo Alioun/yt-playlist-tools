@@ -4,11 +4,10 @@ import { timerDeadline } from "./adapters/runtime"
 import { createRuntimeGate } from "./adapters/runtime-gate"
 import { bindLastView, createBrowserTabs } from "./adapters/tabs"
 import { createLastViews } from "./tab-view/last-view"
-import { createClearAllTeardown } from "./adapters/store-lifecycle"
+import { createClearAllTeardown, type BackgroundLifecycle } from "./adapters/store-lifecycle"
 import { composeRegistrar, registrarOwner } from "./compose/registrar"
 import { composeHeldRoutes, composeServices, type Services } from "./compose/services"
 import { composeStore } from "./compose/store"
-import type { StoreLifecycle } from "./store/store-lifecycle"
 import type { Platform } from "../shared/platform"
 import type { QueueMount } from "./queue-restore/compose"
 import type { SiteDiagnostics } from "./monitor/ports"
@@ -19,7 +18,7 @@ import { tearDownOpenTabs } from "./tabs/teardown"
  * turn: the gated message listener, `runtime.onInstalled`, and the Registrar's permission and start-up
  * listeners. Everything that needs the store waits for its readiness, and the gate holds messages until then.
  */
-export type Background = { readonly queues?: ReturnType<QueueMount>; readonly lifecycle: StoreLifecycle; readonly ready: Promise<void>; dispose(): Promise<void> }
+export type Background = { readonly queues?: ReturnType<QueueMount>; readonly lifecycle: BackgroundLifecycle; readonly ready: Promise<void>; dispose(): Promise<void> }
 
 export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiagnostics, mountQueues?: QueueMount): Background {
   const gate = createRuntimeGate(native.runtime)
@@ -104,7 +103,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
   const queues: ReturnType<QueueMount> | undefined = mountQueues?.(native, platform, () => lifecycle.state().kind === "active" && consented())
   let stopOwner = () => {}
   // Clear all, withdrawal and activation replace the owner, so once one settles the routes move to the owner that follows it.
-  const routed: StoreLifecycle = {
+  const routed: BackgroundLifecycle = {
     ...lifecycle,
     async clearAll(origin, options) {
       const result = await lifecycle.clearAll(origin, options)

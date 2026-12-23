@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { createBackgroundWriter } from "./owner-start"
 import type { ClaimHost } from "./local-claim-writer"
 import { noAuthorityHost } from "../../../tools/fixtures/claim-transaction/hosts"
 import { createStartingLocalFilterWriter, createLocalFilterWriter, StartupReadinessError } from "./local-filter-writer"
@@ -593,6 +594,22 @@ test("operation-produced confirmed V2 is historical and its held owner cannot in
   await expect(fresh.ready()).rejects.toBeInstanceOf(StartupReadinessError)
   expect(restart.writes).toEqual([])
   await fresh.dispose()
+})
+
+test("the background holds a released archive without a canonical authority host and leaves it untouched", async () => {
+  const h = createAuthorityHarness()
+  const { owner } = await installAuthorityFixture(h)
+  expect((await releaseAuthorityFixture(h, owner)).kind).toBe("restart-required")
+  await owner.dispose()
+  const restarted = createInterimHarness(h.records())
+  const background = createBackgroundWriter(restarted.deps)
+  try {
+    await expect(background.ready()).rejects.toMatchObject({ result: { kind: "interim-held", result: { kind: "canonical-authority", owner: "authority-host" } } })
+    expect(restarted.writes).toEqual([])
+    expect(restarted.records()).toEqual(h.records())
+  } finally {
+    await background.dispose()
+  }
 })
 
 test("actual released V5 completed history still requires a fresh canonical capability", async () => {

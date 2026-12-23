@@ -1,4 +1,5 @@
 import { nativeSharedSettingsAccess } from "./shared-settings"
+import { createBackgroundWriter, type BackgroundWriter } from "../store/owner-start"
 import { createStartingLocalFilterWriter } from "../store/local-filter-writer"
 import { nativeAccountRemovalHost } from "../store/account-removal-execution"
 import { nativeSettingsImportHost } from "../store/settings-import-execution"
@@ -6,6 +7,7 @@ import { nativeSyncJoinHost } from "../store/sync-join-execution"
 import { acquireLocalFilterWriterArea } from "./starting-owner-area"
 
 type NativeBrowser = typeof import("wxt/browser").browser
+type OwnerBrowser = Pick<NativeBrowser, "storage"> & Partial<Pick<NativeBrowser, "permissions">>
 type StartingDependencies = Parameters<typeof createStartingLocalFilterWriter>[0]
 type StartingOwner = ReturnType<typeof createStartingLocalFilterWriter>
 type HostName = "join" | "recovery" | "canonicalAuthority" | "settingsImport"
@@ -25,10 +27,15 @@ export type BrowserStartingOwner = StartingOwner & {
   readonly session: { read: StartingOwner["readSession"]; change: StartingOwner["changeSession"] }
 }
 
-export function createBrowserStartingLocalFilterWriter(
-  native: Pick<NativeBrowser, "storage"> & Partial<Pick<NativeBrowser, "permissions">>,
-  options: BrowserStartingOwnerOptions
-): BrowserStartingOwner {
+export function createBrowserStartingLocalFilterWriter(native: OwnerBrowser, options: BrowserStartingOwnerOptions): BrowserStartingOwner {
+  return bindBrowserOwner(native, options, createStartingLocalFilterWriter)
+}
+
+export function createBackgroundOwner(native: OwnerBrowser, options: BrowserStartingOwnerOptions) {
+  return bindBrowserOwner(native, options, createBackgroundWriter)
+}
+
+function bindBrowserOwner<T extends BackgroundWriter>(native: OwnerBrowser, options: BrowserStartingOwnerOptions, start: (deps: StartingDependencies) => T): T & Pick<BrowserStartingOwner, "session"> {
   if (!options.local || !options.startup) throw new TypeError("Starting owner requires supplied local and startup collaborators")
   for (const host of [options.join, options.recovery, options.canonicalAuthority, options.settingsImport]) {
     if (host && host.kind !== "unavailable") throw new TypeError("Native starting owner host is unavailable")
@@ -62,7 +69,7 @@ export function createBrowserStartingLocalFilterWriter(
         return native.storage.session.remove(keys.map(key => `${key.kind}:${key.acct}`))
       }
     }
-    const owner = createStartingLocalFilterWriter({
+    const owner = start({
       syncMutationPace: options.syncMutationPace,
       resetReceive: options.resetReceive,
       startup: options.startup,
@@ -183,10 +190,6 @@ export function createBrowserStartingLocalFilterWriter(
     })
     return {
       ...owner,
-      changeFeatureSetting: (origin, change) => owner.changeFeatureSetting(origin, change),
-      prepareSettingsImport: (origin, text) => owner.prepareSettingsImport(origin, text),
-      importSettings: (origin, input) => owner.importSettings(origin, input),
-      resumeSettingsImport: origin => owner.resumeSettingsImport(origin),
       session: { read: owner.readSession, change: owner.changeSession },
       startSync() {
         if (lifecycle.kind === "closing" && unconfirmedTeardown) return Promise.reject(unconfirmedTeardown.error)

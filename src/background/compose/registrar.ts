@@ -2,7 +2,7 @@ import { browserRegistrarPorts, type RegistrarBrowser } from "../adapters/regist
 import { nativeRegistrarProbe, type ProbeBrowser } from "../adapters/registrar-probe"
 import type { OwnerPort, OwnerSnapshot, Registrar, ScriptingPort } from "../registrar/ports"
 import { createRegistrar } from "../registrar/registrar"
-import type { StoreLifecycle } from "../store/store-lifecycle"
+import type { BackgroundLifecycle } from "../adapters/store-lifecycle"
 import type { BuildId } from "../../shared/contracts"
 import { features } from "../../shared/features/registry"
 import { decodeSettings } from "../../shared/model/decodeSettings"
@@ -12,7 +12,7 @@ import { defaultSettings } from "../../shared/model/defaults"
  * The Registrar's view of the store (ARC-MAN-11): consent, a known layout and the shared settings, read from
  * the owner's tab projection. `refresh` re-reads after anything that may change them.
  */
-export function registrarOwner(lifecycle: StoreLifecycle, watchQueues?: () => Promise<boolean>) {
+export function registrarOwner(lifecycle: BackgroundLifecycle, watchQueues?: () => Promise<boolean>) {
   let snapshot: OwnerSnapshot = { kind: "held", revision: 0 }
   let revision = 0
   let requested = 0

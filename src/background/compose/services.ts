@@ -27,7 +27,8 @@ import { createDiagnostics } from "./diagnostics"
 import { createTabHealthRouter } from "../router/tab-health"
 import type { SiteDiagnostics } from "../monitor/ports"
 import type { TabContext, TabLookup } from "../tabs/ports"
-import type { StartingOwner, StoreLifecycle } from "../store/store-lifecycle"
+import type { BackgroundWriter } from "../store/owner-start"
+import type { BackgroundLifecycle } from "../adapters/store-lifecycle"
 import { createTabViewProducer, enabledTabFeatures, tabViewFacts } from "../tab-view/producer"
 import type { LastViews, ScopeSource } from "../tab-view/last-view"
 import { pageStatuses } from "../monitor/derive"
@@ -42,7 +43,7 @@ async function readAccess(native: NativeBrowser) {
   const has = (origins: string[]) => native.permissions.contains({ origins })
   return { www: await has([siteBundles.www.match]), music: await has([siteBundles.music.match]), browserMenu: await native.permissions.contains({ permissions: ["contextMenus"] }) }
 }
-function firstRunPorts(native: NativeBrowser, owner: StartingOwner): UiRouterPorts["firstRun"] {
+function firstRunPorts(native: NativeBrowser, owner: BackgroundWriter): UiRouterPorts["firstRun"] {
   return {
     readAccess: () => readAccess(native),
     startSync: () => owner.startSync(),
@@ -61,7 +62,7 @@ function firstRunPorts(native: NativeBrowser, owner: StartingOwner): UiRouterPor
   }
 }
 
-async function activate(lifecycle: StoreLifecycle): Promise<"on" | "held"> {
+async function activate(lifecycle: BackgroundLifecycle): Promise<"on" | "held"> {
   return (await lifecycle.activate()).kind === "active" ? "on" : "held"
 }
 
@@ -128,8 +129,8 @@ export function composeServices(deps: {
   readonly runtime: RuntimePort
   readonly build: BuildId
   readonly browser: "chrome" | "firefox"
-  readonly owner: StartingOwner
-  readonly lifecycle: StoreLifecycle
+  readonly owner: BackgroundWriter
+  readonly lifecycle: BackgroundLifecycle
   readonly registrar: Registrar
   readonly consented: () => boolean
   readonly menuClicksHeard: boolean
@@ -541,8 +542,8 @@ export function composeHeldRoutes(deps: {
   readonly native: NativeBrowser
   readonly runtime: RuntimePort
   readonly build: BuildId
-  readonly owner: StartingOwner
-  readonly lifecycle: StoreLifecycle
+  readonly owner: BackgroundWriter
+  readonly lifecycle: BackgroundLifecycle
 }): { dispose(): void } {
   const { native, build, owner } = deps
   const runtime = { ...deps.runtime, id: native.runtime.id, getURL: (path: string) => native.runtime.getURL(path as never) }

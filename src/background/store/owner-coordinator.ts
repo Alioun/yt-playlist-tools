@@ -32,10 +32,8 @@ import type { createOwnerFilters } from "./owner-filters"
 import type { createOwnerAccounts } from "./owner-accounts"
 import type { createOwnerSetup } from "./owner-setup"
 import type { createOwnerAgreement } from "./owner-agreement"
-import type { createOwnerInstallation } from "./owner-installation"
 import type { createOwnerJoin } from "./owner-join"
 import type { createOwnerAuthority } from "./owner-authority"
-import type { createOwnerRecovery } from "./owner-recovery"
 
 export function hasInterimMarkers(records: Readonly<Record<string, unknown>>): boolean {
   return classifyRetainedAuthority(records).kind === "held"
@@ -170,10 +168,8 @@ export type OwnerCommands = {
   readonly accounts: ReturnType<typeof createOwnerAccounts>
   readonly setup: ReturnType<typeof createOwnerSetup>
   readonly agreement: ReturnType<typeof createOwnerAgreement>
-  readonly installation: ReturnType<typeof createOwnerInstallation>
   readonly join: ReturnType<typeof createOwnerJoin>
   readonly authority: ReturnType<typeof createOwnerAuthority>
-  readonly recovery: ReturnType<typeof createOwnerRecovery>
 }
 
 export type Owner = ReturnType<typeof createOwnerCoordinator>
