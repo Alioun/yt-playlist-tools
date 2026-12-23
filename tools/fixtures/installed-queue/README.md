@@ -7,7 +7,7 @@ timeout -k 10 540 remote-job -- bash -ec '
   bunx --no-install playwright install --with-deps --no-shell chromium firefox
   bun run build
   bun run build:firefox
-  TMPDIR=/tmp node tools/fixtures/installed-queue/check-browser.mjs
+  node tools/fixtures/installed-queue/check-browser.mjs
 '
 ```
 
@@ -18,5 +18,7 @@ Playwright serves two local watch pages at the YouTube origin and blocks other p
 The runner clicks **Add to playing queue** in the first tab and chooses **Second track**. It checks the confirmation, the exact add action, both queue orders and playback. It also checks that saving stays off, the extension sends no checkpoint activity and local storage holds no saved queue.
 
 The runner configures the synthetic account and turns on queue saving without reloading either watch page. It waits for both open tabs to send their first position. After another add, it checks the saved order and the middle track's position at 15 seconds. It pauses at 29 seconds and seeks to 63.25 seconds while paused. Each step must update the saved position without changing the order or current track.
+
+In the first tab the runner pauses at 41 seconds and clicks a simulated native thumbnail button. The fixture appends the video after a short delay. Perchling must save the second queue as edited without marking it watched. The player must stay paused and the extension must send no add command.
 
 The runner checks that the local record is gone when Settings confirms that saving is off. It seeks again, resumes playback and adds another video. The test fails if the record returns, even briefly. It reports any further checkpoint messages separately.

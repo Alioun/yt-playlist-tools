@@ -73,6 +73,19 @@ async function setup() {
     if (!(await savedAt(29))) return marker("pause-failed")
     await step("paused")
     if (!(await savedAt(63.25))) return marker("seek-failed")
+    await step("seeked")
+    for (let i = 0; ; i++) {
+      const stored = await api.storage.local.get("queueRestore.v1")
+      const queues = stored["queueRestore.v1"]?.queues
+      const edited = queues?.find(q => q.copy?.current?.seconds === 41)
+      if (edited) {
+        if (queues.length !== 2 || edited.viewed !== null || !edited.edited || edited.copy.current.index !== 0 || JSON.stringify(edited.copy.order) !== JSON.stringify(["synthetic01", "synthetic04"]))
+          return marker("wrong-native-edit")
+        break
+      }
+      if (i === 100) return marker("missing-native-edit")
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
     const disabled = await call("ui.queueRecovery", { action: "enable", value: false })
     if (disabled?.enabled !== false) return marker("disable-failed")
     let recreated = false

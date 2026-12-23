@@ -90,7 +90,14 @@ async function exercise(context, marker) {
   const paused = await status(context, "paused")
   await destination.evaluate(() => window.mediaEvent("seeked", 63.25))
   await paused.close()
+  const seeked = await status(context, "seeked")
+  await source.bringToFront()
+  await source.evaluate(() => window.prepareNativeEdit())
+  await source.getByRole("button", { name: "Add to queue", exact: true }).click()
+  await seeked.close()
   const disabled = await status(context, "disabled")
+  assert.deepEqual(await source.evaluate(() => window.snapshot()), { commands: [], playback: [], index: 0, time: 41, paused: true, order: ["synthetic01", "synthetic04"] })
+  await source.evaluate(() => window.mediaEvent("timeupdate", 42))
   const snapshot = await destination.evaluate(() => window.snapshot())
   assert.equal(snapshot.commands.length, 2)
   assert.equal(snapshot.paused, true)
@@ -107,7 +114,7 @@ async function exercise(context, marker) {
 }
 
 async function run(engine) {
-  const temp = await mkdtemp(join(tmpdir(), "q-"))
+  const temp = await mkdtemp(join(process.platform === "linux" ? "/tmp" : tmpdir(), "q-"))
   let context
   try {
     const path = join(temp, "extension")
@@ -125,6 +132,7 @@ async function run(engine) {
           }
         : {
             channel: "chromium",
+            env: { ...process.env, TMPDIR: temp },
             args: ["--disable-extensions-except=" + path, "--load-extension=" + path, "--host-resolver-rules=MAP * ~NOTFOUND"]
           })
     })
@@ -139,7 +147,7 @@ async function run(engine) {
     if (engine === firefox) await installFirefox(profile, path)
     const marker = await status(context, "ready")
     await exercise(context, marker)
-    console.log("PASS: both open tabs opted in without reload, saved exact queue and paused seek, disabled and stayed erased")
+    console.log("PASS: both open tabs opted in without reload, saved paused seek and native edit, disabled and stayed erased")
   } finally {
     await context?.close()
     await rm(temp, { recursive: true, force: true })

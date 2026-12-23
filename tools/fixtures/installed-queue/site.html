@@ -55,6 +55,21 @@
   const panel = document.querySelector("ytd-playlist-panel-renderer")
   const entry = (videoId, playlistSetVideoId) => ({ playlistPanelVideoRenderer: { videoId, playlistSetVideoId } })
   panel.data = { playlistId, currentIndex: 0, totalVideos: 1, contents: [entry(videoId, "entry-1")] }
+  window.prepareNativeEdit = () => {
+    window.mediaEvent("pause", 41)
+    const card = document.createElement("ytd-video-renderer")
+    card.innerHTML =
+      '<a id="video-title" href="/watch?v=synthetic04">Fourth track</a><ytd-thumbnail-overlay-toggle-button-renderer><button aria-label="Add to queue">+</button></ytd-thumbnail-overlay-toggle-button-renderer>'
+    document.body.append(card)
+    card.querySelector("button").onclick = () => {
+      // The site updates the panel after the native action returns.
+      setTimeout(() => {
+        panel.data.contents.push(entry("synthetic04", "entry-4"))
+        panel.data.totalVideos++
+        document.dispatchEvent(new Event("yt-playlist-data-updated"))
+      }, 100)
+    }
+  }
   window.prepareQueue = () => {
     panel.data.contents = [entry("synthetic03", "entry-3"), entry(videoId, "entry-1")]
     panel.data.currentIndex = 1
