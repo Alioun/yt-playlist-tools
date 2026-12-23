@@ -133,7 +133,7 @@ try {
   await page.getByRole("switch", { name: "Queue button on thumbnails", checked: true }).waitFor()
   await compose("05-settings", "Everything starts off.", await shot(page))
 
-  await worker.evaluate(settings => chrome.storage.local.set(settings), { "doc:settings": stamp({ shortcuts }) })
+  await show("options.html", { shortcuts })
   await page.locator("#feature-shortcuts").evaluate(card => card.scrollIntoView({ block: "start" }))
   await page.getByRole("button", { name: "Record Focus" }).click()
   await page.locator("button[data-recording]").waitFor()

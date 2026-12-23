@@ -10,12 +10,15 @@ export type KeySettingsSource = ReturnType<typeof createKeySettingsSource>
 export function createKeySettingsSource(local: ReadOnlyLocal) {
   const names = ["schema", "device", "doc:settings"]
   let active = true,
-    listening = false,
     revision = 0
   let current: KeySettingsSnapshot = { kind: "unavailable", reason: "read" }
+  let latest: Promise<KeySettingsSnapshot>
   const listeners = new Set<(snapshot: KeySettingsSnapshot) => void>()
-  async function load(): Promise<KeySettingsSnapshot> {
-    const mine = ++revision
+  function load() {
+    latest = read(++revision)
+    return latest
+  }
+  async function read(mine: number): Promise<KeySettingsSnapshot> {
     let next: KeySettingsSnapshot
     try {
       const records = await local.get(names)
@@ -27,14 +30,14 @@ export function createKeySettingsSource(local: ReadOnlyLocal) {
           device.consent?.v !== CONSENT_VERSION || device.upgradeNote?.state === "pending"
             ? { kind: "unavailable", reason: "consent" }
             : view.kind === "value"
-              ? { kind: "value", settings: decodeSettings(view.settings) }
+              ? view
               : { kind: "unavailable", reason: view.kind === "newer-version" ? "update-needed" : "read" }
       }
     } catch {
       next = { kind: "unavailable", reason: "read" }
     }
     if (!active) return { kind: "unavailable", reason: "disposed" }
-    if (mine !== revision) return current
+    if (mine !== revision) return latest
     current = next
     for (const listener of listeners) listener(current)
     return current
@@ -52,26 +55,17 @@ export function createKeySettingsSource(local: ReadOnlyLocal) {
         listener({ kind: "unavailable", reason: "disposed" })
         return () => {}
       }
-      if (!listening) {
-        local.onChanged.addListener(changed)
-        listening = true
-      }
+      if (!listeners.size) local.onChanged.addListener(changed)
       listeners.add(listener)
       listener(current)
       return () => {
-        listeners.delete(listener)
-        if (listening && listeners.size === 0) {
-          local.onChanged.removeListener(changed)
-          listening = false
-        }
+        if (listeners.delete(listener) && !listeners.size) local.onChanged.removeListener(changed)
       }
     },
     dispose() {
       if (!active) return
       active = false
-      revision++
-      if (listening) local.onChanged.removeListener(changed)
-      listening = false
+      if (listeners.size) local.onChanged.removeListener(changed)
       listeners.clear()
       current = { kind: "unavailable", reason: "disposed" }
     }
