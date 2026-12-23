@@ -276,10 +276,9 @@
       "footprint": "adds-buttons",
       "health": {
         "music": {
-          "required": [
-            "itemInfo"
-          ],
+          "required": [],
           "optional": [
+            "itemInfo",
             "membership",
             "unsave",
             "create",
@@ -327,6 +326,11 @@
             ],
             "artist": [
               "navigate"
+            ],
+            "bar": [
+              "account",
+              "nowPlaying",
+              "save"
             ]
           }
         }
@@ -338,10 +342,9 @@
       "footprint": "keys-only",
       "health": {
         "music": {
-          "required": [
-            "itemInfo"
-          ],
+          "required": [],
           "optional": [
+            "itemInfo",
             "membership",
             "unsave",
             "create",
@@ -387,6 +390,10 @@
             ],
             "artist": [
               "navigate"
+            ],
+            "picker": [
+              "account",
+              "save"
             ]
           }
         }

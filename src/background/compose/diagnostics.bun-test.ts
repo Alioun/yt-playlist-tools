@@ -8,7 +8,14 @@ import type { TabHealthReport } from "../../shared/contracts/tab-health"
 import { instance, pageFeature, signalValue, syntheticHealthFacts } from "../../../tools/fixtures/monitor/harness"
 
 const acct = "AAAAAAAAAAAAAAAA"
-function world(options: { consented?: boolean; deliver?: () => Promise<number | null>; tabs?: { tabId: number; acct: string | null; privateTab: boolean; site: "www" | "music" | null }[] } = {}) {
+function world(
+  options: {
+    journal?: MonitorJournal
+    consented?: boolean
+    deliver?: () => Promise<number | null>
+    tabs?: { tabId: number; acct: string | null; privateTab: boolean; site: "www" | "music" | null }[]
+  } = {}
+) {
   const tabs = options.tabs ?? [
     { tabId: 4, acct, privateTab: false, site: "www" },
     { tabId: 5, acct, privateTab: true, site: "www" }
@@ -32,6 +39,7 @@ function world(options: { consented?: boolean; deliver?: () => Promise<number | 
     },
     monitor: {
       diagnostics: async () =>
+        options.journal ??
         ({
           signals: [
             {
@@ -57,7 +65,7 @@ function world(options: { consented?: boolean; deliver?: () => Promise<number | 
           counters: [],
           seen: {},
           passed: []
-        }) as never
+        } as never)
     },
     build: "test" as never,
     consented: () => options.consented ?? true,
@@ -75,10 +83,21 @@ test("Check now runs each read once in the newest normal tab, and the session's 
       {
         site: "www",
         at: 77,
+        skipped: [],
         jobs: [
           { job: "account", ok: true },
           { job: "accountLabel", ok: true },
           { job: "playlists", ok: false }
+        ]
+      },
+      {
+        site: "music",
+        at: 0,
+        jobs: [],
+        skipped: [
+          { job: "account", reason: "tab" },
+          { job: "castState", reason: "tab" },
+          { job: "nowPlaying", reason: "tab" }
         ]
       }
     ],
@@ -158,7 +177,7 @@ test("Check now answers once its reads' signals have reached the Monitor, so the
   })
 })
 
-test("Check now reports only the sites it read in that check", async () => {
+test("Check now replaces a previous result with skipped reads when a site closes", async () => {
   const tabs = [
     { tabId: 4, acct, privateTab: false, site: "www" as const },
     { tabId: 5, acct, privateTab: false, site: "music" as const }
@@ -166,8 +185,8 @@ test("Check now reports only the sites it read in that check", async () => {
   const { diagnostics } = world({ tabs })
   expect(await diagnostics.read(true)).toMatchObject({ kind: "diagnostics", checks: [{ site: "www" }, { site: "music" }] })
   tabs.pop()
-  expect(await diagnostics.read(true)).toMatchObject({ kind: "diagnostics", checks: [{ site: "www" }] })
-  expect(await diagnostics.read(false)).toMatchObject({ kind: "diagnostics", checks: [{ site: "www" }] })
+  expect(await diagnostics.read(true)).toMatchObject({ kind: "diagnostics", checks: [{ site: "www" }, { site: "music", jobs: [] }] })
+  expect(await diagnostics.read(false)).toMatchObject({ kind: "diagnostics", checks: [{ site: "www" }, { site: "music", jobs: [] }] })
 })
 
 test("Check now publishes a result only after the tab confirms delivery", async () => {
@@ -267,7 +286,8 @@ test("Check now can't confirm a check whose health batch failed during its reads
           { job: "accountLabel", ok: true },
           { job: "playlists", ok: true }
         ]
-      }
+      },
+      { site: "music", jobs: [] }
     ],
     signals: [{ job: "account", kind: "unrecognised" }]
   })
@@ -278,7 +298,7 @@ test("a health batch that failed before the check doesn't fail Check now (HEALTH
   const { diagnostics, fail, batch } = checkedTab(() => ++sends > 1)
   fail()
   await batch()
-  expect(await diagnostics.read(true)).toMatchObject({ kind: "diagnostics", checks: [{ site: "www" }], signals: [{ job: "account", kind: "unrecognised" }] })
+  expect(await diagnostics.read(true)).toMatchObject({ kind: "diagnostics", checks: [{ site: "www" }, { site: "music", jobs: [] }], signals: [{ job: "account", kind: "unrecognised" }] })
 })
 
 test("two Check nows at once each fail only for a batch lost during their own reads (HEALTH-23)", async () => {
@@ -299,5 +319,84 @@ test("two Check nows at once each fail only for a batch lost during their own re
     }
   )
   expect(await diagnostics.read(true)).toEqual({ kind: "unavailable", reason: "collaborator" })
-  expect(await second).toMatchObject({ kind: "diagnostics", checks: [{ site: "www" }], signals: [{ job: "account", kind: "unrecognised" }] })
+  expect(await second).toMatchObject({ kind: "diagnostics", checks: [{ site: "www" }, { site: "music", jobs: [] }], signals: [{ job: "account", kind: "unrecognised" }] })
+})
+
+test("a passing check in another tab cannot clear an item failure or count it as tested", async () => {
+  const tabs = [4, 5].map(tabId => ({ tabId, acct, privateTab: false, site: "music" as const }))
+  const journal = structuredClone(emptyMonitorJournal)
+  const failure = (job: "itemInfo" | "castState") => ({
+    tabId: 4,
+    active: true,
+    evidence: { kind: "diagnostic" as const },
+    signal: signalValue("unrecognised", { site: "music", job, feature: null })
+  })
+  const evidence = { ...journal, signals: [failure("itemInfo"), failure("castState")] }
+  const { diagnostics, runs } = world({ tabs, journal: evidence })
+  const result = await diagnostics.read(true)
+  if (result.kind !== "diagnostics") throw Error("check failed")
+  expect(result.checks.find(c => c.site === "music")).toEqual({
+    site: "music",
+    at: 77,
+    jobs: [
+      { job: "account", ok: true },
+      { job: "castState", ok: true, otherTab: true },
+      { job: "nowPlaying", ok: true }
+    ],
+    skipped: [{ job: "itemInfo", reason: "item" }]
+  })
+  expect(JSON.stringify(result)).not.toContain("tabId")
+  expect(runs).toEqual([
+    [5, "deliver"],
+    [5, "account"],
+    [5, "castState"],
+    [5, "nowPlaying"],
+    [5, "deliver"]
+  ])
+  evidence.signals[0]!.active = false
+  evidence.passed = [{ tabId: 4, site: "music", job: "itemInfo" }]
+  const pending = await diagnostics.read(false)
+  if (pending.kind !== "diagnostics") throw Error("read failed")
+  expect(pending.checks.find(c => c.site === "music")?.skipped).toEqual([{ job: "itemInfo", reason: "item" }])
+  Object.assign(evidence.signals[0]!, { cleared: true })
+  const next = await diagnostics.read(false)
+  if (next.kind !== "diagnostics") throw Error("read failed")
+  expect(next.signals.find(s => s.job === "itemInfo")?.cleared).toBe(true)
+  expect(next.checks.find(c => c.site === "music")?.skipped).toEqual([])
+  expect(runs).toHaveLength(5)
+})
+
+test("signed out and missing tabs explain the skipped reads without additional attempts", async () => {
+  const { diagnostics, runs } = world({
+    tabs: [
+      { tabId: 4, acct: null, privateTab: false, site: "www" },
+      { tabId: 5, acct, privateTab: true, site: "music" }
+    ]
+  })
+  expect(await diagnostics.read(true)).toMatchObject({
+    checks: [
+      {
+        site: "www",
+        jobs: [{ job: "account", ok: true }],
+        skipped: [
+          { job: "accountLabel", reason: "account" },
+          { job: "playlists", reason: "account" }
+        ]
+      },
+      {
+        site: "music",
+        jobs: [],
+        skipped: [
+          { job: "account", reason: "tab" },
+          { job: "castState", reason: "tab" },
+          { job: "nowPlaying", reason: "tab" }
+        ]
+      }
+    ]
+  })
+  expect(runs).toEqual([
+    [4, "deliver"],
+    [4, "account"],
+    [4, "deliver"]
+  ])
 })

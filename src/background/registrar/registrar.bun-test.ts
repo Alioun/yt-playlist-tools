@@ -34,6 +34,26 @@ function executed(fake: ScriptedRegistrar) {
 }
 
 describe("Registrar public behavior", () => {
+  test("a queue-only opt-in updates a previously confirmed empty registration", async () => {
+    const fake = scriptedRegistrar()
+    const current = fake.ports.owner.current
+    let watchQueues = false
+    fake.ports.owner.current = () => ({ ...current(), watchQueues })
+    const registrar = await started(fake)
+    try {
+      expect(fake.scripts.size).toBe(0)
+      const registration = fake.pauseNext("register")
+      watchQueues = true
+      fake.changeOwner({})
+      await registration.entered
+      registration.release()
+      await registrar.reconcile()
+      expect([...fake.scripts.values()].map(script => script.js)).toEqual([["page-www.js"], ["core-www.js"]])
+    } finally {
+      registrar.dispose()
+    }
+  })
+
   test("startup waits for readiness and keeps the planner's complete ordered registrations", async () => {
     const fake = scriptedRegistrar({ settings: settings("autoAdd") })
     const ready = fake.pauseNext("ready")
@@ -415,28 +435,24 @@ describe("Registrar public behavior", () => {
     registrar.dispose()
   })
 
-  test("a replacement build reinjects current files and startup events use the same reconcile", async () => {
+  test("an old core blocks in-place replacement until a clean document is confirmed", async () => {
     const fake = scriptedRegistrar({ settings: settings("autoAdd") })
     fake.open(tabFact(1))
     const first = await started(fake)
     first.dispose()
     const build = buildId("replacement-build")
     const second = createRegistrar({ ...fake.ports, build })
+    expect(await failure(second.reconcile())).toEqual({ kind: "refused", reason: "prerequisite-missing" })
+    expect(fake.executions()).toHaveLength(4)
+    fake.open(tabFact(1), [], "fresh")
+    fake.startup()
     await second.reconcile()
     expect(
       fake
         .executions()
         .slice(4)
-        .map(call => [call.file, call.build])
-    ).toEqual([
-      ["page-www.js", build],
-      ["core-www.js", build],
-      ["kit-www.js", build],
-      ["feature-auto-add.js", build]
-    ])
-    fake.startup()
-    await second.reconcile()
-    expect(fake.executions()).toHaveLength(8)
+        .map(call => call.build)
+    ).toEqual([build, build, build, build])
     second.dispose()
   })
 
@@ -562,4 +578,105 @@ describe("Registrar public behavior", () => {
     expect(fake.listenerCounts).toEqual([0, 0, 0])
     expect(fake.calls).toEqual([])
   })
+})
+
+test("failed registration on YouTube leaves Music registered and ready", async () => {
+  const fake = scriptedRegistrar({ settings: settings("autoAdd", "musicActions") })
+  fake.open(tabFact(2, { site: "music", url: "https://music.youtube.com/" }))
+  fake.scriptNext("register", { outcome: { kind: "reject", apply: "first" } })
+  const registrar = createRegistrar(fake.ports)
+  expect((await failure(registrar.reconcile())).kind).toBe("registration")
+  expect(fake.scripts.has("pp-music")).toBe(true)
+  expect(executed(fake).at(-1)).toEqual([2, "ISOLATED", "feature-music-actions.js"])
+  registrar.dispose()
+})
+
+test("a routine worker wake reads no registrations, scans no tabs and runs no probes", async () => {
+  const fake = scriptedRegistrar({ settings: settings("autoAdd", "musicActions") })
+  fake.open(tabFact(1))
+  const registrar = createRegistrar(fake.ports)
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(fake.calls.filter(call => ["list", "probe", "tabs-list"].includes(call.operation))).toEqual([])
+  registrar.dispose()
+})
+
+for (const site of ["www", "music"] as const) {
+  test(`opening the popup repairs only ${site}'s missing registration and file on the selected tab`, async () => {
+    const fake = scriptedRegistrar({ settings: settings("autoAdd", "musicActions") })
+    const registrar = await started(fake)
+    const target = tabFact(1, { site, url: `https://${site}.youtube.com/`, active: true })
+    const feature = site === "www" ? "feature-auto-add.js" : "feature-music-actions.js"
+    fake.open(
+      target,
+      [`page-${site}.js`, `core-${site}.js`, `kit-${site}.js`].map(file => ({ file, build: fixtureBuild }))
+    )
+    fake.open(tabFact(2))
+    fake.scripts.delete("pp-www")
+    fake.scripts.delete("pp-music")
+    await registrar.recover(1, site)
+    expect(fake.scripts.has(`pp-${site}`)).toBe(true)
+    expect(fake.scripts.has(site === "www" ? "pp-music" : "pp-www")).toBe(false)
+    expect(executed(fake)).toEqual([[1, "ISOLATED", feature]])
+    registrar.dispose()
+  })
+}
+
+test("a pending file execution cannot block a different tab or be repeated on timeout", async () => {
+  const fake = scriptedRegistrar({ settings: settings("autoAdd") })
+  const registrar = await started(fake)
+  fake.open(tabFact(1, { active: true }))
+  fake.open(tabFact(2, { active: true }))
+  const blocked = fake.pauseNext("execute")
+  const first = registrar.recover(1, "www", Date.now() + 50).catch(() => false)
+  await blocked.entered
+  await registrar.recover(2, "www")
+  expect(executed(fake).some(([id]) => id === 2)).toBe(true)
+  expect(await first).toBe(false)
+  const retry = registrar.recover(1, "www")
+  blocked.release()
+  await retry
+  expect(executed(fake).filter(([id, , file]) => id === 1 && file === "page-www.js")).toHaveLength(1)
+  registrar.dispose()
+})
+
+for (const site of ["www", "music"] as const) {
+  test(`${site}: a return fills only this document's missing enabled files and never scans tabs`, async () => {
+    const fake = scriptedRegistrar({ settings: settings("autoAdd", "musicActions") })
+    const registrar = createRegistrar(fake.ports)
+    const target = tabFact(1, { site, url: `https://${site}.youtube.com/`, active: true })
+    const loaded = [`page-${site}.js`, `core-${site}.js`, `kit-${site}.js`].map(file => ({ file, build: fixtureBuild }))
+    fake.open(target, loaded)
+    fake.open(tabFact(2))
+    const what = { features: { site, documentId: "document-1", until: Date.now() + 2000 } }
+    await registrar.ensure(1, what)
+    await registrar.ensure(1, what)
+    expect(executed(fake)).toEqual([[1, "ISOLATED", site === "www" ? "feature-auto-add.js" : "feature-music-actions.js"]])
+    expect(fake.calls.filter(call => call.operation === "tabs-list" || call.operation === "list")).toEqual([])
+    fake.open(target, loaded, "new-document")
+    expect(await failure(registrar.ensure(1, what))).toEqual({ kind: "refused", reason: "document-changed" })
+    expect(executed(fake)).toHaveLength(1)
+    registrar.dispose()
+  })
+}
+
+test("return inventory refuses silence, expired requests and a feature disabled mid-probe", async () => {
+  const fake = scriptedRegistrar({ settings: settings("autoAdd") })
+  const registrar = createRegistrar(fake.ports)
+  fake.open(
+    tabFact(1, { active: true }),
+    ["page-www.js", "core-www.js"].map(file => ({ file, build: fixtureBuild }))
+  )
+  const features = { site: "www", documentId: "document-1", until: Date.now() + 2000 } as const
+  expect((await failure(registrar.ensure(1, { features: { ...features, until: 1 } }))).kind).toBe("refused")
+  expect(fake.calls).toEqual([])
+  fake.scriptNext("probe", { probe: { kind: "unavailable", reason: "no-receiver" } })
+  expect((await failure(registrar.ensure(1, { features }))).kind).toBe("probe-unavailable")
+  const blocked = fake.pauseNext("probe")
+  const pending = failure(registrar.ensure(1, { features }))
+  await blocked.entered
+  fake.changeOwner({ settings: settings() }, false)
+  blocked.release()
+  expect(await pending).toEqual({ kind: "refused", reason: "superseded" })
+  expect(executed(fake)).toEqual([])
+  registrar.dispose()
 })

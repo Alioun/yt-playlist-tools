@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import type { ItemInfo, NowPlaying } from "../../../shared/contracts"
+import { parseItem } from "../../../page/read-parsers"
 import type { FeatureStatus } from "../../../shared/contracts/tab-view"
 import type { Key } from "../../../shared/model"
 import type { SiteView } from "../../core/feature-host"
@@ -52,11 +53,11 @@ function setup(options: { view?: SiteView<"music">; casting?: boolean; answer?: 
   let song: ((data: NowPlaying | null) => void) | null = null
   let current = options.view ?? actionsView()
   const listeners = new Set<(view: SiteView<"music">) => void>()
-  let preloads = 0, barMissing = 0
+  let preloads = 0, barMissing = 0, misses = 0
   void musicActions.start({
     site: "music", scope, document, i18n: englishI18n(), os: "windows",
     view: { read: () => current, subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener) } } },
-    items: { track: () => () => {}, readPointed: () => pointed },
+    items: { track: () => () => {}, readPointed: () => pointed, episodeTarget: () => undefined },
     page: {
       run: async (invocation, context) => {
         if (invocation.job.kind === "nowPlaying") return (options.playing === undefined ? { ok: false, reason: "unavailable" } : { ok: true, data: options.playing, route: "test" }) as never
@@ -66,6 +67,7 @@ function setup(options: { view?: SiteView<"music">; casting?: boolean; answer?: 
       watch: (stream, onData) => { if (stream === "nowPlaying") song = data => onData(data as never, () => {}); return () => { if (stream === "nowPlaying") song = null } }
     },
     quick: {
+      unreadable: () => { misses++ },
       act: async (action, target, input) => { acts.push([action, target, input]); return options.answer ? options.answer(action) : { kind: "done", text: null } },
       casting: async () => options.casting ?? false,
       playing: async () => ({ kind: "target", target: { title: nowPlaying.title, videoId: nowPlaying.videoId, item: playingItem, element: null, move: false } }),
@@ -75,11 +77,11 @@ function setup(options: { view?: SiteView<"music">; casting?: boolean; answer?: 
     actions: { playlists: async () => ({ kind: "cached", listing: { rows: [{ id: "PL_alpha" as never, title: "Favourites" }], at: 0 } }) },
     notices: { wouldAct: feature => { notices.push(feature) } },
     preload: () => { preloads++ },
-    health: { playerBarMissing: () => { barMissing++ } }
+    health: { playerBarMissing: () => { barMissing++ }, itemUnrecognised() {} }
   })
   running.push(() => { scope.dispose(); timers.restore(); document.body.replaceChildren() })
   return {
-    acts, pickers, notices, timers, scope, get preloads() { return preloads }, get barMissing() { return barMissing },
+    acts, pickers, notices, timers, scope, get misses() { return misses }, get preloads() { return preloads }, get barMissing() { return barMissing },
     async hover(element: Element, item: ItemInfo, family: MusicFamily) {
       info.set(element, item)
       pointed = { kind: "pointed-item", target: { element, family, identity: { kind: "queue" }, signature: `${family}:${item.title}` } as unknown as MusicItemTarget }
@@ -279,11 +281,28 @@ test("signed out, Save, Like and Save to library aren't drawn; queue buttons sti
 
 test("Like shows on song cards with YouTube Music's own state, never on rows, which have their own like", async () => {
   const f = setup({ view: actionsView({ buttons: { like: true } }) })
-  const liked = { ...songRow, hasOwnLike: false, likeState: "liked" as const }
-  const card = row("ytmusic-two-row-item-renderer", liked)
-  await f.hover(card, liked, "two-row-card")
+  const song = (status: "LIKE" | "INDIFFERENT") => {
+    const serviceEndpoint = { likeEndpoint: { status, target: { videoId: songRow.videoId } } }
+    const result = parseItem({ videoId: songRow.videoId, musicVideoType: "MUSIC_VIDEO_TYPE_ATV", title: { runs: [{ text: songRow.title }] },
+      menu: { menuRenderer: { items: [{ menuServiceItemRenderer: { serviceEndpoint } }] } } }, false)
+    if (!result) throw Error("Expected a song card")
+    return result.info
+  }
+  const unliked = song("LIKE")
+  const card = row("ytmusic-two-row-item-renderer", unliked)
+  await f.hover(card, unliked, "two-row-card")
   expect(card.querySelector("ytmusic-item-thumbnail-overlay-renderer pp-music-actions")?.getAttribute("data-kind")).toBe("card")
+  expect(buttons(card).at(-1)?.pressed).toBe("false")
+  f.info.set(card, song("INDIFFERENT"))
+  button("Like: Get Lucky", card).click()
+  await settle()
+  expect(f.acts).toHaveLength(0)
   expect(buttons(card).at(-1)).toMatchObject({ label: "Like: Get Lucky", pressed: "true", icon: "thumb_up_filled" })
+  f.info.set(card, unliked)
+  button("Like: Get Lucky", card).click()
+  await settle()
+  expect(f.acts).toHaveLength(0)
+  expect(buttons(card).at(-1)?.pressed).toBe("false")
   const element = row("ytmusic-responsive-list-item-renderer", songRow)
   await f.hover(element, songRow, "responsive-row")
   expect(buttons(element).map(entry => entry.label)).not.toContain("Like: Get Lucky")
@@ -294,6 +313,48 @@ test("albums get Play next and Add to queue as a block, with no Save or Like", a
   const card = row("ytmusic-two-row-item-renderer", album)
   await f.hover(card, album, "two-row-card")
   expect(buttons(card).map(entry => entry.label)).toEqual(["Play next: Random Access Memories", "Add to queue: Random Access Memories"])
+})
+
+for (const action of ["Play next", "Add to queue"]) {
+  test(`a recycled album card cannot send ${action} to a different playlist with the same title`, async () => {
+    const f = setup()
+    const card = row("ytmusic-two-row-item-renderer", album)
+    await f.hover(card, album, "two-row-card")
+    f.info.set(card, JSON.parse(JSON.stringify(album).replaceAll("OLAK5uy_album", "OLAK5uy_other")))
+    button(`${action}: Random Access Memories`, card).click()
+    await settle()
+    expect(f.acts).toHaveLength(0)
+    expect(f.misses).toBe(1)
+  })
+}
+
+for (const changed of ["before", "after"] as const) {
+  test(`an album saved ${changed} the click updates its toggle without undoing a save or losing queue buttons`, async () => {
+    const item = { ...album, endpoints: { ...album.endpoints, library: songRow.endpoints.library! } }
+    const card = row("ytmusic-two-row-item-renderer", item)
+    const saved = { ...item, endpoints: { ...item.endpoints, library: { inLibrary: true, endpoint: { feedbackEndpoint: { feedbackToken: "remove" } } as never } } }
+    const f = setup({ view: actionsView({ buttons: { library: true } }), answer: async () => {
+      f.info.set(card, saved)
+      return { kind: "done", text: null }
+    } })
+    await f.hover(card, item, "two-row-card")
+    if (changed === "before") f.info.set(card, saved)
+    button("Save to library: Random Access Memories", card).click()
+    await settle()
+    expect(f.acts).toHaveLength(changed === "before" ? 0 : 1)
+    expect(buttons(card).map(entry => entry.pressed)).toEqual([null, null, "true"])
+  })
+}
+
+test("disabling a button while its item is being checked cancels the click", async () => {
+  const f = setup()
+  const element = row("ytmusic-responsive-list-item-renderer", songRow)
+  await f.hover(element, songRow, "responsive-row")
+  button("Play next: Get Lucky").click()
+  f.publish(actionsView({ buttons: { next: false } }))
+  await settle()
+  expect(f.acts).toHaveLength(0)
+  expect(f.misses).toBe(1)
 })
 
 test("while casting the queue buttons are dimmed and say why", async () => {
@@ -424,4 +485,118 @@ test("once the page settled, a player bar playing a song with no like at all is 
   hidden.timers.advance(3500)
   await settle()
   expect(hidden.barMissing).toBe(0)
+})
+
+for (const wrapping of [true, false]) {
+  test(`card controls isolate clicks and keys from capture handlers with a ${wrapping ? "wrapping" : "sibling"} link`, async () => {
+    const f = setup()
+    const card = row("ytmusic-two-row-item-renderer", songRow)
+    const overlay = card.querySelector("ytmusic-item-thumbnail-overlay-renderer")!
+    const link = document.createElement("a")
+    link.href = "/watch?v=getLucky001"
+    card.prepend(link)
+    if (wrapping) link.append(overlay)
+    const play = document.createElement("button")
+    overlay.append(play)
+    const events: string[] = []
+    let requests = 0, plays = 0
+    link.addEventListener("click", event => { event.preventDefault(); requests++ })
+    play.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); plays++ })
+    for (const type of ["click", "pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "auxclick", "contextmenu"]) {
+      card.addEventListener(type, event => {
+        events.push(type)
+        if (type === "click" && event.target !== link && event.target !== play) link.click()
+      }, true)
+    }
+    await f.hover(card, songRow, "two-row-card")
+    const opts = { bubbles: true, cancelable: true, composed: true }
+    for (const label of ["Play next", "Add to queue"]) {
+      const action = button(`${label}: Get Lucky`, card)
+      for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "auxclick", "contextmenu"]) action.dispatchEvent(new MouseEvent(type, opts))
+      for (const type of ["keydown", "keyup"]) action.dispatchEvent(new KeyboardEvent(type, { ...opts, key: "Enter" }))
+      const click = new MouseEvent("click", opts)
+      action.firstElementChild!.dispatchEvent(click)
+      await settle()
+      expect(requests).toBe(0)
+      expect(click.defaultPrevented).toBe(true)
+      expect(events).toEqual([])
+    }
+    expect(f.acts.map(([action]) => action)).toEqual(["next", "queue"])
+    play.click()
+    link.click()
+    expect([plays, requests]).toEqual([1, 1])
+  })
+}
+
+test("a song row recycled into an unverified episode during an action loses its controls", async () => {
+  const f = setup()
+  const element = row("ytmusic-responsive-list-item-renderer", songRow)
+  await f.hover(element, songRow, "responsive-row")
+  f.info.set(element, { ...songRow, kind:"episode" })
+  button("Play next: Get Lucky").click()
+  await settle()
+  expect(buttons(element)).toEqual([])
+})
+
+test("a removed row's failed reread leaves the next hover request alone", async () => {
+  const f = setup()
+  const queued = row("ytmusic-player-queue-item", ladyQueued)
+  const next = row("ytmusic-responsive-list-item-renderer", songRow)
+  await f.hover(queued, ladyQueued, "queue-item")
+  button("Play next: Lady").click()
+  queued.remove()
+  f.info.delete(queued)
+  await f.hover(next, songRow, "responsive-row")
+  expect(buttons(next).map(item => item.label)).toContain("Play next: Get Lucky")
+})
+
+test("a restored Music header gets one working set after replacement of the actions container", async () => {
+  const header = document.createElement("ytmusic-responsive-header-renderer")
+  const old = document.createElement("div")
+  old.id = "action-buttons"
+  header.append(old)
+  document.body.append(header)
+  const f = setup()
+  f.info.set(header, album)
+  f.timers.advance(4_000)
+  await settle()
+  expect(buttons(old)).toHaveLength(2)
+  const next = document.createElement("div")
+  next.id = old.id
+  old.replaceWith(next)
+  window.dispatchEvent(new Event("pageshow"))
+  window.dispatchEvent(new Event("focus"))
+  await settle()
+  expect(buttons(next)).toHaveLength(2)
+  expect(f.acts).toHaveLength(0)
+  button("Add to queue: Random Access Memories", next).click()
+  await settle()
+  expect(f.acts).toHaveLength(1)
+})
+
+test("a move failure removes queue controls only on waiting entries and a new view restores them", async () => {
+  const f = setup({ view: actionsView({ status: { state: "partly-working", jobs: ["queueMove"] } }) })
+  const waiting = row("ytmusic-player-queue-item", ladyQueued)
+  await f.hover(waiting, ladyQueued, "queue-item")
+  expect(buttons(waiting)).toEqual([])
+  expect(f.notices).toEqual([])
+  f.publish(actionsView({ status: { state: "partly-working", jobs: ["queueInsert"] } }))
+  await settle()
+  expect(buttons(waiting)).toHaveLength(2)
+  const element = row("ytmusic-responsive-list-item-renderer", songRow)
+  await f.hover(element, songRow, "responsive-row")
+  expect(buttons(element)).toEqual([])
+  expect(f.acts).toEqual([])
+})
+
+test("a Save click on a recycled row sends nothing and explains the failed read", async () => {
+  const f = setup({ view: actionsView({ buttons: { save: true } }) })
+  const element = row("ytmusic-responsive-list-item-renderer", songRow)
+  await f.hover(element, songRow, "responsive-row")
+  f.info.set(element, ladyQueued)
+  button("Save to Favourites: Get Lucky").click()
+  await settle()
+  expect(f.acts).toHaveLength(0)
+  expect(f.pickers).toHaveLength(0)
+  expect(f.misses).toBe(1)
 })

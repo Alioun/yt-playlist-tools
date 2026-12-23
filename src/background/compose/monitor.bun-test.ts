@@ -100,7 +100,7 @@ test("a signal on a route this build doesn't ship is refused, and a missing card
     observation: { kind: "content", relevant: true, visible: true, navigationAt: 0, observedAt: 3000, distinctMainLinks: 8, recognised: 1 }
   })
   expect(await states()).toEqual({ "auto-add": "working", "quick-save": "not-working" })
-  await monitor.reloadPassed(context)
+  await monitor.reloadPassed(context, 2)
   expect(await states()).toEqual({ "auto-add": "working", "quick-save": "working" })
   monitor.dispose()
 })

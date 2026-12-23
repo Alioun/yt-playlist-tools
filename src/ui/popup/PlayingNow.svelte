@@ -25,6 +25,11 @@
   })
   const target = $derived(entry && isPlaylistId(entry.setup.musicSave) ? entry.setup.musicSave : null)
   const title = $derived(target ? pageState.title(target, playing?.kind === "song" ? playing.acct : null) ?? i18n.message("picker_titleUnavailable") : null)
+  function openSheet(once = false) {
+    if (playing?.kind !== "song") return
+    onsave?.({ tabId: playing.tabId, acct: playing.acct, site: "music", video: playing.song.videoId,
+      title: playing.song.title, opener: "playing-now", ...(once && { once: true as const }) })
+  }
   async function save() {
     if (playing?.kind !== "song" || !target || !title) return
     saving = true; result = null; undo = null
@@ -32,6 +37,11 @@
       request: { site: "music", video: playing.song.videoId, title: playing.song.title, via: "quick-save", opener: "playing-now" } })
     saving = false
     const reply = answer.kind === "answered" ? answer.result : null
+    if (reply?.kind === "choose" && reply.once) {
+      if (onsave) openSheet(true)
+      else result = i18n.message("picker_loadFailed")
+      return
+    }
     result = reply && "text" in reply ? reply.text : reply?.kind === "account-changed" ? i18n.message("playing_accountChanged")
       : reply?.kind === "no-tab" ? i18n.message("playing_tabClosed") : reply?.kind === "signed-out" ? i18n.message("playing_signedOut")
       : reply?.kind === "choose" ? i18n.message("playing_firstPick") : i18n.message("playing_failed")
@@ -65,9 +75,8 @@
           <Button size="sm" pending={saving} class={onsave ? "rounded-r-none" : ""} aria-label={i18n.message("playing_saveTo", { song: playing.song.title, playlist: title })} onclick={save}>{i18n.message("playing_save")}</Button>
         {/if}
         {#if onsave}
-          {@const song = playing}
           <Button size="sm" variant={target && title ? "default" : "outline"} class={target && title ? "rounded-l-none border-l border-l-white/30 px-1.5" : ""} aria-label={i18n.message("musicAction_savePicker")}
-            onclick={() => onsave({ tabId: song.tabId, acct: song.acct, site: "music", video: song.song.videoId, title: song.song.title, opener: "playing-now" })}><Glyph glyph={chevronDownGlyph} /></Button>
+            onclick={() => openSheet()}><Glyph glyph={chevronDownGlyph} /></Button>
         {/if}
       </span>
     </div>

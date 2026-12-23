@@ -29,19 +29,14 @@ describe("gather into YouTube's player", () => {
     const result = await f.drive(f.gather.now(normalWindow))
     expect(result).toMatchObject({ kind: "player", confirmed: false, closed: 0 })
     expect(f.window.removed()).toEqual([])
-    expect(f.events).toContainEqual({ kind: "signal", scope: "normal", destination: "player", signal: "no-effect" })
+    expect(f.events).toContainEqual({ kind: "player", scope: "normal", windowId: 1, tabId: 101, order: 1, confirmed: false })
   })
 
-  test("more than 50 goes to the queue and says why; a health refusal closes nothing", async () => {
+  test("more than 50 goes to the queue and says why", async () => {
     const f = gatherFixture()
     for (let n = 0; n < 51; n++) f.window.open(30 + n, watch(video(100 + n)), `Video ${n}`)
     f.tabs.hooks.run = async (_tabId, invocation) => ({ ok: true, data: { confirmed: true, count: "videoIds" in invocation.job ? invocation.job.videoIds.length : 0 }, route: f.ok(null).route })
     expect(await f.drive(f.gather.now(normalWindow))).toMatchObject({ kind: "queue", why: "player-takes-50", count: 51, outcome: "confirmed", closed: 51 })
-    const refused = gatherFixture({ health: { player: "not-working" } })
-    refused.window.open(10, watch(v[0]!), "First")
-    expect(await refused.drive(refused.gather.now(normalWindow))).toMatchObject({ kind: "unhealthy", to: "player" })
-    expect(refused.window.created()).toEqual([])
-    expect(refused.window.removed()).toEqual([])
   })
 })
 

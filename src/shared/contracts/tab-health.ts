@@ -1,4 +1,4 @@
-import type { BreakageSignal } from "./diagnostics"
+import type { BreakageSignal, WatchId } from "./diagnostics"
 import { objectShape } from "./object-shape"
 import { isJobId, type JobId } from "./vocabulary"
 import { isAccountKey, type AccountKey } from "../model/validation"
@@ -32,6 +32,9 @@ export type TabHealthReport =
   | { readonly kind: "signal"; readonly signal: BreakageSignal; readonly evidence: "playback" | "diagnostic" }
   | { readonly kind: "anchor"; readonly anchor: AnchorId; readonly observation: TabAnchorObservation; readonly signal: BreakageSignal }
   | { readonly kind: "success"; readonly job: JobId; readonly at?: number }
+  | { readonly kind: "navigation" | "item-read"; readonly at: number }
+  | { readonly kind: "anchor-present"; readonly anchor: AnchorId; readonly at: number }
+  | { readonly kind: "command-present"; readonly watchId: WatchId; readonly at: number }
   | { readonly kind: "measured" }
 /** A not-working notice the Monitor handed this tab, and the token the tab hands back once it is on screen (YT-BRK-02). */
 export type TabNoticeClaim = { readonly token: string; readonly due: DueNotice }
@@ -72,6 +75,9 @@ export function isTabHealthReport(value: unknown): value is TabHealthReport {
         }) || objectShape(v, { kind: k => k === "player-bar", requiredHere: bool, visible: bool, settledMs: count, present: bool })
     }) ||
     objectShape(value, { kind: v => v === "success", job: isJobId }, { at: count }) ||
+    objectShape(value, { kind: v => v === "navigation" || v === "item-read", at: count }) ||
+    objectShape(value, { kind: v => v === "anchor-present", anchor: v => typeof v === "string" && v.length <= 40, at: count }) ||
+    objectShape(value, { kind: v => v === "command-present", watchId: v => typeof v === "string" && v.length <= 100, at: count }) ||
     objectShape(value, { kind: v => v === "measured" })
   )
 }

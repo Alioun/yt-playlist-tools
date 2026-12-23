@@ -30,7 +30,7 @@ Both stores take their text from here by hand, in the AMO Developer Hub and the 
 
 AMO's summary allows 250 characters and uses 246. Chrome's manifest `description` allows 132 and uses 132. If a translation needs room, end Chrome's with "…and queue on YouTube Music."
 
-During the beta, AMO's description gets one more line at the end, `A rebuilt 2.0 is in beta: https://alioun.github.io/yt-playlist-tools/beta/`. It comes out at launch (REL-STORE-05).
+Keep the existing listing address through submission. Use "Formerly YouTube Playlist Tools" through 2.x. Verify the signed Firefox update before publishing download links.
 
 ## Screenshots
 

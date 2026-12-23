@@ -120,6 +120,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Give Firefox dev pushes a separate add-on ID and version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        run: bun scripts/firefox-dev.ts prepare .output/firefox-mv3/manifest.json
+
       - name: Upload Firefox build
         uses: actions/upload-artifact@v7
         with:
@@ -225,15 +229,14 @@ jobs:
   # the store, so its build stays unsigned.
   sign-firefox:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.SIGN_DEV_BUILDS == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.SIGN_ISOLATED_DEV_BUILDS == 'true'
     runs-on: ubuntu-latest
     # No reviewer, so every push signs unattended; only dev may deploy to it,
     # so no other branch can read the key.
     environment: amo-dev
     env:
       SHORT_SHA: ${{ needs.build.outputs.short-sha }}
-      # Public, and asserted in check-manifest.ts. AMO finds it only with braces.
-      FIREFOX_EXTENSION_ID: "{cc70cd21-2cc6-444b-bd89-496909346091}"
+      FIREFOX_EXTENSION_ID: "{5544b530-3003-4c1d-8773-dc02cc7fd803}"
     steps:
       - uses: actions/checkout@v7
 
@@ -254,18 +257,10 @@ jobs:
           name: firefox-sources-${{ env.SHORT_SHA }}
           path: sources
 
-      # AMO numbers are unique forever, across channels. A fourth part never
-      # collides with a release (always three parts) and sorts just above the
-      # version it's built from. A re-run keeps the run number.
-      - name: Give the build its own version
+      - name: Verify the development identity before contacting AMO
         id: version
         run: |
-          set -euo pipefail
-          version="$(jq -r .version package.json).$GITHUB_RUN_NUMBER"
-          [[ "$version" =~ ^(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){3}$ ]] \
-            || { echo "::error::$version isn't a valid four-part AMO version"; exit 1; }
-          jq --arg v "$version" '.version = $v' unpacked/manifest.json > manifest.json
-          mv manifest.json unpacked/manifest.json
+          version=$(bun scripts/firefox-dev.ts check unpacked/manifest.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Is this version already on AMO?
@@ -297,6 +292,29 @@ jobs:
             --upload-source-code "$(ls sources/*-sources.zip)" \
             --approval-timeout 1800000
 
+      - name: Fetch the signed build from AMO
+        if: steps.amo.outputs.status != 'missing'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+        run: bun scripts/amo-version.ts download "$VERSION" signed 30
+
+      # web-ext repackages the directory; the signed files must be the built ones.
+      - name: Check the signed build matches the CI build
+        id: xpi
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir from-amo
+          unzip -q "$(ls signed/*.xpi)" -d from-amo
+          bun scripts/firefox-dev.ts check from-amo/manifest.json
+          scripts/check-signed-build.sh unpacked from-amo
+          name="perchling-dev-$VERSION-firefox-signed.xpi"
+          mv "$(ls signed/*.xpi)" "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
       - name: Attach the missing sources
         if: steps.amo.outputs.status == 'no-source'
         env:
@@ -315,28 +333,6 @@ jobs:
           status=$(bun scripts/amo-version.ts status "$VERSION")
           [ "$status" = present ] || { echo "::error::AMO's version $VERSION is '$status', not present with sources"; exit 1; }
 
-      - name: Fetch the signed build from AMO
-        if: steps.amo.outputs.status != 'missing'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
-          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
-        run: bun scripts/amo-version.ts download "$VERSION" signed 30
-
-      # web-ext repackages the directory; the signed files must be the built ones.
-      - name: Check the signed build matches the CI build
-        id: xpi
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          mkdir from-amo
-          unzip -q "$(ls signed/*.xpi)" -d from-amo
-          scripts/check-signed-build.sh unpacked from-amo
-          name="yt-playlist-tools-$VERSION-firefox-signed.xpi"
-          mv "$(ls signed/*.xpi)" "$name"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-
       # Not zipped, so it downloads as an .xpi Firefox installs directly.
       - name: Upload the signed build
         uses: actions/upload-artifact@v7
@@ -354,5 +350,5 @@ jobs:
           cat >> "$GITHUB_STEP_SUMMARY" <<EOF
           ## Signed Firefox build
 
-          Download \`${NAME}\` from [this run](${RUN_URL}#artifacts), then open \`about:addons\`, click the gear, and **Install Add-on From File…**. It stays installed across restarts, and replaces an installed 1.4.5 from AMO.
+          Download \`${NAME}\` from [this run](${RUN_URL}#artifacts), then open \`about:addons\`, click the gear, and **Install Add-on From File…**. Use a separate test profile. Perchling Dev has its own settings and asks for consent on first use.
           EOF

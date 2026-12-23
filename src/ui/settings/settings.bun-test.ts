@@ -505,7 +505,7 @@ test("Diagnostics runs Check now only when clicked, shows what answered, and put
   expect(checks).not.toContain(true)
   expect(await screen.findByText("No tab open")).toBeTruthy()
   await userEvent.click(button)
-  expect(await screen.findByText("1 of 2 reads answered on YouTube.", {}, { timeout: 5000 })).toBeTruthy()
+  expect(await screen.findByText("1 of 2 checks passed on YouTube.", {}, { timeout: 5000 })).toBeTruthy()
   expect(await screen.findByText("Partly working")).toBeTruthy()
   expect(checks.filter(Boolean)).toEqual([true])
   const report = document.querySelector("[data-report]")?.textContent ?? ""
@@ -701,4 +701,15 @@ test("queue saves and shared signed-out saves need separate opt-ins", async () =
   await userEvent.click(control)
   await waitFor(() => expect(screen.queryByText("Save signed-out queues too")).toBeNull())
   expect(enabled).toBe(false)
+})
+
+test("switching on empty Quick actions exposes the button choices without enabling the feature", async () => {
+  settings({ ...agreed, "doc:settings": stamped({ musicActions: { on: false, preset: true, buttons: { queue: false, next: false } } }) }, {}, "#music")
+  await waitFor(() => expect(document.querySelector('[data-feature-card="music-actions"]')).toBeTruthy(), { timeout: 5000 })
+  const card = within(document.querySelector('[data-feature-card="music-actions"]') as HTMLElement)
+  const toggle = card.getByRole("switch")
+  expect(card.queryByRole("checkbox")).toBeNull()
+  await userEvent.click(toggle)
+  expect(toggle).toHaveAttribute("aria-checked", "false")
+  expect(card.getAllByRole("checkbox")).toHaveLength(10)
 })

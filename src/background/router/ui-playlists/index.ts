@@ -443,6 +443,7 @@ export function createUiRouter(ports: UiRouterPorts) {
       "ui.create"(payload, context) {
         return create(payload, requireUi(context))
       },
+      "ui.recover": (payload, context) => page("ui.recover", payload, context),
       "ui.status": (payload, context) => page("ui.status", payload, context),
       "ui.pause": (payload, context) => page("ui.pause", payload, context),
       "ui.recentAdds": (payload, context) => page("ui.recentAdds", payload, context),
@@ -563,7 +564,7 @@ export function createUiRouter(ports: UiRouterPorts) {
         )
           return undefined
         try {
-          ports.woke?.()
+          if (message.kind !== "ui.recover") ports.woke?.()
         } catch {}
         const key = JSON.stringify([sender.id, sender.url, sender.documentId ?? null, sender.tab?.id ?? null, message.id])
         const text = JSON.stringify(message),

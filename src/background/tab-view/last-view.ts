@@ -43,8 +43,8 @@ export async function recallLastView(area: Pick<LastViewArea, "get">, ping: TabP
  */
 export function createLastViews(area: LastViewArea) {
   let generation = 0
-  // A due notice belongs to the page it was sent to, so a kept view carries none.
-  const entry = (view: TabView) => [keyOf(view.site, view.acct), { ...view, notices: [] }] as const
+  // Notices and pending diagnostics belong to a single tab. The kept view is shared across tabs.
+  const entry = ({ pendingJobs: _pending, ...view }: TabView) => [keyOf(view.site, view.acct), { ...view, notices: [] }] as const
   function keep(started: number, view: TabView) {
     if (!view.private && started === generation) void area.set(Object.fromEntries([entry(view)])).catch(() => {})
   }

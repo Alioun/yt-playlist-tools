@@ -18,7 +18,7 @@ export type Kit = {
   readonly core: AnySiteCore
   readonly feedback: ReturnType<typeof createFeedbackSession>
   readonly overlay: OverlayKit | null
-  readonly lib: object
+  readonly lib: typeof import("./index")
   /** YouTube Music's quick actions, which only `kit-music.js` carries. */
   readonly music: MusicQuick | null
 }
@@ -37,7 +37,7 @@ function viewReady(link: AnySiteCore["link"], scope: Scope): Promise<boolean> {
 }
 
 /** One kit per page (06 §6.4.2): the toaster, the moving overlay and Svelte mounting for feature scopes. */
-export function installKit(core: AnySiteCore, lib: object, { quick, overlay: makeOverlay }: KitParts): Kit {
+export function installKit(core: AnySiteCore, lib: typeof import("./index"), { quick, overlay: makeOverlay }: KitParts): Kit {
   const { document, i18n, keys, root, site, link } = core
   const labels = siteFeedbackText(i18n)
   const view = link.view

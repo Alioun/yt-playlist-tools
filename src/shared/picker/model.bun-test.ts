@@ -26,6 +26,7 @@ const CLOSED = { kind: "closed" } as const
 const listing = (rows: readonly PlaylistRow[] = ROWS, at = NOW): Listing => ({ rows, at })
 const member = (id: PlaylistId, title: string, contains: boolean): MembershipRow => ({ id, title, contains })
 const MEMBERS = [member(WL, "Watch later", false), member(ROAD, "Road trip", false), member(MIX, "mix tape", true)]
+const ABSENT = MEMBERS.map(row => ({ ...row, contains: false }))
 const titles = (picker: PickerModel) => picker.rows.map(row => row.title)
 const checked = (picker: PickerModel) => picker.rows.filter(row => row.check === "on").map(row => row.id)
 
@@ -116,19 +117,18 @@ describe("loading", () => {
     expect(row(picker, ROAD)).toMatchObject({ busy: false, check: "on", status: { kind: "added" } })
   })
 
-  test("a confirmed tick outranks a membership read that answers after it", async () => {
+  test("a tick waits for the read and skips an existing item", async () => {
     const { picker, ledger } = open("save")
     ledger.answer("cachedList", listing())
     await settle()
-    const ticked = picker.tick(ROAD)
-    ledger.answer("add", { kind: "added", entry: entry("sv-road"), undo: undoing() })
-    await ticked
+    const ticked = picker.tick(MIX)
+    expect(ledger.calls("add")).toEqual([])
     ledger.answer("membership", { kind: "read", rows: MEMBERS })
-    await settle()
-    expect(checked(picker)).toEqual([ROAD, MIX])
+    expect(await ticked).toEqual({ kind: "already-in" })
+    expect(ledger.calls("add")).toEqual([])
   })
 
-  test("unreadable membership leaves the rows unchecked, and a tick still reports already in", async () => {
+  test("a tick rechecks unreadable membership and reports an existing entry without adding", async () => {
     const { picker, ledger } = open("save")
     ledger.answer("cachedList", listing())
     ledger.answer("membership", { kind: "unreadable" })
@@ -136,7 +136,8 @@ describe("loading", () => {
     expect(picker.membership).toEqual({ kind: "unreadable" })
     expect(picker.rows.map(item => item.check)).toEqual(["unknown", "unknown", "unknown"])
     const ticked = picker.tick(MIX)
-    ledger.answer("add", { kind: "already-in" })
+    ledger.answer("membership", { kind: "read", rows: MEMBERS })
+    expect(ledger.calls("add")).toEqual([])
     expect(await ticked).toEqual({ kind: "already-in" })
     expect(row(picker, MIX)).toMatchObject({ check: "on", status: { kind: "already-in" } })
   })
@@ -286,8 +287,9 @@ describe("choose mode", () => {
   test("a pick saves the item, then stores the choice, and answers only after both", async () => {
     const { picker, ledger } = open("choose", "music")
     ledger.answer("cachedList", listing())
+    ledger.answer("membership", { kind: "read", rows: ABSENT })
     await settle()
-    expect(picker.membership).toEqual({ kind: "checking" })
+    expect(picker.membership).toEqual({ kind: "known", count: 0 })
     expect(ledger.calls("membership")).toEqual([[]])
     const undo = undoing()
     let outcome: TickOutcome | undefined
@@ -306,6 +308,7 @@ describe("choose mode", () => {
   test("a failed save keeps the picker open and stores no choice", async () => {
     const { picker, ledger } = open("choose")
     ledger.answer("cachedList", listing())
+    ledger.answer("membership", { kind: "read", rows: ABSENT })
     await settle()
     const picking = picker.tick(MIX)
     ledger.answer("add", { kind: "failed" })
@@ -317,6 +320,7 @@ describe("choose mode", () => {
   test("a refused choice after a confirmed save keeps the save and its Undo, and a retry stores only the choice", async () => {
     const { picker, ledger } = open("choose")
     ledger.answer("cachedList", listing())
+    ledger.answer("membership", { kind: "read", rows: ABSENT })
     await settle()
     const undo = undoing()
     const picking = picker.tick(MIX)
@@ -325,7 +329,7 @@ describe("choose mode", () => {
     ledger.answer("choose", { refused: "sync-full" })
     expect(await picking).toEqual({ kind: "picked", id: MIX, save: "added", undo, choice: { refused: "sync-full" } })
     expect(picker.closed).toBe(false)
-    expect(row(picker, MIX)).toMatchObject({ check: "off", busy: false, status: { kind: "unchosen", save: "added", reason: "sync-full", undo: "offered" } })
+    expect(row(picker, MIX)).toMatchObject({ check: "on", busy: false, status: { kind: "unchosen", save: "added", reason: "sync-full", undo: "offered" } })
     const retry = picker.tick(MIX)
     await settle()
     ledger.answer("choose", { ok: true })
@@ -342,6 +346,7 @@ describe("choose mode", () => {
   test("an already-saved pick whose choice is refused offers no Undo and retries the choice again on refusal", async () => {
     const { picker, ledger } = open("choose")
     ledger.answer("cachedList", listing())
+    ledger.answer("membership", { kind: "read", rows: ABSENT })
     await settle()
     const picking = picker.tick(ROAD)
     ledger.answer("add", { kind: "already-in" })
@@ -361,6 +366,7 @@ describe("choose mode", () => {
   test("Undo on a saved but unchosen pick removes the save, and the next tick saves again", async () => {
     const { picker, ledger } = open("choose")
     ledger.answer("cachedList", listing())
+    ledger.answer("membership", { kind: "read", rows: ABSENT })
     await settle()
     const undone: string[] = []
     const picking = picker.tick(MIX)
@@ -390,13 +396,17 @@ describe("choose mode", () => {
   test("a failed Undo keeps the save and the choice retry", async () => {
     const { picker, ledger } = open("choose")
     ledger.answer("cachedList", listing())
+    ledger.answer("membership", { kind: "read", rows: ABSENT })
     await settle()
     const picking = picker.tick(MIX)
     ledger.answer("add", { kind: "added", entry: entry("sv-mix"), undo: undoing("failed") })
     await settle()
     ledger.answer("choose", { refused: "sync-full" })
     await picking
-    expect(await picker.undo(MIX)).toEqual({ kind: "failed" })
+    const undo = picker.undo(MIX)
+    await settle()
+    ledger.answer("membership", { kind: "read", rows: MEMBERS })
+    expect(await undo).toEqual({ kind: "failed" })
     expect(row(picker, MIX).status).toEqual({ kind: "unchosen", save: "added", reason: "sync-full", undo: "failed" })
     const retry = picker.tick(MIX)
     await settle()
@@ -408,6 +418,7 @@ describe("choose mode", () => {
   test("in a private window the first pick saves and leaves the quick-save playlist unchanged", async () => {
     const { picker, ledger } = open("choose", "www", { private: true, quickSave: ROAD })
     ledger.answer("cachedList", listing())
+    ledger.answer("membership", { kind: "read", rows: ABSENT })
     await settle()
     expect(picker.pins).toBe("private")
     expect(await picker.pin(MIX)).toEqual(PRIVATE)
@@ -418,7 +429,7 @@ describe("choose mode", () => {
     expect(ledger.calls("choose")).toEqual([])
     expect(ledger.calls("pin")).toEqual([])
     expect(picker.rows.filter(item => item.pinned).map(item => item.id)).toEqual([ROAD])
-    expect(row(picker, MIX)).toMatchObject({ check: "off", status: { kind: "added" } })
+    expect(row(picker, MIX)).toMatchObject({ check: "on", status: { kind: "added" } })
   })
 
   test("a settings chooser stores the choice without touching YouTube, and its untick only clears the choice", async () => {
@@ -531,7 +542,7 @@ describe("refresh and freshness", () => {
   })
 
   test("↻ always reads fresh data, joins a refresh already in flight and keeps the rows when it fails", async () => {
-    const { picker, ledger } = open("choose")
+    const { picker, ledger } = openChooser("choose")
     ledger.answer("cachedList", listing())
     await settle()
     expect(ledger.calls("freshList")).toEqual([])
@@ -563,7 +574,7 @@ describe("refresh and freshness", () => {
 
   test("a refresh that finds no tab turns refresh off and keeps the saved stamp", async () => {
     const at = NOW - 2 * FIVE_MINUTES
-    const { picker, ledger } = open("choose")
+    const { picker, ledger } = openChooser("choose")
     ledger.answer("cachedList", listing(ROWS, at))
     await settle()
     ledger.answer("freshList", { kind: "noTab" })
@@ -574,7 +585,7 @@ describe("refresh and freshness", () => {
   })
 
   test("an older list answer never replaces a newer one, and the stale cache adds no second refresh", async () => {
-    const { picker, ledger } = open("choose")
+    const { picker, ledger } = openChooser("choose")
     const refreshing = picker.refresh()
     ledger.answer("freshList", { kind: "listed", listing: listing([{ id: AMBIENT, title: "Ambient" }]) })
     await refreshing
@@ -634,7 +645,7 @@ describe("YouTube Music check marks", () => {
     expect(ledger.calls("freshList")).toEqual([])
   })
 
-  test("a refresh answers once the rows are in, and a row works while the lookup is still out", async () => {
+  test("a refresh shows rows before the lookup finishes and a tick waits for the check", async () => {
     const { picker, ledger } = await openedMusic()
     ledger.answer("checks", { kind: "read", rows: YOUTUBE })
     await settle()
@@ -643,6 +654,9 @@ describe("YouTube Music check marks", () => {
     expect(await refreshed).toEqual({ kind: "refreshed" })
     expect(ledger.pending("checks")).toBe(1)
     const ticked = picker.tick(ROAD)
+    expect(ledger.calls("add")).toEqual([])
+    ledger.answer("checks", { kind: "read", rows: YOUTUBE })
+    await settle()
     ledger.answer("add", added)
     expect(await ticked).toEqual({ kind: "added" })
     expect(row(picker, ROAD).check).toBe("on")
@@ -669,13 +683,12 @@ describe("YouTube Music check marks", () => {
     expect(picker.list).toMatchObject({ refreshing: false, refreshable: true })
     expect(ledger.calls("freshList")).toEqual([])
     const ticked = picker.tick(ROAD)
-    ledger.answer("add", { kind: "already-in" })
-    expect(await ticked).toEqual({ kind: "already-in" })
-    expect(checks(picker)).toEqual([
-      ["Road trip", "on"],
-      ["mix tape", "unknown"]
-    ])
-    expect(picker.membership).toEqual({ kind: "partial", count: 1, checked: 1, unchecked: 1, reason: "noYouTubeTab" })
+    ledger.answer("membership", { kind: "read", rows: OWN })
+    await settle()
+    ledger.answer("checks", { kind: "noYouTubeTab" })
+    expect(await ticked).toEqual({ kind: "failed" })
+    expect(row(picker, ROAD)).toMatchObject({ check: "unknown", status: { kind: "unchecked" } })
+    expect(ledger.calls("add")).toEqual([])
   })
 
   test("a lookup that covers only some rows leaves the others unchecked, apart from the ones it read", async () => {
@@ -772,8 +785,8 @@ describe("YouTube Music check marks", () => {
 
   test("a refresh that started before a tick answered keeps that tick's check mark", async () => {
     const { picker, ledger } = await openedSave("music")
-    const refreshed = picker.refresh()
     const ticked = picker.tick(ROAD)
+    const refreshed = picker.refresh()
     ledger.answer("add", added)
     await ticked
     ledger.answer("membership", { kind: "read", rows: MEMBERS })
@@ -854,6 +867,7 @@ describe("creating", () => {
     expect([picker.form.title, picker.form.privacy]).toEqual(["", "PUBLIC"])
     expect(picker.titleCheck).toEqual({ problem: "required", duplicate: false })
     const refreshed = picker.refresh()
+    ledger.answer("membership", { kind: "read", rows: [...MEMBERS, member(AMBIENT, "Night drive", true)] })
     ledger.answer("freshList", { kind: "listed", listing: listing([...ROWS, { id: AMBIENT, title: "Night drive", count: 1 }], NOW + 1) })
     await refreshed
     expect(row(picker, AMBIENT)).toMatchObject({ listed: "listed", count: 1, check: "on" })
@@ -915,7 +929,6 @@ describe("lifecycle", () => {
     const before = view()
     picker.close()
     ledger.answer("membership", { kind: "read", rows: MEMBERS })
-    ledger.answer("add", { kind: "added", entry: entry("sv-road"), undo: undoing() })
     expect(await ticked).toEqual(CLOSED)
     await settle()
     expect(view()).toBe(before)
@@ -927,7 +940,7 @@ describe("lifecycle", () => {
     expect(await picker.create("Focus", "PRIVATE")).toEqual(CLOSED)
     expect(await picker.setSortAZ(true)).toEqual(CLOSED)
     for (const port of ["remove", "pin", "freshList", "createWithItem", "saveSortAZ"] as const) expect(ledger.calls(port)).toEqual([])
-    expect(ledger.calls("add")).toHaveLength(1)
+    expect(ledger.calls("add")).toHaveLength(0)
   })
 
   test("a picker closed before its list arrives shows nothing later and never refreshes", async () => {
@@ -945,6 +958,7 @@ describe("lifecycle", () => {
     const first = itemSource()
     const picker = new PickerModel({ source: first.source, site: "www", mode: "choose" })
     first.ledger.answer("cachedList", listing())
+    first.ledger.answer("membership", { kind: "read", rows: ABSENT })
     await settle()
     const undo = undoing()
     const picking = picker.tick(MIX)
@@ -965,6 +979,7 @@ describe("lifecycle", () => {
   test("closing while a first pick's choice is pending still finishes it", async () => {
     const { picker, ledger } = open("choose")
     ledger.answer("cachedList", listing())
+    ledger.answer("membership", { kind: "read", rows: ABSENT })
     await settle()
     const picking = picker.tick(MIX)
     ledger.answer("add", { kind: "already-in" })
@@ -979,13 +994,14 @@ describe("lifecycle", () => {
     const { source, ledger, facts } = itemSource()
     const picker = new PickerModel({ source, site: "www", mode: "choose" })
     ledger.answer("cachedList", listing())
+    ledger.answer("membership", { kind: "read", rows: ABSENT })
     await settle()
     const undo = undoing()
     const picking = picker.tick(MIX)
     picker.close()
     facts.authorized = false
     ledger.answer("add", { kind: "added", entry: entry("sv-mix"), undo })
-    expect(await picking).toEqual({ kind: "picked", id: MIX, save: "added", undo, choice: { skipped: "unauthorized" } })
+    expect(await picking).toEqual({ kind: "picked", id: MIX, save: "added", undo: null, choice: { skipped: "unauthorized" } })
     await settle()
     expect(ledger.calls("choose")).toEqual([])
   })
@@ -1011,7 +1027,7 @@ describe("lifecycle", () => {
     first.picker.close()
     const second = open("save")
     first.ledger.answer("membership", { kind: "read", rows: [member(ROAD, "Road trip", true)] })
-    first.ledger.answer("add", { kind: "added", entry: entry("sv-road"), undo: undoing() })
+    expect(first.ledger.calls("add")).toHaveLength(0)
     await ticked
     await settle()
     expect(second.picker.rows).toEqual([])
@@ -1094,7 +1110,7 @@ test.each(["list-first", "membership-first"] as const)("item choose membership i
   if (order === "membership-first") ledger.answer("cachedList", listing())
   await settle()
   expect(picker.membership).toEqual({ kind: "known", count: 1 })
-  expect(checked(picker)).toEqual([ROAD])
+  expect(checked(picker)).toEqual([MIX])
   expect(row(picker, ROAD)).toMatchObject({ count: 12, thumb: "https://i.ytimg.com/road.jpg" })
   picker.query = "Road"
   expect(picker.membership).toEqual({ kind: "known", count: 1 })

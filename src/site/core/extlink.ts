@@ -24,11 +24,17 @@ export type ExtLinkOptions<View extends TabViewScope, Sender> = {
   readonly runtime: ExtLinkRuntime<Sender>
   readonly deadline: Deadline
   readonly hiddenAtStart: boolean
+  readonly recovery?: boolean
+  readonly privateTab?: boolean
   isView(value: unknown): value is View
 }
 export interface ExtLink<View extends TabViewScope> {
   readonly state: ExtLinkState
   readonly view: View | null
+  readonly confirmed: boolean
+  readonly startup: Promise<void>
+  recover(refresh?: boolean): Promise<boolean>
+  cancelRecovery(): void
   onView(listener: (view: View | null) => void): () => void
   dispose(): void
 }
@@ -40,6 +46,9 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
   let extensionId: string | undefined
   let epoch = 0
   let pushed = 0
+  let confirmed = false
+  let pending: Promise<boolean> | undefined
+  let cancel = () => {}
   let stopPage = () => {}
   const listeners = new Set<(view: View | null) => void>()
   function isView(value: unknown): value is View {
@@ -65,6 +74,7 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
     if (state.kind === "disposed") return
     state = { kind: "disposed", reason }
     epoch++
+    cancel()
     for (const release of [hello.dispose, incoming.dispose, stopPage, page.dispose]) {
       try { release() } catch {}
     }
@@ -86,10 +96,13 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
     if (trusted.kind !== "ready") throw new Error("PageLink unavailable")
     return trusted.snapshot.signedIn ? { signedIn: true, acct: trusted.snapshot.acct } : { signedIn: false, acct: null }
   }
-  function apply(view: View): boolean {
+  function apply(view: View, fresh = true): boolean {
     if (!live()) return false
     const trusted = page.state
     if (state.kind !== "ready" || trusted.kind !== "ready" || view.build !== build || !sameTabAccount(view, trusted.snapshot)) return false
+    if (options.privateTab !== undefined && view.private !== options.privateTab) return false
+    if ("site" in view && view.site !== site) return false
+    confirmed = fresh
     publish(view)
     return true
   }
@@ -97,17 +110,20 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
     if (!live()) return
     if (next.kind === "disposed") { stop("page"); return }
     if (next.kind === "ready") {
-      if (state.kind === "waiting") state = { kind: "ready" }
+      if (state.kind === "waiting" || state.kind === "disarmed" && state.reason === "unavailable") state = { kind: "ready" }
       return
     }
     if (next.kind === "connecting") return
     state = { kind: "disarmed", reason: next.kind }
     epoch++
-    hello.dispose()
+    confirmed = false
+    cancel()
+    if (next.kind === "accountChanged") hello.dispose()
     publish(null)
   }
 
   try { extensionId = runtime.identity() } catch {}
+  let startup = Promise.resolve()
   if (!live()) return result()
   incoming.handle({
     authenticate({ sender }) {
@@ -132,16 +148,17 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
   const unsubscribe = page.onState(pageState)
   if (!live()) unsubscribe()
   else stopPage = unsubscribe
-  void page.hello.then(async answer => {
+  startup = page.hello.then(async answer => {
     if (!answer.ok || !live() || state.kind !== "ready") return
     const trusted = page.state
     if (trusted.kind !== "ready" || !sameTabAccount(answer.snapshot, trusted.snapshot)) return
+    if (options.recovery) { await recover(); return }
     const ticket = epoch
     // The last view starts the features while a woken background still opens its store. The hello's answer replaces it.
     let answered = false, recalled = false
-    void hello.call("tab.lastView", { ...account(), site, build }).then(last => {
+    if (!options.privateTab) void hello.call("tab.lastView", { ...account(), site, build }).then(last => {
       if (answered || !live() || epoch !== ticket || pushed !== 0) return
-      if (last.kind === "answered" && last.result !== null) recalled = apply(last.result)
+      if (last.kind === "answered" && last.result !== null) recalled = !last.result.private && apply(last.result, false)
     }, () => {})
     const response = await hello.call("tab.hello", {
       ...account(), site, build,
@@ -154,9 +171,41 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
     else if (response.kind === "answered" && recalled) publish(null)
   }).catch(() => { stop("page") })
 
+  function recover(refresh = false): Promise<boolean> {
+    if (!live() || state.kind !== "ready") return Promise.resolve(false)
+    if (confirmed && !refresh) return Promise.resolve(true)
+    confirmed = false
+    if (pending) return pending
+    const ticket = ++epoch, version = pushed
+    const caller = createRpcCaller<TabHelloMessages<View>>(runtime.transport, {
+      build, deadline, contract: { "tab.hello": { ...tabHelloMessages(isView)["tab.hello"], timeoutMs: 2_000 } }
+    })
+    cancel = caller.dispose
+    const request = caller.call("tab.hello", { ...account(), site, build, hidden: false, fresh: false, recovery: true })
+      .then(reply => {
+        if (!live() || ticket !== epoch || pushed !== version) return confirmed
+        if (reply.kind !== "answered" || !reply.result) return false
+        return apply(reply.result)
+      }).finally(() => {
+        caller.dispose()
+        if (pending === request) { pending = undefined; cancel = () => {} }
+      })
+    pending = request
+    return request
+  }
+
   function result(): ExtLink<View> {
     return {
+      startup,
       get state() { live(); return state },
+      get confirmed() { return live() && confirmed },
+      recover,
+      cancelRecovery() {
+        if (!pending) return
+        epoch++
+        cancel()
+        pending = undefined
+      },
       get view() { return live() ? current : null },
       onView(listener) {
         if (!live()) return () => {}

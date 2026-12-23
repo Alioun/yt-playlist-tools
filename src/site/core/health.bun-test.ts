@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { createSiteHealth, HEALTH_SEND_MS } from "./health"
 import type { BreakageSignal } from "../../shared/contracts/diagnostics"
 import type { TabHealthReport } from "../../shared/contracts/tab-health"
+import { context, monitorWorld, signalValue, syntheticHealthFacts } from "../../../tools/fixtures/monitor/harness"
 
 function reporter(site: BreakageSignal["site"] = "www", acknowledged: () => Promise<boolean> = async () => true) {
   let now = 10_000
@@ -106,6 +107,40 @@ test("Music can report the same membership error again after the background reco
   expect(r.batches.map(kinds)).toEqual([["unrecognised"], ["unrecognised"]])
 })
 
+test("after reload the first successful Music item read clears the diagnostic only in its tab", async () => {
+  const h = monitorWorld(), tab = context("music"), other = context("music", false, 2)
+  async function load(c: typeof tab) {
+    const result = await h.producer.produce(c)
+    if (result.kind !== "view") throw Error("No Music view")
+    const r = reporter("music")
+    r.health.observe(result.view.statuses, result.view.pendingJobs)
+    expect(result.view.statuses.every(row => row.state === "working")).toBe(true)
+    return r
+  }
+  try {
+    for (const c of [tab, other]) h.seedContext(c, { visible: true, fullscreen: false }, syntheticHealthFacts("music"))
+    const signal = signalValue("unrecognised", { site: "music", feature: null, job: "itemInfo" })
+    await h.monitor.signal(tab, signal, { kind: "job", online: true, otherRequestsAnswer: true })
+    await h.monitor.reloadPassed(tab, 1)
+    const healthy = await load(other)
+    healthy.health.answered("itemInfo")
+    await healthy.health.deliver()
+    expect(healthy.batches).toEqual([])
+    const fresh = await load(tab)
+    fresh.health.answered("nowPlaying")
+    fresh.health.answered("itemInfo")
+    fresh.health.answered("itemInfo")
+    await fresh.health.deliver()
+    expect(fresh.batches).toEqual([[{ kind: "success", job: "itemInfo", at: 10_000 }]])
+    for (const report of fresh.batches.flat()) if (report.kind === "success") await h.monitor.succeeded(tab, report.job, report.at)
+    expect((await h.monitor.diagnostics(tab))?.signals[0]?.cleared).toBe(true)
+    const recovered = await load(tab)
+    recovered.health.answered("itemInfo")
+    await recovered.health.deliver()
+    expect(recovered.batches).toEqual([])
+  } finally { await h.dispose() }
+})
+
 test("a complete Music membership read clears a previous partial response recorded in the background", () => {
   const r = reporter("music")
   r.health.answered("membership", false)
@@ -124,7 +159,7 @@ test("a success goes only for a job with a signal, and after it the job's failur
   expect(kinds(r.batches[1])).toEqual(["success"])
   r.emit(r.signal("missing")); r.advance(HEALTH_SEND_MS)
   expect(kinds(r.batches[2])).toEqual(["missing"])
-  expect(r.batches.flat().filter(report => report.kind === "success")).toEqual([{ kind: "success", job: "add" }])
+  expect(r.batches.flat().filter(report => report.kind === "success")).toEqual([{ kind: "success", job: "add", at: 10_000 }])
 })
 
 test("a feature's own breakage names the feature; a measurable playback is sent only after one that wasn't (HEALTH-11)", () => {
@@ -145,4 +180,80 @@ test("only a visible page with too few recognised cards reports them missing (HE
   r.advance(0)
   expect(r.batches[0]).toEqual([{ kind: "anchor", anchor: "www-cards", signal: expect.objectContaining({ kind: "anchor-missing", feature: null }),
     observation: { relevant: true, visible: true, settledMs: 3000, distinctMainLinks: 8, recognised: 1 } }])
+})
+
+test("the player bar can return before navigation without a write", async () => {
+  const r = reporter("music")
+  r.health.playerBarMissing()
+  r.advance(0)
+  r.health.anchorPresent("music-player-bar")
+  r.health.navigated()
+  r.advance(HEALTH_SEND_MS)
+  expect(kinds(r.batches[1])).toEqual(["anchor-present", "navigation"])
+})
+
+test("a later item checks only lost commands and reports only the command that returned", async () => {
+  let checks = 0
+  const received: TabHealthReport[] = []
+  const health = createSiteHealth({
+    site: "music", now: () => 10, online: () => true, later: () => () => {},
+    send: async reports => { received.push(...reports); return true },
+    page: {
+      onSignal: () => () => {},
+      state: { kind: "unavailable" },
+      probe: async () => {
+        checks++
+        return { ok: true, report: { site: "music", entries: [
+          { id: "like", present: true }, { id: "insert", present: false }, { id: "save", present: true }
+        ] } } as never
+      }
+    }
+  })
+  health.recheck()
+  expect(checks).toBe(0)
+  health.observe([{ feature: "music-actions", state: "not-working", jobs: ["like", "queueInsert"], kinds: ["missing"],
+    actions: ["like", "queue"], anchors: [], missingCommands: ["like" as never, "insert" as never] }])
+  health.recheck()
+  health.recheck()
+  await Promise.resolve()
+  await health.deliver()
+  expect(checks).toBe(1)
+  expect(received).toEqual([{ kind: "command-present", watchId: "like" as never, at: 10 }])
+  health.dispose()
+})
+
+test("an account warning and a blocked picker allow fresh reads and pace repeated item events", async () => {
+  const calls: string[] = []
+  const health = createSiteHealth({
+    site: "music", now: () => 10, online: () => true, later: () => () => {}, send: async () => true,
+    page: { onSignal: () => () => {}, state: { kind: "unavailable" } },
+    checkAccount: async () => { calls.push("account") },
+    checkMembership: async video => { calls.push(video) }
+  })
+  health.observe([{ feature: "music-keys", state: "not-working", jobs: ["account", "membership"], kinds: ["missing"],
+    actions: ["picker"], anchors: [], pickerBlocked: true }])
+  health.recheck("synthetic01" as never)
+  health.recheck("synthetic02" as never)
+  expect(calls).toEqual(["account", "synthetic01"])
+  health.observe([])
+  await Promise.resolve()
+  health.recheck("synthetic03" as never)
+  expect(calls).toEqual(["account", "synthetic01"])
+  health.dispose()
+})
+
+test("late failures cannot reopen a newer healthy read that needed no report", () => {
+  const r = reporter()
+  const late = r.signal("missing")
+  r.advance(10)
+  r.health.answered("add")
+  r.emit(late)
+  r.advance(0)
+  expect(r.batches).toEqual([])
+  r.advance(10)
+  r.emit(r.signal("missing"))
+  r.health.answered("add", true, 10_010)
+  r.health.answered("add", true, 10_030)
+  r.advance(0)
+  expect(r.batches[0]?.map(report => report.kind === "success" ? report.at : report.kind)).toEqual(["signal", 10_030])
 })

@@ -234,9 +234,8 @@ export function composeAnyTab(deps: {
         ? { site: "www", video, via: "quick-save", opener: "browser-menu", ...named }
         : { site: "www", video, via: "picker", opener: "browser-menu", playlist: watchLater, ...named }
     )
-    // With no quick-save playlist the item opens choose mode (YT-BM-03).
-    if (answer.kind === "choose") await ask(target.id, "bg.picker", { video, title, choose: true, opener: "browser-menu" })
-    else await ask(target.id, "bg.toast", { answer, video, title, opener: "browser-menu" })
+    if (answer.kind !== "choose" || answer.once) await ask(target.id, "bg.toast", { answer, video, title, opener: "browser-menu" })
+    if (answer.kind === "choose") await ask(target.id, "bg.picker", { video, title, choose: !answer.once, opener: "browser-menu" })
   }
   const onClicked = (info: MenuInfo, tab?: NativeTab) => {
     void clicked(info, tab)

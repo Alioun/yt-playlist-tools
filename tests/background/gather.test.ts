@@ -113,7 +113,7 @@ test("opening the popup wakes automatic gathering, which saves a tab unvisited f
   expect(await w.line(w.popup.call("ui.gathers", {}))).toMatchObject({ text: "Gathered 1 video into Watch later by itself, this minute.", action: { kind: "undo" } })
 })
 
-test("two gathers in a row whose YouTube's player tab shows no list reach the Monitor, so Diagnostics lists them and the next player gather answers that the player isn't working", async () => {
+test("two player misses reach Diagnostics and a new manual player gather can still confirm a list", async () => {
   const world = browser({ to: "player" })
   await world.seed()
   world.tabs.windows.set(2, { id: 2, incognito: false, focused: false })
@@ -126,7 +126,11 @@ test("two gathers in a row whose YouTube's player tab shows no list reach the Mo
   await w.hello(1)
 
   // YouTube never turns the new tabs' watch_videos address into a list, so neither 10 s check confirms it. Two windows wait out one 10 s together.
-  const missed = await Promise.all([w.line(w.popup.call("ui.gather", {})), w.line(w.popupIn(2).call("ui.gather", {}))])
+  const attempts = Promise.all([w.line(w.popup.call("ui.gather", {})), w.line(w.popupIn(2).call("ui.gather", {}))])
+  await eventually(async () => world.tabs.tabs.has(102), "both player tabs")
+  await w.hello(101)
+  await w.hello(102)
+  const missed = await attempts
   for (const line of missed) expect(line.text).toContain("Couldn't confirm YouTube made the list, so all tabs stay open.")
   expect(world.tabs.urls(1)).toContain(watch(1))
   expect(world.tabs.urls(2)).toContain(watch(2))
@@ -136,10 +140,14 @@ test("two gathers in a row whose YouTube's player tab shows no list reach the Mo
   await eventually(async () => {
     const diagnostics = await w.popup.call("ui.diagnostics", { check: false })
     signals = diagnostics.kind === "answered" && diagnostics.result.kind === "diagnostics" ? [...diagnostics.result.signals] : []
-    return signals.some(row => (row as { count: number }).count === 2)
+    return signals.reduce<number>((sum, row) => sum + (row as { count: number }).count, 0) === 2
   }, "both misses in Diagnostics")
-  expect(signals).toEqual([expect.objectContaining({ site: "www", feature: "gather", job: null, route: null, kind: "no-effect", count: 2 })])
-  const opened = world.tabs.tabs.size
-  expect(await w.line(w.popup.call("ui.gather", {}))).toMatchObject({ text: "Gathering into YouTube's player isn't working right now because YouTube changed something.", tone: "failure" })
-  expect(world.tabs.tabs.size).toBe(opened)
+  for (const row of signals) expect(row).toMatchObject({ site: "www", feature: "gather", job: null, route: null, kind: "no-effect" })
+  const retry = w.line(w.popup.call("ui.gather", {}))
+  await eventually(async () => world.tabs.tabs.has(103), "new player tab")
+  await w.hello(103)
+  world.tabs.tabs.get(103)!.url = `${watch(1)}&list=TLGGconfirmed`
+  expect(await retry).toMatchObject({ tone: "confirmation" })
+  expect(world.tabs.urls(1)).not.toContain(watch(1))
+  expect(world.tabs.urls(2)).toContain(watch(2))
 }, 30_000)

@@ -281,13 +281,12 @@ export function createWwwQueue(options: {
     try {
       raw = options.card(target)
     } catch {
-      notice("threw", route)
+      notice("item-unrecognised", route)
       return unavailable
     }
     const card = parseQueueCard(raw)
     if (!card) {
-      // The button only draws on a card the site recognised, so data that can't be read there is breakage too.
-      notice("unrecognised", route, raw)
+      notice("item-unrecognised", route, raw)
       return unavailable
     }
     // YouTube gave the renderer another video since the click.
@@ -619,11 +618,11 @@ export function createWwwQueue(options: {
     try {
       raw = options.card(target)
     } catch {
-      notice("threw", route)
+      notice("item-unrecognised", route)
       return Promise.resolve(unavailable)
     }
     const shown = parseTargetVideo(raw)
-    if (!shown) notice("unrecognised", route, raw)
+    if (!shown) notice("item-unrecognised", route, raw)
     if (shown?.videoId !== job.videoId) return Promise.resolve(unavailable)
     return new Promise(resolve => {
       let active = true
@@ -663,7 +662,7 @@ export function createWwwQueue(options: {
       }
       if (!active) return
       if (outcome !== "clicked") {
-        notice("missing", route)
+        notice("item-unrecognised", route)
         finish(unavailable)
         return
       }

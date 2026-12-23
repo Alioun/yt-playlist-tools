@@ -56,6 +56,7 @@ const gapWords = {
   measure: "can't follow a video's progress",
   player: "can't gather into YouTube's player",
   queue: "can't gather into YouTube's queue",
+  undo: "can't undo a playlist gather",
   playlist: "can't gather into a playlist"
 } as const satisfies Record<Exclude<HealthGap, "membership">, string>
 const gapText = (gap: HealthGap, site: Site) => (gap === "membership" ? `can't show where a ${site === "music" ? "song" : "video"} is already saved` : gapWords[gap])
@@ -117,13 +118,19 @@ export function diagnosticsReport(input: {
     ...(input.rows.length ? input.rows.map(row => `  ${row.feature} on ${siteName(row.site)}: ${stateText(row.state, row.site)}`) : ["  no feature on"]),
     // HEALTH-24: the session's breakage signals with their shape outlines, and Check now's result. Signals name no user data (HEALTH-03).
     "Check now:",
-    ...(input.evidence?.checks.length ? input.evidence.checks.map(check => `  ${siteName(check.site)}: ${check.jobs.map(job => `${job.job} ${job.ok ? "ok" : "failed"}`).join(", ")}`) : ["  not run"]),
+    ...(input.evidence?.checks.length
+      ? input.evidence.checks.map(check => {
+          const jobs = check.jobs.map(row => `${row.job} ${row.ok ? "ok" : "failed"}${row.otherTab ? " other-tab" : ""}`)
+          for (const skip of check.skipped ?? []) jobs.push(`${skip.job} skipped ${skip.reason}`)
+          return `  ${siteName(check.site)}: ${jobs.join(", ")}`
+        })
+      : ["  not run"]),
     "Breakage signals:",
     ...(input.evidence?.signals.length
       ? input.evidence.signals.map(
           signal =>
             `  ${siteName(signal.site)} ${signal.kind}${signal.feature ? ` feature=${signal.feature}` : ""}${signal.job ? ` job=${signal.job}` : ""}` +
-            `${signal.route ? ` route=${signal.route}` : ""} page=${signal.pageType}${signal.clientVersion ? ` client=${signal.clientVersion}` : ""} ×${signal.count}${signal.shape ? ` shape=${signal.shape}` : ""}`
+            `${signal.route ? ` route=${signal.route}` : ""} page=${signal.pageType}${signal.clientVersion ? ` client=${signal.clientVersion}` : ""} ×${signal.count}${signal.cleared ? " cleared" : ""}${signal.shape ? ` shape=${signal.shape}` : ""}`
         )
       : ["  none this session"])
   ]

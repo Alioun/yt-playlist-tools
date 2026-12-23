@@ -42,6 +42,7 @@ function popup(records: JsonObject, respond: ScriptedResponders = {}, grants = {
     respond: {
       "ui.accountInView": () => ({ kind: "account", source: "active", tabId: 4, signedIn: true, acct: acct as never }),
       "ui.status": () => status(),
+      "ui.recover": () => ({ kind: "ready" }),
       "ui.change": payload => {
         sent.push(payload.change)
         return { kind: "feature-setting", outcome: { kind: "confirmed", change: payload.change as never, status: "changed", limitedMusic: false, conflicts: 0, menuPermission: "unchanged" } }
@@ -833,6 +834,30 @@ test("Music feature refusals explain why the switch stayed on", async () => {
   expect(await screen.findByText("Synced settings are full, so this wasn't saved.")).toHaveAttribute("role", "status")
 })
 
+test("Playing now opens a one-off sheet for an uncertain destination and waits for a row", async () => {
+  const adds: unknown[] = []
+  popup(
+    { ...agreed, [`doc:setup:${acct}`]: stamped({ musicSave: "PLa" }), [`cache:${acct}`]: { listAt: 1, playlists: [{ id: "PLa", title: "Music" }], order: {}, created: [], labelAt: null } },
+    {
+      ...sheetList,
+      "ui.playingNow": () => ({ kind: "song", tabId: 9, acct: acct as never, song: { videoId: "bbbbbbbbbbb" as never, title: "Song", artist: "Band", pos: 1, len: 100 } }),
+      "ui.membership": () => ({ kind: "read", rows: [{ id: "PLb" as never, title: "Talks", contains: false }] }),
+      "ui.add": payload => {
+        adds.push(payload)
+        return adds.length === 1 ? { kind: "choose", once: true } : { kind: "added", text: "Saved" }
+      }
+    },
+    { www: true, music: true, browserMenu: false }
+  )
+  await userEvent.click(await screen.findByRole("tab", { name: "YouTube Music" }))
+  await userEvent.click(await screen.findByRole("button", { name: "Save Song to Music" }))
+  const sheet = await screen.findByRole("dialog")
+  expect(within(sheet).getByText(/Couldn't verify the destination/)).toBeTruthy()
+  expect(adds).toHaveLength(1)
+  await userEvent.click(await within(sheet).findByRole("checkbox", { name: "Talks" }))
+  await waitFor(() => expect(adds[1]).toMatchObject({ tabId: 9, acct, request: { via: "picker", video: "bbbbbbbbbbb", playlist: "PLb" } }))
+})
+
 test("Playing now's ▾ opens the picker sheet for the playing song, in its own tab (YM-POP-4)", async () => {
   const adds: unknown[] = []
   popup(
@@ -972,4 +997,97 @@ test("the popup hides the saved order if the active account changes during a sav
   expect(await screen.findByText(/Could not verify this queue/)).toBeTruthy()
   expect(screen.queryByText("queueVideoA")).toBeNull()
   expect(opened).toEqual([])
+})
+
+test("a silent tab gets Retry before the warning and Reload requires an explicit click", async () => {
+  const calls: string[] = []
+  popup(agreed, {
+    "ui.recover": payload => {
+      calls.push(payload.action)
+      return payload.action === "reload" ? { kind: "ready" } : { kind: "unverified", tabId: 4, site: "www", step: "connection" }
+    }
+  })
+  expect(await screen.findByText("Perchling couldn't verify this tab.", {}, { timeout: 2000 })).toBeTruthy()
+  expect(calls).toEqual(["check", "check"])
+  expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+  expect(await screen.findByText(/interrupt playback/)).toBeTruthy()
+  expect(calls).toEqual(["check", "check", "retry"])
+  await userEvent.click(screen.getByRole("button", { name: "Reload" }))
+  expect(calls.at(-1)).toBe("reload")
+})
+
+test("a stalled service gives reopen and reporting instructions without a reload offer", async () => {
+  for (const message of [/Close and reopen the popup/, /GitHub Issues/]) {
+    popup(agreed, {
+      "ui.recover": () => {
+        throw Error("offline")
+      }
+    })
+    expect(await screen.findByText(message)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
+    cleanup()
+  }
+})
+
+test("cancelling the reload warning leaves the tab alone", async () => {
+  const calls: string[] = []
+  popup(agreed, {
+    "ui.recover": payload => {
+      calls.push(payload.action)
+      return { kind: "unverified", tabId: 4, site: "music", step: "files" }
+    }
+  })
+  await userEvent.click(await screen.findByRole("button", { name: "Retry" }, { timeout: 2500 }))
+  await userEvent.click(await screen.findByRole("button", { name: "Cancel" }))
+  expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
+  expect(calls).toEqual(["check", "check", "retry"])
+})
+
+test("the open Music popup names lost queue moves and clears the line when they recover", async () => {
+  let failed = true
+  const { scripted } = popup(
+    { ...agreed, "doc:settings": stamped({ musicActions: { on: true, feedback: true } }) },
+    { "ui.status": () => status({ health: failed ? [{ site: "music", feature: "music-actions", state: "partly-working", gaps: [], operation: "move", queueActions: ["next"] }] : [] }) },
+    { www: true, music: true, browserMenu: false }
+  )
+  await userEvent.click(await screen.findByRole("tab", { name: "YouTube Music" }))
+  const message = "Partly working. Play next cannot move songs already in the queue."
+  expect(await screen.findByText(message)).toBeTruthy()
+  failed = false
+  scripted.replace({ breakage: {} }, "session")
+  await waitFor(() => expect(screen.queryByText(message)).toBeNull())
+})
+
+test("an answered unavailable check gets one delayed check and stays unverified until ready", async () => {
+  const calls: string[] = []
+  popup(agreed, {
+    "ui.recover": payload => {
+      calls.push(payload.action)
+      return calls.length < 4 ? { kind: "unavailable", reason: "operation" } : { kind: "ready" }
+    }
+  })
+  await screen.findByText("Perchling couldn't verify this tab.", {}, { timeout: 2500 })
+  expect(calls).toEqual(["check", "check"])
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+  expect(calls).toHaveLength(3)
+  expect(screen.queryByText(/Close and reopen the popup/)).toBeNull()
+  expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(screen.queryByText("Perchling couldn't verify this tab.")).toBeNull())
+  expect(calls).toHaveLength(4)
+})
+
+test("an unavailable retry preserves the selected tab without offering reload", async () => {
+  const calls: unknown[] = []
+  popup(agreed, {
+    "ui.recover": payload => {
+      calls.push(payload)
+      return payload.action === "retry" ? { kind: "unavailable", reason: "owner" } : { kind: "unverified", tabId: 7, site: "music", step: "connection" }
+    }
+  })
+  await userEvent.click(await screen.findByRole("button", { name: "Retry" }, { timeout: 2500 }))
+  expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }))
+  expect(calls.at(-1)).toMatchObject({ action: "retry", tabId: 7, site: "music" })
 })

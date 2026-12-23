@@ -29,6 +29,7 @@ for (const mode of ["save", "choose", "many"] satisfies Mode[]) {
   const events: PickerEvent[] = []
   const view = render(PickerPanel, { picker, text, purpose: { kind: "save" }, platform: "linux", onoutcome: (event: PickerEvent) => events.push(event), onrequestclose: () => {} })
   fixture.ledger.answer("cachedList", { rows: [{ id: alpha, title: "Synthetic Alpha" }], at: NOW })
+  if (mode === "save") fixture.ledger.answer("membership", { kind: "read", rows: [{ id: alpha, title: "Synthetic Alpha", contains: false }] })
   await settle()
   flushSync()
   const search = view.getByRole("searchbox")

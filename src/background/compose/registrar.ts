@@ -15,6 +15,8 @@ import { defaultSettings } from "../../shared/model/defaults"
 export function registrarOwner(lifecycle: StoreLifecycle, watchQueues?: () => Promise<boolean>) {
   let snapshot: OwnerSnapshot = { kind: "held", revision: 0 }
   let revision = 0
+  let requested = 0
+  let applied = 0
   const listeners = new Set<() => void>()
   async function read(): Promise<Omit<Extract<OwnerSnapshot, { kind: "ok" }>, "revision"> | undefined> {
     const owner = lifecycle.owner()
@@ -33,10 +35,14 @@ export function registrarOwner(lifecycle: StoreLifecycle, watchQueues?: () => Pr
     return { kind: "ok", consent: false, schemaOk, settings: defaultSettings() }
   }
   async function refresh(): Promise<void> {
+    const ticket = ++requested
     const next = await read().catch(() => undefined)
+    if (ticket < applied) return
+    applied = ticket
     const same = next === undefined ? snapshot.kind === "held" : snapshot.kind === "ok" && JSON.stringify({ ...snapshot, revision: 0 }) === JSON.stringify({ ...next, revision: 0 })
     if (same) return
     snapshot = next === undefined ? { kind: "held", revision: ++revision } : { ...next, revision: ++revision }
+    if (revision === 1) return
     for (const listener of [...listeners]) {
       try {
         listener()
@@ -69,7 +75,7 @@ export function composeRegistrar(native: RegistrarBrowser & ProbeBrowser, build:
     registry: features,
     owner,
     probe: nativeRegistrarProbe(native),
-    backgroundError: error => console.warn("[Perchling] registration", error.fact)
+    backgroundError: error => console.warn("[Perchling] registration", error.fact.kind)
   })
   return { registrar: createRegistrar(ports), scripting: ports.scripting }
 }

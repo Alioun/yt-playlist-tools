@@ -6,7 +6,9 @@
   import { chevronDownGlyph, clockGlyph, gearGlyph, triangleAlertGlyph, userGlyph } from "../components/glyphs"
   import Mark from "../components/Mark.svelte"
   import SiteTabs from "../components/SiteTabs.svelte"
+  import type { RecoveryResult, RecoveryTarget } from "../../shared/contracts/ui-pages"
   import type { Site } from "../../shared/contracts/vocabulary"
+  import { needsMusicChoice } from "../../shared/features/access"
   import type { FeatureSettingAnswer } from "../../shared/contracts/shared-settings"
   import { createFeatureCopy, type PageFeatureId } from "../onboarding/features"
   import type { ExtensionPage } from "../shell/start"
@@ -30,6 +32,59 @@
   const features = createFeatureCopy(i18n)
   const gatherRow = new GatherRow(untrack(() => page))
   onDestroy(() => { pageState.dispose(); gatherRow.dispose() })
+  type Unverified = Extract<RecoveryResult, { kind: "unverified" }>
+  type Warning = { kind: "service"; repeat: boolean } | { kind: "tab"; target?: RecoveryTarget; step?: Unverified["step"]; reload: boolean }
+  const serviceKey = "perchling.serviceUnavailable"
+  let warning = $state.raw<Warning | null>(null)
+  let checking = $state(false)
+  let checked = false
+  let generation = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function stopCheck() {
+    generation++
+    clearTimeout(timer)
+    warning = null
+    checking = false
+  }
+  onDestroy(stopCheck)
+  async function check(action: "check" | "retry" | "reload", target?: RecoveryTarget, delayed = false) {
+    if (checking || !pageState.agreed) return
+    const ticket = ++generation
+    checking = true
+    const until = Date.now() + 2000
+    const payload = target ? { action, tabId: target.tabId, site: target.site, until } : { action: "check" as const, until }
+    const answer = await page.backend.call("ui.recover", payload)
+    if (ticket !== generation || !pageState.agreed) return
+    checking = false
+    if (answer.kind !== "answered") {
+      const repeat = !page.private && localStorage.getItem(serviceKey) === "1"
+      if (!page.private) localStorage.setItem(serviceKey, "1")
+      warning = { kind: "service", repeat }
+      return
+    }
+    if (!page.private) localStorage.removeItem(serviceKey)
+    const result = answer.result
+    if (result.kind === "ready") {
+      warning = null
+      return
+    }
+    const selected = result.kind === "unverified" ? result : target
+    if (action === "check" && !delayed) {
+      timer = setTimeout(() => { void check("check", selected, true) }, 1000)
+      return
+    }
+    const step = result.kind === "unverified" ? result.step : undefined
+    warning = { kind: "tab", target: selected, step, reload: action === "retry" && !!target && (step === "files" || step === "connection") }
+  }
+  $effect(() => {
+    if (!pageState.agreed) {
+      checked = false
+      untrack(stopCheck)
+    } else if (!checked) {
+      checked = true
+      untrack(() => { void check("check") })
+    }
+  })
   const SITE_KEY = "perchling.popupSite"
   let chosenSite = $state<Site | null>(null)
   let lines = $state<Partial<Record<PageFeatureId, { text: string; tone: "muted" | "warning" | "destructive" }>>>({})
@@ -107,6 +162,9 @@
   async function toggle(feature: PageFeatureId, next: boolean) {
     if (next && !pageState.agreed) { sheet = { kind: "consent", feature }; return }
     const answer = await pageState.switchFeature(feature, next)
+    if (next && answer.kind === "confirmed" && pageState.settings && needsMusicChoice(pageState.settings, feature)) {
+      page.openSettings(feature === "music-keys" ? "feature-music-keys" : "feature-music-actions")
+    }
     const { [feature]: _, ...rest } = lines
     lines = answer.kind === "refused" ? { ...rest, [feature]: { text: refusal(answer), tone: "destructive" } }
       : feature === "shortcuts" && next && answer.limitedMusic ? { ...rest, shortcuts: { text: i18n.message("access_musicShortcutsDenied"), tone: "warning" } } : rest
@@ -194,7 +252,32 @@
     <Button variant="ghost" size="sm" aria-label={i18n.message("pop_openSettings")} onclick={() => page.openSettings()}><Glyph glyph={gearGlyph} /></Button>
   </header>
 
-  {#if strip}
+  <div role="status" aria-atomic="true">
+    {#if warning}
+      {@const shownWarning = warning}
+      <div class="bg-warning-soft flex items-center gap-2 px-3 py-2 text-[12.5px]">
+        {#if shownWarning.kind === "service"}
+          <span>{i18n.message(shownWarning.repeat ? "pop_serviceReport" : "pop_serviceMissing")}</span>
+        {:else}
+          <div class="min-w-0 flex-1">
+            <p>{i18n.message("pop_unverified")}</p>
+            {#if shownWarning.step === "connection"}<p>{i18n.message("pop_filesConfirmed")}</p>
+            {:else if shownWarning.step === "files"}<p>{i18n.message("pop_registrationConfirmed")}</p>{/if}
+            {#if shownWarning.reload}<p>{i18n.message("pop_reloadWarning")}</p>{/if}
+          </div>
+          <div class="flex flex-col">
+            {#if shownWarning.reload}
+              <Button variant="link" size="sm" disabled={checking} onclick={() => check("reload", shownWarning.target)}>{i18n.message("toast_action_reload")}</Button>
+              <Button variant="link" size="sm" disabled={checking} onclick={stopCheck}>{i18n.message("recovery_cancel")}</Button>
+            {:else}
+              <Button variant="link" size="sm" disabled={checking} onclick={() => check("retry", shownWarning.target)}>{i18n.message("pop_retry")}</Button>
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {/if}
+  </div>
+  {#if strip && !warning}
     <div class="border-warning-border bg-warning-soft flex items-center gap-2 border-b px-3 py-2 text-[12.5px]" role="status" data-strip>
       <Glyph glyph={triangleAlertGlyph} class="text-warning size-4 shrink-0" />
       <span class="min-w-0 flex-1">{strip}</span>
@@ -270,7 +353,7 @@
             {/if}
           {:else if site === "music"}
             {#await styled(import("./MusicTab.svelte")) then { default: Music }}
-              <Music {pageState} {features} {lines} ontoggle={toggle} ongiveaccess={giveAccess} onsave={save} />
+              <Music {pageState} {features} lines={{ ...lines, "music-actions": line("music-actions") ?? undefined, "music-keys": line("music-keys") ?? undefined }} ontoggle={toggle} ongiveaccess={giveAccess} onsave={save} />
             {/await}
           {/if}
         </div>

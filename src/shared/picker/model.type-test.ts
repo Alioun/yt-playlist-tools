@@ -1,6 +1,6 @@
 import type { PlaylistId } from "../model"
 import { PickerModel, type Mode, type PickerRow, type TickOutcome, type UntickOutcome } from "./model.svelte"
-import type { ItemPort, PickerSource, Undo } from "./source"
+import type { ChoiceAction, ItemPort, PickerSource, Undo } from "./source"
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 type Check<T extends true> = T
@@ -13,7 +13,7 @@ export type PickerProofs = [
   Check<Equal<PickerRow["check"], "on" | "off" | "loading" | "unknown">>,
   Check<Equal<Awaited<ReturnType<PickerModel["tick"]>>, TickOutcome>>,
   Check<Equal<Extract<UntickOutcome, { kind: "removed" }>["undo"], Undo>>,
-  Check<Equal<Parameters<PickerSource["choose"]>, [id: PlaylistId, on: boolean]>>
+  Check<Equal<Parameters<PickerSource["choose"]>, [id: PlaylistId, on: boolean, action?: ChoiceAction]>>
 ]
 
 function boundaries(picker: PickerModel) {

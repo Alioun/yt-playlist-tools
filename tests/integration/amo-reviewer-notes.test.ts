@@ -436,7 +436,8 @@ describe("the reviewer jobs", () => {
   test("check before submit-amo, which a failed check stops, and fill once AMO has the version", () => {
     const submit = release.jobs["submit-amo"]!
     expect(submit.needs).toContain("check-reviewer-login")
-    expect(String(submit.if)).toContain("(needs.check-reviewer-login.result == 'success' || needs.check-reviewer-login.result == 'skipped')")
+    expect(String(submit.if)).toStartWith("needs.check-reviewer-login.result == 'success' && ")
+    expect(String(submit.if)).not.toContain("||")
     expect(release.jobs["fill-reviewer-notes"]!.needs).toEqual(expect.arrayContaining(["check-reviewer-login", "submit-amo"]))
   })
 

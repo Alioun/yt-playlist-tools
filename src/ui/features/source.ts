@@ -17,6 +17,7 @@ export type SheetTarget = {
   readonly video: VideoId
   readonly title: string | null
   readonly opener: PopupOpener
+  readonly once?: true
 }
 
 /** A picker source for one account's setup, as the popup's and settings' choosers and lists read it. Lazy parts only. */
@@ -81,7 +82,8 @@ export function sheetSource(pageState: PageState, target: SheetTarget): PickerSo
       const answer = await backend.call("ui.add", { ...at, request: { ...request, via: "picker", playlist: id } })
       const reply = answer.kind === "answered" ? answer.result : null
       if (reply?.kind === "already-in") return { kind: "already-in" }
-      if (reply?.kind !== "added" || !reply.undo) return { kind: "failed" }
+      if (reply?.kind !== "added") return { kind: "unconfirmed" }
+      if (!reply.undo) return { kind: "added", entry: null, undo: null }
       ticks.set(id, reply.undo)
       // The model hands this entry back to `remove`; the add's handle names that exact entry for AddFlow.
       return { kind: "added", entry: reply.undo.id as SetVideoId, undo: undoOf(reply.undo) }

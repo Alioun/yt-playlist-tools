@@ -1,3 +1,4 @@
+import { needsMusicChoice } from "../../shared/features/access"
 import { keyAt, sameKey, conflictObservations } from "../../shared/contracts/key-settings-fields"
 export { keyAt, sameKey, conflictObservations } from "../../shared/contracts/key-settings-fields"
 import { decodeSettings, isShortcutId, readStoredUnclaimed, shortcutLabel, type Settings, type ShortcutId } from "../../shared/model"
@@ -52,6 +53,10 @@ export function planKeySetting(input: {
     if (assigned.kind === "missing-target") return refused("missing-target")
     if (assigned.kind === "conflict") return { kind: "answer", answer: { kind: "conflict", conflicts } }
     settings = assigned.settings
+    if (change.target.kind === "music" || assigned.cleared.some(target => target.kind === "music")) {
+      if (needsMusicChoice(settings, "music-keys")) settings.musicKeys.on = false
+      else if (needsMusicChoice(input.current, "music-keys")) settings.musicKeys.on = true
+    }
   } else if (change.kind === "shortcut-add") {
     if (settings.shortcuts.list.length >= 20) return refused("limit")
     const reserved = reservedShortcutIds(settings, input.records, input.retired)

@@ -31,7 +31,7 @@ Every method resolves with an outcome and never throws. A container acts on it. 
 
 ## Rules the model owns
 
-- Rows paint from `cachedList()` and work before membership arrives. Membership is read whenever the source has an item, in save and choose modes. Save checks mean membership. Choose and many checks mean selected choices. Membership supplies its own set, order and titles, and the list still supplies thumbnails and counts (UI-PICK-04, DATA-21).
+- Rows appear as soon as the cached list arrives. With an item, checks show membership in both save and choose modes. A pending tick waits for membership. An unknown result blocks the add. Settings-only pickers show the selected choices. Membership supplies its own set, order and titles, and the list still supplies thumbnails and counts (UI-PICK-04, DATA-21).
 - Row results, membership facts and choices live in separate slots, so an answer never erases another slot. A row's own confirmed result outranks a membership read that started before it. A read that started after it replaces it, unless the row is busy.
 - A membership answer may leave a row's `contains` null, as YouTube Music's does. The rows show at once. If the source has `checks`, the model asks it for the marks still missing, and for the whole list when `membership` could not be read. A row no read answered for is `unknown`, never `off`, and `partial` counts those rows and says whether the cause is a missing YouTube tab (YM-PICK-6).
 - Each list answer applies only if it is newer than the last one applied. After `close()` no answer changes state and no method calls the source, with one exception. A first pick already under way finishes its save and its choice for the source's account. Its choice starts only while `source.authorized()` says consent and the account's authority still hold, and is reported as `skipped: "unauthorized"` otherwise (R173).
@@ -42,9 +42,9 @@ Every method resolves with an outcome and never throws. A container acts on it. 
 
 ## Product questions
 
-1. Membership in choose mode is settled. UI-PICK-03 lists "the membership status" in every container, and YT-PK-02 says "Membership is fetched fresh each time the picker opens." UI-PICK-08 says a check in choose mode "means 'chosen'". The model reads fresh membership independently of the selected choices.
+1. In a destination chooser, selecting a playlist that already holds the item changes only the destination. The pin identifies this site's quick-save playlist. A key identifies a shortcut assignment.
 2. A first pick in a private window is settled (R171). It saves, leaves the quick-save playlist unchanged and reports `choice: { skipped: "private" }`. The container confirms with `picker_pickedPrivate`: "Saved. Private windows don't keep your playlist choice."
-3. A first pick whose save succeeds and whose choice the owner refuses is settled (R172). The picker stays open with the confirmed save, the refusal and Undo, and a retry sends only the choice.
+3. A first pick whose save succeeds and whose choice the owner refuses is settled (R172). The picker keeps the save visible and offers Undo only for an exact new entry. A retry sends only the choice. A changed destination requires an explicit switch.
 4. A close while a first pick is pending is settled (R173). Both requested steps finish for the original account while consent and the account's authority hold. A step that hasn't started when either lapses never starts.
 5. Where a created playlist sits before YouTube lists it. This one stays held. YT-NEW-06 says only "shown in every playlist list until YouTube's own list includes it". The model lists it first, after Watch later on YouTube.
 

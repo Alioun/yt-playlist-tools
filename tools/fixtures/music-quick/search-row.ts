@@ -19,6 +19,16 @@ row.querySelector("a")!.onclick = () => record("play")
 row.querySelector("ytmusic-menu-renderer")!.before(actions.host)
 card.querySelector("a")!.onclick = () => record("card-link")
 card.querySelector("button")!.onclick = () => record("card-play")
+// A card can navigate in capture, before a button's own listener runs.
+for (const type of ["click", "pointerdown", "keydown", "keyup"]) {
+  card.addEventListener(
+    type,
+    event => {
+      if (event.composedPath().includes(overlay.host)) record("card-navigation")
+    },
+    true
+  )
+}
 card.append(overlay.host)
 
 const buttons = (["queue_play_next", "add_to_queue", "album", "artist"] as const).map(icon => ({

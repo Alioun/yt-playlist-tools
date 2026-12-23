@@ -1,3 +1,4 @@
+import type { SiteHealth } from "../../core/health"
 import type { WwwFeature } from "../../../shared/contracts/tab-view"
 import { cardMenuButtons } from "../../../shared/youtube/card-menu-buttons"
 import type { FeatureContext, FeatureDefinition, SiteView } from "../../core/feature-host"
@@ -9,6 +10,7 @@ export interface CardMenuNotices {
 }
 type Recognition = Pick<WwwItems, "recognise" | "linkedVideo">
 export type CardMenuServices = {
+  readonly health?: Pick<SiteHealth, "anchorPresent" | "recheck">
   readonly document: Document
   readonly items: Recognition
   readonly page: Pick<PageLink, "run" | "state">
@@ -84,7 +86,6 @@ export function decideCardMenu(event: MouseEvent, view: SiteView<"www"> | null, 
   if (event.shiftKey) return keep("shift")
   const feature = view?.features.find((entry): entry is Extract<WwwFeature, { id: "card-menu" }> => entry.id === "card-menu")
   if (!view || !feature) return keep("revoked")
-  if (view.statuses.some(status => status.feature === "card-menu" && status.state === "not-working")) return keep("not-working")
   if (services.page.state.kind !== "ready") return keep("page-not-ready")
   const at = { x: event.clientX, y: event.clientY }
   const { own, path } = underPreview(services, at, event.composedPath().filter((node): node is Element => node instanceof Element))
@@ -101,6 +102,11 @@ export function decideCardMenu(event: MouseEvent, view: SiteView<"www"> | null, 
     if (!element.matches(links)) continue
     if (services.items.linkedVideo(element)?.videoId !== target.identity.videoId) return keep("link")
     if (feature.options.keepLinkMenu) return keep("own-link")
+  }
+  services.health?.anchorPresent("www-cards")
+  if (view.statuses.some(status => status.feature === "card-menu" && status.state === "not-working")) {
+    services.health?.recheck()
+    return keep("not-working")
   }
   const button = ownMenuButton(services.items, target)
   if (button === "foreign") return keep("foreign-button")

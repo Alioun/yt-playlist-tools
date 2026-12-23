@@ -260,7 +260,7 @@ test("stale targets and unrecognised cards send nothing", async () => {
   const plain = queueWorld({ card: { videoId: videoA, title: { simpleText: "No queue command" } } })
   expect(await queueAdd(plain)).toEqual({ ok: false, reason: "unavailable" })
   expect(plain.calls.length).toBe(0)
-  expect(kinds(plain)).toEqual(["unrecognised"])
+  expect(kinds(plain)).toEqual(["item-unrecognised"])
   released(plain)
 })
 
@@ -333,15 +333,15 @@ test("a refused add fails, and counts as breakage only as a refused playlist req
   }
 })
 
-test("a card whose data can't be read is breakage for an add and for the card menu", async () => {
+test("an unreadable card reports an item failure for an add and for the card menu", async () => {
   const w = queueWorld()
   w.page.values.targetData = undefined
   expect(await queueAdd(w)).toEqual({ ok: false, reason: "unavailable" })
-  expect(w.signals.map(signal => [signal.job, signal.kind])).toEqual([["queueAdd", "unrecognised"]])
+  expect(w.signals.map(signal => [signal.job, signal.kind])).toEqual([["queueAdd", "item-unrecognised"]])
   expect(await w.gateway.run(cardMenu(), { target: target() })).toEqual({ ok: false, reason: "unavailable" })
   expect(w.signals.map(signal => [signal.job, signal.kind])).toEqual([
-    ["queueAdd", "unrecognised"],
-    ["openCardMenu", "unrecognised"]
+    ["queueAdd", "item-unrecognised"],
+    ["openCardMenu", "item-unrecognised"]
   ])
   expect(w.calls).toHaveLength(0)
   expect(w.menuTargets).toEqual([])
@@ -630,6 +630,7 @@ test("openCardMenu clicks the targeted card's own menu outside the lane", async 
   await held
   w.state.menu = "missing"
   expect(await w.gateway.run(cardMenu(), { target: element })).toEqual({ ok: false, reason: "unavailable" })
+  expect(kinds(w).at(-1)).toBe("item-unrecognised")
   w.state.menu = "clicked"
   const quiet = w.gateway.run(cardMenu(), { target: element })
   await settle(w, 1_000)
@@ -648,7 +649,7 @@ test("openCardMenu refuses to click a recycled renderer that now shows another v
   expect(w.signals).toEqual([])
   w.page.values.targetData = { unrelated: true }
   expect(await w.gateway.run(cardMenu(videoA), { target: element })).toEqual({ ok: false, reason: "unavailable" })
-  expect(w.signals.map(signal => signal.kind)).toEqual(["unrecognised"])
+  expect(w.signals.map(signal => signal.kind)).toEqual(["item-unrecognised"])
   expect(w.menuTargets).toEqual([])
   expect(w.listeners).toBe(0)
   w.page.values.targetData = card(videoA)

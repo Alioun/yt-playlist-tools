@@ -208,6 +208,7 @@ export function createBrowserTabs(browser: TabsBrowser, options: { readonly buil
             return null
           const result = await tabs.seen(context.origin.tabId, hello, producer)
           if (result.kind !== "seen") return null
+          if (hello.recovery) return result.view
           try {
             onSeen?.(
               {

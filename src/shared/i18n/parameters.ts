@@ -1301,6 +1301,69 @@ export type MessageParameters = {
   "queueRecovery_when": readonly ["date"]
   "queueRecovery_missing": readonly []
   "queueRecovery_forgetHelp": readonly []
+  "picker_duplicateRisk": readonly []
+  "picker_noYouTubeCheck": readonly []
+  "picker_inPlaylist": readonly ["playlist"]
+  "picker_alreadyThere": readonly ["playlist"]
+  "picker_useInstead": readonly ["playlist"]
+  "picker_checkChoice": readonly []
+  "picker_finishChoice": readonly []
+  "picker_missingShortcut": readonly []
+  "picker_checkQuick": readonly []
+  "picker_checkShortcut": readonly ["shortcut"]
+  "picker_currentQuick": readonly ["playlist"]
+  "picker_currentShortcut": readonly ["playlist", "shortcut"]
+  "picker_noQuick": readonly []
+  "picker_noShortcut": readonly ["shortcut"]
+  "picker_shortcutName": readonly []
+  "picker_rejectedChoice": readonly []
+  "picker_oneOff": readonly []
+  "picker_quickConfirmed": readonly ["playlist"]
+  "picker_shortcutConfirmed": readonly ["playlist", "shortcut"]
+  "picker_privateChoice": readonly []
+  "gather_switched": readonly []
+  "gather_review": readonly ["playlist"]
+  "gather_present": readonly ["videos"]
+  "gather_absent": readonly ["videos"]
+  "gather_unverified": readonly ["videos"]
+  "health_lost_all": readonly ["actions"]
+  "health_lost_controls": readonly ["actions"]
+  "health_lost_move": readonly ["actions"]
+  "health_lost_insert": readonly ["actions"]
+  "health_lost_playing": readonly []
+  "health_lost_rows": readonly []
+  "health_lost_picker": readonly []
+  "health_partly_undo": readonly []
+  "diag_recovery": readonly []
+  "diag_recoveryReady": readonly []
+  "diag_recoveryRegistration": readonly []
+  "diag_recoveryFiles": readonly []
+  "diag_recoveryConnection": readonly []
+  "pop_serviceMissing": readonly []
+  "pop_serviceReport": readonly []
+  "pop_unverified": readonly []
+  "pop_filesConfirmed": readonly []
+  "pop_registrationConfirmed": readonly []
+  "pop_retry": readonly []
+  "pop_reloadWarning": readonly []
+  "site_waitForSettings": readonly []
+  "diag_read_account": readonly []
+  "diag_read_accountLabel": readonly []
+  "diag_read_playlists": readonly []
+  "diag_read_castState": readonly []
+  "diag_read_nowPlaying": readonly []
+  "diag_read_membership": readonly []
+  "diag_read_ownedPlaylists": readonly []
+  "diag_read_channelOf": readonly []
+  "diag_read_resolveChannel": readonly []
+  "diag_read_videoInfo": readonly []
+  "diag_read_itemInfo": readonly []
+  "diag_result_item": readonly ["read"]
+  "diag_result_tab": readonly ["read", "site"]
+  "diag_result_account": readonly ["read"]
+  "diag_result_manual": readonly ["read"]
+  "diag_result_failed": readonly ["read"]
+  "diag_result_otherTab": readonly ["read"]
 }
 export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: MessageParameters[K] } = {
   "firstRun_continue_one": ["count"],
@@ -1739,5 +1802,28 @@ export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: Me
   "queueRecovery_forgetLabel": ["date"],
   "queueRecovery_entry": ["index", "time"],
   "queueRecovery_outside": ["time"],
-  "queueRecovery_when": ["date"]
+  "queueRecovery_when": ["date"],
+  "picker_inPlaylist": ["playlist"],
+  "picker_alreadyThere": ["playlist"],
+  "picker_useInstead": ["playlist"],
+  "picker_checkShortcut": ["shortcut"],
+  "picker_currentQuick": ["playlist"],
+  "picker_currentShortcut": ["playlist", "shortcut"],
+  "picker_noShortcut": ["shortcut"],
+  "picker_quickConfirmed": ["playlist"],
+  "picker_shortcutConfirmed": ["playlist", "shortcut"],
+  "gather_review": ["playlist"],
+  "gather_present": ["videos"],
+  "gather_absent": ["videos"],
+  "gather_unverified": ["videos"],
+  "health_lost_all": ["actions"],
+  "health_lost_controls": ["actions"],
+  "health_lost_move": ["actions"],
+  "health_lost_insert": ["actions"],
+  "diag_result_item": ["read"],
+  "diag_result_tab": ["read", "site"],
+  "diag_result_account": ["read"],
+  "diag_result_manual": ["read"],
+  "diag_result_failed": ["read"],
+  "diag_result_otherTab": ["read"]
 }

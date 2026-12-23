@@ -49,7 +49,7 @@ Read each site's reported feature status alongside **Check now** and the session
 
 ## Installing a dev build
 
-Every CI run keeps both builds for 30 days, as `chrome-mv3-<sha>` and `firefox-mv3-<sha>`. On pushes to `dev`, the Firefox build is also signed. The run's summary links them.
+Every CI run keeps both builds for 30 days, as `chrome-mv3-<sha>` and `firefox-mv3-<sha>`. Pushes to `dev` can also produce a signed Firefox build. The run's summary links them.
 
 ```bash
 gh run list --branch dev --workflow ci.yml --limit 1   # find the run
@@ -57,9 +57,9 @@ gh run download <run-id>                               # unzips both into ./chro
 ```
 
 - **Chrome:** open `chrome://extensions`, turn on Developer mode, then **Load unpacked** and pick the `chrome-mv3-<sha>` folder.
-- **Firefox, signed** (pushes to `dev`): download `yt-playlist-tools-<version>-firefox-signed.xpi` from the run, then in `about:addons` click the gear and **Install Add-on From File…**. It stays installed across restarts. Its version is `package.json`'s plus the run number, for example `1.5.0.57`, and it never updates itself: install the next one by hand.
+- **Firefox, signed** (pushes to `dev`): download `perchling-dev-<version>-firefox-signed.xpi` from the run, then in `about:addons` click the gear and **Install Add-on From File…**. It stays installed across restarts. Its version is `package.json`'s plus the run number, for example `1.5.0.57`, and it never updates itself: install the next one by hand.
 - **Firefox, unsigned** (every run, PRs included): open `about:debugging#/runtime/this-firefox`, then **Load Temporary Add-on…**. Pick the zip as downloaded from the run page, or `manifest.json` inside the folder `gh run download` made. It's gone when Firefox restarts.
 
-The Firefox build has the same gecko ID as the AMO listing, so either one replaces an installed 1.4.5. A signed dev build replaces it for good, until you install 1.4.5 or a beta again.
+Use a separate test profile so only one copy handles each page. On pushes to `dev`, both Firefox artifacts use **Perchling Dev for YouTube™** with ID `{5544b530-3003-4c1d-8773-dc02cc7fd803}`. The first install starts with separate settings and asks for consent. Other CI runs produce temporary builds with the public ID. Keep those out of a profile with the listed add-on.
 
-Signing, decided in [R149](../../.scratch/rebuild/spec/resolutions.md#signed-firefox-dev-builds-r149), runs only while the repo variable `SIGN_DEV_BUILDS` is `true`, with the AMO key in the `amo-dev` environment. [GitHub setup](releasing.md#github-setup) covers both. Each signing uses up an AMO version number for good, which is why PRs aren't signed. Chrome needs no signing, because an unpacked extension survives restarts.
+Before enabling signing, restrict the `amo-dev` environment to `dev`. Set `SIGN_ISOLATED_DEV_BUILDS=true` to sign on Mozilla's unlisted channel. The old `SIGN_DEV_BUILDS` switch has no effect. Verify the signed package and update it twice in a disposable profile. Check that the public copy keeps its data and consent. Then update the public copy and check Perchling Dev. Earlier signed builds such as `1.5.0.277` share the public ID and need a separate upgrade test to listed 2.0.0.

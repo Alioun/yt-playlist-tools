@@ -9,7 +9,6 @@ import { pickerHelpUrl, type PickerEvent, type PickerHelp } from "./types"
 /** The in-page picker's view for `popovers.js` (UI-PICK-13): the extension's PickerPanel with the theme inlined into the host. */
 export const pagePicker = {
   css: pickerCss,
-  pickedPrivate: (i18n: I18n) => createPickerText(i18n).label("pickedPrivate"),
   mount(
     target: HTMLElement,
     props: {

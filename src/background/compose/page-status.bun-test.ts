@@ -35,7 +35,10 @@ test("the popup's health list carries the background features: the browser's men
     syncOn: async () => true,
     monitor: async (_context, enabled: readonly EnabledMonitorFeature[]) => {
       asked.push(enabled.map(feature => feature.id))
-      return { kind: "statuses", statuses: [status("browser-menu", "not-working"), status("any-tab-keys", "working"), status("gather", "partly-working", ["queue"]), status("sync", "working")] }
+      return {
+        kind: "statuses",
+        statuses: [status("browser-menu", "not-working"), status("any-tab-keys", "working"), { ...status("gather", "partly-working", ["queue"]), jobs: ["removeBatch"] }, status("sync", "working")]
+      }
     }
   })
   const answer = await source(ui)
@@ -43,13 +46,13 @@ test("the popup's health list carries the background features: the browser's men
   expect(answer?.health).toEqual([
     { feature: "browser-menu", site: "www", state: "not-working", gaps: [] },
     { feature: "any-tab-keys", site: "www", state: "working", gaps: [] },
-    { feature: "gather", site: "www", state: "partly-working", gaps: ["queue"] },
+    { feature: "gather", site: "www", state: "partly-working", gaps: ["queue", "undo"] },
     { feature: "sync", site: "www", state: "working", gaps: [] }
   ])
 })
 
 // Settings is the active tab, so the status covers the open tabs of each site.
-const settingsPage = { ...ui, requester: { windowId: 3, incognito: false, activeTabId: 99 } } as unknown as UiRequester
+const settingsPage = Object.assign({}, ui, { ui: { ...ui.ui, page: "settings" }, requester: { windowId: 3, incognito: false, activeTabId: 99 } }) as UiRequester
 const native = (tabId: number, site: "www" | "music" | null) =>
   ({ kind: "tab", tab: { tabId, windowId: 3, incognito: false, site, lastAccessed: tabId, active: false, discarded: false, frozen: false } }) as never
 const working = async (_context: unknown, enabled: readonly EnabledMonitorFeature[]) => ({ kind: "statuses" as const, statuses: enabled.map(feature => status(feature.id, "working")) })
@@ -134,4 +137,37 @@ test("a status read reports each registered tab the browser no longer shows on i
   const privatePage = Object.assign({}, settingsPage, { requester: { windowId: 9, incognito: true, activeTabId: 99 } })
   expect((await read(privatePage))?.health).toEqual([])
   expect(left.sort(numerically)).toEqual([6, 7, 8])
+})
+
+test("the popup never borrows health from another tab when this site's tab has no record", async () => {
+  const settings = defaultSettings()
+  settings.queueButton.on = true
+  const answer = await createPageStatus({
+    owner: {
+      readSession: async () => ({ kind: "memory", memory: { tabs: new Map([[7, { site: "www", signedIn: true, acct }]]) } }) as never,
+      read: async () => ({ kind: "value", settings }) as never
+    },
+    statuses: { read: async () => ({ kind: "unavailable" }) },
+    tab: async id => native(id, "www"),
+    build: "build" as never,
+    monitor: working
+  })(ui)
+  expect(answer?.health).toEqual([])
+})
+
+test("the popup names the enabled queue control and the operation it lost", async () => {
+  const settings = defaultSettings()
+  settings.musicActions.on = true
+  settings.musicActions.buttons.queue = false
+  const answer = await createPageStatus({
+    owner: {
+      readSession: async () => ({ kind: "memory", memory: { tabs: new Map([[4, { site: "music", signedIn: true, acct }]]) } }) as never,
+      read: async () => ({ kind: "value", settings }) as never
+    },
+    statuses: { read: async () => ({ kind: "unavailable" }) },
+    tab: async tabId => native(tabId, "music"),
+    build: "build" as never,
+    monitor: async () => ({ kind: "statuses", statuses: [{ ...status("music-actions", "partly-working"), jobs: ["queueMove"] }] })
+  })(ui)
+  expect(answer?.health).toContainEqual({ feature: "music-actions", site: "music", state: "partly-working", gaps: [], operation: "move", queueActions: ["next"] })
 })

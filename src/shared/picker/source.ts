@@ -9,7 +9,10 @@ export type MembershipAnswer = { readonly kind: "read"; readonly rows: readonly 
 export type ChecksAnswer = { readonly kind: "read"; readonly rows: readonly MembershipRow[] } | { readonly kind: "noYouTubeTab" | "unreadable" }
 /** The owner's Undo for a confirmed change. The caller decides where it is offered. */
 export type Undo = () => Promise<{ readonly kind: "undone" | "failed" }>
-export type AddAnswer = { readonly kind: "added"; readonly entry: SetVideoId; readonly undo: Undo } | { readonly kind: "already-in" | "failed" }
+export type AddAnswer =
+  | { readonly kind: "added"; readonly entry: null; readonly undo: null }
+  | { readonly kind: "added"; readonly entry: SetVideoId; readonly undo: Undo }
+  | { readonly kind: "already-in" | "failed" | "unconfirmed" }
 export type RemoveAnswer = { readonly kind: "removed"; readonly undo: Undo } | { readonly kind: "failed" }
 /** YT-NEW-07's rows, as the source recognised them. */
 export type CreateFailure = "rateLimited" | "publicCap" | "noChannel" | "notAllowed" | "failed"
@@ -27,11 +30,22 @@ export interface ItemPort {
    * `membership` could not be read, and then the answer's rows are the whole list.
    */
   checks?(need: readonly PlaylistId[] | null): Promise<ChecksAnswer>
+  /** The writer checks for confirmed absence again at dispatch, even if the row already showed it. */
   add(id: PlaylistId): Promise<AddAnswer>
   /** `entry` is the entry this picker's own tick added, else null for whatever the Save dialog removes. */
   remove(id: PlaylistId, entry: SetVideoId | null): Promise<RemoveAnswer>
   /** Creates the playlist with the item already in it, in one request. */
   create(playlist: NewPlaylist): Promise<CreateAnswer>
+}
+
+export type ChoiceRecovery = { readonly kind: "unreadable" } | { readonly kind: "deleted" } | { readonly kind: "finish" } | { readonly kind: "conflict" | "retry"; readonly current: PlaylistId | null }
+export type ChoiceResult = { ok: true } | (Extract<ChangeResult, { refused: string }> & { recovery?: ChoiceRecovery; facts?: Choices | null })
+export type ChoiceAction = { kind: "verify" } | { kind: "replace"; current: PlaylistId | null }
+export type Choices = {
+  readonly quickSave: PlaylistId | null
+  readonly chosen: PlaylistId | null | undefined
+  readonly expected: PlaylistId | null
+  readonly keys: ReadonlyMap<PlaylistId, Key>
 }
 
 /**
@@ -49,6 +63,7 @@ export interface PickerSource<Item extends ItemPort | null = ItemPort | null> {
   /** This device's last visibility for new playlists. */
   readonly privacy: Privacy | null
   readonly quickSave: PlaylistId | null
+  readonly shortcutName?: string
   /** The setting this picker chooses for: one playlist in choose mode, the auto-add list in many mode. */
   readonly chosen: readonly PlaylistId[]
   /** Keys of playlist shortcuts that are live on the site now. */
@@ -62,7 +77,8 @@ export interface PickerSource<Item extends ItemPort | null = ItemPort | null> {
   /** Creates an empty playlist. */
   create(playlist: NewPlaylist): Promise<CreateAnswer>
   pin(id: PlaylistId): Promise<ChangeResult>
-  choose(id: PlaylistId, on: boolean): Promise<ChangeResult>
+  readChoices?(preserveChoice: boolean): Promise<Choices | null>
+  choose(id: PlaylistId, on: boolean, action?: ChoiceAction): Promise<ChoiceResult>
   saveSortAZ(on: boolean): Promise<ChangeResult>
   savePrivacy(privacy: Privacy): Promise<ChangeResult>
 }

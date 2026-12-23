@@ -24,11 +24,23 @@ const partlyLines = {
   measure: "health_partly_measure",
   player: "health_partly_player",
   queue: "health_partly_queue",
+  undo: "health_partly_undo",
   playlist: "health_partly_playlist"
 } as const satisfies Record<Exclude<HealthGap, "membership">, SimpleMessageKey>
 /** A feature's health line on one site (UI-SET-09), for its settings card, its popup row and its Diagnostics row. */
 export function healthLine(i18n: I18n, row: UiFeatureHealth | undefined): string | null {
   if (!row || row.state === "working") return null
+  const losses = []
+  if (row.controls?.length) {
+    const actions = row.controls.map(control => i18n.message(`musicButton_${control}`)).join(", ")
+    losses.push(i18n.message(row.state === "not-working" ? "health_lost_all" : "health_lost_controls", { actions }))
+  }
+  if (row.operation && row.queueActions?.length) {
+    const actions = row.queueActions.map(control => i18n.message(`musicButton_${control}`)).join(", ")
+    losses.push(i18n.message(row.operation === "move" ? "health_lost_move" : "health_lost_insert", { actions }))
+  }
+  if (row.target) losses.push(i18n.message(`health_lost_${row.target}`))
+  if (losses.length) return losses.join(" ")
   if (row.state === "not-working") return i18n.message(row.site === "music" ? "health_notWorking_music" : "health_notWorking_www")
   const gap = row.gaps[0]
   if (gap === undefined) return i18n.message("health_partly_other")

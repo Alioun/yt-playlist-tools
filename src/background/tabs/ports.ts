@@ -116,7 +116,7 @@ export type Tabs = {
   publish<View extends TabViewScope>(tab: KnownTab, producer: TabViewProducer<View>, signal: AbortSignal, beforeSend: () => boolean): Promise<PublicationResult>
   subscribeLifetime(revoked: () => void): () => void
   seen<View extends TabViewScope>(tabId: number, hello: TabHello, producer: TabViewProducer<View>): Promise<SeenResult<View>>
-  accountInView(req: Requester): Promise<AccountInView>
+  accountInView(req: Requester, exclude?: ReadonlySet<number>): Promise<AccountInView>
   serve<J extends Job>(invocation: JobInvocation<J>, need: RoutingNeed): Promise<TabJobOutcome<J>>
   runIn<J extends Job>(tabId: number, invocation: JobInvocation<J>, need: RoutingNeed): Promise<TabJobOutcome<J>>
   push<View extends TabViewScope>(

@@ -2,6 +2,7 @@
   import { onDestroy, onMount, tick } from "svelte"
   import { on } from "svelte/events"
   import type { PickerRow, SettingOutcome, TickOutcome, UntickOutcome } from "../../shared/picker/model.svelte"
+  import type { ChoiceAction } from "../../shared/picker/source"
   import type { PlaylistId } from "../../shared/model"
   import type { PickerPanelProps, PickerEvent } from "./types"
   import Button from "../components/Button.svelte"
@@ -31,7 +32,7 @@
     const known = (count: number) => heldChecks.size > 0 ? text.label("busy") : text.known(count)
     switch (status.kind) {
       case "checking": return [text.checking(picker.site)]
-      case "unreadable": return [text.unreadable(picker.site)]
+      case "unreadable": return [picker.needsYouTube ? text.label("needsYouTube") : text.unreadable(picker.site)]
       case "known": return [known(status.count)]
       case "partial": return [
         ...(status.checked > 0 ? [known(status.count)] : []),
@@ -72,10 +73,10 @@
     if (outcome.kind !== "unavailable" || outcome.reason === "mode") return
     results = new Map(results).set(id, outcome.reason === "private" ? text.refusal.private : text.unavailable[outcome.reason])
   }
-  async function activate(row: PickerRow) {
+  async function activate(row: PickerRow, action?: ChoiceAction | "retry") {
     if (row.busy || picker.closed || heldChecks.has(row.id)) return
     hold(row)
-    const removing = picker.mode !== "choose" && row.check === "on"
+    const removing = action === undefined && picker.mode !== "choose" && row.check === "on"
     if (removing) {
       const answer = picker.untick(row.id)
       observe(answer.then(outcome => ({ kind: "untick", id: row.id, outcome })))
@@ -85,7 +86,7 @@
       explain(row.id, outcome)
       emit({ kind: "untick", id: row.id, outcome })
     } else {
-      const answer = picker.tick(row.id)
+      const answer = picker.tick(row.id, action === "retry" ? undefined : action)
       observe(answer.then(outcome => ({ kind: "tick", id: row.id, outcome })))
       const outcome = await answer
       if (!mounted) return
@@ -108,6 +109,9 @@
   }
   async function undo(row: PickerRow) {
     if (row.busy || picker.closed) return
+    const next = new Map(results)
+    next.delete(row.id)
+    results = next
     const answer = picker.undo(row.id)
     observe(answer.then(outcome => ({ kind: "undo", id: row.id, outcome })))
     const outcome = await answer
@@ -118,6 +122,12 @@
     const answer = picker.pin(row.id)
     observe(answer.then(outcome => ({ kind: "pin", id: row.id, outcome })))
     const outcome = await answer
+    if (outcome.kind === "refused" && row.status.kind === "unchosen") results = new Map(results).set(row.id, text.refusal[outcome.reason])
+    else if (results.has(row.id)) {
+      const next = new Map(results)
+      next.delete(row.id)
+      results = next
+    }
     emit({ kind: "pin", id: row.id, outcome })
   }
   async function refresh() {
@@ -214,7 +224,7 @@
     {/if}
     <ul aria-label={text.label("listLabel")}>
       {#each picker.rows as row (row.id)}
-        <PlaylistRow {picker} {row} {text} {platform} everyAccount={watchLaterEveryAccount} check={heldChecks.get(row.id) ?? row.check} result={results.get(row.id) ?? null} onactivate={() => activate(row)} onpin={() => pin(row)} onremove={() => removeChoice(row)} onundo={() => undo(row)} />
+        <PlaylistRow {picker} {row} {text} {platform} everyAccount={watchLaterEveryAccount} check={picker.mode === "choose" && row.check === "on" ? "on" : heldChecks.get(row.id) ?? row.check} result={results.get(row.id) ?? null} onactivate={action => activate(row, action)} onrefresh={refresh} onpin={() => pin(row)} onremove={() => removeChoice(row)} onundo={() => undo(row)} />
       {/each}
     </ul>
   </div>

@@ -35,7 +35,6 @@ export type PickerViewEvent = { readonly kind: string; readonly id?: PlaylistId;
 /** The picker's view, handed in by the `popovers.js` entrypoint so site code never imports the UI layer. */
 export type PickerRenderer = {
   readonly css: string
-  pickedPrivate(i18n: I18n): string
   mount(target: HTMLElement, props: {
     readonly picker: PickerModel
     readonly purpose: "save" | "quickSave" | "shortcut"

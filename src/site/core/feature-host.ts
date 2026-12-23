@@ -1,4 +1,4 @@
-import type { TabView } from "../../shared/contracts/tab-view"
+import type { PageFeatureId, TabView } from "../../shared/contracts/tab-view"
 import type { Site } from "../../shared/contracts/vocabulary"
 import type { ExtLink } from "./extlink"
 import type { Dispose, Scope } from "./scope"
@@ -34,16 +34,19 @@ export interface FeatureHostOptions<S extends Site, Services extends object> {
 export interface FeatureHost<S extends Site, Services extends object> {
   define(definition: FeatureDefinition<S, Services>): void
   connect(link: Pick<ExtLink<TabView>, "onView">): void
+  missingDefinitions(): PageFeatureId[]
+  ready(): boolean
+  recover(missing?: "shortcuts" | "music-keys"): boolean
   dispose(): void
 }
-type Run<S extends Site> = { readonly scope: Scope; readonly listeners: Set<(view: SiteView<S>) => void> }
+type Run<S extends Site> = { starting?: boolean; readonly scope: Scope; readonly listeners: Set<(view: SiteView<S>) => void> }
 type State<S extends Site> = { readonly kind: "idle" | "failed" } | { readonly kind: "running"; readonly run: Run<S> }
 type Entry<S extends Site, Services extends object> = { readonly definition: FeatureDefinition<S, Services>; state: State<S> }
 
 function onSite<S extends Site>(view: TabView, site: S): view is SiteView<S> { return view.site === site }
 
 export function createFeatureHost<S extends Site, Services extends object>(options: FeatureHostOptions<S, Services>): FeatureHost<S, Services> {
-  const entries = new Map<SiteFeatureId<S>, Entry<S, Services>>()
+  const entries = new Map<TabView["features"][number]["id"], Entry<S, Services>>()
   let current: SiteView<S> | null = null
   let stopped = false
   let connected = false
@@ -116,7 +119,10 @@ export function createFeatureHost<S extends Site, Services extends object>(optio
           const owned = Object.assign({}, supplied, lifecycle)
           try {
             const result = entry.definition.start(owned)
-            if (result) void result.catch(error => { fail(entry, run, "start", error) })
+            if (result) {
+              run.starting = true
+              void result.then(() => { run.starting = false }, error => { fail(entry, run, "start", error) })
+            }
           } catch (error) { fail(entry, run, "start", error) }
         }
       }
@@ -177,6 +183,33 @@ export function createFeatureHost<S extends Site, Services extends object>(optio
         stop()
         throw error
       }
+    },
+    missingDefinitions() {
+      return current?.features.filter(feature => feature.id !== "gather" && !entries.has(feature.id)).map(feature => feature.id) ?? []
+    },
+    ready() {
+      return !stopped && current !== null && current.features.every(feature => {
+        if (feature.id === "gather") return true
+        const state = entries.get(feature.id)?.state
+        return state?.kind === "running" && !state.run.starting && !state.run.scope.disposed
+      })
+    },
+    recover(missing) {
+      if (stopped || !current) return false
+      const stale = missing && entries.get(missing)
+      if (stale && stale.state.kind === "running" && !stale.state.run.starting) {
+        const { run } = stale.state
+        stale.state = { kind: "failed" }
+        run.scope.dispose()
+      }
+      for (const entry of entries.values()) {
+        if (entry.state.kind === "failed" && enabled(entry.definition.id)) entry.state = { kind: "idle" }
+      }
+      drain()
+      for (const { state } of entries.values()) {
+        if (state.kind === "running" && !state.run.starting) state.run.scope.checkControls()
+      }
+      return this.ready()
     },
     dispose: stop
   }

@@ -9,7 +9,7 @@ import { Keys } from "../../../src/site/core/keys"
 import { Scope } from "../../../src/site/core/scope"
 import { createFeedbackSession } from "../../../src/site/kit/feedback/session"
 import type { OpenPicker, Popovers } from "../../../src/site/popovers/types"
-import { createMusicQuick } from "../../../src/site/kit/music/quick"
+import { createMusicQuick, type MusicQuickDeps } from "../../../src/site/kit/music/quick"
 import { clock, labels, undoKey } from "../site-toaster/harness"
 import { englishI18n } from "../localization/scripted"
 import { wireView } from "../tab-view/cases"
@@ -100,6 +100,7 @@ export function musicWorld(
   options: {
     view?: TabView
     resolution?: MusicResolution
+    items?: MusicQuickDeps["items"]
     answers?: Partial<Record<Job["kind"], Answer>>
     add?: () => Promise<TabAddReport | Unanswered>
     popovers?: Popovers | null
@@ -198,7 +199,10 @@ export function musicWorld(
     page,
     actions,
     i18n,
-    items: { resolve: async () => options.resolution ?? { kind: "current-song", song: nowPlaying, queueDisposition: "insert-copy" } },
+    items: options.items ?? {
+      resolve: async () => options.resolution ?? { kind: "current-song", song: nowPlaying, queueDisposition: "insert-copy" },
+      refresh: async () => ({ kind: "inactive" })
+    },
     view: () => view,
     feedback: () => feedback.use(root),
     popovers: async () => (options.popovers === undefined ? popovers : options.popovers),

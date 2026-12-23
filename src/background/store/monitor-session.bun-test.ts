@@ -77,3 +77,30 @@ test("normal notice claims are exclusive, reads do not mark shown and only the w
   expect(parseSessionMemory(actual?.expected)?.shown.global.has(key)).toBe(true)
   expect(parseSessionMemory(actual?.expected)?.monitorClaims.has(key)).toBe(false)
 })
+
+test("an inactive threshold or item record becomes cleared only after proof and reopens on recurrence", () => {
+  const prior = operation(1)
+  if (prior.kind !== "signal") throw Error("Expected signal")
+  const item = { ...prior, sequence: 2, signal: signalValue("item-unrecognised", { job: null, route: null, feature: "shortcuts" }) }
+  const base = { instance: prior.instance, site: prior.site, tabId: prior.tabId }
+  const operations: MonitorOperation[] = [prior, item, { ...base, sequence: 3, kind: "success", job: "add", at: 1 }, { ...base, sequence: 4, kind: "item-read", at: 1 }]
+  function history(rows: MonitorOperation[]) {
+    const plan = planSessionChange({}, { now: 10_000, edits: [{ kind: "monitor", acct: a, scope: "normal", vocabulary, operations: rows }] })
+    if (!plan) throw Error("Expected journal")
+    const memory = parseSessionMemory(plan.expected)
+    const journal = readMonitorBucket(memory?.breakage.accounts.get(a) ?? {}, vocabulary)
+    return journal?.signals.map(row => [row.tabId, row.active, row.cleared])
+  }
+  expect(history(operations.slice(0, 2))).toEqual([
+    [1, false, undefined],
+    [1, false, undefined]
+  ])
+  expect(history(operations)).toEqual([
+    [1, false, true],
+    [1, false, true]
+  ])
+  expect(history([...operations, { ...item, sequence: 5, signal: { ...item.signal, firstSeen: 2, lastSeen: 2 } }])).toEqual([
+    [1, false, true],
+    [1, false, undefined]
+  ])
+})

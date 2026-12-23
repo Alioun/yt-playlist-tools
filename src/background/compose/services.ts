@@ -17,6 +17,8 @@ import { createPlaylists } from "../playlists/playlists"
 import type { Registrar } from "../registrar/ports"
 import { createUiRouter, type UiRouterPorts } from "../router/ui-playlists"
 import { createAutoAddTabRouter } from "../router/tab-auto-add"
+import type { RecoveryObservation } from "../../shared/contracts/ui-pages"
+import { popupRecovery } from "./popup-recovery"
 import { createPageStatus } from "./page-status"
 import { createToolbarBadge, type ToolbarBadge } from "./badge"
 import { composeMonitor } from "./monitor"
@@ -75,7 +77,11 @@ export function createMusicMembershipHealth(deps: {
   /** YouTube Music's shipped `membership` route, which a signal has to name. */
   readonly route: RouteId | undefined
 }) {
-  return async (tab: ActingTab, acct: AccountKey, { checks, at, newest }: { readonly checks: MusicChecks; readonly at: number; newest(): boolean }): Promise<void> => {
+  return async (
+    tab: ActingTab,
+    acct: AccountKey,
+    { checks, at, newest, pickerBlocked }: { readonly checks: MusicChecks; readonly pickerBlocked?: true; readonly at: number; newest(): boolean }
+  ): Promise<void> => {
     if (checks === "noYouTubeTab") return
     const lookup = await deps.tab(tab.tabId)
     if (lookup.kind !== "tab" || lookup.tab.site !== "music" || lookup.tab.incognito !== tab.incognito) return
@@ -99,7 +105,7 @@ export function createMusicMembershipHealth(deps: {
           firstSeen: at,
           lastSeen: at
         },
-        { kind: "diagnostic" },
+        { kind: "checks", ...(pickerBlocked ? { pickerBlocked } : {}) },
         newest
       )
     }
@@ -168,7 +174,12 @@ export function composeServices(deps: {
     // Session memory keeps the Monitor's times past a worker restart and accepts only whole wall-clock milliseconds.
     clock: { now: () => Date.now(), after: timerDeadline },
     sites: deps.sites,
-    player: () => gather.player()
+    async musicSave(context) {
+      if (!context.info.signedIn) return false
+      const read = await owner.readSetup(context.info.acct)
+      return read.kind === "value" && read.view.kind === "live" && read.view.setup.musicSave !== null
+    },
+    player: context => gather.player(context)
   })
   const badge = createToolbarBadge({
     action: {
@@ -335,16 +346,10 @@ export function composeServices(deps: {
   }
   const stopKeeping = [owner.subscribeView(viewChanged), monitor.subscribeView(viewChanged), () => cancelFill()]
   fill()
-  // A hello starts a page load, since each site core says hello once.
-  // A new page load whose probe passed clears its tab's earlier breakage, but only a tab with evidence costs a write (HEALTH-12).
-  async function pageLoaded(context: TabContext) {
-    const journal = await monitor.diagnostics(context)
-    const id = context.tab.tabId
-    if (journal && (journal.signals.some(row => row.tabId === id) || journal.counters.some(row => row.tabId === id))) await monitor.reloadPassed(context)
-  }
+  // Keep the new page boundary even when the previous page's last reports are still in flight.
   const unbindHello = browserTabs.bindHello(tabs, producer, (context, hello) => {
     actions.pageStarted(context.tab.tabId)
-    void pageLoaded(context).catch(() => {})
+    void monitor.reloadPassed(context, Date.now()).catch(() => {})
     badge.loaded(context.tab.tabId)
     void accounts.onSeen(context).catch(() => {})
     gather.hello(context, hello)
@@ -377,6 +382,7 @@ export function composeServices(deps: {
       caller.dispose()
     }
   }
+  const recovery: RecoveryObservation[] = []
   const diagnostics = createDiagnostics({
     tabs,
     tab: tabId => browserTabs.port.get(tabId),
@@ -435,6 +441,16 @@ export function composeServices(deps: {
     pages: {
       owner,
       session: { get: async key => (await native.storage.session.get(key))[key] },
+      recover: popupRecovery({
+        registrar,
+        consented: deps.consented,
+        tab: tabId => browserTabs.port.get(tabId),
+        reload: tabId => native.tabs.reload(tabId),
+        record(observation) {
+          recovery.push(observation)
+          if (recovery.length > 8) recovery.shift()
+        }
+      }),
       status: createPageStatus({
         owner,
         statuses: monitor.statusProducer,
@@ -449,7 +465,10 @@ export function composeServices(deps: {
           return device !== null && typeof device === "object" && (device as { syncOn?: unknown }).syncOn === true
         }
       }),
-      diagnostics: (_ui, check) => diagnostics.read(check),
+      async diagnostics(ui, check) {
+        const result = await diagnostics.read(check)
+        return result.kind === "diagnostics" && !ui.requester.incognito && recovery.length ? { ...result, recovery: [...recovery] } : result
+      },
       withdraw: (origin, expected) => deps.lifecycle.withdrawConsent(origin, expected),
       activate: () => activate(deps.lifecycle),
       readAccess: () => readAccess(native),
@@ -464,6 +483,7 @@ export function composeServices(deps: {
   const changed = (_changes: unknown, area: string) => {
     if (area === "local" || area === "session") repaint()
   }
+  const stopRepaint = monitor.subscribeView(repaint)
   native.storage.onChanged.addListener(changed)
   native.permissions.onAdded.addListener(repaint)
   native.permissions.onRemoved.addListener(repaint)
@@ -477,6 +497,7 @@ export function composeServices(deps: {
     gather,
     dispose() {
       for (const stop of [
+        stopRepaint,
         () => native.storage.onChanged.removeListener(changed),
         () => native.permissions.onAdded.removeListener(repaint),
         () => native.permissions.onRemoved.removeListener(repaint),

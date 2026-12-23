@@ -2,14 +2,14 @@ import type { NativeBrowser } from "../adapters/browser"
 import { createGatherBrowser, type GatherBrowser } from "../adapters/gather-browser"
 import { authenticateTab, runtimeTransport, tabTarget, timerDeadline, type RuntimePort } from "../adapters/runtime"
 import type { NativeSender } from "../adapters/sender-origin"
-import { createGather, type Destination, type GatherPorts, type Gather, type GatherResult, type GatherState, type GatherTarget, type Scope } from "../gather/gather"
+import { createGather, type GatherEvent, type GatherPorts, type Gather, type GatherResult, type GatherState, type GatherTarget, type Scope } from "../gather/gather"
 import { lastLine, progressLine, resultLine, undoLine, waitingLine, type CopyContext, type GatherSummary } from "../gather/copy"
 import { createGatherTriggers, type WakeReason } from "../gather/triggers"
 import type { Registrar } from "../registrar/ports"
 import type { GatherRoutes } from "../router/ui-playlists"
 import type { StartingOwner } from "../store/store-lifecycle"
 import type { Monitor } from "../monitor/monitor"
-import { MONITOR_NO_EFFECTS } from "../monitor/thresholds"
+import { createPlayerHistory } from "../gather/player"
 import type { Requester, TabContext, TabNativePort, Tabs } from "../tabs/ports"
 import type { BuildId, JobOf } from "../../shared/contracts"
 import { tabAskContract, tabGatherContract, type TabAskMessages, type TabGatherMessages } from "../../shared/contracts/tab-actions"
@@ -24,9 +24,6 @@ import { createRpc, createRpcCaller } from "../../shared/rpc/rpc"
 import { siteBundles } from "../../shared/features/registration"
 
 type Owner = Pick<StartingOwner, "ready" | "readSession" | "changeSession" | "readSetup" | "readPlaylistCache">
-type Health = Record<Destination, "working" | "not-working">
-const working: Health = { player: "working", queue: "working", playlist: "working" }
-
 /**
  * Gather tabs in the background (ARC-MOD-40, ARC-MSG-16): the controller over the browser's tabs, its three triggers,
  * the `ui.gather*` routes and where a result shows. A gather the popup started answers in the popup's row; once the popup
@@ -46,7 +43,7 @@ export function composeGather(deps: {
   readonly registrar: Pick<Registrar, "ensure">
   readonly i18n: I18n
   readonly flash: (tabId: number, ok: boolean, title: string) => void
-  readonly monitor: Pick<Monitor, "signal" | "statuses">
+  readonly monitor: Pick<Monitor, "signal">
   readonly log?: (line: string) => void
 }) {
   const { native, i18n } = deps
@@ -54,9 +51,7 @@ export function composeGather(deps: {
   const port = createGatherBrowser({ tabs: native.tabs, windows: native.windows } as unknown as GatherBrowser, { unloadedReopen: deps.browser === "firefox" })
   let settings: Settings["gather"] = defaultSettings().gather
   let access: GatherAccess = { www: false, music: false, musicSection: false }
-  let health: Health = working
-  // Player gathers in a row whose new tab showed no list. The Monitor reads YouTube's player as not working from 2 (HEALTH-29).
-  let playerMisses = 0
+  const players = createPlayerHistory()
   let disposed = false
   const running = new Set<number>()
   // A private window's gathers live in memory only, so their Undo is spent here once it worked.
@@ -68,33 +63,18 @@ export function composeGather(deps: {
     const has = (match: string) => native.permissions.contains({ origins: [match] }).catch(() => false)
     return { www: await has(siteBundles.www.match), music: await has(siteBundles.music.match), musicSection: all.musicSection }
   }
-  // Gather's status and YouTube's player belong to no one tab, so both are read from and reported on the first youtube.com tab the registry knows in the scope.
-  async function reporting(scope: Scope): Promise<TabContext | null> {
-    for (const known of await deps.tabs.known({ kind: "all" })) {
-      if (known.privateTab !== (scope === "private")) continue
-      const lookup = await deps.nativeTabs.get(known.tabId)
-      if (lookup.kind !== "tab" || lookup.tab.site !== "www") continue
-      const acct = known.acct
-      return { tab: { ...lookup.tab, site: "www" }, info: acct === null ? { site: "www", build: deps.build, signedIn: false, acct } : { site: "www", build: deps.build, signedIn: true, acct } }
+  async function playerResult(event: Extract<GatherEvent, { kind: "player" }>): Promise<void> {
+    const [known] = await deps.tabs.known({ kind: "tab", tabId: event.tabId })
+    const lookup = await deps.nativeTabs.get(event.tabId)
+    const incognito = event.scope === "private"
+    if (disposed || lookup.kind !== "tab" || lookup.tab.site !== "www" || lookup.tab.incognito !== incognito) return
+    const acct = known?.privateTab === incognito ? known.acct : null
+    const context: TabContext = {
+      tab: { ...lookup.tab, site: "www", windowId: event.windowId },
+      info: acct === null ? { site: "www", build: deps.build, signedIn: false, acct } : { site: "www", build: deps.build, signedIn: true, acct }
     }
-    return null
-  }
-  // Gather's status follows its destinations (YT-GT-36): not working without YouTube's player, partly working without the queue or the playlist route.
-  async function readHealth(all: Settings, scope: Scope): Promise<Health> {
-    const context = await reporting(scope).catch(() => null)
-    if (!context) return working
-    const read = await deps.monitor.statuses(context, [{ id: "gather", options: { ...all.gather, on: true } }]).catch(() => null)
-    const status = read?.kind === "statuses" ? read.statuses.find(row => row.feature === "gather") : undefined
-    if (!status || status.state === "working") return working
-    const down = (to: Destination) => (status.destinations.includes(to) ? "not-working" : "working")
-    return { player: status.state === "not-working" ? down("player") : "working", queue: down("queue"), playlist: down("playlist") }
-  }
-  async function playerNoEffect(scope: Scope): Promise<void> {
-    const context = await reporting(scope)
-    if (!context) {
-      log("gather into YouTube's player: no list within 10 s, and no youtube.com tab to report it from")
-      return
-    }
+    players.record(context, event.order, event.confirmed)
+    if (event.confirmed) return
     const now = Date.now()
     await deps.monitor.signal(
       context,
@@ -109,7 +89,6 @@ export function composeGather(deps: {
     if (!all) return null
     settings = all.gather
     access = await readAccess(all)
-    health = await readHealth(all, incognito ? "private" : "normal")
     return all
   }
 
@@ -129,8 +108,9 @@ export function composeGather(deps: {
   }
   const context = async (acct: AccountKey | null): Promise<CopyContext> => ({ i18n, account: await accountName(acct), now: Date.now() })
 
-  async function target(req: Requester): Promise<GatherTarget> {
-    const view = await deps.tabs.accountInView(req)
+  async function target(req: Requester, exclude: ReadonlySet<number>): Promise<GatherTarget> {
+    const [active] = req.activeTabId !== null && exclude.has(req.activeTabId) ? await deps.tabs.known({ kind: "tab", tabId: req.activeTabId }) : []
+    const view = active && active.privateTab === req.incognito ? ({ kind: "account", acct: active.acct } as const) : await deps.tabs.accountInView(req, exclude)
     if (view.kind !== "account") return { kind: "no-tab" }
     const acct = view.acct
     if (acct === null) return { kind: "signed-out" }
@@ -238,20 +218,34 @@ export function composeGather(deps: {
     settings: () => settings,
     access: () => access,
     target,
-    health: to => health[to],
+    async candidates(req, exclude, acct) {
+      const queried = await deps.nativeTabs.query("www")
+      if (queried.kind !== "tabs") return []
+      const known = new Map((await deps.tabs.known({ kind: "all" })).map(row => [row.tabId, row]))
+      const eligible = queried.tabs.filter(tab => {
+        if (tab.incognito !== req.incognito || tab.discarded || tab.frozen || exclude.has(tab.tabId)) return false
+        const row = known.get(tab.tabId)
+        return !row || (row.privateTab === req.incognito && row.acct === acct)
+      })
+      const rank = (id: number) => (id === req.activeTabId ? 0 : known.has(id) ? 1 : 2)
+      eligible.sort((a, b) => rank(a.tabId) - rank(b.tabId) || b.lastAccessed - a.lastAccessed)
+      // At most one candidate needs a new core.
+      const unknown = eligible.find(tab => !known.has(tab.tabId))
+      return eligible.filter(tab => known.has(tab.tabId) || tab === unknown).map(tab => tab.tabId)
+    },
+    async current(acct, playlist, auto) {
+      const setup = await setupOf(acct)
+      return setup?.gather === playlist && (!auto || !setup.marks[playlist])
+    },
     language,
     random: Math.random,
     clock: { now: () => Date.now(), after: timerDeadline },
     observe(event) {
       if (event.kind === "progress") void push({ windowId: event.windowId, running: true, line: progressLine(event.done, event.total, i18n) })
       else if (event.kind === "result") {
-        if (event.result.kind === "player" && event.result.confirmed) playerMisses = 0
         void delivered(event.result).catch(() => {})
       } else if (event.kind === "undo") log(`gather undo: ${event.result.kind}`)
-      else {
-        playerMisses++
-        void playerNoEffect(event.scope).catch(() => {})
-      }
+      else void playerResult(event).catch(() => {})
     }
   })
 
@@ -379,6 +373,8 @@ export function composeGather(deps: {
       const state = await ready(req)
       if (state !== "ready") return { kind: state }
       const scope: Scope = req.incognito ? "private" : "normal"
+      const review = await gather.review(req)
+      if (review?.kind === "playlist") return { kind: "gathers", running: running.has(req.windowId), line: resultLine(review, await context(review.acct)) }
       if (scope === "normal" && triggers.waiting()) return { kind: "gathers", running: running.has(req.windowId), line: waitingLine(i18n) }
       const last = await summary(await gather.last(scope), scope)
       return { kind: "gathers", running: running.has(req.windowId), line: last ? lastLine(last, await context(null)) : null }
@@ -415,10 +411,11 @@ export function composeGather(deps: {
 
   return {
     routes,
-    player: (): "usable" | "no-effect" => (playerMisses >= MONITOR_NO_EFFECTS ? "no-effect" : "usable"),
+    player: players.status,
     // Every tab.hello wakes trigger 1's check; a video tab's starts or joins its window's burst while trigger 2 or 3 is on.
     hello(context: TabContext, hello: TabHello): void {
       if (disposed) return
+      if (context.tab.site === "www") players.seen(context)
       void (async () => {
         const all = await prepare(false)
         const auto = all?.gather.auto

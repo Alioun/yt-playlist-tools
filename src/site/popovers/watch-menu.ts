@@ -2,7 +2,6 @@ import type { PlaylistId, VideoId } from "../../shared/model"
 import type { ThisVideo, VideoChannel } from "../../shared/contracts/this-video"
 import type { TabFilter } from "../../shared/contracts/tab-view"
 import type { SiteCore } from "../core/core"
-import { explicitContent } from "../explicit"
 import type { Kit } from "../kit/install"
 import { applyPlacement, placePicker } from "./placement"
 import type { OpenPicker } from "./types"
@@ -202,20 +201,25 @@ export function createWatchMenu(options: {
     } else {
       const quick = request.quickSave
       const listed = quick?.name ?? (quick?.playlist === "WL" ? i18n.message("picker_watchLater") : null)
-      if (!quick) row(i18n.message("watchMenu_choose"), () => picker(true))
-      else row(listed ? i18n.message("quickSave_idle", { list: listed }) : i18n.message("quickSave_more"), async button => {
+      row(!quick ? i18n.message("watchMenu_choose") : listed ? i18n.message("quickSave_idle", { list: listed }) : i18n.message("quickSave_more"), async button => {
         if (button.getAttribute("aria-busy") === "true") return
         button.setAttribute("aria-busy", "true"); button.textContent = i18n.message("quickSave_busy")
         const answer = await core.actions.add({ site: "www", video: request.video, via: "quick-save", opener: "watch-button", ...(request.title ? { title: request.title } : {}) })
         button.removeAttribute("aria-busy")
-        if (answer.kind === "choose") { picker(true); return }
-        const outcome = answer.kind === "report" ? answer.outcomes[quick.playlist] : undefined
+        if (answer.kind === "choose") {
+          if (answer.once) kit.feedback.use(core.root)?.toaster.show({ text: i18n.message("picker_oneOff"), tone: "failure", auto: false, action: null })
+          picker(!answer.once)
+          return
+        }
+        const target = answer.kind === "report" ? Object.keys(answer.outcomes)[0] as PlaylistId | undefined : undefined
+        const outcome = answer.kind === "report" && target ? answer.outcomes[target] : undefined
         const saved = outcome?.kind === "added" || outcome?.kind === "already-in"
-        button.textContent = saved ? listed ? i18n.message("quickSave_saved", { list: listed }) : i18n.message("quickSave_saved", { list: i18n.message("copy_missingPlaylist") })
+        const name = answer.kind === "report" && target ? answer.titles[target] ?? (target === quick?.playlist ? listed : null) : null
+        button.textContent = saved ? i18n.message("quickSave_saved", { list: name ?? i18n.message("copy_missingPlaylist") })
           : i18n.message("quickSave_failed")
         const session = kit.feedback.use(core.root)
         if (saved || !session) return
-        const failure = explicitContent({ session, actions: core.actions, i18n, location: window.location }, answer, request.title ? { video: request.title } : {}, { choose: () => picker(true) })
+        const failure = kit.lib.explicitContent({ session, actions: core.actions, i18n, location: window.location }, answer, request.title ? { video: request.title } : {}, { choose: () => picker(true) })
         if (failure && failure.tone === "failure") session.toaster.show(failure)
       })
       row(request.pickerKey ? i18n.message("quickSave_moreKey", { key: request.pickerKey }) : i18n.message("quickSave_more"), () => picker(false))

@@ -1,11 +1,11 @@
 import type { Monitor } from "../monitor/monitor"
 import type { Requester, TabContext, TabLookup, Tabs } from "../tabs/ports"
-import type { BuildId, Job, JobId, Site } from "../../shared/contracts"
-import type { UiCheck, UiDiagnostics, UiSignal } from "../../shared/contracts/ui-pages"
+import type { BuildId, Job, Site } from "../../shared/contracts"
+import { isCheckRead, type CheckRead, type SkippedRead, type UiCheck, type UiDiagnostics, type UiSignal } from "../../shared/contracts/ui-pages"
 import type { AccountKey } from "../../shared/model"
 
 // One read per read job that needs no item, as Check now runs them (HEALTH-23). Account jobs need a signed-in tab.
-const reads: Readonly<Record<Site, readonly { readonly job: JobId; readonly account: boolean }[]>> = {
+const reads: Readonly<Record<Site, readonly { readonly job: CheckRead; readonly account: boolean }[]>> = {
   www: [
     { job: "account", account: false },
     { job: "accountLabel", account: true },
@@ -34,14 +34,15 @@ export function createDiagnostics(deps: {
   consented(): boolean
   now(): number
 }) {
-  let checks: readonly UiCheck[] = []
+  type Attempt = UiCheck & { readonly tabId: number }
+  let checks: readonly Attempt[] = []
   // Normal tabs only: a private tab's evidence stays in that window, and Check now never reads YouTube there.
   async function open(): Promise<{ readonly context: TabContext; readonly acct: AccountKey | null }[]> {
     const rows: { readonly context: TabContext; readonly acct: AccountKey | null }[] = []
     for (const known of await deps.tabs.known({ kind: "all" })) {
       if (known.privateTab) continue
       const lookup = await deps.tab(known.tabId).catch(() => null)
-      if (lookup?.kind !== "tab" || lookup.tab.site === null) continue
+      if (lookup?.kind !== "tab" || lookup.tab.site === null || lookup.tab.incognito || lookup.tab.discarded || lookup.tab.frozen) continue
       const site = lookup.tab.site
       rows.push({
         acct: known.acct,
@@ -50,7 +51,7 @@ export function createDiagnostics(deps: {
     }
     return rows.sort((x, y) => y.context.tab.lastAccessed - x.context.tab.lastAccessed)
   }
-  async function check(serving: { readonly context: TabContext; readonly acct: AccountKey | null }): Promise<UiCheck> {
+  async function check(serving: { readonly context: TabContext; readonly acct: AccountKey | null }): Promise<Attempt> {
     const { site } = serving.context.tab
     const req: Requester = { windowId: serving.context.tab.windowId, incognito: false, activeTabId: serving.context.tab.tabId }
     const jobs = []
@@ -62,15 +63,36 @@ export function createDiagnostics(deps: {
         .catch(() => null)
       jobs.push({ job: read.job, ok: outcome?.kind === "result" && outcome.result.ok })
     }
-    return { site, at: deps.now(), jobs }
+    return { site, tabId: serving.context.tab.tabId, at: deps.now(), jobs }
   }
-  function signals(journals: readonly Awaited<ReturnType<Monitor["diagnostics"]>>[]): UiSignal[] {
+  function coverage(site: Site, result: readonly Attempt[], unresolved: Map<CheckRead, Set<number>>): UiCheck {
+    const attempt = result.find(row => row.site === site)
+    const jobs = (attempt?.jobs ?? []).map(job => (job.ok && [...(unresolved.get(job.job) ?? [])].some(tabId => tabId !== attempt?.tabId) ? { ...job, otherTab: true as const } : job))
+    const skipped: SkippedRead[] = []
+    const routine = reads[site].map(read => read.job)
+    for (const job of new Set([...routine, ...unresolved.keys()])) {
+      if (jobs.some(row => row.job === job)) continue
+      const reason = !attempt ? "tab" : routine.includes(job) ? "account" : job === "ownedPlaylists" || job === "accountLabel" ? "manual" : "item"
+      skipped.push({ job, reason })
+    }
+    return { site, at: attempt?.at ?? 0, jobs, skipped }
+  }
+  function evidence(journals: readonly Awaited<ReturnType<Monitor["diagnostics"]>>[], result: readonly Attempt[]) {
+    const outstanding = { www: new Map<CheckRead, Set<number>>(), music: new Map<CheckRead, Set<number>>() }
     const seen = new Map<string, UiSignal>()
     for (const journal of journals)
       for (const row of journal?.signals ?? []) {
         const s = row.signal,
           shape = s.shape === null ? null : JSON.stringify(s.shape).slice(0, 2048)
+        const cleared = row.cleared
+        if (!cleared && isCheckRead(s.job) && s.kind !== "fell-back" && s.kind !== "cosmetic" && s.kind !== "resolver-ambiguous") {
+          const pending = outstanding[s.site]
+          const tabs = pending.get(s.job) ?? new Set<number>()
+          tabs.add(row.tabId)
+          pending.set(s.job, tabs)
+        }
         const signal: UiSignal = {
+          ...(cleared ? { cleared: true } : {}),
           site: s.site,
           feature: s.feature,
           job: s.job,
@@ -85,7 +107,10 @@ export function createDiagnostics(deps: {
         }
         seen.set(JSON.stringify([signal.site, signal.feature, signal.job, signal.route, signal.kind, signal.pageType, shape, row.tabId]), signal)
       }
-    return [...seen.values()].sort((x, y) => x.firstSeen - y.firstSeen).slice(-200)
+    return {
+      signals: [...seen.values()].sort((x, y) => x.firstSeen - y.firstSeen).slice(-200),
+      checks: result.length ? [coverage("www", result, outstanding.www), coverage("music", result, outstanding.music)] : []
+    }
   }
   return {
     async read(run: boolean): Promise<UiDiagnostics> {
@@ -111,7 +136,7 @@ export function createDiagnostics(deps: {
       }
       const journals = await Promise.all(rows.map(row => deps.monitor.diagnostics(row.context).catch(() => undefined)))
       if (run) checks = result
-      return { kind: "diagnostics", checks: result, signals: signals(journals), tabs: { www: serving.www !== undefined, music: serving.music !== undefined } }
+      return { kind: "diagnostics", ...evidence(journals, result), tabs: { www: serving.www !== undefined, music: serving.music !== undefined } }
     }
   }
 }

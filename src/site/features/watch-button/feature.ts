@@ -6,6 +6,7 @@ import { display } from "$kit"
 import type { Key, PlaylistId } from "../../../shared/model"
 import type { TabActions } from "../../core/actions"
 import type { FeatureContext, FeatureDefinition, SiteView } from "../../core/feature-host"
+import type { SiteHealth } from "../../core/health"
 import type { PageLink } from "../../core/page-link"
 import type { Dispose } from "../../core/scope"
 import type { Popovers } from "../../popovers/types"
@@ -16,6 +17,7 @@ export type WatchButtonServices = {
   readonly page: Pick<PageLink, "watch" | "run" | "onState">
   readonly actions: Pick<TabActions, "playlists">
   readonly i18n: I18n
+  readonly health?: Pick<SiteHealth, "anchorPresent" | "recheck">
   readonly notices: { wouldAct(feature: "watch-button"): void }
   readonly popovers: () => Promise<Popovers | null>
   /** Auto-add's view of the playing video (YT-AA-38). With none, the button is the untracked icon. */
@@ -198,9 +200,12 @@ function start(context: FeatureContext<"www", WatchButtonServices>): void {
     const current = options(view.read())
     if (!current || !(onWatch || onShorts && current.shorts) || document.fullscreenElement) { host.remove(); return true }
     host.setAttribute("kind", onShorts ? "shorts" : "row")
+    if (document.hidden) return false
     const target = document.querySelector(onShorts ? shortsColumn : row)
     if (!target) return false
+    context.health?.anchorPresent("www-watch-actions")
     if (!current.working) {
+      context.health?.recheck()
       host.remove()
       if (!noticed) { noticed = true; notices.wouldAct("watch-button") }
       return true
@@ -211,7 +216,10 @@ function start(context: FeatureContext<"www", WatchButtonServices>): void {
       else target.append(host)
       watchRow()
       // YouTube re-renders the row; one childList observer on it puts the button back (UI-YT-16).
-      watchRow = scope.observe(target, { childList: true }, () => { if ((onWatch || onShorts) && !host.isConnected) place() })
+      const replace = () => { if ((onWatch || onShorts) && !host.isConnected) place() }
+      const stopRow = scope.observe(target, { childList: true }, replace)
+      const stopParent = target.parentElement && scope.observe(target.parentElement, { childList: true }, replace)
+      watchRow = () => { stopRow(); stopParent?.() }
     }
     render()
     if (!onShorts) relayout()
@@ -264,6 +272,7 @@ function start(context: FeatureContext<"www", WatchButtonServices>): void {
   scope.add(() => { stopNav(); watchRow(); for (const cancel of retries) cancel() })
   view.subscribe(() => { if (onWatch || onShorts) place() })
   scope.add(context.thisVideo.subscribe(() => { if (host.isConnected) render() }))
+  scope.onReturn(() => { if (!host.isConnected && (onWatch || onShorts)) place() })
   scope.on(document, "fullscreenchange", () => { if (onWatch || onShorts) place() })
   scope.on(button, "pointerenter", () => { void context.popovers() }, { once: true })
   scope.on(button, "click", () => { void open() })

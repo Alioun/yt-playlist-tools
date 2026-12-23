@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
+import { uiAddContract } from "../../shared/contracts/ui-add"
 import { composeActions, createAddFlowOwner } from "./actions"
 import { composeMonitor } from "./monitor"
 import { createMusicMembershipHealth } from "./services"
@@ -258,6 +259,38 @@ const youtubeRows = [
 const popupTab = { tabId: 9, incognito: false, site: "music" } as const
 const popupReq = { windowId: 3, activeTabId: 9, incognito: false }
 
+test("a previously unchecked YouTube playlist must still be in the fresh membership response", async () => {
+  const w = world()
+  expect(await w.page.membership(video)).toMatchObject({ kind: "read", rows: expect.arrayContaining([expect.objectContaining({ id: beta, contains: false })]) })
+  w.site.lists.delete(beta)
+  const answer = await w.page.add({ site: "www", video, via: "picker", opener: "quick-save", playlist: beta })
+  expect(answer).toMatchObject({ outcomes: { [beta]: { kind: "failed" } }, undo: null })
+  expect(w.site.jobs).toEqual(["membership", "membership"])
+})
+
+test("Music rechecks the requested playlist through YouTube before dispatching a picker save", async () => {
+  const request = { site: "music", video, via: "picker", opener: "playing-now", playlist: beta } as const
+  for (const fallback of [undefined, "failed" as const, youtubeRows.slice(0, 1)]) {
+    const w = world({ music: { rows: musicRows, fallback } })
+    const answer = await w.actions.addFromPopup(popupTab, a, request)
+    expect(answer).toMatchObject({ outcomes: { [beta]: { kind: "failed" } }, undo: null })
+    expect(w.site.jobs).not.toContain("save")
+  }
+  const w = world({ music: { rows: musicRows, fallback: youtubeRows } })
+  expect(await w.actions.addFromPopup(popupTab, a, { ...request, playlist: alpha })).toMatchObject({ outcomes: { [alpha]: { kind: "already-in" } }, undo: null })
+  expect(await w.actions.addFromPopup(popupTab, a, request)).toMatchObject({ outcomes: { [beta]: { kind: "added" } } })
+  expect(w.site.jobs).toEqual(["save"])
+  expect(w.fallbackNeeds).toHaveLength(2)
+})
+
+test("a missing Music read can use a fresh YouTube check for the same playlist", async () => {
+  const w = world({ music: { rows: "unavailable", fallback: youtubeRows } })
+  const answer = await w.page.add({ site: "music", video, via: "choose-shortcut", opener: "shortcuts", playlist: beta })
+  expect(answer).toMatchObject({ outcomes: { [beta]: { kind: "added" } } })
+  expect(w.site.jobs).toEqual(["save"])
+  expect(w.fallbackNeeds).toHaveLength(1)
+})
+
 test("the Music picker gets Music's own rows without asking YouTube, then YouTube's check marks for the same account and window kind", async () => {
   const w = world({ music: { rows: musicRows, fallback: youtubeRows, incognito: true } })
   expect(await w.page.membership(video)).toEqual({ kind: "read", rows: musicRows })
@@ -361,7 +394,7 @@ test("an older YouTube lookup that fails after a newer one answered leaves the n
   lookups[0]?.({ kind: "result", tabId: 10, result: { ok: false, reason: "unavailable" } })
   expect(await opened).toEqual({ kind: "unreadable" })
   const status = await monitor.statusProducer.read({ tab: musicTab, info: { site: "music", build, signedIn: true, acct: a } }, [
-    { id: "music-actions", options: { ...defaultSettings().musicActions, on: true } }
+    { id: "music-actions", options: { ...defaultSettings().musicActions, on: true, buttons: { ...defaultSettings().musicActions.buttons, save: true } } }
   ] as never)
   expect(status.kind === "statuses" && status.statuses.map(row => row.state)).toEqual(["working"])
 })
@@ -409,7 +442,7 @@ test("an older failed lookup whose health record is still on its way can't land 
   slow.resolve({ kind: "tab", tab: musicTab })
   expect(await older).toEqual({ kind: "unreadable" })
   const status = await monitor.statusProducer.read({ tab: musicTab, info: { site: "music", build, signedIn: true, acct: a } }, [
-    { id: "music-actions", options: { ...defaultSettings().musicActions, on: true } }
+    { id: "music-actions", options: { ...defaultSettings().musicActions, on: true, buttons: { ...defaultSettings().musicActions.buttons, save: true } } }
   ] as never)
   expect(status.kind === "statuses" && status.statuses.map(row => row.state)).toEqual(["working"])
 })
@@ -461,7 +494,7 @@ for (const first of ["older", "newer"] as const) {
     expect(await older).toEqual({ kind: "unreadable" })
     expect(await newer).toEqual({ kind: "read", rows: youtubeRows.slice(0, 2) })
     const status = await monitor.statusProducer.read({ tab: musicTab, info: { site: "music", build, signedIn: true, acct: a } }, [
-      { id: "music-actions", options: { ...defaultSettings().musicActions, on: true } }
+      { id: "music-actions", options: { ...defaultSettings().musicActions, on: true, buttons: { ...defaultSettings().musicActions.buttons, save: true } } }
     ] as never)
     expect(status.kind === "statuses" && status.statuses.map(row => row.state)).toEqual(["working"])
   })
@@ -602,6 +635,26 @@ test("quick-save on an account with no quick-save playlist asks the page to open
   expect(site.jobs).toEqual([])
 })
 
+for (const site of ["www", "music"] as const) {
+  test(`${site} reads its own quick-save setting, confirms unchanged and refuses stale writes`, async () => {
+    const { page } = world({
+      ...(site === "music" && { music: { rows: [] } }),
+      prepare: initial => {
+        initial.local[`doc:setup:${a}`] = doc({ quickSave: alpha, musicSave: beta, targets: { orig01: beta } })
+      }
+    })
+    const destination = site === "music" ? ({ kind: "music-save" } as const) : ({ kind: "quick-save" } as const)
+    const playlist = site === "music" ? beta : alpha
+    const change = { destination, playlist, expected: { setup: "live", playlist } } as const
+    expect(await page.destinations()).toMatchObject({ kind: "read", acct: a, quickSave: playlist, shortcuts: { orig01: beta, later1: null }, watchLater: ["later1"] })
+    expect(await page.destination(change)).toEqual({ kind: "confirmed", playlist })
+    const newer = site === "music" ? alpha : beta
+    expect(await page.destination({ ...change, playlist: newer })).toEqual({ kind: "confirmed", playlist: newer })
+    expect(await page.destination(change)).toEqual({ kind: "refused", reason: "stale" })
+    expect(await page.destinations()).toMatchObject({ quickSave: newer, shortcuts: { orig01: beta } })
+  })
+}
+
 test("a feature that is off adds nothing", async () => {
   const { page, site } = world({ settings: { quickSave: { on: false, feedback: true, shortsShelves: false } } })
   const report = await page.add({ site: "www", video, via: "quick-save", opener: "quick-save" })
@@ -654,7 +707,7 @@ test("an action whose projection read fails sends nothing, rather than run on th
   expect((await w.page.add(quick)).kind).toBe("report")
   fail = true
   w.site.jobs.length = 0
-  expect(await w.page.add({ ...quick, video: otherVideo })).toMatchObject({ kind: "stopped", outcomes: {} })
+  expect(await w.page.add({ ...quick, video: otherVideo })).toEqual({ kind: "choose", once: true })
   w.site.lists.get(beta)?.add(video)
   expect(await w.page.remove({ site: "www", video, playlist: beta, opener: "quick-save", tick: null })).toMatchObject({ kind: "stopped", removed: false })
   expect(await w.actions.batch({ playlist: alpha, videos: [otherVideo], auto: false, acct: a }, { kind: "tab", tabId: 9, incognito: false })).toMatchObject({ kind: "stopped" })
@@ -670,6 +723,14 @@ test("an untick removes the entry and offers Undo, and a pick in choose mode sto
   expect(answer).toEqual({ kind: "confirmed", playlist: beta })
   const setup = await store.owner.readSetup(a)
   expect(setup.kind === "value" && setup.view.kind === "live" && setup.view.setup.quickSave).toBe(beta)
+})
+
+test("feature inventory uses the authenticated tab and site", async () => {
+  const { page, ensured, site } = world()
+  const until = Date.now() + 2000
+  expect(await page.loadFeatures("this-document", until)).toBe(true)
+  expect(ensured).toEqual([{ tabId: 9, what: { features: { site: "www", documentId: "this-document", until } } }])
+  expect(site.jobs).toEqual([])
 })
 
 test("the picker's cached list never reaches YouTube, a refresh does, and popovers and the jobs file load through the Registrar", async () => {
@@ -925,6 +986,16 @@ function playingNowSeed(initial: Seed) {
 }
 const popupWindow = { windowId: 3, incognito: false, activeTabId: 9 }
 const song = { site: "music", video, title: "First song", via: "quick-save", opener: "playing-now" } as const
+
+test("Playing now returns a valid one-off answer when the destination cannot be read", async () => {
+  const w = world({ tabAccount: b, owner: owner => ({ ...owner, readTabProjection: async () => ({ kind: "unavailable", reason: "stale" }) }) })
+  const save = createPlayingSave({ actions: w.actions, i18n: englishI18n(), consented: () => true })
+  const reply = await save(popupWindow, { tabId: 9, acct: b, request: song })
+  expect(reply).toEqual({ kind: "choose", once: true })
+  expect(uiAddContract["ui.add"].result(reply)).toBe(true)
+  expect(uiAddContract["ui.add"].result({ kind: "choose", once: false })).toBe(false)
+  expect(w.site.jobs).toEqual([])
+})
 
 test("Playing now's Save runs through AddFlow in the tab it read with Quick actions off, and the popup's Recent adds lists it", async () => {
   const w = world({ tabAccount: b, settings: { musicActions: { on: false, feedback: true } }, prepare: playingNowSeed })

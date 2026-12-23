@@ -106,10 +106,10 @@ These are the user's, and every chapter follows them.
 | [0008](../../docs/adr/0008-unlisted-scripts-one-ordered-registration-per-site.md) | Page scripts are unlisted scripts in one ordered registration per site, sharing one Svelte runtime |
 | [0009](../../docs/adr/0009-upgraders-keep-what-1-4-5-did.md) | Upgraders keep what 1.4.5 did, not what its popup showed; amended 2026-10-20 so upgraders whose 1.4.5 never got access default to 50 % |
 | [0010](../../docs/adr/0010-one-consent-gates-every-feature.md) | One consent of our own gates every feature, in every browser |
-| [0011](../../docs/adr/0011-betas-from-github-pages.md) | Betas are unlisted builds of the same add-on, served from this repo's GitHub Pages |
+| [0011](https://github.com/Alioun/yt-playlist-tools/blob/d49a93e9c76385e61a2e3ced964401ac81887f01/docs/adr/0011-betas-from-github-pages.md) | Betas are unlisted builds of the same add-on, served from this repo's GitHub Pages |
 | [0012](../../docs/adr/0012-automatic-work-is-event-driven-scoped-and-paced.md) | Automatic work is event-driven, scoped to where it's needed, and paced; never on a clock, never in tabs that don't need it |
 | [0013](../../docs/adr/0013-named-perchling-for-youtube.md) | 2.0 is named Perchling for YouTube™ on both stores; AMO's slug, the gecko ID and the repo's name stay |
-| [0014](../../docs/adr/0014-dev-integrates-main-releases-on-a-version-bump.md) | `dev` integrates; a merge to `main` with a new version tags and releases it, and a pushed tag triggers nothing |
+| [0014](https://github.com/Alioun/yt-playlist-tools/blob/d49a93e9c76385e61a2e3ced964401ac81887f01/docs/adr/0014-dev-integrates-main-releases-on-a-version-bump.md) | `dev` integrates; a merge to `main` with a new version tags and releases it, and a pushed tag triggers nothing |
 
 ## Prototypes
 

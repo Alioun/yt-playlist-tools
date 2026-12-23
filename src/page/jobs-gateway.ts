@@ -75,9 +75,8 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
       return 0
     }
   }
-  function requestSignal(kind: BreakageSignal["kind"], route: RequestRoute | PageUiRoute | HandlerRoute, job: JobId, raw?: unknown): void {
+  function requestSignal(kind: BreakageSignal["kind"], route: RequestRoute | PageUiRoute | HandlerRoute, job: JobId, raw?: unknown, at = lanes.requestedAt("app-state") ?? stamp()): void {
     if (disposed) return
-    const at = stamp()
     reads.emit({
       site,
       feature: null,
@@ -114,10 +113,10 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
       try {
         present = port.has(route.via)
       } catch {
-        requestSignal("threw", route, job.kind)
+        requestSignal("threw", route, job.kind, undefined, scope.askedAt)
       }
       if (!present) {
-        requestSignal("missing", route, job.kind)
+        requestSignal("missing", route, job.kind, undefined, scope.askedAt)
         continue
       }
       const result = await attempt({
@@ -126,20 +125,20 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
         spec,
         scope,
         clock,
-        context: { check, notice: kind => requestSignal(kind, route, job.kind), observe: body => guard.observe(body) },
+        context: { check, notice: kind => requestSignal(kind, route, job.kind, undefined, scope.askedAt), observe: body => guard.observe(body) },
         observe: body => guard.observe(body)
       })
       const changed = guard.check(needsAccount(job))
       if (changed) return fail(changed)
-      if (result.kind === "timeout") requestSignal("timeout", route, job.kind)
+      if (result.kind === "timeout") requestSignal("timeout", route, job.kind, undefined, scope.askedAt)
       if (!scope.active || disposed) return fail({ ok: false, reason: "unconfirmed" })
       if (result.kind === "blocked") return fail(result.failure)
       if (result.kind === "not-sent") {
-        requestSignal(result.cause === "missing" ? "missing" : "threw", route, job.kind)
+        requestSignal(result.cause === "missing" ? "missing" : "threw", route, job.kind, undefined, scope.askedAt)
         continue
       }
       if (result.kind === "lost" || result.kind === "timeout") {
-        if (result.kind === "lost") requestSignal("threw", route, job.kind)
+        if (result.kind === "lost") requestSignal("threw", route, job.kind, undefined, scope.askedAt)
         if (isWrite(job)) return fail({ ok: false, reason: "unconfirmed" })
         continue
       }
@@ -149,7 +148,7 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
       const failure = answerFailure(http, body)
       const correlatedBatch = job.kind === "addBatch" && http >= 200 && http < 300 && field(body, "error") === undefined && Array.isArray(field(body, "playlistEditResults"))
       if (failure && !(correlatedBatch && failure.reason === "failed" && failure.status === "STATUS_FAILED")) {
-        if (rejects(failure)) requestSignal("rejected", route, job.kind)
+        if (rejects(failure)) requestSignal("rejected", route, job.kind, undefined, scope.askedAt)
         return fail(failure)
       }
       return { kind: "answer", answer: result.answer, route, fallback: index > 0 }
@@ -175,7 +174,7 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
           return step
         },
         privacy: lastPrivacy,
-        unrecognised: (route, body) => requestSignal("unrecognised", route, job.kind, body),
+        unrecognised: (route, body) => requestSignal("unrecognised", route, job.kind, body, scope.askedAt),
         ...(options.site.owned ? { owned: options.site.owned } : {})
       })
     } catch {
@@ -187,10 +186,10 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
     if (parsed.kind === "failure") return parsed.failure
     const result = { ok: true, data: parsed.data, route: parsed.route.id }
     if (isPageJobResultFor(job, result)) {
-      if (fallback) requestSignal("fell-back", fallback, job.kind)
+      if (fallback) requestSignal("fell-back", fallback, job.kind, undefined, scope.askedAt)
       return result
     }
-    requestSignal("unrecognised", parsed.route, job.kind)
+    requestSignal("unrecognised", parsed.route, job.kind, undefined, scope.askedAt)
     return { ok: false, reason: isWrite(job) ? "unconfirmed" : "unavailable" }
   }
 

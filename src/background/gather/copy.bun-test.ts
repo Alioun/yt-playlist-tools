@@ -97,3 +97,22 @@ test("progress, Undo and the last gather read as the row shows them", () => {
     action: { kind: "undo", id: "g1" }
   })
 })
+
+test("a lost reply names the videos found, missing and still unverified without claiming a save", () => {
+  const [present, absent, unknown] = failed("unconfirmed", 3)
+  const result = playlist({
+    saved: 0,
+    undo: null,
+    retry: true,
+    failed: [
+      { ...present!, membership: "present" },
+      { ...absent!, membership: "absent" },
+      { ...unknown!, membership: "unverified" }
+    ]
+  })
+  expect(resultLine(result, context)).toEqual({
+    text: "YouTube didn't confirm the save to Later. These tabs stay open. Already in the playlist: gat00000000. Missing from the playlist: gat00000001. Couldn't check: gat00000002.",
+    tone: "failure",
+    action: { kind: "retry", id: "g1" }
+  })
+})

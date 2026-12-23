@@ -18,6 +18,7 @@ export type KeyFailure = { readonly phase: "context"; readonly error: unknown }
   | { readonly phase: "action"; readonly target: ShortcutTarget; readonly error: unknown }
 export type KeysOptions = Pick<ScopeOptions, "document"> & {
   readonly blockers: KeyBlockers
+  allow?(): boolean
   onError(failure: KeyFailure): void
 }
 type ActionGroup = { readonly target: ShortcutTarget; pending: object | null }
@@ -96,6 +97,25 @@ export class Keys {
     }
   }
 
+  missing(view: TabView): "music-keys" | "shortcuts" | undefined {
+    const active = [...this.registrations].filter(entry => entry.state.kind === "enabled")
+    const bound = (target: ShortcutTarget, key: Binding["key"]) => {
+      if (!this.listener || this.listener.disposed) return false
+      const matches = active.filter(entry => sameTarget(entry.group.target, target))
+      const [match] = matches
+      return matches.length === 1 && match?.state.kind === "enabled" && JSON.stringify(match.state.key) === JSON.stringify(key)
+    }
+    for (const feature of view.features) {
+      if (feature.id === "shortcuts") {
+        if (view.site === "www" && feature.options.picker && !bound({ kind: "picker" }, feature.options.picker)) return feature.id
+        if (feature.options.list.some(entry => entry.key && !bound({ kind: "playlist", id: entry.id }, entry.key))) return feature.id
+      }
+      if (feature.id === "music-keys" && Object.entries(feature.options.keys).some(([action, key]) => key &&
+        !bound({ kind: "music", action: action as keyof typeof feature.options.keys }, key))) return feature.id
+    }
+    return undefined
+  }
+
   private syncListener(): void {
     const active = !this.ended && [...this.registrations].some(registration => registration.state.kind === "enabled")
     if (!active) {
@@ -158,6 +178,7 @@ export class Keys {
     event.preventDefault()
     event.stopImmediatePropagation()
     try {
+      if (this.options.allow && !this.options.allow()) { this.settle(group, token); return }
       const result = selected.registration.invoke()
       if (result === undefined) this.settle(group, token)
       else void result.then(() => this.settle(group, token), error => {

@@ -1,8 +1,8 @@
-import { features, type HealthDependencies } from "../../shared/features/registry"
+import { features, type MusicControl, type HealthDependencies } from "../../shared/features/registry"
 import type { FeatureStatus, TabFeature } from "../../shared/contracts/tab-view"
 import type { BreakageKind, JobId } from "../../shared/contracts/vocabulary"
-import type { MusicAction, Settings } from "../../shared/model/types"
-import type { MonitorJournal, MonitorRecord } from "../store/monitor-session"
+import type { Settings } from "../../shared/model/types"
+import { diagnosticOnly, missingCommand, type MonitorJournal, type MonitorRecord } from "../store/monitor-session"
 import type { AnchorObservation, EnabledMonitorFeature, HealthFacts, JobRoutes, MonitorStatus, RouteFact } from "./ports"
 import { MONITOR_CANNOT_MEASURE, MONITOR_MIN_LINKS, MONITOR_RECOGNISED_RATIO, MONITOR_SETTLE_MS } from "./thresholds"
 
@@ -11,9 +11,9 @@ export function anchorMissing(observation: AnchorObservation): boolean {
   if (observation.kind === "player-bar") return observation.requiredHere && !observation.present
   return observation.relevant && observation.distinctMainLinks >= MONITOR_MIN_LINKS && observation.recognised < observation.distinctMainLinks * MONITOR_RECOGNISED_RATIO
 }
-function actionEnabled(feature: EnabledMonitorFeature, action: MusicAction): boolean {
-  if (feature.id === "music-actions") return feature.options.buttons[action]
-  if (feature.id === "music-keys") return feature.options.keys[action] !== null
+function actionEnabled(feature: EnabledMonitorFeature, action: MusicControl): boolean {
+  if (feature.id === "music-actions") return action !== "picker" && feature.options.buttons[action]
+  if (feature.id === "music-keys") return action !== "bar" && feature.options.keys[action] !== null
   return feature.id === "any-tab-keys" && (action === "save" || action === "like")
 }
 function dependencies(feature: EnabledMonitorFeature, facts: HealthFacts): HealthDependencies | undefined {
@@ -41,7 +41,7 @@ export function deriveStatus(input: {
   readonly tabId: number
 }): { readonly kind: "statuses"; readonly statuses: readonly MonitorStatus[] } | { readonly kind: "unavailable" } {
   const { facts, enabled, tabId } = input
-  const records = input.journal.signals.filter(row => row.tabId === tabId && row.signal.site === facts.site && row.active)
+  const records = input.journal.signals.filter(row => row.tabId === tabId && row.signal.site === facts.site && row.active && !diagnosticOnly(row.signal))
   const statuses: MonitorStatus[] = []
   for (const feature of enabled) {
     if (!feature.options.on) continue
@@ -54,26 +54,33 @@ export function deriveStatus(input: {
     const health = dependencies(feature, facts)
     if (!health) return { kind: "unavailable" }
     if (feature.id === "gather" && facts.core === "present" && facts.gather.player === "unavailable") return { kind: "unavailable" }
-    const actionEntries = Object.entries(health.actions ?? {}).filter(
-      (row): row is [MusicAction, readonly JobId[]] =>
-        (row[0] === "next" ||
-          row[0] === "queue" ||
-          row[0] === "save" ||
-          row[0] === "like" ||
-          row[0] === "remove" ||
-          row[0] === "library" ||
-          row[0] === "mix" ||
-          row[0] === "album" ||
-          row[0] === "artist") &&
-        actionEnabled(feature, row[0])
-    )
-    const jobsNeeded = unique([...health.required, ...health.optional, ...actionEntries.flatMap(([, jobs]) => jobs)])
-    const anchorIds = unique([...health.anchors, ...(health.optionalAnchors ?? [])])
+    const actionsEnabled = (Object.keys(health.actions ?? {}) as MusicControl[]).filter(action => actionEnabled(feature, action))
+    const music = feature.id === "music-actions" || feature.id === "music-keys"
+    const keys = feature.id === "music-keys"
+    const has = (...controls: MusicControl[]) => controls.some(control => actionsEnabled.includes(control))
+    const optional: JobId[] = []
+    const anchorIds = music ? [] : unique([...health.anchors, ...(health.optionalAnchors ?? [])])
+    if (music) {
+      if (actionsEnabled.some(action => action !== "bar")) {
+        optional.push("itemInfo")
+        anchorIds.push("music-items")
+      }
+      if (has("bar")) anchorIds.push("music-player-bar")
+      if (has("save", "picker", "bar")) optional.push("membership", "unsave", "create", "accountLabel")
+      if ((keys && actionsEnabled.some(action => action !== "remove")) || has("bar", "next", "queue")) optional.push("nowPlaying")
+      if (has("queue", "next")) {
+        optional.push("queueRemoveIds")
+        if (!keys) anchorIds.push("music-headers")
+      }
+      if (has("remove")) optional.push("queueReinsert")
+      if (has("queue", "next", "remove", "mix")) optional.push("castState")
+    } else optional.push(...health.optional)
+    const jobsNeeded = unique([...health.required, ...optional, ...actionsEnabled.flatMap(action => health.actions?.[action] ?? [])])
     if (facts.core === "present" && (jobsNeeded.some(job => !facts.jobs.has(job)) || anchorIds.some(anchor => !facts.anchors.has(anchor)))) return { kind: "unavailable" }
     const relevant = (row: MonitorRecord) => row.signal.feature === null || row.signal.feature === feature.id
     const failed = (job: JobId): boolean => {
       if (job === "account" && facts.accountKeys === "missing") return true
-      if (input.journal.passed.some(row => row.tabId === tabId && row.site === facts.site && (row.job === null || row.job === job))) return false
+      if (input.journal.passed.some(row => row.tabId === tabId && row.site === facts.site && row.job === job)) return false
       const failure = records.filter(row => row.signal.job === job && relevant(row))
       const routes = withEvidence(
         facts.jobs.get(job),
@@ -91,10 +98,28 @@ export function deriveStatus(input: {
       const observation = facts.anchors.get(anchor)
       return (observation !== undefined && anchorMissing(observation)) || records.some(row => row.signal.kind === "anchor-missing" && row.evidence.kind === "anchor" && row.evidence.anchor === anchor)
     })
-    const actions = actionEntries.filter(([, jobs]) => jobs.some(failed)).map(([action]) => action)
+    const membership = records.filter(row => row.signal.job === "membership" && relevant(row)).sort((a, b) => b.signal.lastSeen - a.signal.lastSeen)[0]?.evidence
+    const pickerBlocked = music && jobs.includes("membership") && (membership?.kind !== "checks" || membership.pickerBlocked)
+    const pointed = !jobs.includes("itemInfo") && !missingAnchors.includes("music-items")
+    const playing = !jobs.includes("nowPlaying")
+    const actions = actionsEnabled.filter(action => {
+      if (!music) return health.actions?.[action]?.some(failed)
+      if (action === "next" || action === "queue") {
+        const insert = !jobs.includes("queueInsert") && (pointed || (keys && playing && !jobs.includes("itemInfo")))
+        const move = !jobs.includes("queueMove") && pointed
+        return !insert && !move
+      }
+      if (health.actions?.[action]?.some(failed)) return true
+      if (action === "bar" && missingAnchors.includes("music-player-bar")) return true
+      if (action === "save" || action === "bar" || action === "picker") {
+        if (pickerBlocked && (action === "picker" || !facts.musicSave)) return true
+        return action !== "bar" && !(pointed || (keys && playing))
+      }
+      return !(pointed || (keys && action !== "remove" && playing && !jobs.includes("itemInfo")))
+    })
     let whole = facts.core === "missing" || health.required.some(failed) || health.anchors.some(anchor => missingAnchors.includes(anchor))
     let partial = jobs.length > 0 || missingAnchors.length > 0 || actions.length > 0
-    if (actions.length && actions.length === actionEntries.length) whole = true
+    if (actions.length && actions.length === actionsEnabled.length) whole = true
     const kinds: BreakageKind[] = []
     if (facts.core === "missing" || (facts.accountKeys === "missing" && jobs.includes("account"))) kinds.push("missing")
     if (missingAnchors.length) kinds.push("anchor-missing")
@@ -103,11 +128,6 @@ export function deriveStatus(input: {
       if (kind === "quiet-route-noisy" && row.signal.feature === feature.id) {
         partial = true
         kinds.push(kind)
-      }
-      if (kind === "item-unrecognised" && row.signal.feature === feature.id) {
-        partial = true
-        kinds.push(kind)
-        if (feature.id === "quick-save" || feature.id === "queue-button" || feature.id === "card-menu") whole = true
       }
       if (kind === "cannot-measure" && feature.id === "auto-add") {
         partial = true
@@ -119,27 +139,38 @@ export function deriveStatus(input: {
     }
     const destinations: MonitorStatus["destinations"][number][] = []
     if (feature.id === "gather") {
-      // YouTube's player is no tab's, so its evidence counts from any of the account's tabs on the site.
-      const playerFailed =
-        facts.gather.player === "no-effect" &&
-        input.journal.signals.some(row => row.active && row.signal.site === facts.site && row.evidence.kind === "gather" && row.evidence.destination === "player" && row.signal.kind === "no-effect")
-      if (playerFailed) {
-        whole = true
+      // Player misses come from distinct destination tabs. Gather has already scoped and ordered them.
+      if (facts.gather.player === "no-effect") {
+        partial = true
         destinations.push("player")
         kinds.push("no-effect")
       }
       for (const target of ["queue", "playlist"] as const) {
-        const destinationJobs: readonly JobId[] = target === "queue" ? ["queueAddList"] : ["account", "membership", "addBatch", "removeBatch", "playlists"]
+        const destinationJobs: readonly JobId[] = target === "queue" ? ["queueAddList"] : ["account", "membership", "addBatch"]
         if (facts.gather[target] !== "usable" || destinationJobs.some(job => jobs.includes(job))) {
           partial = true
           destinations.push(target)
         }
       }
-      if (!playerFailed && facts.core === "present") whole = false
+      whole = facts.core === "missing" || destinations.length === 3
     }
     if ((whole || partial) && !jobs.length && !missingAnchors.length && !actions.length && !kinds.length) kinds.push("no-effect")
+    const unavailable = records.filter(row => relevant(row) && row.signal.job && jobs.includes(row.signal.job))
+    const missingCommands = unique(unavailable.map(row => missingCommand(row.signal)).filter(id => id !== null))
+    const save = facts.site === "music" ? "save" : "add"
+    const manualSave = music || feature.id === "quick-save" || feature.id === "shortcuts"
+    const retrySave =
+      manualSave &&
+      facts.core === "present" &&
+      !jobs.includes("account") &&
+      (!pickerBlocked || facts.musicSave) &&
+      unavailable.some(row => row.signal.job === save) &&
+      !unavailable.some(row => row.signal.job === save && row.signal.kind === "missing")
     statuses.push({
       feature: feature.id,
+      ...(missingCommands.length ? { missingCommands } : {}),
+      ...(pickerBlocked ? { pickerBlocked: true } : {}),
+      ...(retrySave ? { retrySave: true } : {}),
       state: whole ? "not-working" : partial ? "partly-working" : "working",
       jobs: unique(jobs),
       anchors: missingAnchors,
@@ -154,11 +185,23 @@ export function pageStatuses(statuses: readonly MonitorStatus[], enabled: readon
   return enabled.flatMap(feature => {
     const status = statuses.find(row => row.feature === feature.id)
     if (!status) return []
-    const { state, jobs, anchors, actions, kinds } = status
+    const { state, jobs, anchors, actions, kinds, missingCommands, retrySave, pickerBlocked } = status
     const declared = features.find(row => row.id === feature.id)?.health
     // Gather's extra destination jobs remain background detail. The page contract owns its smaller job vocabulary.
     const allowed = Object.values(declared ?? {}).flatMap(health => [...health.required, ...health.optional, ...Object.values(health.actions ?? {}).flat()])
-    return [{ feature: feature.id, state, jobs: jobs.filter(job => allowed.includes(job)), anchors, actions, kinds }]
+    return [
+      {
+        feature: feature.id,
+        state,
+        jobs: jobs.filter(job => allowed.includes(job)),
+        anchors,
+        actions,
+        kinds,
+        ...(missingCommands ? { missingCommands } : {}),
+        ...(retrySave ? { retrySave } : {}),
+        ...(pickerBlocked ? { pickerBlocked } : {})
+      }
+    ]
   })
 }
 export function enabledBackground(input: { readonly settings: Settings; readonly site: HealthFacts["site"]; readonly syncOn: boolean }): readonly EnabledMonitorFeature[] {

@@ -1,5 +1,6 @@
-import { isBreakageSignal } from "../../shared/contracts/diagnostics"
-import { isTabViewFacts, sameTabViewFacts, isPageFeatureId, type FeatureStatus, type TabFeature } from "../../shared/contracts/tab-view"
+import { isBreakageSignal, type WatchId } from "../../shared/contracts/diagnostics"
+import { supportsJob } from "../../shared/contracts/jobs"
+import { warrantsNotice, isTabViewFacts, sameTabViewFacts, isPageFeatureId, type FeatureStatus, type TabFeature } from "../../shared/contracts/tab-view"
 import type { AccountKey } from "../../shared/model/validation"
 import type { FeatureId, JobId } from "../../shared/contracts/vocabulary"
 import type { AnchorId } from "../../shared/features/registry"
@@ -274,8 +275,22 @@ export function createMonitor(ports: MonitorPorts) {
     if (!state) return unavailable
     const derived = deriveStatus({ enabled: structuredClone(enabled), facts: structuredClone(health.facts), journal: state, tabId: captured.lease.facts.tabId })
     if (derived.kind !== "statuses") return unavailable
+    // A reloaded tab has lost its local signal list. Include unresolved jobs even below a feature's failure threshold.
+    const pendingJobs = new Set<JobId>()
+    for (const { tabId, signal, cleared } of state.signals) {
+      if (cleared || tabId !== captured.lease.facts.tabId || signal.site !== captured.lease.facts.site || !signal.job || !supportsJob(signal.site, signal.job)) continue
+      if (signal.kind === "fell-back" || signal.kind === "cosmetic" || signal.kind === "resolver-ambiguous") continue
+      pendingJobs.add(signal.job)
+    }
+    for (const status of derived.statuses) for (const job of status.jobs) pendingJobs.delete(job)
     const healthLease = health
-    return { kind: "statuses", facts: structuredClone(captured.lease.facts), statuses: structuredClone(derived.statuses), current: () => current(captured) && healthLease.current() } as const
+    return {
+      kind: "statuses",
+      facts: structuredClone(captured.lease.facts),
+      statuses: structuredClone(derived.statuses),
+      ...(pendingJobs.size ? { pendingJobs: [...pendingJobs] } : {}),
+      current: () => current(captured) && healthLease.current()
+    } as const
   }
   const statusProducer: StatusProducer = {
     async read(context, enabled) {
@@ -291,7 +306,7 @@ export function createMonitor(ports: MonitorPorts) {
   async function wouldAct(context: TabContext, enabled: readonly EnabledMonitorFeature[], feature: FeatureId): Promise<RecordResult> {
     const result = await statuses(context, enabled)
     if (result.kind !== "statuses" || !result.current()) return unavailable
-    if (!result.statuses.some(status => status.feature === feature && status.state === "not-working")) {
+    if (!result.statuses.some(status => status.feature === feature && warrantsNotice(status))) {
       if (notices.delete(pendingKey(result.facts.private, noticeKey(result.facts.site, feature)))) changed()
       return { kind: "accepted", scope: result.facts.private ? "private" : "normal" }
     }
@@ -329,7 +344,7 @@ export function createMonitor(ports: MonitorPorts) {
         notice.dueAt <= ports.clock.now() &&
         sessionAccountCurrent(notice.revision, captured.read.revision, notice.acct) &&
         !shown(captured, notice.key) &&
-        statuses.some(status => status.feature === notice.feature && status.state === "not-working")
+        statuses.some(status => status.feature === notice.feature && warrantsNotice(status))
       )
     })
   }
@@ -568,8 +583,19 @@ export function createMonitor(ports: MonitorPorts) {
     measured(context: TabContext) {
       return record(context, base => ({ ...base, kind: "measured" }))
     },
-    reloadPassed(context: TabContext) {
-      return record(context, base => ({ ...base, kind: "reload-passed" }))
+    itemRead(context: TabContext, at: number) {
+      return record(context, base => ({ ...base, kind: "item-read", at }))
+    },
+    anchorPresent(context: TabContext, anchor: AnchorId, at: number) {
+      if (!Object.hasOwn(anchors, anchor) || anchors[anchor].site !== context.tab.site) return Promise.resolve({ kind: "invalid" } as const)
+      return record(context, base => ({ ...base, kind: "anchor-present", anchor, at }))
+    },
+    commandPresent(context: TabContext, watchId: WatchId, at: number) {
+      if (!vocabulary.watchIds.includes(watchId)) return Promise.resolve({ kind: "invalid" } as const)
+      return record(context, base => ({ ...base, kind: "command-present", watchId, at }))
+    },
+    reloadPassed(context: TabContext, at = ports.clock.now()) {
+      return record(context, base => ({ ...base, kind: "reload-passed", at }))
     },
     async diagnostics(context: TabContext) {
       const captured = await capture(context)

@@ -25,7 +25,22 @@ export function createTabHealthRouter(deps: {
   context(sender: SenderContext, acct: AccountKey | null): Promise<TabContext | null>
   /** The page features switched on for the tab's site, which the Monitor reads statuses for. */
   enabled(context: TabContext): Promise<readonly TabFeature[] | undefined>
-  readonly monitor: Pick<Monitor, "signal" | "observeAnchor" | "succeeded" | "measured" | "wouldAct" | "statusProducer" | "claimNotice" | "acknowledgeNotice" | "releaseNotice">
+  readonly monitor: Pick<
+    Monitor,
+    | "signal"
+    | "commandPresent"
+    | "itemRead"
+    | "anchorPresent"
+    | "reloadPassed"
+    | "observeAnchor"
+    | "succeeded"
+    | "measured"
+    | "wouldAct"
+    | "statusProducer"
+    | "claimNotice"
+    | "acknowledgeNotice"
+    | "releaseNotice"
+  >
 }): { dispose(): void } {
   const rpc = createRpc<TabHealthMessages, NativeSender>(deps.transport, { build: deps.build, deadline: deps.deadline, contract: tabHealthContract })
   async function apply(context: TabContext, report: TabHealthReport) {
@@ -44,6 +59,14 @@ export function createTabHealthRouter(deps: {
               : { kind: "content", relevant: seen.relevant, visible: seen.visible, navigationAt: 0, observedAt: seen.settledMs, distinctMainLinks: seen.distinctMainLinks, recognised: seen.recognised }
         })
       }
+      case "navigation":
+        return deps.monitor.reloadPassed(context, report.at)
+      case "item-read":
+        return deps.monitor.itemRead(context, report.at)
+      case "anchor-present":
+        return deps.monitor.anchorPresent(context, report.anchor, report.at)
+      case "command-present":
+        return deps.monitor.commandPresent(context, report.watchId, report.at)
       case "success":
         return deps.monitor.succeeded(context, report.job, report.at)
       case "measured":

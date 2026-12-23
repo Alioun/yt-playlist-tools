@@ -1,8 +1,9 @@
-import type { Filter, Key, MusicAction, Settings, Setup } from "../model/types"
+import type { Filter, Key, Settings, Setup } from "../model/types"
+import type { WatchId } from "./diagnostics"
 import type { Snapshot } from "../model/settings-view"
 import { isKey } from "../model/keys"
 import { isAccountKey, isChannelId, isPercent, isPlaylistId, isShortcutId, isThumbnailCorner, isVideoId, type PlaylistId, type VideoId } from "../model/validation"
-import { anchors, features, type AnchorId } from "../features/registry"
+import { anchors, features, musicControls, type AnchorId, type MusicControl } from "../features/registry"
 import { objectShape } from "./object-shape"
 import { supportsJob, type AccountData } from "./jobs"
 import type { TabPing } from "./tabs"
@@ -30,8 +31,14 @@ export type FeatureStatus = {
   readonly state: "working" | "partly-working" | "not-working"
   readonly jobs: readonly JobId[]
   readonly anchors: readonly AnchorId[]
-  readonly actions: readonly MusicAction[]
+  readonly actions: readonly MusicControl[]
   readonly kinds: readonly BreakageKind[]
+  readonly missingCommands?: readonly WatchId[]
+  readonly retrySave?: true
+  readonly pickerBlocked?: true
+}
+export function warrantsNotice(status: Pick<FeatureStatus, "state" | "actions">): boolean {
+  return status.state === "not-working" || (status.state === "partly-working" && status.actions.length > 0)
 }
 export type DueNotice = { readonly kind: "not-working"; readonly features: readonly PageFeatureId[] }
 export type TabSkip = readonly [video: VideoId, playlists: "all" | readonly PlaylistId[]]
@@ -58,6 +65,8 @@ export type TabView = ViewSite &
     readonly queueGrant?: string
     readonly paused: boolean
     readonly statuses: readonly FeatureStatus[]
+    /** Unresolved diagnostics in this tab that do not appear in a feature's status. */
+    readonly pendingJobs?: readonly JobId[]
     readonly notices: readonly DueNotice[]
   }
 export type TabViewFacts = TabPing & { readonly tabId: number; readonly windowId: number; readonly private: boolean }
@@ -111,7 +120,7 @@ const optionChecks = {
       list: rows => Array.isArray(rows) && rows.length <= 20 && rows.every(shortcut) && unique(rows.map(row => row.id))
     }),
   "quick-save": (v: unknown) => objectShape(v, { on: v => v === true, feedback: bool, shortsShelves: bool }),
-  "queue-button": (v: unknown) => objectShape(v, { on: v => v === true, feedback: bool, corner: isThumbnailCorner }),
+  "queue-button": (v: unknown) => objectShape(v, { on: v => v === true, feedback: bool, corner: isThumbnailCorner }, { links: bool }),
   "watch-button": (v: unknown) => objectShape(v, { on: v => v === true, feedback: bool, shorts: bool }),
   "card-menu": (v: unknown) => objectShape(v, { on: v => v === true, keepLinkMenu: bool }),
   gather: (v: unknown) =>
@@ -186,14 +195,22 @@ export function isTabSkips(value: unknown): value is readonly TabSkip[] {
 }
 export function isFeatureStatusFor(site: Site, value: unknown): value is FeatureStatus {
   if (
-    !objectShape(value, {
-      feature: isPageFeatureId,
-      state: oneOf("working", "partly-working", "not-working"),
-      jobs: list(isJobId),
-      anchors: list(v => typeof v === "string" && Object.hasOwn(anchors, v)),
-      actions: list(oneOf("next", "queue", "save", "like", "remove", "library", "mix", "album", "artist")),
-      kinds: list(isBreakageKind)
-    })
+    !objectShape(
+      value,
+      {
+        feature: isPageFeatureId,
+        state: oneOf("working", "partly-working", "not-working"),
+        jobs: list(isJobId),
+        anchors: list(v => typeof v === "string" && Object.hasOwn(anchors, v)),
+        actions: list(oneOf(...musicControls)),
+        kinds: list(isBreakageKind)
+      },
+      {
+        missingCommands: list(v => typeof v === "string" && v.length <= 100),
+        retrySave: v => v === true,
+        pickerBlocked: v => v === true
+      }
+    )
   )
     return false
   if (!isPageFeatureId(value.feature) || !Array.isArray(value.jobs) || !Array.isArray(value.anchors) || !Array.isArray(value.actions) || !Array.isArray(value.kinds)) return false
@@ -243,7 +260,7 @@ export function isTabView(value: unknown): value is TabView {
       statuses: list(v => v !== null && typeof v === "object"),
       notices: list(isDueNotice)
     }
-    const optional = { newPlaylistVisibility: isPrivacy, queueGrant: (v: unknown) => typeof v === "string" && v.length === 36 }
+    const optional = { newPlaylistVisibility: isPrivacy, pendingJobs: Array.isArray, queueGrant: (v: unknown) => typeof v === "string" && v.length === 36 }
     if (!(
       objectShape(
         value,
@@ -268,6 +285,7 @@ export function isTabView(value: unknown): value is TabView {
     if (value.queueGrant !== undefined && (value.private || value.site !== "www" || value.paused)) return false
     const site = value.site,
       skipKind = value.private ? "private" : "normal"
+    if (Array.isArray(value.pendingJobs) && (!unique(value.pendingJobs) || !value.pendingJobs.every(job => isJobId(job) && supportsJob(site, job)))) return false
     const options: unknown[] = value.features,
       statuses: unknown[] = value.statuses,
       notices: unknown[] = value.notices,
@@ -284,7 +302,7 @@ export function isTabView(value: unknown): value is TabView {
     )
       return false
     const due = notices.flatMap(notice => notice.features)
-    if (!unique(due) || !due.every(id => statuses.some(status => status.feature === id && status.state === "not-working"))) return false
+    if (!unique(due) || !due.every(id => statuses.some(status => status.feature === id && warrantsNotice(status)))) return false
     return value.signedIn === false || objectShape(value.skips, { kind: v => v === skipKind, entries: isTabSkips })
   } catch {
     return false

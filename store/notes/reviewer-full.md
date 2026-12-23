@@ -48,7 +48,7 @@ Private windows
 Nothing from a private session is written to any storage area. One guarded write path in the background enforces this.
 
 Source
-See SOURCE_CODE_REVIEW.md in the sources zip. Bun 1.4.3 installs the dependencies (npx --yes bun@1.4.3 install --frozen-lockfile), and the build itself is npm run build:firefox on Node. CI rebuilds the sources zip this way on ARM64 and x86-64 and checks that the output is identical.
+See SOURCE_CODE_REVIEW.md in the sources zip. Bun 1.4.5 installs the dependencies (npx --yes bun@1.4.5 install --frozen-lockfile), and the build itself is npm run build:firefox on Node. CI rebuilds the sources zip this way on ARM64 and x86-64 and checks that the output is identical.
 
 Test account
 - {email} / {password}, with the backup codes {code1} and {code2} for Google's sign-in check. It's a throwaway account with a YouTube channel and three playlists.

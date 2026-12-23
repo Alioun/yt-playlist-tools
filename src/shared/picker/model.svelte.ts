@@ -1,6 +1,6 @@
 import type { ChangeResult, MembershipRow, PlaylistRow, Privacy, SetVideoId, Site } from "../contracts"
 import type { Key, PlaylistId } from "../model"
-import type { ChecksAnswer, CreateFailure, ItemPort, Listing, Mark, PickerSource, Undo } from "./source"
+import type { ChoiceAction, ChoiceRecovery, ChecksAnswer, CreateFailure, ItemPort, Listing, Mark, PickerSource, Undo } from "./source"
 
 export type Mode = "save" | "choose" | "many"
 /** `marks: false` reads no membership, so rows show no check marks and no line about them. Both sites' pickers leave it on. */
@@ -12,12 +12,12 @@ export type PickerOptions = { readonly marks?: boolean } & (
 
 export type Refusal = Extract<ChangeResult, { refused: string }>["refused"]
 export type TitleProblem = "required" | "too-long" | "angle-brackets"
-export type Saved = "added" | "already-in" | "created"
+export type Saved = "present" | "added" | "already-in" | "created"
 export type RowStatus =
-  | { readonly kind: "idle" | "added" | "already-in" | "save-failed" | "removed" | "remove-failed" }
+  | { readonly kind: "idle" | "present" | "unchecked" | "added" | "already-in" | "save-failed" | "removed" | "remove-failed" }
   | { readonly kind: "refused"; readonly reason: Refusal }
   /** A first pick whose save is confirmed and whose choice was refused. Ticking the row again retries only the choice. */
-  | { readonly kind: "unchosen"; readonly save: Saved; readonly reason: Refusal; readonly undo: "offered" | "failed" | "none" }
+  | { readonly kind: "unchosen"; readonly save: Saved; readonly recovery?: ChoiceRecovery; readonly reason: Refusal; readonly undo: "offered" | "failed" | "none" }
 export type PickerRow = {
   readonly id: PlaylistId
   /** Null only for a chosen playlist the list no longer has. */
@@ -27,10 +27,7 @@ export type PickerRow = {
   readonly thumb: string | null
   /** "new": created by this picker and not listed yet. "gone": chosen, but missing from the list. */
   readonly listed: "listed" | "new" | "gone"
-  /**
-   * A membership fact in save mode, the choice in choose and many modes. "unknown" is a save-mode row no read
-   * answered for, which is not the same as "off".
-   */
+  /** With an item, the check always means membership. Settings-only pickers show the choice. */
   readonly check: "on" | "off" | "loading" | "unknown"
   readonly busy: boolean
   readonly status: RowStatus
@@ -69,7 +66,7 @@ export type Picked = {
   readonly choice: ChangeResult | { readonly skipped: "private" | "unauthorized" }
 }
 type Skip = Closed | Ignored
-export type TickOutcome = { readonly kind: "added" | "already-in" | "failed" } | Picked | Changed | Refused | Unavailable | Skip
+export type TickOutcome = { readonly kind: "added" | "already-in" | "present" | "failed" } | Picked | Changed | Refused | Unavailable | Skip
 export type UntickOutcome = { readonly kind: "removed"; readonly undo: Undo } | { readonly kind: "failed" } | Changed | Refused | Unavailable | Skip
 export type PinOutcome = { readonly kind: "pinned" } | Refused | Unavailable | Skip
 export type RefreshOutcome = { readonly kind: "refreshed" | "failed" } | Unavailable | Closed
@@ -137,6 +134,10 @@ export class PickerModel {
   #membersSeq = 0
   /** The latest membership read started. Answers to an earlier one are dropped. */
   #reading = 0
+  #readDone: Promise<boolean> | null = null
+  #lookup: Promise<boolean> | null = null
+  #settingsSeq = 0
+  #keys = $state.raw<ReadonlyMap<PlaylistId, Key>>(new Map())
   #sortSeq = 0
   #fetched = false
   #picking = false
@@ -204,16 +205,27 @@ export class PickerModel {
     this.#options = options
     this.#tab = source.tab
     this.#sortAZ = source.sortAZ
+    this.#keys = source.keys
     this.#quickSave = source.quickSave
     this.#chosen = new Set(source.chosen)
     this.form.privacy = source.privacy ?? "PRIVATE"
     void this.#open(source)
+    if (this.site !== "music" || !source.item) void this.#readChoices()
     if (source.item && options.marks !== false) {
       if (this.site === "music") void this.refresh()
       else void this.#readMembership(source.item)
     }
   }
 
+  playlistTitle(id: PlaylistId) {
+    return this.#ordered.find(row => row.id === id)?.title ?? null
+  }
+  get needsYouTube() {
+    return this.#gap === "noYouTubeTab"
+  }
+  get shortcutName() {
+    return this.#options.source.shortcutName
+  }
   get closed(): boolean {
     return this.#closed
   }
@@ -228,15 +240,15 @@ export class PickerModel {
     return this.#options.source.private ? "private" : "available"
   }
 
-  async tick(id: PlaylistId): Promise<TickOutcome> {
+  async tick(id: PlaylistId, action?: ChoiceAction): Promise<TickOutcome> {
     const skip = this.#skip(id)
     if (skip) return skip
     const options = this.#options
     switch (options.mode) {
       case "save":
-        return this.#save(options.source.item, id)
+        return this.#tickItem(options.source.item, id)
       case "choose":
-        return this.#pick(options.source.item, id)
+        return this.#pick(options.source.item, id, action)
       case "many":
         return this.#toggle(id, true)
     }
@@ -246,17 +258,18 @@ export class PickerModel {
     const skip = this.#skip(id)
     if (skip) return skip
     const options = this.#options
+    if (options.mode === "choose" && options.source.item) return UNCHANGED
     if (options.mode !== "save") return this.#toggle(id, false)
     if (this.#find(id)?.check !== "on") return UNCHANGED
     this.#mark(id, { busy: true, status: IDLE, check: false })
     const answer = await options.source.item.remove(id, this.#entries.get(id) ?? null)
-    if (this.#closed) return CLOSED
+    if (this.#closed || !options.source.authorized()) return CLOSED
     if (answer.kind === "failed") {
       this.#mark(id, { busy: false, status: { kind: "remove-failed" }, check: true })
       return FAILED
     }
     this.#entries.delete(id)
-    this.#mark(id, { busy: false, status: { kind: "removed" } })
+    this.#mark(id, { busy: false, status: { kind: "removed" }, check: false })
     return { kind: "removed", undo: answer.undo }
   }
 
@@ -265,20 +278,25 @@ export class PickerModel {
     if (skip) return skip
     if (this.pins !== "available") return this.pins === "private" ? PRIVATE : { kind: "unavailable", reason: "mode" }
     if (this.#quickSave === id) return UNCHANGED
-    if (this.#pinning) return BUSY
+    if (this.#pinning || this.#picking) return BUSY
+    this.#settingsSeq++
     this.#pinning = true
     this.#mark(id, { busy: true })
     const answer = await this.#options.source.pin(id)
     this.#pinning = false
-    if (this.#closed) return CLOSED
-    if ("refused" in answer) return this.#refuse(id, answer.refused)
+    if (this.#closed || !this.#options.source.authorized()) return CLOSED
+    if ("refused" in answer) {
+      if (!this.#unchosen.has(id)) return this.#refuse(id, answer.refused)
+      this.#mark(id, { busy: false })
+      return { kind: "refused", reason: answer.refused }
+    }
     this.#quickSave = id
     this.#mark(id, { busy: false })
     return { kind: "pinned" }
   }
 
   refresh(): Promise<RefreshOutcome> {
-    if (this.#closed) return Promise.resolve(CLOSED)
+    if (this.#closed || !this.#options.source.authorized()) return Promise.resolve(CLOSED)
     if (!this.#tab) return Promise.resolve(NO_TAB)
     let refreshing = this.#refreshing
     if (!refreshing) {
@@ -290,8 +308,8 @@ export class PickerModel {
   }
 
   async create(title: string, privacy: Privacy): Promise<CreateOutcome> {
-    if (this.#closed) return CLOSED
-    if (this.#creating.kind === "pending" || this.#picking) return BUSY
+    if (this.#closed || !this.#options.source.authorized()) return CLOSED
+    if (this.#creating.kind === "pending" || this.#picking || this.#pinning) return BUSY
     this.form.title = title
     this.form.privacy = privacy
     const problem = titleProblem(title)
@@ -302,10 +320,11 @@ export class PickerModel {
     const playlist = { title: title.trim(), privacy }
     this.#creating = { kind: "pending" }
     this.#picking = options.mode === "choose"
+    if (this.#picking) this.#settingsSeq++
     try {
       const answer = await (item ? item.create(playlist) : options.source.create(playlist))
       const firstPick = options.mode === "choose" && item !== null
-      if (this.#closed && !firstPick) return CLOSED
+      if ((this.#closed && !firstPick) || !options.source.authorized()) return CLOSED
       if (answer.kind === "failed") {
         this.#creating = answer
         return answer
@@ -319,7 +338,7 @@ export class PickerModel {
           this.#mark(answer.id, { status: ADDED, check: true })
           return { kind: "created", id: answer.id, choice: null }
         case "choose":
-          this.#mark(answer.id, { busy: true, ...(item && { check: true }) })
+          this.#mark(answer.id, { busy: true, ...(item && { check: true, status: ADDED }) })
           return await this.#choose(answer.id, item ? "created" : null, answer.undo)
         case "many": {
           this.#mark(answer.id, { busy: true })
@@ -360,14 +379,23 @@ export class PickerModel {
     if (!saved?.undo || status?.kind !== "unchosen" || status.undo !== "offered") return UNCHANGED
     this.#mark(id, { busy: true })
     const answer = await saved.undo()
-    if (this.#closed) return CLOSED
+    if (this.#closed || !this.#options.source.authorized()) return CLOSED
     if (answer.kind === "failed") {
-      this.#mark(id, { busy: false, status: { ...status, undo: "failed" } })
+      const item = this.#options.source.item
+      if (item) await this.#recheck(item, id)
+      if (this.#closed || !this.#options.source.authorized()) return CLOSED
+      if (this.#find(id)?.check === "on") {
+        this.#unchosen.set(id, { save: saved.save, undo: null })
+        this.#mark(id, { busy: false, status: { ...status, undo: "failed" } })
+      } else {
+        this.#unchosen.delete(id)
+        this.#mark(id, { busy: false, status: { kind: "remove-failed" } })
+      }
       return FAILED
     }
     this.#unchosen.delete(id)
     this.#entries.delete(id)
-    this.#mark(id, { busy: false, status: { kind: "removed" } })
+    this.#mark(id, { busy: false, status: { kind: "removed" }, check: false })
     return { kind: "undone" }
   }
 
@@ -385,21 +413,34 @@ export class PickerModel {
     if (this.#closed) return
     if (listing) this.#takeListing(seq, listing)
     if (this.#fetched || !this.#tab) return
-    if (listing === null || source.now() - listing.at > FRESH_MS) void this.refresh()
+    if (listing === null || source.now() - listing.at > FRESH_MS) {
+      this.#fetched = true
+      this.#refreshing = this.#readFresh(true)
+    }
   }
 
   /** Resolves once the item's rows are in, or once it is certain none will come. Check marks may still follow. */
-  async #readMembership(item: ItemPort): Promise<boolean> {
+  #readMembership(item: ItemPort) {
+    this.#lookup = null
+    return (this.#readDone = this.#startRead(item))
+  }
+
+  async #startRead(item: ItemPort): Promise<boolean> {
     const seq = ++this.#seq
     this.#reading = seq
     this.#membership = "checking"
+    const states = new Map(this.#rowStates)
+    for (const [id, state] of states) {
+      if (!state.busy && state.check?.on === false) states.set(id, { busy: false, status: IDLE })
+    }
+    this.#rowStates = states
     const answer = await item.membership()
-    if (this.#closed || seq !== this.#reading) return false
+    if (this.#closed || seq !== this.#reading || !this.#options.source.authorized()) return false
     if (answer.kind === "unreadable") return this.#lookUp(item, seq, null)
     this.#takeMembers(seq, answer.rows)
     const need = answer.rows.filter(row => row.contains === null).map(row => row.id)
     if (need.length === 0) this.#membership = "read"
-    else void this.#lookUp(item, seq, need)
+    else this.#lookup = this.#lookUp(item, seq, need)
     return true
   }
 
@@ -407,7 +448,7 @@ export class PickerModel {
   async #lookUp(item: ItemPort, seq: number, need: readonly PlaylistId[] | null): Promise<boolean> {
     if (need) this.#membership = "looking"
     const answer: ChecksAnswer = item.checks ? await item.checks(need) : { kind: "unreadable" }
-    if (this.#closed || seq !== this.#reading) return false
+    if (this.#closed || seq !== this.#reading || !this.#options.source.authorized()) return false
     this.#gap = answer.kind === "noYouTubeTab" ? "noYouTubeTab" : "failed"
     if (answer.kind === "read") {
       const found = new Map(answer.rows.map(row => [row.id, row.contains]))
@@ -428,10 +469,37 @@ export class PickerModel {
     this.#replaceOwnAnswers(seq, rows)
   }
 
-  async #readFresh(): Promise<RefreshOutcome> {
+  async #readChoices() {
+    const { source } = this.#options
+    if (!source.readChoices || this.#picking || this.#pinning) return
+    const seq = ++this.#settingsSeq
+    const facts = await source.readChoices(this.#unchosen.size > 0)
+    if (this.#closed || seq !== this.#settingsSeq || !source.authorized()) return
+    this.#keys = facts?.keys ?? new Map()
+    this.#quickSave = facts?.quickSave ?? null
+    this.#chosen = new Set(facts?.chosen ? [facts.chosen] : [])
+    for (const id of this.#unchosen.keys()) {
+      const row = this.#find(id)
+      if (!row || row.busy || row.status.kind !== "unchosen") continue
+      const status = row.status
+      const recovery: ChoiceRecovery = !facts
+        ? { kind: "unreadable" }
+        : facts.chosen === undefined
+          ? { kind: "deleted" }
+          : facts.chosen === id || (facts.chosen === facts.expected && status.save === "present" && status.recovery?.kind === "finish")
+            ? { kind: "finish" }
+            : { kind: facts.chosen === facts.expected ? "retry" : "conflict", current: facts.chosen }
+      this.#mark(id, { status: { ...status, recovery } })
+    }
+  }
+
+  async #readFresh(initial = false): Promise<RefreshOutcome> {
     const { source, marks } = this.#options
+    const choices = initial ? null : this.#readChoices()
+    const membership = !initial && source.item && marks !== false ? this.#readMembership(source.item) : null
     if (this.site === "music" && source.item && marks !== false) {
-      const read = await this.#readMembership(source.item)
+      const read = await membership
+      await choices
       if (this.#closed) return CLOSED
       if (read) {
         this.#refreshing = null
@@ -440,6 +508,7 @@ export class PickerModel {
     }
     const seq = ++this.#seq
     const answer = await source.freshList()
+    await Promise.all([membership, choices])
     if (this.#closed) return CLOSED
     this.#refreshing = null
     switch (answer.kind) {
@@ -461,55 +530,109 @@ export class PickerModel {
     if (seq > this.#membersSeq) this.#base = "listing"
   }
 
-  async #save(item: ItemPort, id: PlaylistId): Promise<TickOutcome> {
+  async #recheck(item: ItemPort, id: PlaylistId) {
+    this.#mark(id, { check: null })
+    await this.#readMembership(item)
+    await this.#lookup
+  }
+
+  async #tickItem(item: ItemPort, id: PlaylistId): Promise<TickOutcome> {
+    const choose = this.mode === "choose"
+    const row = this.#find(id)
     this.#mark(id, { busy: true, status: IDLE })
+    if (row?.check === "loading") {
+      await this.#readDone
+      await this.#lookup
+    } else if (row?.check === "unknown" || row?.status.kind === "save-failed" || this.#membership === "none") {
+      await this.#recheck(item, id)
+    }
+    if (this.#closed || !this.#options.source.authorized()) return CLOSED
+    const check = this.#find(id)?.check
+    if (check === "on") {
+      if (choose) {
+        this.#mark(id, { status: { kind: "already-in" } })
+        return this.#choose(id, "already-in", null)
+      }
+      this.#mark(id, { busy: false, status: { kind: "already-in" } })
+      return { kind: "already-in" }
+    }
+    if (check !== "off") {
+      this.#mark(id, { busy: false, status: { kind: "unchecked" } })
+      return FAILED
+    }
     const answer = await item.add(id)
-    if (this.#closed) return CLOSED
-    if (answer.kind === "failed") {
+    if (this.#closed && !choose) return CLOSED
+    if (!this.#options.source.authorized() && !choose) return CLOSED
+    if (answer.kind === "unconfirmed" || answer.kind === "failed") {
+      if (answer.kind === "unconfirmed" && !this.#closed && this.#options.source.authorized()) {
+        await this.#recheck(item, id)
+        if (this.#closed || !this.#options.source.authorized()) return CLOSED
+        const now = this.#find(id)?.check
+        if (now === "on") {
+          if (choose) {
+            this.#unchosen.set(id, { save: "present", undo: null })
+            this.#mark(id, { busy: false, status: { kind: "unchosen", save: "present", undo: "none", reason: "invalid", recovery: { kind: "finish" } } })
+            return FAILED
+          }
+          this.#mark(id, { busy: false, status: { kind: "present" } })
+          return { kind: "present" }
+        }
+        if (now !== "off") {
+          this.#mark(id, { busy: false, status: { kind: "unchecked" } })
+          return FAILED
+        }
+      }
       this.#mark(id, { busy: false, status: { kind: "save-failed" } })
       return FAILED
     }
-    if (answer.kind === "added") this.#entries.set(id, answer.entry)
-    this.#mark(id, { busy: false, status: { kind: answer.kind }, check: true })
-    return { kind: answer.kind }
+    if (answer.kind === "added" && answer.entry) this.#entries.set(id, answer.entry)
+    this.#mark(id, { busy: choose, status: { kind: answer.kind }, check: true })
+    return choose ? this.#choose(id, answer.kind, answer.kind === "added" ? answer.undo : null) : { kind: answer.kind }
   }
 
-  async #pick(item: ItemPort | null, id: PlaylistId): Promise<TickOutcome> {
-    if (this.#picking) return BUSY
+  async #pick(item: ItemPort | null, id: PlaylistId, action?: ChoiceAction): Promise<TickOutcome> {
+    if (this.#picking || this.#pinning) return BUSY
     if (item === null && this.#options.source.private) return PRIVATE
     if (item === null && this.#chosen.has(id)) return UNCHANGED
     const saved = this.#unchosen.get(id)
     this.#picking = true
-    this.#mark(id, { busy: true, status: IDLE })
+    this.#settingsSeq++
     try {
-      if (item === null) return await this.#choose(id, null, null)
-      if (saved) return await this.#choose(id, saved.save, saved.undo)
-      const answer = await item.add(id)
-      if (answer.kind === "failed") {
-        this.#mark(id, { busy: false, status: { kind: "save-failed" } })
-        return FAILED
-      }
-      if (answer.kind === "added") this.#entries.set(id, answer.entry)
-      this.#mark(id, { busy: true, check: true })
-      return await this.#choose(id, answer.kind, answer.kind === "added" ? answer.undo : null)
+      if (item && !saved) return await this.#tickItem(item, id)
+      const status = this.#find(id)?.status
+      const recovery = status?.kind === "unchosen" ? status.recovery : undefined
+      if (recovery?.kind === "deleted") return UNCHANGED
+      if (action?.kind === "replace" && (recovery?.kind !== "conflict" || recovery.current !== action.current)) return UNCHANGED
+      if (!action && (recovery?.kind === "unreadable" || recovery?.kind === "conflict")) action = { kind: "verify" }
+      this.#mark(id, { busy: true })
+      return await this.#choose(id, saved?.save ?? null, saved?.undo ?? null, action)
     } finally {
       this.#picking = false
     }
   }
 
-  async #choose(id: PlaylistId, save: Picked["save"], undo: Undo | null): Promise<Picked | Refused | Closed> {
+  async #choose(id: PlaylistId, save: Picked["save"], undo: Undo | null, action?: ChoiceAction): Promise<Picked | Refused | Closed> {
     const { source } = this.#options
-    const choice = source.private ? SKIPPED : save !== null && !source.authorized() ? UNAUTHORIZED : await source.choose(id, true)
+    const choice = source.private ? SKIPPED : !source.authorized() ? UNAUTHORIZED : action ? await source.choose(id, true, action) : await source.choose(id, true)
     if (this.#closed && save === null) return CLOSED
+    if (!source.authorized()) {
+      this.close()
+      return { kind: "picked", id, save, undo: null, choice: UNAUTHORIZED }
+    }
     if ("refused" in choice) {
       if (save === null) return this.#refuse(id, choice.refused)
       this.#unchosen.set(id, { save, undo })
-      this.#mark(id, { busy: false, status: { kind: "unchosen", save, reason: choice.refused, undo: undo ? "offered" : "none" } })
+      const recovery = choice.recovery
+      if (choice.facts !== undefined) {
+        this.#quickSave = choice.facts?.quickSave ?? null
+        this.#keys = choice.facts?.keys ?? new Map()
+      }
+      this.#mark(id, { busy: false, status: { kind: "unchosen", save, reason: choice.refused, undo: undo ? "offered" : "none", ...(recovery && { recovery }) } })
       return { kind: "picked", id, save, undo, choice }
     }
     this.#unchosen.delete(id)
     if ("ok" in choice) this.#chosen = new Set([id])
-    this.#mark(id, { busy: false, status: save === null ? IDLE : save === "already-in" ? { kind: "already-in" } : ADDED })
+    this.#mark(id, { busy: false, status: save === null ? IDLE : save === "already-in" || save === "present" ? { kind: save } : ADDED })
     return { kind: "picked", id, save, undo, choice }
   }
 
@@ -538,7 +661,7 @@ export class PickerModel {
   }
 
   #skip(id: PlaylistId): Skip | null {
-    if (this.#closed) return CLOSED
+    if (this.#closed || !this.#options.source.authorized()) return CLOSED
     const row = this.#find(id)
     if (!row) return ABSENT
     return row.busy ? BUSY : null
@@ -548,14 +671,14 @@ export class PickerModel {
     return this.#ordered.find(row => row.id === id)
   }
 
-  #mark(id: PlaylistId, change: { readonly busy?: boolean; readonly status?: RowStatus; readonly check?: boolean }) {
+  #mark(id: PlaylistId, change: { readonly busy?: boolean; readonly status?: RowStatus; readonly check?: boolean | null }) {
     const states = new Map(this.#rowStates)
     const before = states.get(id)
-    const on = change.check ?? before?.check?.on
+    const check = change.check === undefined ? before?.check : change.check === null ? undefined : { on: change.check, seq: ++this.#seq }
     states.set(id, {
       busy: change.busy ?? before?.busy ?? false,
       status: change.status ?? before?.status ?? IDLE,
-      ...(on !== undefined && { check: { on, seq: ++this.#seq } })
+      ...(check && { check })
     })
     this.#rowStates = states
   }
@@ -566,7 +689,19 @@ export class PickerModel {
     let replaced = false
     for (const row of rows) {
       const state = states.get(row.id)
-      if (row.contains === null || !state?.check || state.busy || state.check.seq > seq) continue
+      if (!state || state.busy || (state.check && state.check.seq > seq)) continue
+      if ((row.contains === true && state.status.kind === "save-failed") || (row.contains !== null && (state.status.kind === "unchecked" || state.status.kind === "present"))) {
+        states.delete(row.id)
+        replaced = true
+        continue
+      }
+      if (row.contains === false && this.#unchosen.delete(row.id)) {
+        this.#entries.delete(row.id)
+        states.delete(row.id)
+        replaced = true
+        continue
+      }
+      if (row.contains === null || !state.check) continue
       const { kind } = state.status
       if (kind === "added" || kind === "already-in" || kind === "removed") states.delete(row.id)
       else states.set(row.id, { busy: false, status: state.status })
@@ -593,6 +728,15 @@ export class PickerModel {
         })
       : listing.map(row => ({ ...row, listed: "listed" as const }))
     const present = new Set(base.map(entry => entry.id))
+    if (members) {
+      for (const [id, state] of this.#rowStates) {
+        const row = listed.get(id)
+        if (row && !present.has(id) && (state.busy || state.status.kind === "unchecked" || state.status.kind === "unchosen")) {
+          base.push({ ...row, listed: "listed" })
+          present.add(id)
+        }
+      }
+    }
     const entries: Entry[] = [...this.#created.filter(row => !present.has(row.id)).map(row => ({ ...row, listed: "new" as const })), ...base]
     if (this.mode !== "save" && this.#listing) {
       const shown = new Set(entries.map(entry => entry.id))
@@ -623,14 +767,14 @@ export class PickerModel {
       check: this.#check(entry.id, state, facts),
       busy: state?.busy ?? false,
       status: state?.status ?? IDLE,
-      key: this.#options.source.keys.get(entry.id) ?? null,
+      key: this.#keys.get(entry.id) ?? null,
       pinned: this.mode !== "many" && this.#quickSave === entry.id,
       mark
     }
   }
 
   #check(id: PlaylistId, state: RowState | undefined, facts: ReadonlyMap<PlaylistId, MembershipRow["contains"]> | null): PickerRow["check"] {
-    if (this.mode !== "save") return this.#chosen.has(id) ? "on" : "off"
+    if (!this.#options.source.item) return this.#chosen.has(id) ? "on" : "off"
     if (state?.check) return state.check.on ? "on" : "off"
     switch (this.#membership) {
       case "none":
@@ -641,8 +785,7 @@ export class PickerModel {
         return "unknown"
     }
     const fact = facts?.get(id)
-    // A read lists every playlist that can hold the item, so a row it left out does not hold it.
-    if (fact === undefined) return "off"
+    if (fact === undefined) return "unknown"
     if (fact !== null) return fact ? "on" : "off"
     return this.#membership === "looking" ? "loading" : "unknown"
   }

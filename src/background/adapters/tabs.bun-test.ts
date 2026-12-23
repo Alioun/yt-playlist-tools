@@ -210,3 +210,27 @@ test("a hello the registry admits is reported as seen with its native tab and ac
     await h.dispose()
   }
 })
+
+test("a recovery hello delivers settings without a page-load or Gather event", async () => {
+  const made = await tab(),
+    clock = manualClock(),
+    adapter = createBrowserTabs(fakeBrowser, { build, deadline: clock.after })
+  const h = tabsFixture()
+  h.seedTab(nativeTab(made.id, { windowId: made.windowId }), signedIn())
+  let loads = 0
+  const stop = adapter.bindHello(h.engine, fixtureView, () => {
+    loads++
+  })
+  try {
+    const sender = { id: fakeBrowser.runtime.id, frameId: 0, url: made.raw.url, tab: made.raw }
+    const replies: unknown[] = []
+    const payload = { ...signedIn(), hidden: false, fresh: false, recovery: true }
+    await Promise.all(await fakeBrowser.runtime.onMessage.trigger({ v: CONTRACT_VERSION, build, id: "recover", kind: "tab.hello", payload }, sender, value => replies.push(value)))
+    await settle()
+    expect(replies).toMatchObject([{ result: { fixture: "account-scoped" } }])
+    expect(loads).toBe(0)
+  } finally {
+    stop()
+    adapter.dispose()
+  }
+})

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { perchlingManifest } from "../../build/manifest"
 import { buildOf, checkManifests, expectedManifest } from "../../scripts/check-manifest"
 
-const version = "1.99.1"
+const version = "2.0.0"
 const wxtAdds = (browser: "chrome" | "firefox") => ({
   manifest_version: 3,
   version,
@@ -52,6 +52,13 @@ describe("check:manifest", () => {
     ]
   ])("rejects %s", (_name, mutate) => {
     expect(check(".output/firefox-mv3", mutate(built("firefox")))).not.toEqual([])
+  })
+
+  test("the listed Firefox build keeps its original ID and Mozilla updates", () => {
+    const manifest = built("firefox") as Record<string, unknown>
+    expect(manifest.browser_specific_settings).toMatchObject({ gecko: { id: "{cc70cd21-2cc6-444b-bd89-496909346091}" } })
+    expect(manifest.browser_specific_settings).not.toHaveProperty("gecko.update_url")
+    expect(check(".output/firefox-mv3", { ...manifest, browser_specific_settings: { gecko: { id: "{5544b530-3003-4c1d-8773-dc02cc7fd803}" } } })).toHaveLength(1)
   })
 
   test("only the Firefox beta build may carry the update URL", () => {

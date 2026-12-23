@@ -99,12 +99,14 @@ export function recordReading(tracker: Tracker, reading: Reading): Tracker {
   return { ...next, parts: merge([...tracker.parts, [previous.position, reading.position]]) }
 }
 
-export function evaluateGoals(tracker: Tracker): { tracker: Tracker; due: readonly string[] } {
+/** After a channel lookup, reconsider only its reservations. Other goals wait for playback. */
+export function evaluateGoals(tracker: Tracker, reserved?: readonly string[]): { tracker: Tracker; due: readonly string[] } {
+  if (reserved) tracker = { ...tracker, runs: tracker.runs.filter(run => run.kind !== "in-flight" || !reserved.includes(run.playlist)) }
   const duration = tracker.facts.duration
   if (!canCount(tracker) || duration === null || tracker.last?.kind === "ad") return { tracker, due: [] }
   const counted = countedSeconds(tracker)
   const due = eligible(tracker)
-    .filter(playlist => !tracker.settings.skipped.includes(playlist.pl) &&
+    .filter(playlist => (!reserved || reserved.includes(playlist.pl)) && !tracker.settings.skipped.includes(playlist.pl) &&
       !tracker.runs.some(run => run.playlist === playlist.pl) &&
       counted >= goal(duration, playlist.pct ?? tracker.settings.defaultPct))
     .map(playlist => playlist.pl)

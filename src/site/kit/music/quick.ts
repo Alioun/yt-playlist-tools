@@ -6,14 +6,14 @@ import type { I18n } from "../../../shared/i18n"
 import type { AccountKey, Key, PlaylistId, ShortcutId, VideoId } from "../../../shared/model"
 import { signInUrl } from "../../../shared/youtube/sign-in"
 import type { TabActions, Unanswered } from "../../core/actions"
-import type { MusicItems, MusicResolution } from "../../core/items-music"
+import type { MusicItems, MusicItemTarget, MusicResolution } from "../../core/items-music"
 import type { Scope } from "../../core/scope"
 import { explicitAdd } from "../../explicit"
 import { musicPickerAnchor, type Popovers } from "../../popovers/types"
 import type { Feedback } from "../feedback"
 import type { ToastContent } from "../toaster/types"
 import type { TabAddReport } from "../../../shared/contracts/tab-actions"
-import { brokenKeyText, quickActions, statusOf, type QuickAction } from "../../music/actions"
+import { brokenKeyText, likeStatusOf, queueBlocked, quickActions, statusOf, type QuickAction } from "../../music/actions"
 
 export type { QuickAction } from "../../music/actions"
 
@@ -24,6 +24,7 @@ export type QuickTarget = {
   /** Null only for the playing song when its queue item can't be read; saving it still works. */
   readonly item: ItemInfo | null
   readonly element: Element | null
+  readonly episode?: MusicItemTarget
   /** A queued song that isn't playing: Play next and Add to queue move it instead of adding a copy (YM-QA-4). */
   readonly move: boolean
 }
@@ -32,6 +33,8 @@ export type QuickInput = {
   readonly opener: FeatureId
   readonly feedback: boolean
   readonly by: "click" | "key"
+  /** Recheck a button after the asynchronous player and item reads. */
+  readonly current?: () => boolean
   /** The Save button the picker opens below, when one shows (YM-PICK-2). */
   readonly button?: Element | null
   /** A key from any tab can't open a picker in a tab the user isn't looking at (YM-ANY-2). */
@@ -59,10 +62,10 @@ export type MusicQuickDeps = {
     /** The gateway's breakage signals, which say when YouTube Music showed its own toast for our queue edit (YM-FAIL-12). */
     onSignal?(listener: (signal: BreakageSignal) => void): () => void
   }
-  readonly items: Pick<MusicItems, "resolve">
+  readonly items: Pick<MusicItems, "resolve" | "refresh">
   readonly actions: TabActions
   /** Hears a key pointed at an item it can't recognise (HEALTH-01). */
-  readonly health?: Pick<SiteHealth, "itemUnrecognised">
+  readonly health?: Pick<SiteHealth, "itemUnrecognised"> & Partial<Pick<SiteHealth, "recheck" | "anchorPresent">>
   readonly i18n: I18n
   readonly view: () => TabView | null
   readonly feedback: () => Feedback | null
@@ -77,11 +80,6 @@ const queueItems = "ytmusic-player-queue ytmusic-player-queue-item, ytmusic-play
 const playingReads = 25
 const likeStatus = { liked: "LIKE", "not-liked": "INDIFFERENT", disliked: "DISLIKE" } as const
 
-function likeStatusOf(endpoint: LikeEndpoint): string | undefined {
-  const body = endpoint.likeEndpoint
-  const status = body !== null && typeof body === "object" && !Array.isArray(body) ? body.status : undefined
-  return typeof status === "string" ? status : undefined
-}
 function withStatus(endpoint: LikeEndpoint, status: string): LikeEndpoint {
   const body = endpoint.likeEndpoint
   return { ...endpoint, likeEndpoint: { ...(body !== null && typeof body === "object" && !Array.isArray(body) ? body : {}), status } } as LikeEndpoint
@@ -111,6 +109,10 @@ export function createMusicQuick(deps: MusicQuickDeps) {
   function musicHint(value: MusicHint): QuickAnswer {
     const text = musicHintText(value, i18n)
     return value.kind === "unrecognised-item" ? failure(text) : hint(text)
+  }
+  function unsupported(resolved: Extract<MusicResolution, { kind: "unsupported-item" }>) {
+    const kind = resolved.item.kind === "episode" && (resolved.action === "next" || resolved.action === "end") ? "other" : resolved.item.kind
+    return musicHint({ kind: "unsupported-item", reason: resolved.reason, action: resolved.action, item: { kind } })
   }
   /**
    * A confirmation: hidden with Show feedback off, never its effect (YM-FB-6). After a queue edit YouTube Music
@@ -183,30 +185,34 @@ export function createMusicQuick(deps: MusicQuickDeps) {
   async function target(action: QuickAction | "playlist-shortcut"): Promise<Targeted | QuickAnswer> {
     const resolved: MusicResolution = await items.resolve(action === "playlist-shortcut" ? action : quickActions[action].item)
     switch (resolved.kind) {
-      case "pointed-item": return { kind: "target", target: { title: resolved.item.title, videoId: resolved.item.videoId ?? null, item: resolved.item,
-        element: resolved.target.element, move: resolved.queueDisposition === "move-existing" } }
+      case "pointed-item":
+        deps.health?.anchorPresent?.("music-items")
+        return { kind: "target", target: { title: resolved.item.title, videoId: resolved.item.videoId ?? null, item: resolved.item,
+        element: resolved.target.element, move: resolved.queueDisposition === "move-existing",
+        episode: resolved.item.kind === "episode" && (resolved.target.family === "responsive-row" || resolved.target.family === "header") ? resolved.target : undefined } }
       case "current-song": {
         const found = await playingItem(resolved.song)
         return { kind: "target", target: { title: resolved.song.title, videoId: resolved.song.videoId, item: found?.item ?? null,
           element: found?.element ?? null, move: false } }
       }
-      case "unsupported-item": return musicHint({ kind: "unsupported-item", reason: resolved.reason, action: resolved.action, item: { kind: resolved.item.kind } })
+      case "unsupported-item": return unsupported(resolved)
       case "unrecognised-item":
+      case "stale-target":
         deps.health?.itemUnrecognised(action === "playlist-shortcut" ? "shortcuts" : "music-keys")
         return musicHint({ kind: "unrecognised-item" })
-      case "stale-target": return musicHint({ kind: "unrecognised-item" })
+      case "detail-failed": return musicHint({ kind: "unrecognised-item" })
       case "no-queue-target":
       case "nothing-playing": return musicHint({ kind: resolved.kind })
       case "ad-playing": return musicHint({ kind: "ad-playing" })
       case "inactive": return { kind: "idle", text: null }
-      case "unavailable":
-      case "detail-failed": return failure(i18n.message("musicFail_keyUnavailable", { action: name(action === "playlist-shortcut" ? "save" : action) }))
+      case "unavailable": return failure(i18n.message("musicFail_keyUnavailable", { action: name(action === "playlist-shortcut" ? "save" : action) }))
     }
   }
 
   async function queue(action: "next" | "queue", to: "next" | "end", subject: QuickTarget, input: QuickInput): Promise<QuickAnswer> {
     const title = cut(subject.title)
     const id = subject.item?.queueItemId
+    if (subject.move && id === undefined) return failure(i18n.message("musicFail_move", { title }))
     if (subject.move && id !== undefined) {
       const { result: moved, noisy } = await edit<JobOf<"queueMove">>({ job: { kind: "queueMove", id, to } })
       if (!moved.ok) return failed(action, moved, i18n.message("musicFail_move", { title }))
@@ -215,9 +221,17 @@ export function createMusicQuick(deps: MusicQuickDeps) {
       return confirm(input, i18n.message(to === "next" ? "musicToast_movedNext" : "musicToast_movedEnd", { title }),
         queueUndo(() => page.run<JobOf<"queueMove">>({ job: { kind: "queueMove", id, to: from } })), noisy)
     }
-    const endpoint = subject.item?.endpoints[to]
+    let endpoint = subject.item?.endpoints[to]
     if (!endpoint) return failure(i18n.message("musicFail_queue", { title }))
     const before = await page.run<JobOf<"nowPlaying">>({ job: { kind: "nowPlaying" } })
+    if (subject.episode) {
+      const fresh = await items.refresh(subject.episode, to)
+      if (fresh.kind === "unsupported-item") return unsupported(fresh)
+      if (fresh.kind !== "pointed-item" || fresh.item.videoId !== subject.videoId) return musicHint({ kind: "unrecognised-item" })
+      endpoint = fresh.item.endpoints[to]
+      if (!endpoint) return musicHint({ kind: "unrecognised-item" })
+    }
+    if (input.current && !input.current()) return failure(i18n.message("musicFail_keyUnavailable", { action: name(action) }))
     const { result: inserted, noisy } = await edit<JobOf<"queueInsert">>({ job: { kind: "queueInsert", endpoint, position: to } })
     if (!inserted.ok) return failed(action, inserted, i18n.message("musicFail_queue", { title }))
     // With nothing loaded, YouTube Music starts playing the item instead, and there's nothing to undo (YM-Q-6).
@@ -296,9 +310,9 @@ export function createMusicQuick(deps: MusicQuickDeps) {
     return { kind: "idle", text: null }
   }
 
-  function outcomeOf(answer: TabAddReport | Unanswered, playlist: PlaylistId | null): QuickAnswer["kind"] {
+  function outcomeOf(answer: TabAddReport | Unanswered): QuickAnswer["kind"] {
     if (answer.kind === "choose") return "idle"
-    const outcome = answer.kind === "report" && playlist ? answer.outcomes[playlist] : undefined
+    const outcome = answer.kind === "report" ? Object.values(answer.outcomes)[0] : undefined
     return outcome?.kind === "added" ? "done" : outcome?.kind === "already-in" ? "already" : "failed"
   }
   async function save(subject: QuickTarget, input: QuickInput): Promise<QuickAnswer> {
@@ -313,11 +327,11 @@ export function createMusicQuick(deps: MusicQuickDeps) {
     const answer = await explicitAdd({ session: feedback, actions, i18n, location: deps.location }, {
       feedback: input.feedback, keyWithoutButton: input.by === "key" && !input.button, pending: playlist ? [playlist] : [],
       titles: subject.title ? { video: subject.title } : {},
-      handlers: { choose: () => { void openPicker(subject, input, "choose") } }
+      handlers: { choose: () => { void openPicker(subject, input, "choose") }, once: () => { void openPicker(subject, input, "save") } }
     }, () => actions.add({ site: "music", video, via: "quick-save", opener: input.opener }))
     // Every save logs its outcome in the tab, whatever Show feedback says (YM-FB-12).
     log(`save ${video} ${answer.kind === "report" && playlist ? answer.outcomes[playlist]?.kind ?? answer.kind : answer.kind}`)
-    return { kind: outcomeOf(answer, playlist), text: saveText(answer, subject.title) }
+    return { kind: outcomeOf(answer), text: saveText(answer, subject.title) }
   }
   function saveText(answer: TabAddReport | Unanswered, title: string): string | null {
     switch (answer.kind) {
@@ -334,14 +348,14 @@ export function createMusicQuick(deps: MusicQuickDeps) {
     const video = subject.videoId
     if (!feedback || !view || video === null) return { kind: "idle", text: null }
     const setup = view.setup?.kind === "live" ? view.setup.setup : null
-    const playlist = (entry.watchLaterOnEveryAccount ? "WL" : setup?.targets[entry.id] ?? null) as PlaylistId | null
+    const playlist = (setup?.targets[entry.id] ?? (entry.watchLaterOnEveryAccount ? "WL" : null)) as PlaylistId | null
     const answer = await explicitAdd({ session: feedback, actions, i18n, location: deps.location }, {
       feedback: input.feedback, keyWithoutButton: true, pending: playlist ? [playlist] : [],
       titles: { ...(subject.title ? { video: subject.title } : {}), ...(entry.label ? { shortcut: entry.label } : {}), ...(setup?.label?.name ? { account: setup.label.name } : {}) },
-      handlers: { choose: () => { void openPicker(subject, input, "choose", entry.id) } }
+      handlers: { choose: () => { void openPicker(subject, input, "choose", entry.id) }, once: () => { void openPicker(subject, input, "save") } }
     }, () => actions.add({ site: "music", video, via: "shortcut", shortcut: entry.id }))
     log(`save ${video} ${answer.kind === "report" && playlist ? answer.outcomes[playlist]?.kind ?? answer.kind : answer.kind}`)
-    return { kind: outcomeOf(answer, playlist), text: saveText(answer, subject.title) }
+    return { kind: outcomeOf(answer), text: saveText(answer, subject.title) }
   }
 
   /** Runs one action on a known target, after the signed-in and casting checks it needs (YM-ACC-5, YM-CAST-2). */
@@ -353,7 +367,10 @@ export function createMusicQuick(deps: MusicQuickDeps) {
       if (action === "library") return signIn(i18n.message("musicFail_signedOutLibrary"))
       return signIn(i18n.message("feedback_music_manual_untitled_failed_signed_out_one"))
     }
+    const status = view?.site === "music" && !input.anyTab ? statusOf(view, input.by === "click" ? "music-actions" : "music-keys") : undefined
+    if (queueBlocked(status, action, subject.move)) return failure(i18n.message("musicFail_keyUnavailable", { action: name(action) }))
     if (spec.queueEdit && await casting()) return hint(musicHintText({ kind: "casting" }, i18n))
+    if (spec.queueEdit && input.current && !input.current()) return failure(i18n.message("musicFail_keyUnavailable", { action: name(action) }))
     const acct = view?.signedIn ? view.acct : null
     switch (action) {
       case "next": return queue(action, "next", subject, input)
@@ -377,9 +394,13 @@ export function createMusicQuick(deps: MusicQuickDeps) {
     const view = deps.view()
     if (!input.key || view?.site !== "music") return null
     const status = statusOf(view, feature)
+    deps.health?.recheck?.()
     const text = brokenKeyText(status, action, input.key, i18n, deps.os)
-    if (!text) return null
-    if (status?.state === "not-working") deps.notices.wouldAct(feature)
+    if (!text) {
+      if (status?.retrySave) deps.notices.wouldAct(feature)
+      return null
+    }
+    deps.notices.wouldAct(feature)
     return failure(text)
   }
 
@@ -394,14 +415,26 @@ export function createMusicQuick(deps: MusicQuickDeps) {
 
   return {
     act,
+    unreadable() { musicHint({ kind: "unrecognised-item" }) },
     target,
     playing,
     openPicker,
     casting,
     /** A key's press: the pointed-at item, else the playing song (YM-KEY-10). */
     async press(action: QuickAction, input: QuickInput): Promise<QuickAnswer> {
+      const current = deps.view()
+      const warning = current?.site === "music" ? statusOf(current, "music-keys") : undefined
+      if (warning?.actions.length && !warning.actions.includes(action)) deps.notices.wouldAct("music-keys")
       const broken = withdrawnKey("music-keys", action, input)
-      if (broken) return broken
+      if (broken) {
+        if (warning?.pickerBlocked || warning?.jobs.some(job => job === "itemInfo" || job === "nowPlaying") || warning?.anchors.includes("music-items")) {
+          const resolved = await items.resolve(quickActions[action].item)
+          if (resolved.kind === "pointed-item") deps.health?.anchorPresent?.("music-items")
+          const video = resolved.kind === "current-song" ? resolved.song.videoId : resolved.kind === "pointed-item" ? resolved.item.videoId : undefined
+          if (warning.pickerBlocked && video && !deps.owner.disposed) deps.health?.recheck?.(video)
+        }
+        return broken
+      }
       const found = await target(action)
       if (deps.owner.disposed) return { kind: "idle", text: null }
       if (found.kind !== "target") return found

@@ -23,15 +23,21 @@
   const stateLabels = { working: "diag_working", "partly-working": "diag_partly", "not-working": "diag_notWorking" } as const
   const label = (state: RowState) => i18n.message(state.kind === "held" ? heldMessage[state.held] : state.kind === "no-tab" ? "diag_noTab" : stateLabels[state.health.state])
   const broken = (state: RowState) => state.kind === "health" && state.health.state !== "working"
+  const recoveryLabels = {
+    registration: "diag_recoveryRegistration", files: "diag_recoveryFiles", connection: "diag_recoveryConnection",
+    unknown: "pop_unverified", ready: "diag_recoveryReady"
+  } as const
   const checkedKeys = {
     www: { one: "diag_checked_www_one", other: "diag_checked_www_other" },
     music: { one: "diag_checked_music_one", other: "diag_checked_music_other" }
   } as const
   const checkedLine = (check: UiCheck) =>
     i18n.message(checkedKeys[check.site][i18n.plural(check.jobs.length)], { done: i18n.number(check.jobs.filter(job => job.ok).length), total: i18n.number(check.jobs.length) })
+  const readName = (job: UiCheck["jobs"][number]["job"]) => i18n.message(`diag_read_${job}` as const)
+  const skippedNames = (check: UiCheck, reason: string) => check.skipped?.filter(skip => skip.reason === reason).map(skip => readName(skip.job)).join(", ")
   let evidence = $state<Extract<UiDiagnostics, { kind: "diagnostics" }> | null>(null)
   let checked = $state.raw<readonly UiCheck[] | null>(null)
-  const checks = $derived(checked ?? evidence?.checks ?? [])
+  const checks = $derived(evidence?.checks.length ? evidence.checks : checked ?? [])
   const report = $derived(pageState.ready ? diagnosticsReport({ view: pageState.ready, version: pageState.page.version, beta: pageState.page.beta,
     browser: browserLabel(navigator.userAgent, platform.browser), os: platform.os, access: pageState.access, rows,
     signedIn: pageState.tab ? pageState.signedIn : null, evidence: evidence && { checks, signals: evidence.signals } }) : "")
@@ -87,6 +93,16 @@
         </li>
       {/each}
     </ul>
+    {#if evidence?.recovery?.length}
+      <details class="mt-3 border-t pt-3 text-[13.5px]">
+        <summary>{i18n.message("diag_recovery")}</summary>
+        <ol class="text-muted-foreground mt-2 list-decimal ps-5">
+          {#each evidence.recovery as row, index (index)}
+            <li>{i18n.message(row.site === "www" ? "site_www" : "site_music")} · {i18n.message(recoveryLabels[row.outcome])}</li>
+          {/each}
+        </ol>
+      </details>
+    {/if}
     {#each untabbed as site (site)}
       <p class="text-muted-foreground mt-2 text-[12.5px]">{i18n.message(site === "www" ? "diag_noTabLine_www" : "diag_noTabLine_music")}</p>
     {/each}
@@ -108,7 +124,22 @@
           <p class="text-destructive text-[12.5px]">{i18n.message("diag_checkFailed")}</p>
         {:else}
           {#each checks as check (`${check.site}:${check.at}`)}
-            <p data-check={check.site}>{checkedLine(check)}</p>
+            {#if check.jobs.length}
+              <p data-check={check.site}>{checkedLine(check)}</p>
+            {/if}
+            {#each check.jobs as result}
+              {#if !result.ok || result.otherTab}
+                <p>{i18n.message(result.ok ? "diag_result_otherTab" : "diag_result_failed", { read: readName(result.job) })}</p>
+              {/if}
+            {/each}
+            {#each ["tab", "account", "item", "manual"] as reason}
+              {@const read = skippedNames(check, reason)}
+              {#if read}
+                <p class="text-muted-foreground text-[12.5px]">{reason === "tab"
+                  ? i18n.message("diag_result_tab", { read, site: i18n.message(check.site === "www" ? "site_www" : "site_music") })
+                  : i18n.message(reason === "item" ? "diag_result_item" : reason === "account" ? "diag_result_account" : "diag_result_manual", { read })}</p>
+              {/if}
+            {/each}
           {/each}
         {/if}
       </div>

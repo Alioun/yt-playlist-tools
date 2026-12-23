@@ -14,7 +14,7 @@ type Delivered<J extends Job> = { readonly kind: "result"; readonly result: JobR
 // Tabs' own guarded candidate order handles an account change. No page outcome is invented: a job that may have run reads as unconfirmed.
 export function createTabsExecution(tabs: ExecutionTabs, requester: ExecutionRequester): Ports["execution"] {
   let serial = 0
-  return async (origin, site) => {
+  return async (origin, site, gatherAccount) => {
     if (origin.kind === "ui") {
       const req = await requester(origin)
       if (!req || req.windowId !== origin.windowId || req.incognito !== origin.incognito) return null
@@ -25,10 +25,13 @@ export function createTabsExecution(tabs: ExecutionTabs, requester: ExecutionReq
     }
     if (origin.kind !== "tab") return null
     const [known] = await tabs.known({ kind: "tab", tabId: origin.tabId })
-    if (!known || known.privateTab !== origin.incognito) return null
+    if (known && known.privateTab !== origin.incognito) return null
+    if (!known && !gatherAccount) return null
+    // A replacement may not have announced itself yet. runIn verifies its live account before every job.
+    const acct = known ? known.acct : (gatherAccount ?? null)
     // A tab origin has no popup window; WINDOW_ID_NONE stands for it, and Tabs reads only the realm and the tab itself.
     const req: Requester = { windowId: -1, incognito: origin.incognito, activeTabId: origin.tabId }
-    return execution(`tab:${origin.tabId}`, known.acct, invocation => tabs.runIn(origin.tabId, invocation, need(site, req, known.acct)))
+    return execution(`tab:${origin.tabId}`, acct, invocation => tabs.runIn(origin.tabId, invocation, need(site, req, acct)))
   }
 }
 

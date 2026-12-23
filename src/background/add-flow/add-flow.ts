@@ -2,9 +2,21 @@ import type { FeatureId, JobData, JobInvocation, JobOf, JobResult, Origin, Remov
 import type { AccountKey, Filter, PlaylistId, ShortcutId, VideoId } from "../../shared/model"
 import { decide } from "../../shared/rules/channel-filter"
 import { failureOf, toastPlan, type ExplicitFailure, type ExplicitOutcome, type Failure, type Outcome, type ToastPlan } from "../../shared/rules/outcomes"
-import { live, RECENT_MS, type GatherClosedTab, type GatherClosing, type GatherRecentAdd, type GatherReopen, type SessionPort, type SessionRevision, type Skip } from "../store/session-memory"
+import {
+  live,
+  RECENT_MS,
+  type GatherClosedTab,
+  type GatherClosing,
+  type GatherRecentAdd,
+  type GatherReopen,
+  type GatherReview,
+  type SessionEdit,
+  type SessionPort,
+  type SessionRevision,
+  type Skip
+} from "../store/session-memory"
 import { isTabPing, type TabPing } from "../../shared/contracts/tabs"
-import { createRequests, hold, holds, lacks, type Entry } from "./requests"
+import { createRequests, hold, holds, lacks, type Entry, type Read } from "./requests"
 import { createSessionFacts, type MemoryFailure, type MemoryReport, type PrivateSkipChange, type Scope } from "./session-facts"
 import type { TabAddRequest, TabRemoveRequest, UndoHandle } from "../../shared/contracts/tab-actions"
 import type { PopupAddRequest, PopupRemoveRequest } from "../../shared/contracts/ui-add"
@@ -60,7 +72,8 @@ export type View = {
 }
 // `now` is wall time, because persisted deadlines must compare across workers. `generation` names this engine so no handle outlives it by accident.
 export type Ports = {
-  execution(origin: Origin, site: Site): Promise<Execution | null>
+  execution(origin: Origin, site: Site, gatherAccount?: AccountKey): Promise<Execution | null>
+  musicChecks?(origin: Extract<Origin, { kind: "tab" }>, acct: AccountKey, video: VideoId, playlist: PlaylistId): Promise<Read>
   owner: Owner
   session: SessionPort
   now(): number
@@ -90,6 +103,9 @@ export type BatchRequest = {
   auto: boolean
   // The account the caller chose the playlist for. Another serving account writes nothing.
   acct?: AccountKey
+  sources?: { id: string; windowId: number; at: number; tabs: readonly Pick<GatherClosing, "tabId" | "video">[] }
+  hasAlternate?: boolean
+  current?: () => Promise<boolean>
   progress?: (done: number, total: number) => void
   record?: (outcomes: BatchOutcomes) => Promise<BatchRecord>
 }
@@ -126,10 +142,11 @@ export type RemoveReport = MemoryStatus &
     | { kind: "signed-out" }
     | Ended
   )
-export type VideoOutcome = Extract<Outcome, { kind: "added" | "already-in" | "failed" }>
+type ReviewMembership = NonNullable<GatherReview["attempt"]>["membership"]
+export type VideoOutcome = Extract<Outcome, { kind: "added" | "already-in" }> | (Extract<Outcome, { kind: "failed" }> & { membership?: ReviewMembership })
 export type BatchReport = MemoryStatus &
   (
-    | { kind: "report"; outcomes: BatchOutcomes; undo: UndoHandle | null; served?: number | null }
+    | { kind: "report"; outcomes: BatchOutcomes; undo: UndoHandle | null; served?: number | null; canSwitch?: true }
     | { kind: "stopped"; outcomes: BatchOutcomes; pending: readonly VideoId[]; undo: null }
     | { kind: "signed-out" }
     | Ended
@@ -166,7 +183,7 @@ export { RECENT_MS, PAUSE_MS, GATHERS } from "../store/session-memory"
 export const CREATED_MS = 30_000
 export const CHUNK = 50
 
-type Undo = { kind: UndoHandle["kind"]; acct: AccountKey; site: Site; auto: boolean; entries: Entry[] }
+type Undo = { recheck?: true; kind: UndoHandle["kind"]; acct: AccountKey; site: Site; auto: boolean; entries: Entry[] }
 type Ordinary = Undo & { kind: "add" | "remove"; listed: boolean; scope: Scope; lane: string }
 type Reopen = NonNullable<Extract<UndoReport, { kind: "undone" }>["reopen"]>
 // Where an Undo's record lives. An add's or an untick's lives in this engine. A gather's lives in session memory, so a later engine can undo it.
@@ -179,7 +196,7 @@ type UndoSource = {
   // Whether Recent adds can hold an entry that names this Undo, so the Undo drops it.
   readonly listed: boolean
   // After the removals, failed or not. A gather's record keeps the entries Undo could not remove.
-  leave?(work: Undo, revision: SessionRevision | undefined): Promise<void>
+  leave?(work: Undo, revision: SessionRevision | undefined): Promise<boolean>
 }
 type Written = { outcomes: Record<PlaylistId, ExplicitOutcome>; held: PlaylistId[]; entries: Entry[] }
 
@@ -300,7 +317,12 @@ export function createAddFlow(ports: Ports): AddFlow {
       return false
     })
     if (!pendingTargets.length) return written
-    const membership = await read(exec, acct, scope, request.video)
+    const picker = "playlist" in request
+    if (picker) await ripen(created[request.playlist])
+    const { musicChecks } = ports
+    const fallback =
+      picker && request.site === "music" && origin.kind === "tab" && musicChecks ? { playlist: request.playlist, check: () => musicChecks(origin, acct, request.video, request.playlist) } : undefined
+    const membership = await read(exec, acct, scope, request.video, fallback)
     if (membership.kind === "failed") {
       for (const playlist of pendingTargets) written.outcomes[playlist] = { kind: "failed", failure: membership.failure }
       return written
@@ -314,7 +336,11 @@ export function createAddFlow(ports: Ports): AddFlow {
         written.outcomes[playlist] = { kind: "already-in" }
         continue
       }
-      await ripen(created[playlist])
+      if (picker && !lacks(membership, playlist)) {
+        written.outcomes[playlist] = { kind: "failed", failure: "not-sent" }
+        continue
+      }
+      if (!picker) await ripen(created[playlist])
       const stop = blocked(exec, acct, scope)
       if (stop) {
         written.outcomes[playlist] = { kind: "failed", failure: stop }
@@ -343,17 +369,22 @@ export function createAddFlow(ports: Ports): AddFlow {
     revision: SessionRevision | undefined,
     auto: boolean,
     plan: BatchRecord | null,
-    recentAdds: boolean
+    recentAdds: boolean,
+    review: SessionEdit[]
   ): Promise<UndoHandle | null> {
     const [first, ...rest] = entries.map(entry => ({ video: entry.video, setVideoId: entry.identity.setVideoId ?? null }))
     const refused = plan?.refused?.length ? { refused: plan.refused } : {}
     if (!first) {
       // Nothing was added, so there is nothing to remove. The tabs it is about to close still need a record that can reopen them.
       const [closing, ...more] = plan?.closing ?? []
-      if (!plan || !closing) return null
+      if (!plan || !closing) {
+        if (plan && (auto || plan.refused?.length || review.length))
+          await remember(scope, [{ kind: "gather-attempt", acct, windowId: plan.windowId, refused: plan.refused ?? [] }, ...review], revision)
+        return null
+      }
       const id = `${instance}:${++serial}`
       const record: Omit<GatherReopen, "seq"> = { id, at: ports.now(), auto, acct, playlist, windowId: plan.windowId, closing: [closing, ...more] }
-      const kept = await remember(scope, [{ kind: "gather-reopen", record, ...refused }], revision)
+      const kept = await remember(scope, [{ kind: "gather-reopen", record, ...refused }, ...review], revision)
       return kept.kind === "remembered" ? { kind: "gather", id } : null
     }
     const id = `${instance}:${++serial}`
@@ -368,7 +399,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     const record = { id, at: ports.now(), auto, acct, playlist, added: [first, ...rest] as const, ...closedFacts }
     // A private gather is never listed in Recent adds.
     const recent = scope === "normal" && plan?.recent && recentAdds ? { recent: { ...plan.recent, at: record.at } } : {}
-    const kept = await remember(scope, [{ kind: "gather", record, ...recent, ...refused }], revision)
+    const kept = await remember(scope, [{ kind: "gather", record, ...recent, ...refused }, ...review], revision)
     return kept.kind === "remembered" ? { kind: "gather", id } : null
   }
 
@@ -376,7 +407,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     return memory(scope).gather.last.flatMap(record => (record.kind === "reopen" && record.record.id === id ? [record.record] : []))[0]
   }
 
-  // A reopen-only gather removes no playlist entry, so it needs no serving tab. It ends its record, then hands back what it can reopen.
+  // Consume the reopen record before handing the tabs back to Gather.
   async function undoReopen(scope: Scope, record: GatherReopen): Promise<UndoReport> {
     const left = await remember(scope, [{ kind: "gather-left", id: record.id, acct: record.acct, added: [] }], facts.revision())
     active()
@@ -410,6 +441,7 @@ export function createAddFlow(ports: Ports): AddFlow {
       acct: record.acct,
       site: "www",
       auto: record.auto,
+      ...(record.recheck ? { recheck: true } : {}),
       entries: record.added.map(({ video, setVideoId }) => ({ playlist: record.playlist, video, identity: setVideoId !== null ? { setVideoId } : { videoId: video } })),
       ...reopen
     }
@@ -427,9 +459,9 @@ export function createAddFlow(ports: Ports): AddFlow {
           // A gather's record does not say whether Recent adds listed it, and a later engine can undo it, so the rows say.
           listed: memory(scope).recentUndos.some(row => row.acct === record.acct && row.undo === handle.id),
           async leave(work, revision) {
-            if (!authorized()) return
+            if (!authorized()) return false
             const added = work.entries.map(({ video, identity }) => ({ video, setVideoId: identity.setVideoId ?? null }))
-            await remember(scope, [{ kind: "gather-left", id: handle.id, acct: work.acct, added }], revision)
+            return (await remember(scope, [{ kind: "gather-left", id: handle.id, acct: work.acct, added }], revision)).kind === "remembered"
           }
         }
       )
@@ -555,7 +587,8 @@ export function createAddFlow(ports: Ports): AddFlow {
         )
         active()
         const listed = scope === "normal" && view.recentAdds
-        const undo = keep({ kind: "add", acct, site: request.site, auto: request.via === "auto-add", entries: written.entries, listed }, scope, exec.lane, revisionOf(exec))
+        const entries = feature.kind === "picker" ? written.entries.filter(entry => entry.identity.setVideoId !== undefined) : written.entries
+        const undo = keep({ kind: "add", acct, site: request.site, auto: request.via === "auto-add", entries, listed }, scope, exec.lane, revisionOf(exec))
         if (listed) listRecent(view, scope, acct, request, written.outcomes, undo, revisionOf(exec))
         if (request.via === "auto-add") {
           const outcomes: Record<PlaylistId, Outcome> = { ...early, ...written.outcomes }
@@ -605,8 +638,10 @@ export function createAddFlow(ports: Ports): AddFlow {
         return hold(tuples, [key], async (): Promise<RemoveReport> => {
           const found = request.tick?.kind === "add" ? undos.get(request.tick.id) : undefined
           const undo = found?.scope === scope ? found : undefined
+          if (request.tick && !undo) return { kind: "failed", failure: "not-sent" }
           if (undo && undo.acct !== acct) return { kind: "failed", failure: "account-changed" }
           const entry = undo?.acct === acct ? undo.entries.find(({ playlist, video }) => playlist === request.playlist && video === request.video) : undefined
+          if (request.tick && !entry) return { kind: "failed", failure: "not-sent" }
           const stop = blocked(exec, acct, scope)
           if (stop) return { kind: "failed", failure: stop }
           const membership = await read(exec, acct, scope, request.video)
@@ -669,7 +704,15 @@ export function createAddFlow(ports: Ports): AddFlow {
       async () => {
         if (await load()) return failed("not-sent")
         const reopenOnly = handle.kind === "gather" ? reopenRecord(scope, handle.id) : undefined
-        if (reopenOnly) return undoReopen(scope, reopenOnly)
+        if (reopenOnly) {
+          const exec = await ports.execution(origin, "www")
+          if (!exec) return { kind: "no-tab" }
+          if (exec.acct !== reopenOnly.acct) return failed("account-changed")
+          return hold<UndoReport>(tuples, [`reopen ${scope} ${handle.id}`], async () => {
+            const current = reopenRecord(scope, handle.id)
+            return current ? undoReopen(scope, current) : { kind: "expired" }
+          })
+        }
         const source = undoSource(handle, scope)
         if (!source) return { kind: "expired" }
         const { record, authorized } = source
@@ -696,7 +739,7 @@ export function createAddFlow(ports: Ports): AddFlow {
                 : work.kind === "gather"
                   ? await undoGather(exec, work, scope, progress, authorized)
                   : await undoAdd(exec, work, scope, progress, authorized)
-            if (source.leave) await source.leave(work, revisionOf(exec))
+            if (source.leave && !(await source.leave(work, revisionOf(exec)))) return failed(failure ?? "not-sent")
             active()
             if (failure) return failed(failure)
             undos.delete(handle.id)
@@ -747,6 +790,19 @@ export function createAddFlow(ports: Ports): AddFlow {
     if (!first) return null
     const membership = await read(exec, record.acct, scope, first.video)
     if (membership.kind === "failed") return membership.failure
+    if (membership.kind !== "rows") return "unconfirmed"
+    // A short count cannot identify the entries YouTube removed. Resolve each one before a fresh Undo.
+    if (record.recheck) {
+      const outstanding: Entry[] = []
+      for (const entry of record.entries) {
+        const fresh = entry === first ? membership : await read(exec, record.acct, scope, entry.video)
+        if (fresh.kind === "failed") return fresh.failure
+        if (holds(fresh, entry.playlist)) outstanding.push(entry)
+        else if (!lacks(fresh, entry.playlist)) return "unconfirmed"
+        else note(scope, [{ kind: "forget", acct: record.acct, playlist: entry.playlist, video: entry.video }], revisionOf(exec))
+      }
+      record.entries = outstanding
+    }
     while (record.entries.length) {
       const next = record.entries[0]
       if (!next) break
@@ -800,7 +856,7 @@ export function createAddFlow(ports: Ports): AddFlow {
       })
     return track<BatchReport>(
       async () => {
-        const exec = await ports.execution(origin, "www")
+        const exec = await ports.execution(origin, "www", request.acct)
         if (!exec) return { kind: "no-tab" }
         const acct = exec.acct
         if (acct === null) return { kind: "signed-out" }
@@ -821,6 +877,9 @@ export function createAddFlow(ports: Ports): AddFlow {
             const fail = (list: readonly VideoId[], failure: Failure) => {
               for (const video of list) outcomes.set(video, { kind: "failed", failure })
             }
+            // The same video may have been refused or left for review while this window waited for the other gather.
+            const previous = memory(scope).gather
+            const underReview = new Set(previous.review.filter(row => row.acct === acct && row.playlist === request.playlist).map(row => row.video))
             const sending: VideoId[] = []
             const checked = (done: number) => {
               try {
@@ -830,19 +889,33 @@ export function createAddFlow(ports: Ports): AddFlow {
             for (const [done, video] of videos.entries()) {
               const stop = blocked(exec, acct, scope)
               if (stop) fail([video], stop)
-              else if (isRecent(scope, acct, request.playlist, video)) outcomes.set(video, { kind: "already-in" })
+              else if (request.auto && underReview.has(video)) fail([video], "unconfirmed")
+              else if (request.auto && previous.refused.get(acct)?.has(video)) fail([video], "refused")
+              else if (!request.sources && isRecent(scope, acct, request.playlist, video)) outcomes.set(video, { kind: "already-in" })
               else {
                 const membership = await read(exec, acct, scope, video)
                 if (membership.kind === "failed") fail([video], membership.failure)
-                else if (membership.kind === "unreadable" && request.auto) fail([video], "membership-unreadable")
                 else if (holds(membership, request.playlist)) outcomes.set(video, { kind: "already-in" })
-                else {
-                  sending.push(video)
-                }
+                else if (!lacks(membership, request.playlist) || isRecent(scope, acct, request.playlist, video)) fail([video], "membership-unreadable")
+                else sending.push(video)
               }
               checked(done + 1)
             }
             const entries: Entry[] = []
+            const dispatched = new Set<VideoId>()
+            const pending = new Set<VideoId>()
+            const reserve = async (chunk: readonly VideoId[]) => {
+              if (!request.sources || scope === "private") return true
+              const selected = new Set(chunk)
+              const replace = request.sources.tabs.filter(row => selected.has(row.video)).map(({ tabId }) => ({ tabId, video: null }))
+              // Before delivery only tab IDs are needed. A worker restart must leave those tabs alone.
+              const edit: SessionEdit = { kind: "gather-review", acct, playlist: request.playlist, replace, pending: replace }
+              return (await remember(scope, [edit], revisionOf(exec))).kind === "remembered"
+            }
+            if (request.current && !(await request.current())) {
+              fail(videos, "not-sent")
+              sending.length = 0
+            }
             for (let start = 0; start < sending.length; start += CHUNK) {
               const chunk = sending.slice(start, start + CHUNK)
               const later = sending.slice(start + CHUNK)
@@ -851,8 +924,17 @@ export function createAddFlow(ports: Ports): AddFlow {
                 fail([...chunk, ...later], stop)
                 break
               }
-              const answer = await send(exec, acct, scope, () => exec.run.addBatch({ job: { kind: "addBatch", playlistId: request.playlist, videoIds: chunk }, acct }))
-              const failure = answer.kind === "held" ? answer.failure : answer.kind === "fact" ? answer.fact : answer.kind === "result" && !answer.result.ok ? failureOf(answer.result) : null
+              if (!(await reserve(chunk))) {
+                fail([...chunk, ...later], "not-sent")
+                break
+              }
+              for (const video of chunk) pending.add(video)
+              const answer = await send(exec, acct, scope, async () => {
+                if (request.current && !(await request.current())) return { kind: "fact", fact: "not-sent" } as const
+                return exec.run.addBatch({ job: { kind: "addBatch", playlistId: request.playlist, videoIds: chunk }, acct })
+              })
+              if (answer.kind === "result" || answer.kind === "observed") for (const video of chunk) dispatched.add(video)
+              const failure = answer.kind === "held" ? answer.failure : answer.kind === "fact" ? answer.fact : answer.kind === "result" && !answer.result.ok ? batchFailure(answer.result) : null
               if (failure !== null) {
                 if (failure === "missing" || failure === "full") mark(view, { acct, playlist: request.playlist, mark: failure }, origin)
                 const seen = observe(exec, acct, scope, failure)
@@ -871,7 +953,12 @@ export function createAddFlow(ports: Ports): AddFlow {
                 if ("fact" in result) {
                   outcomes.set(result.videoId, result.fact === "duplicate" ? { kind: "already-in" } : { kind: "failed", failure: "refused" })
                 } else if (result.setVideoId === undefined) {
-                  outcomes.set(result.videoId, { kind: "failed", failure: observe(exec, acct, scope, failureOf(result.failure)) })
+                  if (result.failure.status === "STATUS_VIDEO_ALREADY_IN_PLAYLIST") outcomes.set(result.videoId, { kind: "already-in" })
+                  else {
+                    const failure = batchFailure(result.failure)
+                    if (failure === "missing" || failure === "full") mark(view, { acct, playlist: request.playlist, mark: failure }, origin)
+                    outcomes.set(result.videoId, { kind: "failed", failure: observe(exec, acct, scope, failure) })
+                  }
                 } else {
                   outcomes.set(result.videoId, { kind: "added" })
                   const identity: RemovalIdentity = result.setVideoId !== null ? { setVideoId: result.setVideoId } : { videoId: result.videoId }
@@ -880,12 +967,51 @@ export function createAddFlow(ports: Ports): AddFlow {
                 }
               }
               if (results.some(result => result.setVideoId !== undefined)) mark(view, { acct, playlist: request.playlist, mark: "clear" }, origin)
+              if (request.sources && chunk.some(video => needsReview(outcomes.get(video)))) {
+                fail(later, "not-sent")
+                break
+              }
             }
             active()
-            const plan = request.record ? await request.record(observed()) : null
+            const batch = observed()
+            // Membership alone settles no close plan while another tab can still take over.
+            if (
+              request.hasAlternate &&
+              !dispatched.size &&
+              batch.some(({ outcome }) => outcome.kind === "failed") &&
+              batch.every(({ outcome }) => outcome.kind === "already-in" || (outcome.kind === "failed" && ["not-sent", "account-refused", "membership-unreadable"].includes(outcome.failure)))
+            ) {
+              const replace = request.sources?.tabs.filter(row => pending.has(row.video)).map(({ tabId }) => ({ tabId, video: null })) ?? []
+              if (replace.length && scope === "normal") {
+                const restore = previous.review.filter(row => row.acct === acct && row.playlist === request.playlist && row.video === null && replace.some(tab => tab.tabId === row.tabId))
+                await remember(scope, [{ kind: "gather-review", acct, playlist: request.playlist, replace, pending: restore }], revisionOf(exec))
+              }
+              return { kind: "report", outcomes: batch, undo: null, canSwitch: true }
+            }
+            const review: SessionEdit[] = []
+            // Only dispatched videos can have a lost reply. A read can explain what happened, never authorize a close or an Undo.
+            if (request.sources) {
+              const uncertain = new Map<VideoId, ReviewMembership>()
+              for (const [video, outcome] of outcomes) {
+                if (outcome.kind !== "failed" || !dispatched.has(video) || !needsReview(outcome)) continue
+                const fresh = await read(exec, acct, scope, video)
+                outcome.membership = holds(fresh, request.playlist) ? "present" : lacks(fresh, request.playlist) ? "absent" : "unverified"
+                uncertain.set(video, outcome.membership)
+              }
+              if (scope === "normal") {
+                const { id, windowId, at, tabs } = request.sources
+                const affected = tabs.filter(row => pending.has(row.video) || outcomes.get(row.video)?.kind === "already-in")
+                const unresolved = affected.flatMap(row => {
+                  const membership = uncertain.get(row.video) ?? (underReview.has(row.video) && outcomes.get(row.video)?.kind === "failed" ? "unverified" : null)
+                  return membership ? [{ ...row, attempt: { id, windowId, at, membership } }] : []
+                })
+                if (affected.length) review.push({ kind: "gather-review", acct, playlist: request.playlist, replace: affected, pending: unresolved })
+              }
+            }
+            const plan = request.record ? await request.record(batch) : null
             active()
-            const undo = await keepGather(scope, acct, request.playlist, entries, revisionOf(exec), request.auto, plan, view.recentAdds)
-            return { kind: "report", outcomes: observed(), undo, ...(exec.served ? { served: exec.served() } : {}) }
+            const undo = await keepGather(scope, acct, request.playlist, entries, revisionOf(exec), request.auto, plan, view.recentAdds, review)
+            return { kind: "report", outcomes: batch, undo, ...(exec.served ? { served: exec.served() } : {}) }
           }
         )
       },
@@ -976,6 +1102,25 @@ export function createAddFlow(ports: Ports): AddFlow {
     releaseTab,
     quiesce,
     subscribePrivateSkips: facts.subscribePrivateSkips
+  }
+}
+
+function needsReview(outcome: VideoOutcome | undefined): boolean {
+  return outcome?.kind === "failed" && ["unconfirmed", "unrecognised", "account-changed", "signed-out"].includes(outcome.failure)
+}
+
+function batchFailure(failure: Parameters<typeof failureOf>[0]): Failure {
+  if (failure.http === 429) return "rate-limited"
+  switch (failure.status) {
+    case "STATUS_VIDEO_UNAVAILABLE":
+    case "STATUS_VIDEO_NOT_FOUND":
+      return "refused"
+    case "STATUS_PLAYLIST_FULL":
+      return "full"
+    case "STATUS_PLAYLIST_NOT_FOUND":
+      return "missing"
+    default:
+      return failureOf(failure)
   }
 }
 

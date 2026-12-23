@@ -294,7 +294,7 @@
     "description": "A complete message. The [[strong]] and [[/strong]] markers select emphasis and render as escaped text."
   },
   "disclosure_bullet_6": {
-    "message": "[[strong]]keeps its settings in this browser,[[/strong]] including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days). With separate permission, it keeps your YouTube queue order and playback position here for seven days after you last watch or edit the queue. Signed-out queues need their own permission.",
+    "message": "[[strong]]keeps its settings in this browser,[[/strong]] including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days).",
     "description": "A complete message. The [[strong]] and [[/strong]] markers select emphasis and render as escaped text."
   },
   "disclosure_closing_chrome": {
@@ -6403,7 +6403,7 @@
     "message": "Open YouTube"
   },
   "diag_checked_www_one": {
-    "message": "$DONE$ of $TOTAL$ read answered on YouTube.",
+    "message": "$DONE$ of $TOTAL$ check passed on YouTube.",
     "placeholders": {
       "done": {
         "content": "$1"
@@ -6414,7 +6414,7 @@
     }
   },
   "diag_checked_www_other": {
-    "message": "$DONE$ of $TOTAL$ reads answered on YouTube.",
+    "message": "$DONE$ of $TOTAL$ checks passed on YouTube.",
     "placeholders": {
       "done": {
         "content": "$1"
@@ -6425,7 +6425,7 @@
     }
   },
   "diag_checked_music_one": {
-    "message": "$DONE$ of $TOTAL$ read answered on YouTube Music.",
+    "message": "$DONE$ of $TOTAL$ check passed on YouTube Music.",
     "placeholders": {
       "done": {
         "content": "$1"
@@ -6436,7 +6436,7 @@
     }
   },
   "diag_checked_music_other": {
-    "message": "$DONE$ of $TOTAL$ reads answered on YouTube Music.",
+    "message": "$DONE$ of $TOTAL$ checks passed on YouTube Music.",
     "placeholders": {
       "done": {
         "content": "$1"
@@ -6741,5 +6741,318 @@
   },
   "queueRecovery_forgetHelp": {
     "message": "Forget deletes this copy. To save the open queue again, choose Save this queue."
+  },
+  "picker_duplicateRisk": {
+    "message": "Couldn't check this playlist. Refresh before saving to avoid a duplicate."
+  },
+  "picker_noYouTubeCheck": {
+    "message": "Open YouTube on the same account in the same kind of window, then refresh playlists."
+  },
+  "picker_inPlaylist": {
+    "message": "In $playlist$",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_alreadyThere": {
+    "message": "Already in $playlist$",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_useInstead": {
+    "message": "Use $playlist$ instead",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_checkChoice": {
+    "message": "Check choice"
+  },
+  "picker_finishChoice": {
+    "message": "Finish choosing"
+  },
+  "picker_missingShortcut": {
+    "message": "This shortcut no longer exists."
+  },
+  "picker_checkQuick": {
+    "message": "Couldn't verify the playlist for one-click Save."
+  },
+  "picker_checkShortcut": {
+    "message": "Couldn't verify the playlist for $shortcut$.",
+    "placeholders": {
+      "shortcut": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_currentQuick": {
+    "message": "One-click Save still uses $playlist$.",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_currentShortcut": {
+    "message": "$shortcut$ still uses $playlist$.",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      },
+      "shortcut": {
+        "content": "$2"
+      }
+    }
+  },
+  "picker_noQuick": {
+    "message": "One-click Save has no playlist."
+  },
+  "picker_noShortcut": {
+    "message": "$shortcut$ has no playlist.",
+    "placeholders": {
+      "shortcut": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_shortcutName": {
+    "message": "This shortcut"
+  },
+  "picker_rejectedChoice": {
+    "message": "Couldn't save this choice."
+  },
+  "picker_oneOff": {
+    "message": "Couldn't verify the destination. Choose a playlist for this item only."
+  },
+  "picker_quickConfirmed": {
+    "message": "One-click Save now uses $playlist$.",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "picker_shortcutConfirmed": {
+    "message": "$shortcut$ now uses $playlist$.",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      },
+      "shortcut": {
+        "content": "$2"
+      }
+    }
+  },
+  "picker_privateChoice": {
+    "message": "Private windows don't keep your playlist choice."
+  },
+  "gather_switched": {
+    "message": "Gather switched to YouTube's queue because the player takes up to 50 videos."
+  },
+  "gather_review": {
+    "message": "YouTube didn't confirm the save to $PLAYLIST$. These tabs stay open.",
+    "placeholders": {
+      "playlist": {
+        "content": "$1"
+      }
+    }
+  },
+  "gather_present": {
+    "message": "Already in the playlist: $VIDEOS$.",
+    "placeholders": {
+      "videos": {
+        "content": "$1"
+      }
+    }
+  },
+  "gather_absent": {
+    "message": "Missing from the playlist: $VIDEOS$.",
+    "placeholders": {
+      "videos": {
+        "content": "$1"
+      }
+    }
+  },
+  "gather_unverified": {
+    "message": "Couldn't check: $VIDEOS$.",
+    "placeholders": {
+      "videos": {
+        "content": "$1"
+      }
+    }
+  },
+  "health_lost_all": {
+    "message": "Not working. Unavailable controls include $ACTIONS$.",
+    "placeholders": {
+      "actions": {
+        "content": "$1"
+      }
+    }
+  },
+  "health_lost_controls": {
+    "message": "Partly working. You can't use $ACTIONS$ right now.",
+    "placeholders": {
+      "actions": {
+        "content": "$1"
+      }
+    }
+  },
+  "health_lost_move": {
+    "message": "Partly working. $ACTIONS$ cannot move songs already in the queue.",
+    "placeholders": {
+      "actions": {
+        "content": "$1"
+      }
+    }
+  },
+  "health_lost_insert": {
+    "message": "Partly working. $ACTIONS$ cannot add new songs to the queue.",
+    "placeholders": {
+      "actions": {
+        "content": "$1"
+      }
+    }
+  },
+  "health_lost_playing": {
+    "message": "Perchling cannot read the playing song."
+  },
+  "health_lost_rows": {
+    "message": "Perchling cannot read items on the page."
+  },
+  "health_lost_picker": {
+    "message": "Perchling cannot open the playlist picker."
+  },
+  "health_partly_undo": {
+    "message": "Partly working, because it can't undo a playlist gather."
+  },
+  "diag_recovery": {
+    "message": "Recent popup checks on this device"
+  },
+  "diag_recoveryReady": {
+    "message": "No problem found after the check."
+  },
+  "diag_recoveryRegistration": {
+    "message": "Couldn't verify script registration."
+  },
+  "diag_recoveryFiles": {
+    "message": "Couldn't verify the files in this tab."
+  },
+  "diag_recoveryConnection": {
+    "message": "Couldn't verify the controls in this tab."
+  },
+  "pop_serviceMissing": {
+    "message": "Perchling's background service didn't answer. Close and reopen the popup."
+  },
+  "pop_serviceReport": {
+    "message": "The background service still isn't answering. Report the problem on Perchling's GitHub Issues page. Include your browser and operating system versions."
+  },
+  "pop_unverified": {
+    "message": "Perchling couldn't verify this tab."
+  },
+  "pop_filesConfirmed": {
+    "message": "Perchling's files loaded, but the controls didn't respond."
+  },
+  "pop_registrationConfirmed": {
+    "message": "The browser confirmed this site's script registrations."
+  },
+  "pop_retry": {
+    "message": "Retry"
+  },
+  "pop_reloadWarning": {
+    "message": "Reloading this tab may interrupt playback or lose unsaved work."
+  },
+  "site_waitForSettings": {
+    "message": "Perchling is checking your settings. Try again in a moment."
+  },
+  "diag_read_account": {
+    "message": "Account"
+  },
+  "diag_read_accountLabel": {
+    "message": "Account name"
+  },
+  "diag_read_playlists": {
+    "message": "Playlists"
+  },
+  "diag_read_castState": {
+    "message": "Casting"
+  },
+  "diag_read_nowPlaying": {
+    "message": "Playing song"
+  },
+  "diag_read_membership": {
+    "message": "Playlist membership"
+  },
+  "diag_read_ownedPlaylists": {
+    "message": "Owned playlists"
+  },
+  "diag_read_channelOf": {
+    "message": "Video channel"
+  },
+  "diag_read_resolveChannel": {
+    "message": "Channel lookup"
+  },
+  "diag_read_videoInfo": {
+    "message": "Video details"
+  },
+  "diag_read_itemInfo": {
+    "message": "Item details"
+  },
+  "diag_result_item": {
+    "message": "Skipped $READ$. These checks need a specific item.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_result_tab": {
+    "message": "Open a $SITE$ tab to check $READ$.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      },
+      "site": {
+        "content": "$2"
+      }
+    }
+  },
+  "diag_result_account": {
+    "message": "Sign in to check $READ$.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_result_manual": {
+    "message": "Check now skips $READ$. Perchling checks this during normal use.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_result_failed": {
+    "message": "$READ$ failed.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      }
+    }
+  },
+  "diag_result_otherTab": {
+    "message": "$READ$ passed in another tab. The affected tab wasn't checked.",
+    "placeholders": {
+      "read": {
+        "content": "$1"
+      }
+    }
   }
 }

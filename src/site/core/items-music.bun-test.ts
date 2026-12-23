@@ -332,3 +332,41 @@ test("song bylines do not replace the primary watch identity", async () => {
   item.element.append(album, artist); h.point(item.button)
   expect(await h.items.resolve()).toMatchObject({ kind: "pointed-item", item: { videoId: firstVideo } })
 })
+
+test("an unknown item with episode and watch links never falls through to the player", async () => {
+  const h = await fixture(); h.items.track(h.owner()); h.player()
+  h.setMetadata({ title: "Song", artist: "Artist", artwork: [] })
+  const item = unknownItem(firstVideo)
+  const episode = document.createElement("a")
+  item.element.append(episode)
+  h.point(item.button)
+  for (const id of [firstVideo, secondVideo]) {
+    episode.href = `/browse/MPED${id}`
+    expect((await h.items.resolve("end")).kind).toBe("unrecognised-item")
+  }
+})
+
+test("a matching episode link keeps the queue entry movable but a conflicting one stops it", async () => {
+  const h = await fixture(); h.items.track(h.owner())
+  const item = row("ytmusic-player-queue-item", firstVideo, { id: 8 })
+  const episode = document.createElement("a")
+  episode.href = `/browse/MPED${firstVideo}`
+  item.element.append(episode)
+  h.setQueue([item.data])
+  h.point(item.button)
+  expect(await h.items.resolve("end")).toMatchObject({kind:"pointed-item",queueDisposition:"move-existing"})
+  episode.href = `/browse/MPED${secondVideo}`
+  expect((await h.items.resolve("end")).kind).toBe("unrecognised-item")
+})
+
+test("a waiting entry can move to either destination without an insert command", async () => {
+  const h = await fixture()
+  h.items.track(h.owner())
+  const waiting = row("ytmusic-player-queue-item", secondVideo, { id: 8 })
+  waiting.data.menu.menuRenderer.items = []
+  h.setQueue([waiting.data])
+  h.point(waiting.button)
+  for (const action of ["next", "end"] as const) {
+    expect(await h.items.resolve(action)).toMatchObject({ kind: "pointed-item", queueDisposition: "move-existing", item: { queueItemId: 8 } })
+  }
+})

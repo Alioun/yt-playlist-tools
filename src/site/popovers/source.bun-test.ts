@@ -19,7 +19,8 @@ function source(site: "www" | "music", mode: OpenPicker["mode"] = { kind: "save"
     device: async (change: { field: string }) => { devices.push(change); return change.field === "newPlaylistVisibility" ? { kind: "refused", reason: "private" } : { kind: "confirmed" } },
     add: async (request: TabAddRequest) => { adds.push(request); return { kind: "report", outcomes: { [other]: { kind: "added" } }, toast: null, feedback: true, undo: { kind: "add", id: "a1" }, titles: {} } },
     remove: async (request: TabRemoveRequest) => { removes.push(request); return { kind: "removed", playlist: other, video, feedback: true, toast: null, undo: { kind: "remove", id: "r1" }, titles: {} } },
-    destination: async (change: TabDestinationChange) => { destinations.push(change); return { kind: "confirmed" } },
+    destinations: async () => ({ kind: "read", acct: view.acct, live: true, quickSave: playlist, shortcuts: { orig01: playlist }, watchLater: [] }),
+    destination: async (change: TabDestinationChange) => { destinations.push(change); return { kind: "confirmed", playlist: change.playlist } },
     membership: async (_video: unknown, youtube?: { need: readonly PlaylistId[] | null }) => {
       jobs.push(youtube ? `youtube ${youtube.need?.join()}` : "membership")
       if (youtube) return { kind: "noYouTubeTab" }

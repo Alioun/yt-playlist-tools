@@ -26,6 +26,7 @@ export type AnchorObservation =
 export type HealthFacts = {
   readonly site: Site
   readonly core: "present" | "missing"
+  readonly musicSave?: boolean
   readonly accountKeys: "present" | "missing"
   readonly jobs: ReadonlyMap<JobId, JobRoutes>
   readonly anchors: ReadonlyMap<AnchorId, AnchorObservation>

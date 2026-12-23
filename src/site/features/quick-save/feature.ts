@@ -1,3 +1,4 @@
+import type { SiteHealth } from "../../core/health"
 import type { TabAddReport } from "../../../shared/contracts/tab-actions"
 import type { I18n } from "../../../shared/i18n"
 import type { Key, PlaylistId, VideoId } from "../../../shared/model"
@@ -14,6 +15,7 @@ import { display, explicitAdd, explicitContent } from "$kit"
 import { glyph as stateGlyph } from "../queue-button/glyphs"
 
 export type QuickSaveServices = {
+  readonly health?: Pick<SiteHealth, "anchorPresent" | "recheck">
   readonly document: Document
   readonly items: Pick<WwwItems, "track" | "readPointed" | "recognise">
   readonly page: Pick<PageLink, "watch" | "onState">
@@ -31,7 +33,7 @@ export type QuickSaveServices = {
 export type QuickSaveState = "idle" | "busy" | "done" | "saved" | "failed"
 export const settleMs = 1_500
 
-type Options = { readonly feedback: boolean; readonly shorts: boolean; readonly working: boolean; readonly playlist: PlaylistId | null }
+type Options = { readonly feedback: boolean; readonly shorts: boolean; readonly working: boolean; readonly warn: boolean; readonly playlist: PlaylistId | null }
 type Shown = { readonly target: WwwItemTarget; readonly link: HTMLElement; readonly title: string | undefined }
 
 const thumbnails = "a#thumbnail, a.yt-lockup-view-model__content-image, a.ytLockupViewModelContentImage, a.ytd-thumbnail, a.reel-item-endpoint, a.shortsLockupViewModelHostEndpoint"
@@ -46,9 +48,11 @@ const unavailable = (): never => { throw new Error("Quick-save overlay slot is u
 function optionsOf(view: SiteView<"www"> | null): Options | null {
   const feature = view?.features.find(entry => entry.id === "quick-save")
   if (!view || feature?.id !== "quick-save") return null
+  const status = view.statuses.find(row => row.feature === "quick-save")
   const setup = view.setup?.kind === "live" ? view.setup.setup : null
   return { feedback: feature.options.feedback, shorts: feature.options.shortsShelves,
-    working: view.statuses.find(status => status.feature === "quick-save")?.state !== "not-working",
+    working: status?.state !== "not-working" || (status.retrySave === true && !status.anchors.length),
+    warn: status?.state === "not-working",
     playlist: (setup?.quickSave ?? null) as PlaylistId | null }
 }
 function pickerKey(view: SiteView<"www"> | null): Key | null {
@@ -169,11 +173,10 @@ function start(context: FeatureContext<"www", QuickSaveServices>): void {
     const options = optionsOf(view.read())
     const target = options ? supported(items.readPointed(), options.shorts) : null
     if (!options || !target) { conceal(); return }
-    if (!options.working) {
-      conceal()
-      if (!noticed) { noticed = true; notices.wouldAct("quick-save") }
-      return
-    }
+    context.health?.recheck()
+    context.health?.anchorPresent("www-cards")
+    if (options.warn && !noticed) { noticed = true; notices.wouldAct("quick-save") }
+    if (!options.working) { conceal(); return }
     if (shown && sameItem(shown.target, target) && current()) return
     show(target)
   }
@@ -182,8 +185,8 @@ function start(context: FeatureContext<"www", QuickSaveServices>): void {
     states.set(video, state)
     render()
   }
-  function settle(video: VideoId, answer: TabAddReport | Unanswered, playlist: PlaylistId | null, at: number) {
-    const outcome = answer.kind === "report" && playlist ? answer.outcomes[playlist] : undefined
+  function settle(video: VideoId, answer: TabAddReport | Unanswered, at: number) {
+    const outcome = answer.kind === "report" ? Object.values(answer.outcomes)[0] : undefined
     if (answer.kind === "choose") { set(video, "idle", at); return }
     if (outcome?.kind === "added") {
       set(video, "done", at)
@@ -211,15 +214,14 @@ function start(context: FeatureContext<"www", QuickSaveServices>): void {
     if (!value || !options?.working || !feedback) return
     const video = value.target.identity.videoId
     if (states.get(video) === "busy") return
-    if (view.read()?.signedIn && options.playlist === null) { void openPicker(value, true); return }
     const at = revision
     set(video, "busy", at)
     const answer = await explicitAdd(explicit(feedback), {
       feedback: options.feedback, keyWithoutButton: false, pending: options.playlist ? [options.playlist] : [],
       titles: value.title ? { video: value.title } : {},
-      handlers: { choose: () => { void openPicker(value, true) }, retry: () => { void save() } }
+      handlers: { choose: () => { void openPicker(value, true) }, once: () => { void openPicker(value, false) }, retry: () => { void save() } }
     }, () => actions.add({ site: "www", video, via: "quick-save", opener: "quick-save", ...(value.title ? { title: value.title } : {}) }))
-    if (!scope.disposed) settle(video, answer, options.playlist, at)
+    if (!scope.disposed) settle(video, answer, at)
   }
   function pick() {
     const value = current()
@@ -241,7 +243,7 @@ function start(context: FeatureContext<"www", QuickSaveServices>): void {
     if (stopNav === nothing) stopNav = scope.add(page.watch("nav", () => { states.clear(); revision++; render() }))
   }))
   scope.add(() => { stopNav(); conceal() })
-  view.subscribe(() => { names = null; render() })
+  view.subscribe(() => { names = null; refresh(); render() })
   lease.tooltip(main, () => main.getAttribute("aria-label") ?? "")
   lease.tooltip(more, () => more.getAttribute("aria-label") ?? "")
   scope.on(main, "click", () => { void save() })

@@ -261,7 +261,7 @@ export function createTabs(ports: TabsPorts): Tabs {
         const failed = await forget(context.tab.tabId, need.req.incognito, captured)
         return failed ? { kind: "session", result: failed } : { kind: "no-tab", attempted: [context.tab.tabId] }
       }
-      if (current.kind !== "tab") return { kind: "transport", tabId: context.tab.tabId, failure: "transport", delivery: "unknown" }
+      if (current.kind !== "tab") return { kind: "no-tab", attempted: [context.tab.tabId] }
       if (current.tab.incognito !== need.req.incognito) return { kind: "guard", reason: "privacy" }
       if (!eligible(current.tab, need) || current.tab.windowId !== context.tab.windowId) return { kind: "guard", reason: "site" }
       // The endpoint must guard the invocation's account again after this ping.
@@ -271,7 +271,7 @@ export function createTabs(ports: TabsPorts): Tabs {
         const failed = await forget(context.tab.tabId, need.req.incognito, captured)
         return failed ? { kind: "session", result: failed } : { kind: "no-tab", attempted: [context.tab.tabId] }
       }
-      if (ping.kind !== "answered") return { kind: "transport", tabId: context.tab.tabId, failure: ping.failure, delivery: "unknown" }
+      if (ping.kind !== "answered") return { kind: "no-tab", attempted: [context.tab.tabId] }
       if (ping.result.site !== need.site) return { kind: "guard", reason: "site" }
       const changed = accountGuard(ping.result, need)
       if (changed) return changed
@@ -301,7 +301,7 @@ export function createTabs(ports: TabsPorts): Tabs {
       const native = await ports.native.get(tabId)
       if (signal.aborted || guard()) return guard() ?? { kind: "unavailable" }
       if (native.kind !== "tab" || native.tab.site !== hello.site) return { kind: "guard", reason: "site" }
-      const registry = await remember(native.tab, hello, captured, hello)
+      const registry = await remember(native.tab, hello, captured, hello.recovery ? undefined : hello)
       if (signal.aborted || guard()) return guard() ?? { kind: "unavailable" }
       if (registry.kind !== "committed" && registry.kind !== "remembered") return { kind: "session", result: registry }
       const projected = await producer.produce({ tab: { ...native.tab, site: hello.site }, info: hello })
@@ -321,7 +321,7 @@ export function createTabs(ports: TabsPorts): Tabs {
     })
     return result.kind === "value" ? result.value : (guard() ?? { kind: "unavailable" })
   }
-  async function accountInView(req: Requester): Promise<AccountInView> {
+  async function accountInView(req: Requester, exclude?: ReadonlySet<number>): Promise<AccountInView> {
     const stopped = guard()
     if (stopped) return { kind: "unavailable", reason: stopped.reason === "disposed" ? "disposed" : "held" }
     const captured = await snapshot()
@@ -329,7 +329,7 @@ export function createTabs(ports: TabsPorts): Tabs {
     const native = await bounded(CANDIDATE_MS, () => ports.native.query("all"))
     if (guard()) return { kind: "unavailable", reason: disposed ? "disposed" : "held" }
     if (native.kind !== "value" || native.value.kind !== "tabs") return { kind: "unavailable", reason: "native" }
-    const sameKind = native.value.tabs.filter(tab => tab.incognito === req.incognito && tab.site !== null && !tab.discarded && !tab.frozen)
+    const sameKind = native.value.tabs.filter(tab => !exclude?.has(tab.tabId) && tab.incognito === req.incognito && tab.site !== null && !tab.discarded && !tab.frozen)
     const active = sameKind.find(tab => tab.tabId === req.activeTabId && tab.windowId === req.windowId)
     const recent = sameKind.filter(tab => tab !== active).sort((a, b) => b.lastAccessed - a.lastAccessed || a.tabId - b.tabId)
     const candidates = (active ? [active, ...recent] : recent).slice(0, MAX_CANDIDATES)

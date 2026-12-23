@@ -10,5 +10,5 @@ export default defineUnlistedScript(() => definePageFeature("feature-quick-save"
   const timer = (ms: number, done: () => void) => { const id = setTimeout(done, ms); return () => clearTimeout(id) }
   const os = osOf(navigator.platform)
   return { document: core.document, items: core.items, page: core.page, actions: core.actions, feedback: kit.feedback, overlay: kit.overlay,
-    i18n: core.i18n, notices: core.notices, popovers: () => loadPopovers(core.actions.need, timer), location: window.location, os }
+    i18n: core.i18n, health: core.health, notices: core.notices, popovers: () => loadPopovers(core.actions.need, timer), location: window.location, os }
 }))

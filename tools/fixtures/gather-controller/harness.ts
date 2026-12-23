@@ -153,7 +153,6 @@ export function browser(fixture: ReturnType<typeof tabsFixture>) {
 export type Options = {
   settings?: Partial<Settings["gather"]>
   target?: GatherTarget
-  health?: Partial<Record<Settings["gather"]["to"], "working" | "not-working">>
   languages?: Record<string, GatherLanguage>
 }
 
@@ -182,7 +181,8 @@ export function gatherFixture(options: Options = {}) {
     settings: () => settings,
     access: () => ({ www: true, music: true, musicSection: false }),
     target: async () => options.target ?? { kind: "playlist", acct: a, playlist: later, title: "Watch later" },
-    health: to => options.health?.[to] ?? "working",
+    candidates: async () => [1],
+    current: async () => true,
     language: async title => options.languages?.[title] ?? "no-answer",
     random: () => (random = (random + 0.37) % 1),
     clock: { now: () => tabs.clock.now(), after: (ms, run) => tabs.clock.after(ms, run) },

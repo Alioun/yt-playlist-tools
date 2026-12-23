@@ -21,7 +21,7 @@ function tab(): ProbeBrowser {
             frameId: 0,
             documentId: "document-1",
             result: {
-              documentId: "document-1",
+              documentId: "isolated-1",
               loaded: [
                 ["core-www", build],
                 ["kit-www", build],
@@ -46,6 +46,8 @@ test("the files a page recorded by bundle name read as the files the Registrar i
   answer(pagePresenceEvent, build)
   expect(await nativeRegistrarProbe(tab()).inspect({ tabId: 5, site: "www", build })).toEqual({
     kind: "observed",
+    nativeDocument: true,
+    isolatedDocumentId: "isolated-1",
     documentId: "document-1",
     loaded: [
       { file: "core-www.js", build },
@@ -68,4 +70,35 @@ test("the jobs file reads as loaded only once the page half of this build has ta
   answer(pageJobsPresenceEvent, build)
   expect(await files("www")).toEqual(["page-www.js", "page-jobs-www.js"])
   expect(await files("music")).toEqual(["page-music.js", "page-jobs-music.js"])
+})
+
+test("an absent or malformed MAIN response leaves the inventory unknown", async () => {
+  for (const result of [undefined, [], [false], [false, null]]) {
+    const browser = tab()
+    const inspect = browser.scripting.executeScript
+    browser.scripting.executeScript = async injection => (injection.world === "MAIN" ? [{ frameId: 0, result }] : inspect(injection))
+    expect(await nativeRegistrarProbe(browser).inspect({ tabId: 5, site: "music", build })).toEqual({ kind: "unavailable", reason: "not-observed" })
+  }
+})
+
+test("old file markers stay until disposal proves the previous core stopped", async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "__pp")
+  const state = { loaded: new Map([["core-www", "older-build"]]), core: { disposed: false } }
+  Object.defineProperty(globalThis, "__pp", { configurable: true, value: state })
+  try {
+    const probe = nativeRegistrarProbe({
+      scripting: {
+        async executeScript(injection) {
+          return [{ frameId: 0, result: await injection.func(...(injection.args ?? ([] as never))) }]
+        }
+      }
+    })
+    const request = { tabId: 5, site: "www", build } as const
+    expect(await probe.inspect(request)).toMatchObject({ kind: "observed", loaded: [{ file: "core-www.js", build: "older-build" }] })
+    state.core.disposed = true
+    expect(await probe.inspect(request)).toMatchObject({ kind: "observed", loaded: [] })
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "__pp", previous)
+    else Reflect.deleteProperty(globalThis, "__pp")
+  }
 })

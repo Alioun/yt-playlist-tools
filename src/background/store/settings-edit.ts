@@ -1,3 +1,4 @@
+import { needsMusicChoice } from "../../shared/features/access"
 import { decodeSettings, isPercent, isThumbnailCorner, normalizeSettingsForWrite } from "../../shared/model"
 import type { Settings } from "../../shared/model"
 
@@ -252,6 +253,10 @@ function changeOption(current: Snapshot<Settings>, change: SharedOptionChange): 
       void exhaustive
       return { kind: "invalid", reason: "invalid-option" }
     }
+  }
+  if (change.field.startsWith("musicActions.buttons.")) {
+    if (needsMusicChoice(settings, "music-actions")) settings.musicActions.on = false
+    else if (needsMusicChoice(current, "music-actions")) settings.musicActions.on = true
   }
   return { kind: "changed", settings: normalizeSettingsForWrite(settings) }
 }

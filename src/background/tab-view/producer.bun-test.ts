@@ -68,6 +68,7 @@ test("the view carries this browser's last visibility for new playlists once one
 
 test("registry gates include file-free Gather and exclude non-page features", async () => {
   const settings = defaultSettings()
+  settings.queueButton.links = true
   for (const section of [
     settings.autoAdd,
     settings.shortcuts,
@@ -90,6 +91,7 @@ test("registry gates include file-free Gather and exclude non-page features", as
     const www = await h.producer.produce(tabContext()),
       music = await h.producer.produce(tabContext("music"))
     expect(www.kind === "view" && www.view.features.map(feature => feature.id)).toEqual(["auto-add", "shortcuts", "quick-save", "queue-button", "watch-button", "card-menu", "gather"])
+    expect(www.kind === "view" && www.view.features.find(feature => feature.id === "queue-button")?.options).toMatchObject({ links: true })
     expect(music.kind === "view" && music.view.features.map(feature => feature.id)).toEqual(["shortcuts", "music-actions", "music-keys"])
     h.removal.foreign(state => {
       state.local["doc:settings"] = document({ ...settings, musicSection: false })

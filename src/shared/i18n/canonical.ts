@@ -23,7 +23,7 @@ export const disclosureCatalogue = {
   },
   "disclosure_bullet_6": {
     message:
-      "[[strong]]keeps its settings in this browser,[[/strong]] including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days). With separate permission, it keeps your YouTube queue order and playback position here for seven days after you last watch or edit the queue. Signed-out queues need their own permission."
+      "[[strong]]keeps its settings in this browser,[[/strong]] including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days)."
   },
   "disclosure_closing_chrome": {
     message: "Nothing is sent to us or to anyone but YouTube. There are no ads and no analytics. If you turn on Settings sync, your settings also travel through Chrome's own sync."

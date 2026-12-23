@@ -7,6 +7,7 @@ import type { SiteView } from "../../core/feature-host"
 import { Keys } from "../../core/keys"
 import { Scope } from "../../core/scope"
 import { createFeedbackSession } from "../../kit/feedback/session"
+import * as lib from "../../kit"
 import type { Kit } from "../../kit/install"
 import { createWatchMenu, type WatchMenuRequest } from "../../popovers/watch-menu"
 import type { OpenPicker, Popovers } from "../../popovers/types"
@@ -112,7 +113,7 @@ function menuWorld(answer: TabAddReport) {
   const adds: TabAddRequest[] = [], pickers: OpenPicker[] = []
   const core = { i18n, root, actions: { add: async (request: TabAddRequest) => { adds.push(request); return answer } } } as unknown as SiteCore<"www">
   const anchor = document.createElement("pp-watch-button"); document.body.append(anchor)
-  const menu = createWatchMenu({ document, core: () => core, kit: () => ({ feedback } as unknown as Kit), picker: request => { pickers.push(request) } })
+  const menu = createWatchMenu({ document, core: () => core, kit: () => ({ feedback, lib } as unknown as Kit), picker: request => { pickers.push(request) } })
   running.push(() => { menu.close(); root.dispose(); keys.dispose(); timers.restore(); document.body.replaceChildren() })
   menu.open({ video, title: "First video", anchor, status: "Save this video with Perchling", share: null, autoAdd: null, quickSave: { playlist, name: "Mixes" }, pickerKey: "Alt+Shift+P" })
   const rows = () => [...document.querySelector("pp-watch-menu")?.shadowRoot?.querySelectorAll("button") ?? []]
@@ -177,7 +178,7 @@ function autoMenu(options: { skip?: () => boolean; filter?: { mode: "allow" | "d
     settings: (target: unknown) => { calls.push(["settings", target]) }
   } } as unknown as SiteCore<"www">
   const anchor = document.createElement("pp-watch-button"); document.body.append(anchor)
-  const menu = createWatchMenu({ document, core: () => core, kit: () => ({ feedback } as unknown as Kit), picker: () => {} })
+  const menu = createWatchMenu({ document, core: () => core, kit: () => ({ feedback, lib } as unknown as Kit), picker: () => {} })
   running.push(() => { menu.close(); root.dispose(); keys.dispose(); timers.restore(); document.body.replaceChildren() })
   const channel = { id: "UCaaaaaaaaaaaaaaaaaaaaaa" as never, title: "Band", handle: null }
   menu.open({ video, title: "First video", anchor, status: "Auto-adds at 50 % · 30 % watched", share: .6, quickSave: null, pickerKey: null,
@@ -302,4 +303,24 @@ test("with On Shorts too, the button joins the Short's action column before its 
   expect(f.button()?.textContent).toBe("30 %")
   f.thisVideo.publish(counting({ state: { kind: "skipped" } }))
   expect(f.button()?.textContent).toBe("Skipped")
+})
+
+test("returning after YouTube replaces the entire action row restores one working button", async () => {
+  const f = setup()
+  const old = actionRow()
+  f.navigate(watchNav)
+  f.timers.advance(4_000)
+  const button = f.button()
+  expect(button).not.toBeNull()
+  const next = document.createElement("div")
+  next.id = old.id
+  old.replaceWith(next)
+  window.dispatchEvent(new Event("focus"))
+  window.dispatchEvent(new Event("pageshow"))
+  await settle()
+  expect(f.button()).toBe(button)
+  expect(f.menus).toHaveLength(0)
+  f.button()?.click()
+  await settle()
+  expect(f.menus).toHaveLength(1)
 })

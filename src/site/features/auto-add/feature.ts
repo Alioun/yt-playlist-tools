@@ -34,6 +34,7 @@ export type AutoAddServices = {
   readonly thisVideo?: (view: ThisVideo | null) => void
   readonly log?: (message: string) => void
   /** Hears each playback auto-add can't measure, and the next one it can (HEALTH-11). */
+  readonly notices?: { wouldAct(feature: "auto-add"): void }
   readonly health?: Pick<SiteHealth, "cantMeasure" | "measured">
 }
 
@@ -113,7 +114,7 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     if (!ready) return false
     const settings = settingsFor(current(), playback?.tracker.video ?? null, playback?.skippedHere ?? new Set())
     if (!settings || settings.paused || !kindsWanted(settings)) return false
-    if (playback === null || progress(playback.tracker).needsSamples || nav?.navigation.kind === "other") return true
+    if (playback === null || progress(playback.tracker).needsSamples || evaluateGoals(playback.tracker).due.length > 0 || nav?.navigation.kind === "other") return true
     const facts = playback.tracker.facts
     return facts.isLive === true || facts.isUpcoming === true || facts.isPostLiveDvr === true
   }
@@ -205,6 +206,7 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     const now = clock.now()
     const reading: Reading = data.seeking ? { kind: "seeking" } : !data.playing || prompting ? { kind: "paused" }
       : { kind: "playing", video: data.videoId, at: now / 1000, position: data.pos, rate: data.rate }
+    const before = active.tracker.parts
     active.tracker = recordReading(active.tracker, reading)
     if (reading.kind === "playing") {
       active.playingSince ??= now
@@ -213,12 +215,12 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
       active.playingSince = null
       save(active, "pause")
     }
-    evaluate(active)
+    evaluate(active, before !== active.tracker.parts)
   }
 
-  function evaluate(target: Playback) {
+  function evaluate(target: Playback, played = false) {
     if (scope.disposed) return
-    const { tracker, due } = evaluateGoals(target.tracker)
+    const { tracker, due } = played ? evaluateGoals(target.tracker) : { tracker: target.tracker, due: [] }
     target.tracker = tracker
     if (due.length) void send(target, due)
     if (tracker.measurement === "cant-measure" && !target.cantMeasureNoted) {
@@ -229,13 +231,8 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     if (target === playback) { publish(); sync() }
   }
 
-  async function channelFor(video: VideoId, due: readonly string[]): Promise<ChannelId | null> {
-    const filters = current()?.filters ?? []
-    if (!filters.some(row => due.includes(row.playlist) && row.state.filter.on)) return null
-    const answer = await page.run<JobOf<"channelOf">>({ job: { kind: "channelOf", videoId: video } })
-    if (!answer.ok || answer.data.channelId === null) return null
-    if (answer.data.title) noteLabel(filters, answer.data.channelId, channelLabel(answer.data.title, answer.data.handle))
-    return answer.data.channelId
+  function needsChannel(view: SiteView<"www">, due: readonly string[]) {
+    return view.filters.some(row => due.includes(row.playlist) && row.state.filter.on)
   }
   // A read of a listed channel writes back only a changed label, so an unchanged one sends nothing (YT-CF-10).
   function noteLabel(filters: SiteView<"www">["filters"], channel: ChannelId, label: ReturnType<typeof channelLabel>) {
@@ -244,11 +241,29 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
       actions.channelLabel(label.handle === undefined ? [channel, label.title] : [channel, label.title, label.handle])
     }
   }
-  async function send(target: Playback, due: readonly string[]) {
+  async function send(target: Playback, reserved: readonly string[]) {
     const video = target.tracker.video
-    const channel = await channelFor(video, due)
-    if (scope.disposed) return
+    const view = current()
+    if (!view || view.paused) return
+    const checked = needsChannel(view, reserved)
+    const answer = await (checked ? page.run<JobOf<"channelOf">>({ job: { kind: "channelOf", videoId: video } }) : null)
+    if (scope.disposed || target !== playback) return
+    const latest = current()
+    if (!latest || latest.acct !== view.acct) {
+      playback = null
+      publish(); sync()
+      return
+    }
+    const { tracker, due } = evaluateGoals(target.tracker, reserved)
+    target.tracker = tracker
+    if (due.length !== reserved.length) evaluate(target)
+    if (!due.length) return
+    if (!checked && needsChannel(latest, due)) return send(target, due)
+    const details = answer?.ok ? answer.data : null
+    const channel = details?.channelId ?? null
+    if (details?.channelId && details.title) noteLabel(latest.filters, details.channelId, channelLabel(details.title, details.handle))
     const named = target.title === undefined ? {} : { title: target.title }
+    if (latest.statuses.some(row => row.feature === "auto-add" && row.state === "not-working")) context.notices?.wouldAct("auto-add")
     const report = await actions.add({ site: "www", video, via: "auto-add", playlists: due as PlaylistId[], channel, ...named })
     if (scope.disposed) return
     const outcomes: Readonly<Partial<Record<PlaylistId, Outcome>>> = report.kind === "report" || report.kind === "stopped" ? report.outcomes : {}
@@ -345,7 +360,10 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
   }))
   view.subscribe(onView)
   scope.on(document, "visibilitychange", () => { if (document.visibilityState === "hidden" && playback) save(playback, "pause") })
-  scope.on(document.defaultView ?? document, "pagehide", () => leave())
+  if (document.defaultView) scope.on(document.defaultView, "pagehide", event => {
+    if (!event.persisted) leave()
+    else if (playback) save(playback, "pause")
+  })
   scope.add(() => { stopNav(); stopNav = nothing; const stop = stopPlayer; stopPlayer = nothing; stop(); stopPrompt(); leave(); context.thisVideo?.(null) })
   publish()
 }

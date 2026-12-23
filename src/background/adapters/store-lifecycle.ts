@@ -22,7 +22,7 @@ export type ClearAllTeardownReceipt = { readonly kind: "confirmed"; readonly scr
 export type ClearAllTeardown = { quiesce(): Promise<ClearAllTeardownReceipt> }
 
 export function createClearAllTeardown(ports: {
-  readonly registrar: Registrar
+  readonly registrar: Pick<Registrar, "dispose" | "reconcile" | "ensure">
   readonly tabs: Pick<Tabs, "dispose">
   readonly extLinks: readonly { dispose(): void }[]
   readonly scripting: Pick<ScriptingPort, "list" | "unregister">

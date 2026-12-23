@@ -36,6 +36,7 @@ export type PageLinkOptions = {
 export interface PageLink {
   readonly state: PageLinkState
   readonly hello: Promise<PageHelloResult>
+  reconnect(): Promise<PageHelloResult>
   run<J extends Job>(invocation: JobInvocation<J>, context?: { target?: Element }): Promise<JobResult<J>>
   probe(): Promise<PageProbeResult>
   watch<S extends Stream>(stream: S, onData: (data: StreamData<S>, stop: () => void) => void): () => void
@@ -126,7 +127,9 @@ export function createPageLink(options: PageLinkOptions, channel: PageChannel): 
 
   let finishHello: (result: PageHelloResult) => void = () => {}
   const hello = new Promise<PageHelloResult>(resolve => { finishHello = resolve })
-  const helloUntil = clock.now() + 2_000
+  let helloUntil = clock.now() + 2_000
+  let connecting = hello
+  let identity: AccountData | undefined
   let helloOpen = true
   let helloClaimed = false
   let stopHelloTimer = () => {}
@@ -134,7 +137,7 @@ export function createPageLink(options: PageLinkOptions, channel: PageChannel): 
     if (!helloOpen) return
     helloOpen = false
     stopHelloTimer()
-    if (!result.ok && state.kind === "connecting") publish({ kind: "unavailable" })
+    if (!result.ok && (state.kind === "connecting" || state.kind === "ready")) publish({ kind: "unavailable" })
     finishHello(result)
   }
   function receiveHello(value: unknown): void {
@@ -145,8 +148,14 @@ export function createPageLink(options: PageLinkOptions, channel: PageChannel): 
     const { pageType, video, startedHidden, navType } = value.snapshot
     void projectAccount(value.snapshot, digest).then(account => {
       if (disposed || !helloOpen || revision !== ticket || clock.now() >= helloUntil) return
+      if (identity && (identity.signedIn !== account.signedIn || identity.acct !== account.acct)) {
+        trip()
+        settleHello(accountChanged())
+        return
+      }
+      identity = account
       const snapshot: PageSnapshot = Object.freeze({ ...account, pageType, ...(video ? { video } : {}), startedHidden, navType })
-      publish({ kind: "ready", snapshot })
+      if (state.kind !== "ready") publish({ kind: "ready", snapshot })
       if (!disposed && revision === ticket) settleHello({ ok: true, snapshot })
     }).catch(() => {
       if (!disposed && helloOpen && revision === ticket) settleHello(unavailable())
@@ -315,6 +324,18 @@ export function createPageLink(options: PageLinkOptions, channel: PageChannel): 
   } catch { settleHello(unavailable()) }
   return {
     get state() { return state }, hello, run, probe, watch, dispose,
+    reconnect() {
+      if (disposed || state.kind === "accountChanged") return Promise.resolve(unavailable())
+      if (helloOpen) return connecting
+      connecting = new Promise(resolve => { finishHello = resolve })
+      helloOpen = true
+      helloClaimed = false
+      helloUntil = clock.now() + 2_000
+      stopHelloTimer = clock.after(2_000, () => settleHello(unavailable()))
+      if (state.kind !== "ready") publish({ kind: "connecting" })
+      try { send({ ...header, kind: "hello" }) } catch { settleHello(unavailable()) }
+      return connecting
+    },
     onState(listener) {
       const stop = subscribe(stateListeners, listener)
       try { listener(state) } catch { /* Subscription remains disposable after a consumer throws. */ }

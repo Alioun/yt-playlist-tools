@@ -35,6 +35,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
   )
   native.runtime.onInstalled.addListener(details => {
     if (details.reason === "install") void openFirstRun(native)
+    if (details.reason === "update") void current.registrar.reconcile().catch(() => {})
   })
   // Keys from any tab and the browser's menu wake the worker, so their listeners join this first turn and wait for the services (YT-ANY, YT-BM).
   native.commands?.onCommand.addListener(name => {
@@ -172,7 +173,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
   function restart() {
     current.registrar.dispose()
     current = composeRegistrar(native, platform.build, owner.port)
-    void owner.refresh()
+    void current.registrar.reconcile().catch(() => {})
     start()
     if (lifecycle.state().kind === "active") void lifecycle.owner()?.startSync()
   }

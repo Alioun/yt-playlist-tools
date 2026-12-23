@@ -1,7 +1,6 @@
 {"case":"player-confirmed","obligations":["YT-GT-02","YT-GT-03","YT-GT-04","YT-GT-05","YT-GT-06","YT-GT-07","YT-GT-12","YT-GT-17"],"expect":{"result":{"kind":"player","count":3,"confirmed":true,"closed":4,"navigated":0},"created":[{"windowId":1,"url":"https://www.youtube.com/watch_videos?video_ids=gat00000001,gat00000002,gat00000003","active":true}],"removed":[10,11,12,13],"open":[14,15],"tabsSeamCallsToGatheredTabs":0}}
-{"case":"player-callback-only","obligations":["YT-GT-17","YT-GT-36"],"expect":{"result":{"kind":"player","confirmed":false,"closed":0},"removed":[],"events":[{"kind":"signal","destination":"player","signal":"no-effect"}]}}
+{"case":"player-callback-only","obligations":["YT-GT-17","YT-GT-36"],"expect":{"result":{"kind":"player","confirmed":false,"closed":0},"removed":[],"events":[{"kind":"player","tabId":101,"order":1,"confirmed":false}]}}
 {"case":"player-over-50","obligations":["YT-GT-13","YT-GT-14"],"expect":{"result":{"kind":"queue","why":"player-takes-50","count":51,"outcome":"confirmed","closed":51}}}
-{"case":"health-refusal","obligations":["YT-GT-36"],"expect":{"result":{"kind":"unhealthy","to":"player"},"created":[],"removed":[]}}
 {"case":"queue-200","obligations":["YT-GT-14","YT-GT-17"],"expect":{"result":{"kind":"queue","why":"chosen","count":200,"left":3,"outcome":"confirmed","closed":200},"queueAddListSizes":[199],"stillOpen":[500,501,502]}}
 {"case":"queue-partial","obligations":["YT-GT-14","YT-GT-17"],"expect":{"result":{"kind":"queue","outcome":"not-confirmed","closed":0},"removed":[]}}
 {"case":"queue-not-loaded","obligations":["YT-GT-14"],"expect":{"result":{"kind":"queue","outcome":"not-loaded","closed":0},"runCalls":0}}

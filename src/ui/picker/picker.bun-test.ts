@@ -35,7 +35,8 @@ function panel(options: PickerOptions) {
   return { ...view, picker, onoutcome, onrequestclose }
 }
 
-async function list(ledger: Ledger) {
+async function list(ledger: Ledger, pending = false) {
+  if (!pending && ledger.pending("membership")) ledger.answer("membership", { kind: "read", rows: rows.map(row => ({ ...row, contains: false })) })
   ledger.answer("cachedList", { rows, at: NOW })
   await settle()
   flushSync()
@@ -44,7 +45,7 @@ async function list(ledger: Ledger) {
 test("cached rows work before membership arrives, and a pending action keeps focus and dispatches once", async () => {
   const { source, ledger } = itemSource()
   const view = panel({ source, site: "www", mode: "save" })
-  await list(ledger)
+  await list(ledger, true)
   const search = screen.getByRole("searchbox", { name: "Search playlists" })
   expect(search).toHaveFocus()
   visible(screen.getByText("Checking where this video already is…"))
@@ -52,10 +53,13 @@ test("cached rows work before membership arrives, and a pending action keeps foc
   expect(row).not.toBeDisabled()
   await userEvent.setup().click(row)
   await userEvent.setup().click(row)
+  expect(ledger.calls("add")).toEqual([])
+  ledger.answer("membership", { kind: "read", rows: rows.map(row => ({ ...row, contains: false })) })
+  await settle()
   expect(ledger.calls("add")).toEqual([[alpha]])
   expect(row).toHaveFocus()
   expect(row.getAttribute("aria-busy")).toBe("true")
-  expect(row.getAttribute("aria-checked")).toBe("false")
+  expect(row.getAttribute("aria-checked")).toBe("mixed")
   ledger.answer("add", { kind: "added", entry: entry("entry-alpha"), undo: undoing() })
   await settle()
   flushSync()
@@ -67,7 +71,7 @@ test("cached rows work before membership arrives, and a pending action keeps foc
 test("pending removal stays checked, then a failed removal stays checked with its failure", async () => {
   const { source, ledger } = itemSource()
   panel({ source, site: "www", mode: "save" })
-  await list(ledger)
+  await list(ledger, true)
   ledger.answer("membership", { kind: "read", rows: [{ ...rows[0]!, contains: true }] })
   await settle()
   flushSync()
@@ -178,8 +182,8 @@ test("a saved item with a refused choice remains a partial outcome and does not 
   await settle()
   flushSync()
   visible(screen.getByText("This choice wasn't saved because browser sync is full."))
-  expect(screen.getByRole("checkbox", { name: "Synthetic Beta" }).getAttribute("aria-checked")).toBe("true")
-  expect(screen.getByRole("checkbox", { name: "Synthetic Alpha" }).getAttribute("aria-checked")).toBe("false")
+  expect(screen.getByRole("checkbox", { name: "Synthetic Beta" }).getAttribute("aria-checked")).toBe("false")
+  expect(screen.getByRole("checkbox", { name: "Synthetic Alpha" }).getAttribute("aria-checked")).toBe("true")
   expect(view.onrequestclose).not.toHaveBeenCalled()
 })
 
@@ -402,7 +406,7 @@ test("a private item's pick exposes its skipped choice without a default confirm
   expect(ledger.calls("choose")).toEqual([])
   expect(view.onoutcome).toHaveBeenCalledWith({ kind: "tick", id: alpha, outcome: { kind: "picked", id: alpha, save: "already-in", undo: null, choice: { skipped: "private" } } })
   expect(view.onrequestclose).not.toHaveBeenCalled()
-  expect(screen.getByRole("checkbox", { name: "Synthetic Alpha" }).getAttribute("aria-checked")).toBe("false")
+  expect(screen.getByRole("checkbox", { name: "Synthetic Alpha" }).getAttribute("aria-checked")).toBe("true")
 })
 
 test("a private chooser's tick explains the choice, not playlist creation", async () => {
@@ -430,6 +434,27 @@ test("a failed save reports failure in place and does not display a checked fact
   expect(row).toHaveFocus()
   expect(row.getAttribute("aria-checked")).toBe("false")
   visible(screen.getByText("Couldn't save"))
+})
+
+test("a fresh check after a failed save removes Try again and leaves the existing entry alone", async () => {
+  const { source, ledger } = itemSource()
+  const { picker } = panel({ source, site: "www", mode: "save" })
+  await list(ledger)
+  const user = userEvent.setup()
+  const row = screen.getByRole("checkbox", { name: "Synthetic Alpha" })
+  await user.click(row)
+  ledger.answer("add", { kind: "failed" })
+  const retry = await screen.findByRole("button", { name: "Try again" })
+  const refresh = picker.refresh()
+  ledger.answer("membership", { kind: "read", rows: rows.map(row => ({ ...row, contains: row.id === alpha })) })
+  ledger.answer("freshList", { kind: "listed", listing: { rows, at: NOW } })
+  await refresh
+  flushSync()
+  expect(row.getAttribute("aria-checked")).toBe("true")
+  if (retry.isConnected) await user.click(retry)
+  expect(ledger.calls("remove")).toEqual([])
+  expect(ledger.calls("add")).toHaveLength(1)
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
 })
 
 test("unreadable membership and unknown list facts stay explicit", async () => {
@@ -690,6 +715,9 @@ test("a failed Undo says so and keeps the choice retry", async () => {
   await settle()
   flushSync()
   await userEvent.setup().click(screen.getByRole("button", { name: "Undo" }))
+  await settle()
+  flushSync()
+  ledger.answer("membership", { kind: "read", rows: [{ ...rows[0]!, contains: true }] })
   await settle()
   flushSync()
   visible(screen.getByText("Couldn't undo."))

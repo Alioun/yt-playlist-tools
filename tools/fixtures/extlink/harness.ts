@@ -90,7 +90,7 @@ export function extlinkHarness(
   })
   const ext = createExtLink({
     build,
-    site: "www",
+    site: options.page?.link?.site ?? "www",
     page: page.link,
     deadline: page.clock.after.bind(page.clock),
     hiddenAtStart: options.hiddenAtStart ?? true,

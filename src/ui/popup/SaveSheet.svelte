@@ -20,6 +20,7 @@
 
 <Modal {onclose} label={i18n.message("picker_listLabel")}
   class="bg-card absolute inset-x-0 top-[58px] bottom-0 z-20 flex h-[calc(100%_-_58px)] w-full flex-col overflow-hidden border-t shadow-lg">
+  {#if target.once}<p class="px-3 pt-3 text-[12px]" role="status">{i18n.message("picker_oneOff")}</p>{/if}
   <PickerPanel {picker} {text} purpose={{ kind: "save" }} platform={platform.os} onrequestclose={onclose} onoutcome={() => {}}
     onhelp={action => state.page.open(pickerHelpUrl[action])} />
 </Modal>

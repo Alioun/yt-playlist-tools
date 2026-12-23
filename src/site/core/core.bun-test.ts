@@ -20,6 +20,7 @@ import cardMenuEntry from "../../entrypoints/feature-card-menu"
 import queueButtonEntry from "../../entrypoints/feature-queue-button"
 import autoAddEntry from "../../entrypoints/feature-auto-add"
 import { pageGlobal } from "../global"
+import * as kitLibrary from "../kit"
 import { startKit } from "../kit/start"
 import { createOverlayKit } from "../kit/overlay"
 import { emptyTabView } from "../../background/tabs/teardown"
@@ -67,9 +68,9 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
   const background = network.connect({ id: extensionId })
   const tab = network.connect({ id: extensionId })
   const deadline = (ms: number, expire: () => void) => { const timer = setTimeout(expire, ms); return () => clearTimeout(timer) }
-  let current = view
+  let current = view, hellos = 0, sent = 0
   const hello = createRpc<TabHelloMessages<TabView>, Sender>(background, { build, deadline, contract: tabHelloMessages(isTabView) })
-  hello.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: { "tab.hello": () => current } })
+  hello.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: { "tab.hello": () => { hellos++; return current } } })
   // The background's tab.need: Registrar.ensure injects the jobs file unless the probe finds it, then confirms with the probe.
   let needs = 0, injections = 0
   const here = () => !document.dispatchEvent(new CustomEvent(pageJobsPresenceEvent, { detail: build, cancelable: true }))
@@ -77,6 +78,13 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
     contract: { "tab.need": tabActionContract["tab.need"], "tab.settings": tabActionContract["tab.settings"] } })
   actions.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: { "tab.settings": target => { monitor?.heard.push(`settings ${JSON.stringify(target)}`); return null }, "tab.need": request => {
     needs++
+    if ("features" in request) {
+      if (!pageGlobal().loaded.has("feature-queue-button")) {
+        injections++
+        queueButtonEntry.main()
+      }
+      return { kind: "ok" }
+    }
     if (!("jobs" in request)) return { kind: "failed" }
     if (!here()) { injections++; offerJobs(document, { site: "www", build, create: createLiveWwwJobs }) }
     return { kind: here() ? "ok" : "failed" }
@@ -94,7 +102,7 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
   const core = startSiteCore({
     site: "www", build, document, channel, i18n: englishI18n(), vocabulary: vocabularyFor(wwwRoutes), deadline,
     items: options => new WwwItems(options),
-    runtime: { transport: tab, identity: () => extensionId, senderId: sender => sender.id }
+    runtime: { transport: { listen: tab.listen, send(message) { sent++; return tab.send(message) } }, identity: () => extensionId, senderId: sender => sender.id }
   })
   pageGlobal().core = core
   const stack = hitStack()
@@ -104,7 +112,7 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
   const asks = createRpcCaller<TabAskMessages>(background, { build, deadline, contract: tabAskContract })
   cleanups.push(() => asks.dispose())
   return {
-    core, stack, asks, needs: () => needs, injections: () => injections, here,
+    core, stack, asks, sent: () => sent, hellos: () => hellos, needs: () => needs, injections: () => injections, here,
     async publish(next: TabView) { current = next; await push.call("bg.view", next); await settle() },
     button() {
       const found = document.querySelector("pp-overlay")?.shadowRoot?.querySelector("[data-slot=queue] button")
@@ -116,7 +124,7 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
 test("the assembled core runs the real queue-button and card-menu files once the tab view switches them on", async () => {
   const tab = await startTab(withCardMenu(queueView()))
   expect(tab.core.link.state.kind).toBe("ready")
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   queueButtonEntry.main()
   cardMenuEntry.main()
   await settle()
@@ -145,7 +153,7 @@ test("the assembled core runs the real queue-button and card-menu files once the
 test("the view the background sends at withdrawal or Clear all removes every feature the tab drew", async () => {
   const view = withCardMenu(queueView())
   const tab = await startTab(view)
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   queueButtonEntry.main()
   cardMenuEntry.main()
   await settle()
@@ -553,7 +561,7 @@ test("the Monitor's notice reaches a tab that was hidden and shown again before 
 test("a broken queue button tells the background at the first hover and draws nothing (YT-Q-10)", async () => {
   const heard: string[] = []
   const tab = await startTab({ ...queueView({ state: "not-working" }), notices: [] }, { heard, claim: () => null })
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   queueButtonEntry.main()
   await settle()
   const first = card()
@@ -566,14 +574,64 @@ test("a broken queue button tells the background at the first hover and draws no
 
 test("a core that replaces a retired one gets a kit of its own", async () => {
   const first = await startTab(queueView())
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   expect(pageGlobal().kit?.core).toBe(first.core)
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   const kit = pageGlobal().kit
   expect(kit?.core).toBe(first.core)
   first.core.dispose()
   const second = await startTab(queueView())
-  startKit("www", {}, {}, { overlay: createOverlayKit })
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
   expect(pageGlobal().kit).not.toBe(kit)
   expect(pageGlobal().kit?.core).toBe(second.core)
+})
+
+test("the assembled core keeps ten focus and visibility returns local", async () => {
+  const tab = await startTab(queueView())
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
+  queueButtonEntry.main()
+  await settle()
+  const before = tab.sent()
+  for (let i = 0; i < 10; i++) {
+    window.dispatchEvent(new Event("focus"))
+    document.dispatchEvent(new Event("visibilitychange"))
+    window.dispatchEvent(new Event("pageshow"))
+    await settle()
+  }
+  expect(tab.core.link.confirmed).toBe(true)
+  expect(tab.sent()).toBe(before)
+  expect(tab.hellos()).toBe(1)
+  expect(tab.needs()).toBe(0)
+})
+
+test("returning with confirmed settings and a missing definition requests one inventory check", async () => {
+  const tab = await startTab(queueView({ on: false }))
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
+  await tab.publish(queueView())
+  expect(tab.core.link.confirmed).toBe(true)
+  expect(pageGlobal().loaded.has("feature-queue-button")).toBe(false)
+  window.dispatchEvent(new Event("focus"))
+  document.dispatchEvent(new Event("visibilitychange"))
+  await settle()
+  expect(tab.needs()).toBe(1)
+  expect(tab.hellos()).toBe(1)
+  expect(pageGlobal().loaded.get("feature-queue-button")).toBe(build)
+  window.dispatchEvent(new Event("pageshow"))
+  await settle()
+  expect(tab.needs()).toBe(1)
+})
+
+test("a confirmed file without a definition stays unverified and is never loaded twice", async () => {
+  const view = queueView()
+  const tab = await startTab(queueView({ on: false }))
+  pageGlobal().loaded.set("feature-queue-button", build)
+  await tab.publish(view)
+  window.dispatchEvent(new Event("focus"))
+  await settle()
+  expect(tab.needs()).toBe(1)
+  expect(await tab.core.recover()).toBe(false)
+  window.dispatchEvent(new Event("focus"))
+  await settle()
+  expect(tab.needs()).toBe(1)
+  expect(tab.injections()).toBe(0)
 })

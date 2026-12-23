@@ -558,7 +558,7 @@ The user chose **Perchling for YouTube™** on 2026-10-20, after five naming rou
   - **The manifest `name` and both store names:** "Perchling for YouTube™", 22 characters, well under AMO's 50 and Chrome's 75. AMO's listing name is also edited in the Developer Hub, as before.
   - **`short_name`:** "Perchling", 9 characters, within Chrome's recommended 12.
   - **In the product:** "Perchling", with no ™ where YouTube isn't named. It's what `{Product}` stands for in every chapter (R65).
-  - **Unchanged:** AMO's slug `youtube-playlist-tools`, the gecko ID, the repo's name and the Pages URL ([ADR-0011](../../../docs/adr/0011-betas-from-github-pages.md)).
+  - **Unchanged:** AMO's slug `youtube-playlist-tools`, the gecko ID, the repo's name and the Pages URL ([ADR-0011](https://github.com/Alioun/yt-playlist-tools/blob/d49a93e9c76385e61a2e3ced964401ac81887f01/docs/adr/0011-betas-from-github-pages.md)).
   - **A custom domain** stays optional (REL-STORE-16). `perchling.app` was free on 2026-10-20; `perchling.com` is taken.
   - **The glossary's title** is "Perchling (formerly YouTube Playlist Tools)". The name stays out of its body, because it's a product name, not a domain term.
 - **R142 — The copy that carries the name** (REL-CON-02, REL-CON-04, REL-CON-12, REL-CON-15, REL-CON-18, 08 §2.11 and §5, REL-STORE-06, REL-STORE-09, REL-STORE-17, REL-STORE-20, REL-STORE-21, REL-STORE-27, 08 §9.2; UI-POP-06, UI-POP-10, UI-POP-36, UI-SET-01, UI-SET-16, UI-SET-18, UI-ONB-03, UI-ONB-04, UI-ONB-06, UI-ONB-08, UI-YT-18, UI-YT-22; DATA-53).
@@ -608,7 +608,7 @@ The name was decided as "Perchling for YouTube™" (short form "Perchling"; [tic
 
 ## Releases from `main` (R148)
 
-The user decided on 2026-10-21 that `dev` integrates and `main` releases ([ADR-0014](../../../docs/adr/0014-dev-integrates-main-releases-on-a-version-bump.md)). `dev` is the default branch, and every push to it builds dev builds: unsigned CI artifacts for the developer's own testing. A release is a version bump on `dev`, merged into `main`.
+The user decided on 2026-10-21 that `dev` integrates and `main` releases ([ADR-0014](https://github.com/Alioun/yt-playlist-tools/blob/d49a93e9c76385e61a2e3ced964401ac81887f01/docs/adr/0014-dev-integrates-main-releases-on-a-version-bump.md)). `dev` is the default branch, and every push to it builds dev builds: unsigned CI artifacts for the developer's own testing. A release is a version bump on `dev`, merged into `main`.
 
 - **R148 — A push to `main` releases a new version; a pushed tag triggers nothing** (amends REL-CI-22, REL-CI-23, REL-CI-24, REL-CI-29, REL-CI-30, REL-CI-32, REL-CI-33, REL-CI-34, REL-CI-36, REL-CI-37, REL-CI-39, REL-CI-41, REL-CI-42, REL-CI-46, REL-CI-49, REL-CI-50, REL-CHK-04, REL-CHK-19, REL-CHK-26, REL-CHK-27, Q-CI-1, Q-CI-9, Q-CI-10, Q-CI-16, 08 §8.1's phase 2, §18 and §19; REL-CI-02 still holds).
   - **The trigger** (REL-CI-23): every push to `main`, and `workflow_dispatch` as a dry run only, which runs `meta` and `build` and never tags or submits.

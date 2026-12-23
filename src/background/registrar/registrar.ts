@@ -17,7 +17,15 @@ import {
 
 export const ownedRegistrationIds = ["pp-www-page", "pp-www", "pp-music-page", "pp-music"] as const satisfies readonly RegisteredScript["id"][]
 const sites: readonly Site[] = ["www", "music"]
-type Snapshot = { readonly owner: Extract<OwnerSnapshot, { kind: "ok" }>; readonly epoch: number; readonly scripts: RegisteredScript[]; readonly intent: RegisteredScript[] }
+type Snapshot = {
+  readonly until: number
+  readonly activeOnly?: boolean
+  readonly requestingDocument?: string
+  readonly owner: Extract<OwnerSnapshot, { kind: "ok" }>
+  readonly epoch: number
+  readonly scripts: RegisteredScript[]
+  readonly intent: RegisteredScript[]
+}
 
 function same(actual: ObservedScript, wanted: RegisteredScript): boolean {
   return (
@@ -73,6 +81,14 @@ function asRegistrarError(error: unknown): RegistrarError {
 function failed(fact: FailureFact): never {
   throw new RegistrarError(fact)
 }
+function beforeDeadline<T>(until: number, work: Promise<T>): Promise<T> {
+  const ms = until - Date.now()
+  if (ms === Infinity) return work
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new RegistrarError({ kind: "refused", reason: "superseded" })), Math.max(ms, 0))
+    void work.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
 async function boundary<T>(operation: Extract<FailureFact, { kind: "port" }>["operation"], call: () => Promise<T>): Promise<T> {
   try {
     return await call()
@@ -88,7 +104,8 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
   let requested = 0
   let completed = 0
   let scheduled: Promise<void> | undefined
-  let tail = Promise.resolve()
+  const tails = new Map<number | Site, Promise<void>>()
+  const confirmed = new Map<Site, string>()
   let previous: readonly RegisteredScript[] = []
   let previousIntent: readonly RegisteredScript[] = []
 
@@ -98,6 +115,7 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
   }
   function current(snapshot: Snapshot): void {
     alive(snapshot.epoch)
+    if (Date.now() >= snapshot.until) refuse("superseded")
     const now = ports.owner.current()
     if (now.kind !== "ok") refuse("owner-not-ready")
     if (now.revision !== snapshot.owner.revision || now.consent !== snapshot.owner.consent || now.schemaOk !== snapshot.owner.schemaOk) refuse("superseded")
@@ -106,24 +124,23 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
     current(snapshot)
     if (!snapshot.owner.consent) refuse("consent")
     if (!snapshot.owner.schemaOk) refuse("schema")
-    const access = await boundary("access", () => ports.access.contains(site))
+    const access = await boundary("access", () => beforeDeadline(Math.min(snapshot.until, Date.now() + 2000), ports.access.contains(site)))
     current(snapshot)
     if (!access) refuse("access")
   }
-  async function snapshot(token: number): Promise<Snapshot> {
-    const readiness = await boundary("ready", () => ports.owner.ready())
+  async function snapshot(token: number, site?: Site, until = Infinity): Promise<Snapshot> {
+    const readiness = await boundary("ready", () => beforeDeadline(until, ports.owner.ready()))
     alive(token)
     if (readiness !== "ok") refuse("owner-not-ready")
     const owner = ports.owner.current()
     if (owner.kind !== "ok") refuse("owner-not-ready")
     const detached = structuredClone(owner)
     const access: Record<Site, boolean> = { www: false, music: false }
-    const result: Snapshot = { owner: detached, epoch: token, scripts: [], intent: [] }
+    const result: Snapshot = { until, owner: detached, epoch: token, scripts: [], intent: [] }
+    if (!site) return result
     if (owner.consent && owner.schemaOk) {
-      for (const site of sites) {
-        access[site] = await boundary("access", () => ports.access.contains(site))
-        current(result)
-      }
+      access[site] = await boundary("access", () => beforeDeadline(until, ports.access.contains(site)))
+      current(result)
     }
     return {
       ...result,
@@ -131,8 +148,8 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
       intent: desired(ports.registry, detached.settings, detached.consent, { www: true, music: true }, detached.schemaOk, detached.watchQueues)
     }
   }
-  function serialize(work: () => Promise<void>): Promise<void> {
-    const run = tail
+  function serialize<T>(key: Site | number, work: () => Promise<T>): Promise<T> {
+    const run = (tails.get(key) ?? Promise.resolve())
       .then(() => {
         if (disposed) refuse("disposed")
         return work()
@@ -140,7 +157,14 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
       .catch(error => {
         throw asRegistrarError(error)
       })
-    tail = run.catch(() => {})
+    const tail = run.then(
+      () => {},
+      () => {}
+    )
+    tails.set(key, tail)
+    void tail.then(() => {
+      if (tails.get(key) === tail) tails.delete(key)
+    })
     return run
   }
   async function observe(): Promise<RegistrationObservation> {
@@ -167,7 +191,7 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
     } catch {
       call = "rejected"
     }
-    const after = await observe()
+    const after = await beforeDeadline(snapshot.until, observe())
     if (
       call === "rejected" ||
       after.kind !== "observed" ||
@@ -180,30 +204,43 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
   }
   async function probe(snapshot: Snapshot, tab: TabFact): Promise<Extract<ProbeObservation, { kind: "observed" }>> {
     await authority(snapshot, tab.site)
-    const after = await boundary("probe", () => ports.probe.inspect({ tabId: tab.id, site: tab.site, build: ports.build }))
+    const after = await boundary("probe", () => beforeDeadline(Math.min(snapshot.until, Date.now() + 2000), ports.probe.inspect({ tabId: tab.id, site: tab.site, build: ports.build })))
     current(snapshot)
     if (after.kind === "unavailable") return failed({ kind: "probe-unavailable", after })
+    if (snapshot.requestingDocument && snapshot.requestingDocument !== (after.isolatedDocumentId ?? after.documentId)) refuse("document-changed")
     return after
   }
   async function tab(snapshot: Snapshot, tabId: number, site?: Site, script?: RegisteredScript): Promise<TabFact> {
     current(snapshot)
-    const found = await boundary("tabs", () => ports.tabs.get(tabId))
+    const found = await boundary("tabs", () => beforeDeadline(Math.min(snapshot.until, Date.now() + 2000), ports.tabs.get(tabId)))
     current(snapshot)
     if (found.kind !== "found" || !eligible(found.tab) || (site !== undefined && found.tab.site !== site) || (script && !matches(found.tab, script))) refuse("tab-unavailable")
     return found.tab
   }
-  async function inject(snapshot: Snapshot, initial: TabFact, files: readonly string[], script?: RegisteredScript, prerequisites: readonly string[] = []): Promise<void> {
+  async function inject(snapshot: Snapshot, initial: TabFact, files: readonly string[], script?: RegisteredScript, prerequisites: readonly string[] = []) {
     let inspected = await probe(snapshot, initial)
     const documentId = inspected.documentId
+    if (inspected.loaded.some(entry => entry.build !== ports.build && entry.file === `${siteBundles[initial.site].core}.js`)) refuse("prerequisite-missing")
     if (prerequisites.some(file => !loaded(inspected, file, ports))) refuse("prerequisite-missing")
     for (const file of files) {
+      if (loaded(inspected, file, ports)) continue
       const target = await tab(snapshot, initial.id, initial.site, script)
+      if (target.url !== initial.url || (snapshot.activeOnly && !target.active)) refuse("tab-unavailable")
       inspected = await probe(snapshot, target)
       if (inspected.documentId !== documentId) refuse("document-changed")
       if (loaded(inspected, file, ports)) continue
       await authority(snapshot, target.site)
-      await tab(snapshot, target.id, target.site, script)
-      const injection: Injection = { tabId: target.id, site: target.site, build: ports.build, documentId, world: file.startsWith("page-") ? "MAIN" : "ISOLATED", file }
+      const latest = await tab(snapshot, target.id, target.site, script)
+      if (latest.url !== initial.url || (snapshot.activeOnly && !latest.active)) refuse("tab-unavailable")
+      const injection: Injection = {
+        tabId: target.id,
+        site: target.site,
+        build: ports.build,
+        documentId,
+        ...(inspected.nativeDocument ? { nativeDocument: true } : {}),
+        world: file.startsWith("page-") ? "MAIN" : "ISOLATED",
+        file
+      }
       let call: "resolved" | "rejected" = "resolved"
       try {
         await ports.scripting.executeScript(injection)
@@ -222,56 +259,121 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
         return failed({ kind: "injection", injection, call, after })
       }
       current(snapshot)
+      inspected = after
     }
+    return { documentId, ...(inspected.nativeDocument ? { nativeDocument: true as const } : {}) }
   }
-  async function pass(token: number): Promise<void> {
-    const state = await snapshot(token)
-    let actual = await boundary("list", () => ports.scripting.list())
+  async function registerSite(state: Snapshot, site: Site) {
     current(state)
-    const remove = ownedRegistrationIds.filter(id => actual.some(script => script.id === id) && !state.scripts.some(script => script.id === id))
+    confirmed.delete(site)
+    let actual = await boundary("list", () => beforeDeadline(Math.min(state.until, Date.now() + 2000), ports.scripting.list()))
+    current(state)
+    const wanted = state.scripts.filter(script => siteOfId(script.id) === site)
+    const remove = ownedRegistrationIds.filter(id => siteOfId(id) === site && actual.some(script => script.id === id) && !wanted.some(script => script.id === id))
     if (remove.length) actual = await mutate(state, "unregister", [], remove)
-    for (const site of sites) {
-      const wanted = state.scripts.filter(script => siteOfId(script.id) === site)
-      const updates = wanted.filter(script => actual.some(existing => existing.id === script.id && !same(existing, script)))
-      if (updates.length) actual = await mutate(state, "update", updates, [])
-      const additions = wanted.filter(script => !actual.some(existing => existing.id === script.id))
-      if (additions.length) actual = await mutate(state, "register", additions, [])
+    const updates = wanted.filter(script => actual.some(existing => existing.id === script.id && !same(existing, script)))
+    if (updates.length) actual = await mutate(state, "update", updates, [])
+    const additions = wanted.filter(script => !actual.some(existing => existing.id === script.id))
+    if (additions.length) actual = await mutate(state, "register", additions, [])
+    if (!wanted.every(script => actual.some(value => same(value, script)))) return failed({ kind: "port", operation: "list" })
+    confirmed.set(site, JSON.stringify(wanted))
+  }
+
+  const recover: Registrar["recover"] = (tabId, site, until = Date.now() + 2000, checking) => {
+    return beforeDeadline(until, repair(tabId, site, until, checking))
+  }
+  async function repair(tabId: number, site: Site, until: number, checking: Parameters<Registrar["recover"]>[3]): Promise<boolean> {
+    const state = { ...(await snapshot(epoch, site, until)), activeOnly: true }
+    if (!state.owner.consent || !state.owner.schemaOk) return true
+    const script = isolated(state.scripts, site)
+    const target = await tab(state, tabId, site)
+    if (!target.active) refuse("tab-unavailable")
+    checking?.("registration")
+    await serialize(site, () => registerSite(state, site))
+    if (!script || !matches(target, script) || !featureFiles(script, site).length) return true
+    checking?.("files")
+    const document = await serialize(tabId, () => inject(state, target, [`${siteBundles[site].page}.js`, ...script.js], script))
+    await authority(state, site)
+    const fresh = await tab(state, tabId, site, script)
+    if (!fresh.active || fresh.url !== target.url) refuse("tab-unavailable")
+    checking?.("connection")
+    const ready = await ports.probe.recover?.({ tabId, site, build: ports.build, ...document, until })
+    await authority(state, site)
+    const checked = await tab(state, tabId, site, script)
+    if (!checked.active || checked.url !== target.url) refuse("tab-unavailable")
+    return ready === true
+  }
+
+  async function pass(token: number): Promise<void> {
+    let failure: RegistrarError | undefined
+    const verified: Snapshot[] = []
+    const results = await Promise.allSettled(
+      sites.map(site => {
+        const until = Date.now() + 2000
+        return beforeDeadline(
+          until,
+          serialize(site, async () => {
+            const state = await snapshot(token, site, until)
+            await registerSite(state, site)
+            return { ...state, until: Infinity }
+          })
+        )
+      })
+    )
+    for (const result of results) {
+      if (result.status === "rejected") failure ??= asRegistrarError(result.reason)
+      else verified.push(result.value)
     }
-    const eager = state.scripts.filter(script => script.world === "ISOLATED" && featureFiles(script, siteOfId(script.id)).some(file => !isolated(previous, siteOfId(script.id))?.js.includes(file)))
-    const missingAccess = sites.filter(site => isolated(state.intent, site) && !isolated(state.scripts, site) && (isolated(previous, site) || !isolated(previousIntent, site)))
-    if (eager.length || missingAccess.length) {
-      const tabs = paced(await boundary("tabs", () => ports.tabs.list()))
+    const eager: RegisteredScript[] = []
+    const missingAccess: Site[] = []
+    for (const [index, result] of results.entries()) {
+      if (result.status !== "fulfilled") continue
+      const state = result.value,
+        site = sites[index]!
+      const wanted = isolated(state.scripts, site)
+      if (wanted && featureFiles(wanted, site).some(file => !isolated(previous, site)?.js.includes(file))) eager.push(wanted)
+      if (!wanted && isolated(state.intent, site) && (isolated(previous, site) || !isolated(previousIntent, site))) missingAccess.push(site)
+      previous = [...previous.filter(script => siteOfId(script.id) !== site), ...state.scripts]
+      previousIntent = [...previousIntent.filter(script => siteOfId(script.id) !== site), ...state.intent.filter(script => siteOfId(script.id) === site)]
+    }
+    const state = verified[0]
+    if (state && (eager.length || missingAccess.length)) {
+      const tabs = paced(await boundary("tabs", () => beforeDeadline(Date.now() + 2000, ports.tabs.list())))
       current(state)
       for (const candidate of tabs) {
         const wanted = eager.find(script => siteOfId(script.id) === candidate.site && matches(candidate, script))
         if (wanted) {
           try {
-            const target = await tab(state, candidate.id, candidate.site, wanted)
-            await inject(state, target, [`${siteBundles[target.site].page}.js`, ...wanted.js], wanted)
+            const attempt = { ...state, until: Date.now() + 2000 }
+            await beforeDeadline(
+              attempt.until,
+              serialize(candidate.id, async () => {
+                const target = await tab(attempt, candidate.id, candidate.site, wanted)
+                await inject(attempt, target, [`${siteBundles[target.site].page}.js`, ...wanted.js], wanted)
+              })
+            )
           } catch (error) {
             const skipped =
               error instanceof RegistrarError &&
               ((error.fact.kind === "refused" && error.fact.reason === "tab-unavailable") ||
                 (error.fact.kind === "probe-unavailable" && ["closed", "inaccessible", "unsupported"].includes(error.fact.after.reason)))
-            if (!skipped) throw error
+            if (!skipped) failure ??= asRegistrarError(error)
           }
         } else if (missingAccess.includes(candidate.site)) {
           current(state)
-          await boundary("offer", () => ports.access.offer(candidate.id, candidate.site))
+          await boundary("offer", () => beforeDeadline(Date.now() + 2000, ports.access.offer(candidate.id, candidate.site)))
           current(state)
         }
       }
     }
-    current(state)
-    previous = state.scripts
-    previousIntent = state.intent
+    if (failure) throw failure
   }
   function reconcile(): Promise<void> {
     if (disposed) return Promise.reject(new RegistrarError({ kind: "refused", reason: "disposed" }))
     epoch += 1
     requested += 1
     if (scheduled) return scheduled
-    scheduled = serialize(async () => {
+    scheduled = Promise.resolve().then(async () => {
       let firstFailure: RegistrarError | undefined
       try {
         while (!disposed && completed < requested) {
@@ -293,7 +395,30 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
     return scheduled
   }
   async function ensure(tabId: number, what: EnsureWhat): Promise<void> {
-    return serialize(async () => {
+    if (what.features) {
+      const { site, documentId } = what.features
+      const until = Math.min(what.features.until, Date.now() + 2000)
+      return beforeDeadline(
+        until,
+        serialize(tabId, async () => {
+          if (Date.now() >= until) refuse("superseded")
+          const state = { ...(await snapshot(epoch, site, until)), activeOnly: true, requestingDocument: documentId }
+          const script = isolated(state.scripts, site)
+          if (!script || !featureFiles(script, site).length) refuse("prerequisite-missing")
+          const target = await tab(state, tabId, site, script)
+          if (!target.active) refuse("tab-unavailable")
+          const core = `${siteBundles[site].core}.js`
+          await inject(
+            state,
+            target,
+            script.js.filter(file => file !== core),
+            script,
+            [`${siteBundles[site].page}.js`, core]
+          )
+        })
+      )
+    }
+    return serialize(tabId, async () => {
       const state = await snapshot(epoch)
       if (!state.owner.consent) refuse("consent")
       if (!state.owner.schemaOk) refuse("schema")
@@ -327,7 +452,16 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
   }
   const unsubscribe: (() => void)[] = []
   try {
-    unsubscribe.push(ports.owner.subscribe(background))
+    unsubscribe.push(
+      ports.owner.subscribe(() => {
+        const owner = ports.owner.current()
+        if (owner.kind === "ok") {
+          const intent = desired(ports.registry, owner.settings, owner.consent, { www: true, music: true }, owner.schemaOk, owner.watchQueues)
+          if (sites.every(site => JSON.stringify(intent.filter(script => siteOfId(script.id) === site)) === confirmed.get(site))) return
+        }
+        background()
+      })
+    )
     unsubscribe.push(ports.access.subscribe(background))
     unsubscribe.push(ports.startup.subscribe(startup))
   } catch (error) {
@@ -339,9 +473,9 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
     }
     throw asRegistrarError(error)
   }
-  background()
   return {
     reconcile,
+    recover,
     ensure,
     dispose() {
       if (disposed) return

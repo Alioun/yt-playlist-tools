@@ -49,6 +49,16 @@ test("a normal tab's view is kept without its notices and recalled for the same 
   expect(await recallLastView(native, { site: "www", build, signedIn: false, acct: null })).toBeNull()
 })
 
+test("a tab's pending diagnostic jobs never reach another tab through the kept view", async () => {
+  const { native } = area()
+  const view = wireView("www")
+  await createLastViews(native)
+    .remember(producer(async () => ({ ...view, pendingJobs: ["add"] })))
+    .produce(context)
+  await settle()
+  expect(await recallLastView(native, signedIn)).toEqual(view)
+})
+
 test("a private tab's view is never kept", async () => {
   const { native, items } = area()
   await createLastViews(native)
