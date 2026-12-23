@@ -107,6 +107,7 @@ export function createMusicMembershipHealth(deps: {
 }
 
 export type Services = {
+  refreshQueueGrants(): void
   readonly tabs: ReturnType<typeof createTabs>
   readonly actions: Actions
   readonly anyTab: ReturnType<typeof composeAnyTab>
@@ -126,7 +127,8 @@ export function composeServices(deps: {
   readonly registrar: Registrar
   readonly consented: () => boolean
   readonly menuClicksHeard: boolean
-  readonly queueTabReady?: () => void
+  readonly queues?: ReturnType<import("../queue-restore/compose").QueueMount>
+  readonly refreshQueues?: () => Promise<void>
   readonly lastViews: LastViews
   /** Each site's shipped routes and diagnostics vocabulary, from the page halves (HEALTH-01). */
   readonly sites?: SiteDiagnostics
@@ -211,7 +213,7 @@ export function composeServices(deps: {
     }
   })
   const siteI18n = createSiteI18n({ getMessage: (name, substitutions) => native.i18n.getMessage(name as never, substitutions) })
-  const playingQueue = composePlayingQueue({ ...native, runtime }, deps.browser, build, actions)
+  const playingQueue = composePlayingQueue({ ...native, runtime }, deps.browser, build, actions, deps.queues?.activity)
   const anyTab = composeAnyTab({
     async queueLink(source, video) {
       const result = await playingQueue.link(source, video).catch(() => null)
@@ -278,7 +280,19 @@ export function composeServices(deps: {
     flash: (tabId, ok, title) => badge.flash(tabId, ok, title)
   })
   const produced = createTabViewProducer({ owner, addFlow: actions.flow, statuses: monitor.statusProducer, notices: monitor.noticeProducer, build })
-  const producer = deps.lastViews.remember(produced)
+  const remembered = deps.lastViews.remember(produced)
+  const producer: typeof remembered = {
+    ...remembered,
+    async produce(context) {
+      const answer = await remembered.produce(context)
+      if (answer.kind !== "view" || !deps.queues) return answer
+      const { view } = answer
+      if (view.site !== "www" || view.private || view.paused || (view.signedIn && view.setup.kind !== "live")) return answer
+      const preferences = await deps.queues.preferences().catch(() => null)
+      if (!preferences || (!view.signedIn && !preferences.signedOut)) return answer
+      return { ...answer, view: { ...view, queueGrant: preferences.grant } }
+    }
+  }
   // A scope's kept view needs no open tab. Breakage is recorded per tab, so a tab ID no row names gives a new page's
   // statuses, and the view carries no due notice.
   const scopeTab = Number.MAX_SAFE_INTEGER
@@ -334,7 +348,7 @@ export function composeServices(deps: {
     badge.loaded(context.tab.tabId)
     void accounts.onSeen(context).catch(() => {})
     gather.hello(context, hello)
-    if (context.tab.site === "www" && !context.tab.incognito && !context.tab.frozen && !context.tab.discarded) deps.queueTabReady?.()
+    if (context.tab.site === "www" && !context.tab.incognito && !context.tab.frozen && !context.tab.discarded) void deps.queues?.nativeReady()
   })
   const publication = createViewPublication({ owner, tabs, producer, privateSkips: actions.flow, clock, monitor })
   const healthRoutes = createTabHealthRouter({
@@ -409,6 +423,14 @@ export function composeServices(deps: {
     }),
     gather: gather.routes,
     queuePopup: playingQueue.popup,
+    async queueRecovery(req, payload, settings) {
+      const result = await deps.queues?.ui?.(req, payload, settings).catch(() => null)
+      if (result && settings && payload.action !== "read") {
+        await deps.refreshQueues?.()
+        publication.refresh()
+      }
+      return result ?? null
+    },
     woke: () => gather.woke("ui"),
     pages: {
       owner,
@@ -447,6 +469,7 @@ export function composeServices(deps: {
   native.permissions.onRemoved.addListener(repaint)
   repaint()
   return {
+    refreshQueueGrants: publication.refresh,
     tabs,
     actions,
     anyTab,

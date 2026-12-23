@@ -1,3 +1,4 @@
+import { recoveryContract, type RecoveryMessages } from "./queue-recovery"
 import { queuePopup, type QueuePopupMessages } from "./queue-routing"
 import { firstRunContract, type FirstRunMessages } from "./first-run"
 import { playlistUiContract, type PlaylistUiMessages } from "./ui-playlists"
@@ -9,8 +10,18 @@ import { uiAddContract, type UiAddMessages } from "./ui-add"
 import { uiGatherContract, type UiGatherMessages } from "./ui-gather"
 import { thisVideoContract, type ThisVideoMessages } from "./this-video"
 
-export type UiMessages = QueuePopupMessages & FirstRunMessages & PlaylistUiMessages & ClearAllMessages & PageMessages & PlayingNowMessages & UiAddMessages & UiGatherMessages & ThisVideoMessages
+export type UiMessages = RecoveryMessages &
+  QueuePopupMessages &
+  FirstRunMessages &
+  PlaylistUiMessages &
+  ClearAllMessages &
+  PageMessages &
+  PlayingNowMessages &
+  UiAddMessages &
+  UiGatherMessages &
+  ThisVideoMessages
 export const uiContract: RpcContract<UiMessages> = {
+  ...recoveryContract,
   ...queuePopup,
   ...firstRunContract,
   ...playlistUiContract,

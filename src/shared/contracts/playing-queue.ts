@@ -1,3 +1,4 @@
+import { isQueueCopy, type QueueCopy } from "./queue-copy"
 import { isVideoId, type VideoId } from "../model/validation"
 import { isQueueListId, isSetVideoId, type QueueListId, type SetVideoId } from "./identifiers"
 import { objectShape } from "./object-shape"
@@ -10,6 +11,7 @@ export type QueueView = {
   current: SetVideoId | null
   entries: { videoId: VideoId; setVideoId: SetVideoId }[]
   complete: boolean
+  checkpoint?: QueueCopy | null
 }
 export type QueueRisk = "now" | "duplicate" | "partial"
 export function queueRisk(queue: QueueView, video: VideoId): QueueRisk | null {
@@ -20,7 +22,7 @@ export function queueRisk(queue: QueueView, video: VideoId): QueueRisk | null {
 export type QueueEdit =
   | { kind: "append"; listId: QueueListId; playing: boolean; videoId: VideoId; allow: QueueRisk | null }
   | { kind: "undo"; listId: QueueListId; videoId: VideoId; setVideoId: SetVideoId }
-export type QueueOperation = { kind: "inspect" } | QueueEdit
+export type QueueOperation = { kind: "inspect"; checkpoint?: true } | QueueEdit
 export type QueueReceipt =
   | { kind: "view"; queue: QueueView | null; session: string | null }
   | { kind: "added"; setVideoId: SetVideoId; undo: boolean }
@@ -32,25 +34,35 @@ const bool = (v: unknown) => typeof v === "boolean"
 const listId = (v: unknown) => isQueueListId(v) && v.startsWith("TLPQ") && v.length > 4
 export function isQueueOperation(v: unknown): v is QueueOperation {
   return (
-    objectShape(v, { kind: k => k === "inspect" }) ||
+    objectShape(v, { kind: k => k === "inspect" }, { checkpoint: v => v === true }) ||
     objectShape(v, { kind: k => k === "append", listId, videoId: isVideoId, playing: bool, allow: r => r === null || isRisk(r) }) ||
     objectShape(v, { kind: k => k === "undo", listId, videoId: isVideoId, setVideoId: isSetVideoId })
   )
 }
 function isQueueView(v: unknown): v is QueueView {
   if (
-    !objectShape(v, {
-      listId,
-      videoId: isVideoId,
-      playing: bool,
-      complete: bool,
-      title: t => typeof t === "string" && t.length <= 256,
-      current: id => id === null || isSetVideoId(id),
-      entries: items => Array.isArray(items) && items.length <= 1000 && items.every(e => objectShape(e, { videoId: isVideoId, setVideoId: isSetVideoId }))
-    })
+    !objectShape(
+      v,
+      {
+        listId,
+        videoId: isVideoId,
+        playing: bool,
+        complete: bool,
+        title: t => typeof t === "string" && t.length <= 256,
+        current: id => id === null || isSetVideoId(id),
+        entries: items => Array.isArray(items) && items.length <= 1000 && items.every(e => objectShape(e, { videoId: isVideoId, setVideoId: isSetVideoId }))
+      },
+      { checkpoint: v => v === null || isQueueCopy(v) }
+    )
   )
     return false
   const queue = v as QueueView
+  const checkpoint = queue.checkpoint
+  if (checkpoint) {
+    const { order, current } = checkpoint
+    if (!queue.complete || order.length !== queue.entries.length || order.some((id, i) => queue.entries[i]?.videoId !== id)) return false
+    if (!current || ("index" in current ? queue.entries[current.index]?.setVideoId !== queue.current : queue.current !== null || current.outside !== queue.videoId)) return false
+  }
   return (
     new Set(queue.entries.map(e => e.setVideoId)).size === queue.entries.length && (queue.current === null || queue.entries.some(e => e.setVideoId === queue.current && e.videoId === queue.videoId))
   )

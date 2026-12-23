@@ -1,16 +1,23 @@
 import type { QueueView } from "../../shared/contracts/playing-queue"
 import type { PageReads } from "../read-gateway"
 import { field, parsePlayer } from "../read-parsers"
+import { readQueueCopy } from "../parsers/queue-copy"
 import { parseQueuePanel } from "../parsers/www-queue"
 
-/** A temporary list in a hidden panel can belong to a previous player. Require agreement with the playing row. */
-export function playingQueueView(reads: PageReads, candidates: unknown): QueueView | null {
+function readLocalPlayer(reads: PageReads) {
   const { nav, raw, player } = reads.current("playingQueue")
   if (player !== "watch" || nav?.navigation.kind !== "watch" || field(raw, "presentingPlayerType") !== 1) return null
   const current = parsePlayer({ raw, player, navigation: nav, miniplayerConfirmed: false, at: 0 })
   if (!current || current.ad || current.seeking || current.isUpcoming || !reads.agrees(nav, current.videoId)) return null
   if (field(raw, "localPlayback") !== true || field(raw, "playerState") !== (current.playing ? 1 : 2)) return null
-  if (!Array.isArray(candidates)) return null
+  return { current, raw }
+}
+
+/** A temporary list in a hidden panel can belong to a previous player. Require agreement with the playing row. */
+export function playingQueueView(reads: PageReads, candidates: unknown, reread?: () => unknown): QueueView | null {
+  const snapshot = readLocalPlayer(reads)
+  if (!snapshot || !Array.isArray(candidates)) return null
+  const { current, raw } = snapshot
   const panels = candidates.filter(data => field(data, "playlistId") !== undefined)
   const panel = parseQueuePanel(panels)
   if (!panel || panel.current === undefined || panels.some(data => field(data, "playlistId") !== panel.listId)) return null
@@ -35,6 +42,23 @@ export function playingQueueView(reads: PageReads, candidates: unknown): QueueVi
   if (contents.some((item, index) => index !== at && field(item, "playlistPanelVideoRenderer", "selected") === true)) return null
   const total = field(data, "totalVideos")
   const complete = total === panel.entries.length && contents.every(item => field(item, "playlistPanelVideoRenderer") !== undefined) && !field(data, "continuations") && !field(data, "isInfinite")
+  const checkpoint =
+    reread && complete
+      ? readQueueCopy(
+          {
+            panel: () => {
+              const rows = reread()
+              return JSON.stringify(parseQueuePanel(rows)) === JSON.stringify(panel) ? rows : undefined
+            },
+            player: () => {
+              const next = readLocalPlayer(reads)?.current
+              if (!next || next.videoId !== current.videoId || next.playing !== current.playing) return
+              return { videoId: next.videoId, seconds: next.pos }
+            }
+          },
+          panel.listId
+        )
+      : undefined
   const title = field(raw, "response", "videoDetails", "title")
   return {
     listId: panel.listId,
@@ -43,7 +67,8 @@ export function playingQueueView(reads: PageReads, candidates: unknown): QueueVi
     complete,
     videoId: current.videoId,
     playing: current.playing,
-    title: typeof title === "string" ? title.slice(0, 256) : ""
+    ...(reread ? { checkpoint: checkpoint ?? null } : {}),
+    title: !reread && typeof title === "string" ? title.slice(0, 256) : ""
   }
 }
 

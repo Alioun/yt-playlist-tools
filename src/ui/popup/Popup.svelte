@@ -225,6 +225,13 @@
                 <div class="mb-3"><ThisVideo {pageState} onsave={save} /></div>
               {/await}
             {/if}
+            {#if pageState.agreed && !pageState.private && openedOn === "www"}
+              {#key pageState.tabAccount}
+                {#await styled(import("../components/QueueRecovery.svelte")) then { default: QueueRecovery }}
+                  <QueueRecovery {pageState} />
+                {/await}
+              {/key}
+            {/if}
             <ul class="bg-card rounded-xl border" aria-label={i18n.message("site_www")}>
               {#each wwwRows as feature (feature)}
                 {@const reason = held(feature)}

@@ -40,6 +40,7 @@ export type Proofs = [
       | "ui.noteAgree"
       | "ui.playingNow"
       | "ui.add"
+      | "ui.queueRecovery"
       | "ui.playingQueue"
       | "ui.gather"
       | "ui.gatherUndo"

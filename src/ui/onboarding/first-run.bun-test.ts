@@ -310,7 +310,7 @@ describe("step 2, Before you start", () => {
       "reads the YouTube tabs open in a window when you gather them, or when automatic gathering does: their addresses and titles, to collect their videos. It closes those tabs only if you've asked it to;",
       "signs those requests the way YouTube's page does, with YouTube's sign-in cookie, inside the YouTube tab. It never stores that cookie or sends it anywhere else;",
       "watches for the shortcut keys you set on YouTube and YouTube Music pages, and ignores every other key. Keys you set in your browser for Keys from any tab are caught by the browser itself;",
-      "keeps its settings in this browser, including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days)."
+      "keeps its settings in this browser, including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days). With separate permission, it keeps your YouTube queue order and playback position here for seven days after you last watch or edit the queue. Signed-out queues need their own permission."
     ])
     expect(within(section).getAllByRole("listitem")[3]).toHaveAttribute("data-provisional", "ticket-25-cookie")
     expect(within(section).getByText("Perchling works inside your YouTube and YouTube Music tabs, as the account you're signed in to there. For the features you switch on, it:")).toBeVisible()

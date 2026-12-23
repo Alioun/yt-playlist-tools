@@ -13,11 +13,12 @@ export type QueueResult =
   | { kind: "none" | "silent" | "changed" | "refused" | "removed" | "undo-failed" }
 export type QueueAction = "start" | "scan" | "again" | "check" | "undo" | "cancel" | number
 export type QueueRequest = { token: string; videoId: VideoId; action: QueueAction }
-export type QueueProbe = { document: string; acct: AccountKey | null; view: Extract<QueueReceipt, { kind: "view" }> }
+export type QueueProbe = { grant?: string; ref?: string; document: string; acct: AccountKey | null; view: Extract<QueueReceipt, { kind: "view" }> }
 export type QueueReply = Exclude<QueueReceipt, { kind: "view" }> | { kind: "changed" | "refused" | "uncertain" }
-export type QueueRequests = { "tab.playingQueue": { payload: QueueRequest; result: QueueResult } }
+export type QueueActivity = { document: string; grant: string; kind: "view" | "position" | "edit" }
+export type QueueRequests = { "tab.queueActivity": { payload: QueueActivity; result: boolean }; "tab.playingQueue": { payload: QueueRequest; result: QueueResult } }
 export type QueueTargets = {
-  "bg.queueProbe": { payload: { source: string | null }; result: QueueProbe | null }
+  "bg.queueProbe": { payload: { source: string | null; checkpoint?: true }; result: QueueProbe | null }
   "bg.queueEdit": { payload: { document: string; edit: QueueEdit; retry: boolean }; result: QueueReply }
 }
 
@@ -29,6 +30,11 @@ const oneOf =
   (v: unknown) =>
     typeof v === "string" && values.includes(v)
 export const queueRequests: RpcContract<QueueRequests> = {
+  "tab.queueActivity": {
+    payload: (v): v is QueueActivity => objectShape(v, { document: token, grant: token, kind: oneOf("view", "edit", "position") }),
+    result: (v): v is boolean => typeof v === "boolean",
+    timeoutMs: 6000
+  },
   "tab.playingQueue": {
     payload: (v): v is QueueRequest => objectShape(v, { token, videoId: isVideoId, action: a => index(a) || oneOf("start", "scan", "again", "check", "undo", "cancel")(a) }),
     result: (v): v is QueueResult =>
@@ -47,14 +53,18 @@ export const queueRequests: RpcContract<QueueRequests> = {
 }
 export const queueTargets: RpcContract<QueueTargets> = {
   "bg.queueProbe": {
-    payload: (v): v is { source: string | null } => objectShape(v, { source: s => s === null || token(s) }),
+    payload: (v): v is QueueTargets["bg.queueProbe"]["payload"] => objectShape(v, { source: s => s === null || token(s) }, { checkpoint: v => v === true }),
     result: (v): v is QueueProbe | null =>
       v === null ||
-      objectShape(v, {
-        document: token,
-        acct: a => a === null || isAccountKey(a),
-        view: q => isQueueReceipt(q) && q.kind === "view"
-      }),
+      objectShape(
+        v,
+        {
+          document: token,
+          acct: a => a === null || isAccountKey(a),
+          view: q => isQueueReceipt(q) && q.kind === "view"
+        },
+        { ref: token, grant: token }
+      ),
     timeoutMs: 3_000
   },
   "bg.queueEdit": {

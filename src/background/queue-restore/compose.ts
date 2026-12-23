@@ -4,7 +4,7 @@ import type { NativeBrowser } from "../adapters/browser"
 import { consentDeviceKeys, readConsentDevice } from "../store/consent-withdrawal"
 import { createQueueRestoration, type QueuePorts } from "./restore"
 
-/** Only the follow-up release supplies this mount. The 2.0 entrypoint has no queue recovery permissions or listeners. */
+/** A player can supply readback alone until paused creation and seeking have been verified. */
 export function mountQueueRestoration(player: Pick<QueuePorts, "context" | "inspect" | "capability">) {
   return (native: NativeBrowser, platform: Platform, consented: () => boolean) => {
     let access = false,
@@ -53,4 +53,12 @@ export function mountQueueRestoration(player: Pick<QueuePorts, "context" | "insp
     }
   }
 }
-export type QueueMount = ReturnType<typeof mountQueueRestoration>
+type Mount = ReturnType<typeof mountQueueRestoration>
+export type QueueMount = (...args: Parameters<Mount>) => ReturnType<Mount> & {
+  activity?: (id: number, event: import("../../shared/contracts/queue-routing").QueueActivity) => Promise<boolean>
+  ui?: (
+    req: import("../tabs/ports").Requester,
+    request: import("../../shared/contracts/queue-recovery").RecoveryRequest,
+    settings: boolean
+  ) => Promise<import("../../shared/contracts/queue-recovery").RecoveryView | null>
+}

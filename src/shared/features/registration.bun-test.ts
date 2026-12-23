@@ -183,3 +183,10 @@ describe("pure registration projection", () => {
     expect(pageLinkEntries(registry)["feature-auto-add"]).toEqual({ kind: "feature", site: "www" })
   })
 })
+
+test("queue saving alone registers only the YouTube bridge when consent and access are current", () => {
+  const scripts = (consent = true, www = true) => desired(registry, defaultSettings(), consent, { www, music: true }, true, true)
+  expect(scripts().map(row => row.js)).toEqual([["page-www.js"], ["core-www.js"]])
+  expect(scripts(false)).toEqual([])
+  expect(scripts(true, false)).toEqual([])
+})

@@ -677,3 +677,28 @@ test("the queue link menu offers notifications separately and explains the badge
   await userEvent.click(notifications)
   expect(await screen.findByText("Notifications are off. Check the Perchling icon instead.")).toBeTruthy()
 })
+
+test("queue saves and shared signed-out saves need separate opt-ins", async () => {
+  let enabled = false,
+    signedOut = false
+  settings(agreed, {
+    "ui.queueRecovery": request => {
+      if (request.action === "enable") enabled = request.value
+      if (request.action === "signed-out") signedOut = request.value
+      return { enabled, signedOut, verified: false, saveRef: null, status: "ready", rows: [] }
+    }
+  })
+  const section = within(await screen.findByRole("region", { name: "Save YouTube queues on this browser" }))
+  const control = section.getByRole("switch", { name: "Save YouTube queues on this browser" })
+  await waitFor(() => expect(control.hasAttribute("disabled")).toBe(false))
+  expect(control).toHaveAttribute("aria-checked", "false")
+  expect(screen.queryByText("Save signed-out queues too")).toBeNull()
+  await userEvent.click(control)
+  const shared = await section.findByRole("switch", { name: "Save signed-out queues too" })
+  expect(shared).toHaveAttribute("aria-checked", "false")
+  await userEvent.click(shared)
+  await waitFor(() => expect(shared.getAttribute("aria-checked")).toBe("true"))
+  await userEvent.click(control)
+  await waitFor(() => expect(screen.queryByText("Save signed-out queues too")).toBeNull())
+  expect(enabled).toBe(false)
+})

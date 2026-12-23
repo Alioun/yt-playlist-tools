@@ -21,7 +21,7 @@ export type PausedCapability = {
 export type QueuePorts = QueueStorage & {
   browser: Platform["browser"]
   capability?: PausedCapability
-  inspect(ref: string, container: string, signal: AbortSignal): Promise<QueueProbe>
+  inspect(ref: string, container: string, signal: AbortSignal, expected: Readonly<SavedQueue>): Promise<QueueProbe>
 }
 type Request = { ref: string; revision: number; context: QueueContext; acceptStale: boolean }
 type Result = "skipped" | "waiting" | "busy" | "choice" | "unsupported" | "stopped" | "unconfirmed" | "restored"
@@ -66,7 +66,7 @@ export function createQueueRestoration(ports: QueuePorts) {
       const current = () => !signal.aborted && ports.allowed() && saves.fresh(selected)
       const known = () => ports.context(container) !== undefined
       if (!current() || (known() && !saves.verified(selected))) return "stopped"
-      const inspect = () => ports.inspect(ref, container, signal)
+      const inspect = () => ports.inspect(ref, container, signal, selected)
       let probe = await inspect()
       let row = selected
       if (!current()) return "stopped"
@@ -137,6 +137,7 @@ export function createQueueRestoration(ports: QueuePorts) {
   }
   const { enable, signedOut, track, forget, list, disable, removeAccount, stop, drain } = saves
   return {
+    preferences: saves.preferences,
     enable,
     signedOut,
     track,

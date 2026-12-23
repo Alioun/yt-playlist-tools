@@ -1,3 +1,4 @@
+import type { RecoveryRequest, RecoveryView } from "../../../shared/contracts/queue-recovery"
 import type { QueuePopup, QueuePopupRequest } from "../../../shared/contracts/queue-routing"
 import { resolveSenderOrigin } from "../../adapters/sender-origin"
 import { changeFeatureSetting, changeSharedSetting, type SharedSettingsOwner } from "../shared-settings"
@@ -70,6 +71,7 @@ export type UiRouterPorts = {
     thisTab(requester: Requester, ask: import("../../../shared/contracts/this-video").ThisTabAsk): Promise<import("../../../shared/contracts/this-video").ThisTab>
     skip(requester: Requester, request: import("../../../shared/contracts/this-video").ThisVideoSkip): Promise<import("../../../shared/contracts/this-video").ThisVideoSkipAnswer>
   }
+  readonly queueRecovery?: (req: Requester, payload: RecoveryRequest, settings: boolean) => Promise<RecoveryView | null>
   readonly queuePopup?: (req: Requester, payload: QueuePopupRequest) => Promise<QueuePopup | null>
   /** Gather tabs' calls (ARC-MSG-16), for the authenticated requester's window. */
   readonly gather?: GatherRoutes
@@ -501,6 +503,12 @@ export function createUiRouter(ports: UiRouterPorts) {
         if (!active || !ports.add) return { kind: "unavailable" }
         const answer = await ports.add(ui.requester, payload)
         return active ? answer : { kind: "unavailable" }
+      },
+      async "ui.queueRecovery"(payload, context) {
+        const ui = requireUi(context)
+        if (!active || !ports.queueRecovery || ui.requester.incognito || !["settings", "popup"].includes(ui.ui.page)) return null
+        const result = await ports.queueRecovery(ui.requester, payload, ui.ui.page === "settings")
+        return active ? result : null
       },
       async "ui.playingQueue"(payload, context) {
         const ui = requireUi(context)

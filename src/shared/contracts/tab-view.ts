@@ -55,6 +55,7 @@ export type TabView = ViewSite &
     readonly pickerSortAZ: boolean
     /** This browser's last visibility for a new playlist, absent until one is picked (YT-NEW-03). */
     readonly newPlaylistVisibility?: Privacy
+    readonly queueGrant?: string
     readonly paused: boolean
     readonly statuses: readonly FeatureStatus[]
     readonly notices: readonly DueNotice[]
@@ -242,7 +243,7 @@ export function isTabView(value: unknown): value is TabView {
       statuses: list(v => v !== null && typeof v === "object"),
       notices: list(isDueNotice)
     }
-    const optional = { newPlaylistVisibility: isPrivacy }
+    const optional = { newPlaylistVisibility: isPrivacy, queueGrant: (v: unknown) => typeof v === "string" && v.length === 36 }
     if (!(
       objectShape(
         value,
@@ -264,6 +265,7 @@ export function isTabView(value: unknown): value is TabView {
     ))
       return false
     if (!isSite(value.site) || !Array.isArray(value.features) || !Array.isArray(value.statuses) || !Array.isArray(value.notices) || !Array.isArray(value.filters)) return false
+    if (value.queueGrant !== undefined && (value.private || value.site !== "www" || value.paused)) return false
     const site = value.site,
       skipKind = value.private ? "private" : "normal"
     const options: unknown[] = value.features,

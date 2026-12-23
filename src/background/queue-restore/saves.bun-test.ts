@@ -164,3 +164,13 @@ test("combines overlapping playback events and forgets the queue across worker w
   await q.close("forget")
   expect(await w.create().track(context, first)).toBeUndefined()
 })
+
+test("account removal cancels a first save still waiting for its page response", async () => {
+  const { book } = setup()
+  await book.enable()
+  const grant = (await book.preferences())!.grant
+  if (context.acct === "signed-out") throw Error()
+  await book.removeAccount(context.acct)
+  expect(await book.track(context, first, false, grant)).toBeUndefined()
+  expect(await book.list(context)).toEqual([])
+})

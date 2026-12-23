@@ -94,13 +94,13 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       releaseBrowserMenu: () => releaseBrowserMenu(native)
     })
   )
-  const owner = registrarOwner(lifecycle)
+  const owner = registrarOwner(lifecycle, mountQueues ? async (): Promise<boolean> => !!(await queues?.preferences()) : undefined)
   let current = composeRegistrar(native, platform.build, owner.port)
   const consented = () => {
     const snapshot = owner.port.current()
     return snapshot.kind === "ok" && snapshot.consent && snapshot.schemaOk
   }
-  const queues = mountQueues?.(native, platform, () => lifecycle.state().kind === "active" && consented())
+  const queues: ReturnType<QueueMount> | undefined = mountQueues?.(native, platform, () => lifecycle.state().kind === "active" && consented())
   let stopOwner = () => {}
   // Clear all, withdrawal and activation replace the owner, so once one settles the routes move to the owner that follows it.
   const routed: StoreLifecycle = {
@@ -141,7 +141,11 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
     }
     const stops = [
       state.owner.subscribeView(event => {
-        if (event.kind === "account-removed") void queues?.removeAccount(event.acct).catch(() => queues.stop())
+        if (event.kind === "account-removed")
+          void queues
+            ?.removeAccount(event.acct)
+            .then(() => services?.refreshQueueGrants())
+            .catch(() => queues.stop())
         refresh()
       }),
       state.owner.subscribe(refresh)
@@ -158,7 +162,8 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       registrar: current.registrar,
       consented,
       menuClicksHeard,
-      queueTabReady: queues?.nativeReady,
+      queues,
+      refreshQueues: owner.refresh,
       lastViews,
       sites,
       lifecycle: routed

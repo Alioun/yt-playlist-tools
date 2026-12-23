@@ -379,7 +379,7 @@ export function browser(gather: Record<string, unknown>) {
       if (!result.line) throw new Error(`No line: ${JSON.stringify(result)}`)
       return result.line
     }
-    return { background, native, popup, popupIn, settings, onboarding, hello, line }
+    return { background, native, send, popup, popupIn, settings, onboarding, hello, line }
   }
   return {
     tabs,

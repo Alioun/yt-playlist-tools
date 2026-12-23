@@ -176,3 +176,70 @@ test("notifications require the local grant, skip private windows and fall back 
   expect(calls).toEqual([{ type: "basic", title: "Perchling", iconUrl: "icon", message: "Open Perchling" }])
   expect(await notifyQueueLink({ ...native, notifications: undefined as never }, source, "Open Perchling")).toBe(false)
 })
+
+test("the queue client requires a current grant and ties repeated probes to one document and list", async () => {
+  const root = new Scope({
+    document,
+    onError(error) {
+      throw error
+    }
+  })
+  const grant = crypto.randomUUID()
+  let listId = "TLPQfirst"
+  let requests = 0
+  const page = harness({
+    async run(job) {
+      if (job.kind !== "playingQueue" || job.operation.kind !== "inspect" || !job.operation.checkpoint) throw Error()
+      requests++
+      const item = { videoId, setVideoId: "first" }
+      const queue = { listId, videoId, playing: false, current: item.setVideoId, title: "", complete: true, entries: [item], checkpoint: { order: [videoId], current: { index: 0, seconds: 30 } } }
+      return { ok: true, route, data: { kind: "view", queue, session: null } }
+    }
+  })
+  await page.link.hello
+  if (page.link.state.kind !== "ready") throw Error()
+  const view = { acct: page.link.state.snapshot.acct, queueGrant: grant as string | undefined }
+  let receive: Receive<string> | undefined
+  try {
+    createQueueClient<string>(
+      {
+        identity: () => extension,
+        senderId: s => s,
+        transport: {
+          listen(fn) {
+            receive = fn
+            return () => {
+              receive = undefined
+            }
+          },
+          async send() {
+            throw Error("unexpected send")
+          }
+        }
+      },
+      build,
+      page.link,
+      root,
+      timerDeadline,
+      () => false,
+      { doc: document, link: { view, onView: () => () => {} } as never }
+    )
+    const probe = async () =>
+      (await receive?.({ sender: extension, message: { v: 1, build, id: crypto.randomUUID(), kind: "bg.queueProbe", payload: { source: null, checkpoint: true } } })) as {
+        result: { ref: string; document: string } | null
+      }
+    const first = (await probe()).result
+    expect(first).toMatchObject({ grant, view: { queue: { checkpoint: { order: [videoId], current: { index: 0, seconds: 30 } } } } })
+    expect((await probe()).result?.ref).toBe(first?.ref)
+    listId = "TLPQanother"
+    const another = (await probe()).result
+    expect(another?.ref).not.toBe(first?.ref)
+    expect(another?.document).toBe(first?.document)
+    view.queueGrant = undefined
+    expect((await probe()).result).toBeNull()
+    expect(requests).toBe(3)
+  } finally {
+    root.dispose()
+    page.dispose()
+  }
+})

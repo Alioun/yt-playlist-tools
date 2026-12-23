@@ -922,3 +922,54 @@ test("the source popup chooses a paused queue and offers the confirmed entry's U
   await userEvent.click(await screen.findByRole("button", { name: "Undo" }))
   expect(actions).toEqual([undefined, 0, "undo"])
 })
+
+test("saved queues show the duplicate occurrence and explain why a check cannot safely rebuild", async () => {
+  const ref = crypto.randomUUID()
+  let forgotten = false
+  const { opened } = popup(agreed, {
+    "ui.queueRecovery": request => {
+      if (request.action === "forget" && request.ref === ref && request.revision === 1) forgotten = true
+      return {
+        enabled: true,
+        signedOut: false,
+        verified: true,
+        saveRef: ref,
+        status: request.action === "check" ? "unsupported" : "ready",
+        rows: forgotten ? [] : [{ ref, revision: 1, saved: 12345, copy: { order: ["queueVideoA", "queueVideoB", "queueVideoA"] as never, current: { index: 2, seconds: 30.125 } }, stale: false }]
+      }
+    }
+  })
+  await userEvent.click(await screen.findByText("Saved queues"))
+  expect(await screen.findByText("Entry 3 at 0:30")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Save this queue" })).toBeTruthy()
+  expect(screen.getAllByText("queueVideoA")).toHaveLength(2)
+  await userEvent.click(screen.getByRole("button", { name: "Check paused queue" }))
+  expect(await screen.findByText(/YouTube could start playing/)).toBeTruthy()
+  await userEvent.click(screen.getByRole("button", { name: /Forget the queue saved/ }))
+  await waitFor(() => expect(screen.queryByText("queueVideoB")).toBeNull())
+  expect(forgotten).toBe(true)
+  expect(opened).toEqual([])
+})
+
+test("the popup hides the saved order if the active account changes during a save", async () => {
+  const ref = crypto.randomUUID()
+  const { opened } = popup(agreed, {
+    "ui.queueRecovery": request =>
+      request.action === "read"
+        ? {
+            enabled: true,
+            signedOut: false,
+            verified: true,
+            saveRef: ref,
+            status: "ready",
+            rows: [{ ref, revision: 1, saved: 12345, copy: { order: ["queueVideoA"] as never, current: { index: 0, seconds: 30 } }, stale: false }]
+          }
+        : null
+  })
+  await userEvent.click(await screen.findByText("Saved queues"))
+  expect(screen.getByText("queueVideoA")).toBeTruthy()
+  await userEvent.click(screen.getByRole("button", { name: "Save this queue" }))
+  expect(await screen.findByText(/Could not verify this queue/)).toBeTruthy()
+  expect(screen.queryByText("queueVideoA")).toBeNull()
+  expect(opened).toEqual([])
+})

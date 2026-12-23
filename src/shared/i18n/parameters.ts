@@ -1277,6 +1277,30 @@ export type MessageParameters = {
   "feature_example_music_actions": readonly []
   "feature_example_music_keys": readonly []
   "feature_example_any_tab_keys": readonly []
+  "queueRecovery_enable": readonly []
+  "queueRecovery_help": readonly []
+  "queueRecovery_privacy": readonly []
+  "queueRecovery_limit": readonly []
+  "queueRecovery_signedOut": readonly []
+  "queueRecovery_shared": readonly []
+  "queueRecovery_heading": readonly []
+  "queueRecovery_save": readonly []
+  "queueRecovery_check": readonly []
+  "queueRecovery_forget": readonly []
+  "queueRecovery_forgetLabel": readonly ["date"]
+  "queueRecovery_empty": readonly []
+  "queueRecovery_verify": readonly []
+  "queueRecovery_partial": readonly []
+  "queueRecovery_readFailed": readonly []
+  "queueRecovery_unavailable": readonly []
+  "queueRecovery_waiting": readonly []
+  "queueRecovery_restored": readonly []
+  "queueRecovery_saved": readonly []
+  "queueRecovery_entry": readonly ["index", "time"]
+  "queueRecovery_outside": readonly ["time"]
+  "queueRecovery_when": readonly ["date"]
+  "queueRecovery_missing": readonly []
+  "queueRecovery_forgetHelp": readonly []
 }
 export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: MessageParameters[K] } = {
   "firstRun_continue_one": ["count"],
@@ -1711,5 +1735,9 @@ export const messagePlaceholders: { readonly [K in keyof MessageParameters]?: Me
   "badge_notWorking_one": ["feature"],
   "badge_notWorking_other": ["count"],
   "playing_saveTo": ["playlist", "song"],
-  "playing_oneClick": ["playlist"]
+  "playing_oneClick": ["playlist"],
+  "queueRecovery_forgetLabel": ["date"],
+  "queueRecovery_entry": ["index", "time"],
+  "queueRecovery_outside": ["time"],
+  "queueRecovery_when": ["date"]
 }

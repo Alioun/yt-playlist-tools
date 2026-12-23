@@ -294,7 +294,7 @@
     "description": "A complete message. The [[strong]] and [[/strong]] markers select emphasis and render as escaped text."
   },
   "disclosure_bullet_6": {
-    "message": "[[strong]]keeps its settings in this browser,[[/strong]] including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days).",
+    "message": "[[strong]]keeps its settings in this browser,[[/strong]] including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days). With separate permission, it keeps your YouTube queue order and playback position here for seven days after you last watch or edit the queue. Signed-out queues need their own permission.",
     "description": "A complete message. The [[strong]] and [[/strong]] markers select emphasis and render as escaped text."
   },
   "disclosure_closing_chrome": {
@@ -6646,5 +6646,100 @@
   },
   "feature_example_any_tab_keys": {
     "message": "While reading another tab, use a browser shortcut to save or like the song playing on YouTube Music."
+  },
+  "queueRecovery_enable": {
+    "message": "Save YouTube queues on this browser"
+  },
+  "queueRecovery_help": {
+    "message": "Perchling keeps video IDs in order, the current entry and playback time, and a queue reference for each account and browser container. Saves expire seven days after you last watch or edit the queue."
+  },
+  "queueRecovery_privacy": {
+    "message": "These saves never sync. Clearing browser history may leave them here. Turn this off to delete all saved queues, or use Forget in the popup to delete one."
+  },
+  "queueRecovery_limit": {
+    "message": "Perchling can check a paused queue after restart. It won't open a tab, rebuild the queue or seek because YouTube could start playing."
+  },
+  "queueRecovery_signedOut": {
+    "message": "Save signed-out queues too"
+  },
+  "queueRecovery_shared": {
+    "message": "Anyone using this browser profile while signed out could see these saves. Turn this off to erase them."
+  },
+  "queueRecovery_heading": {
+    "message": "Saved queues"
+  },
+  "queueRecovery_save": {
+    "message": "Save this queue"
+  },
+  "queueRecovery_check": {
+    "message": "Check paused queue"
+  },
+  "queueRecovery_forget": {
+    "message": "Forget"
+  },
+  "queueRecovery_forgetLabel": {
+    "message": "Forget the queue saved $DATE$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "queueRecovery_empty": {
+    "message": "Watch a YouTube queue or save it here."
+  },
+  "queueRecovery_verify": {
+    "message": "Open Perchling on YouTube with the original account and browser container. Signed-out saves need separate permission in Settings."
+  },
+  "queueRecovery_partial": {
+    "message": "Some changes are missing. The last complete copy stays here if available."
+  },
+  "queueRecovery_readFailed": {
+    "message": "Couldn't read the queue settings. Reopen Settings to try again."
+  },
+  "queueRecovery_unavailable": {
+    "message": "Could not verify this queue. Open the popup again on the original YouTube tab."
+  },
+  "queueRecovery_waiting": {
+    "message": "The YouTube tab is still loading. Check again when it opens."
+  },
+  "queueRecovery_restored": {
+    "message": "The paused queue matches the saved order, entry and playback time."
+  },
+  "queueRecovery_saved": {
+    "message": "Queue saved on this browser."
+  },
+  "queueRecovery_entry": {
+    "message": "Entry $INDEX$ at $TIME$",
+    "placeholders": {
+      "index": {
+        "content": "$1"
+      },
+      "time": {
+        "content": "$2"
+      }
+    }
+  },
+  "queueRecovery_outside": {
+    "message": "Playing outside the list at $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "queueRecovery_when": {
+    "message": "Saved $DATE$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "queueRecovery_missing": {
+    "message": "YouTube did not show the full queue."
+  },
+  "queueRecovery_forgetHelp": {
+    "message": "Forget deletes this copy. To save the open queue again, choose Save this queue."
   }
 }

@@ -112,3 +112,31 @@ test("conflicting panel and manager snapshots cannot authorize a duplicate or re
   expect(w.calls).toHaveLength(0)
   w.gateway.dispose()
 })
+
+test("a checkpoint reads the duplicate occurrence and media time only for a complete queue", async () => {
+  const { w } = player()
+  w.add(videoA)
+  w.add(syntheticVideo)
+  w.page.values.watchPlayer = rawPlayer(syntheticVideo, { localPlayback: true, playerState: 1, currentTime: 30.125 })
+  let totalVideos = 3
+  w.port.panel = () => [{ ...panelData(w.state.listId ?? "", w.state.entries), currentIndex: 2, totalVideos }]
+  const inspect = () => w.gateway.run({ kind: "playingQueue", operation: { kind: "inspect", checkpoint: true } })
+  expect(await inspect()).toMatchObject({ ok: true, data: { queue: { checkpoint: { order: [syntheticVideo, videoA, syntheticVideo], current: { index: 2, seconds: 30.125 } } } } })
+  totalVideos = 4
+  expect(await inspect()).toMatchObject({ ok: true, data: { queue: { complete: false, checkpoint: null } } })
+  expect(w.calls).toHaveLength(0)
+  w.gateway.dispose()
+})
+
+test("a player change between the panel readings cannot become a saved checkpoint", async () => {
+  const { w } = player()
+  let count = 0
+  const panel = w.port.panel
+  w.port.panel = () => {
+    if (++count === 2) w.page.values.watchPlayer = rawPlayer(videoA, { localPlayback: true, playerState: 1 })
+    return panel()
+  }
+  expect(await w.gateway.run({ kind: "playingQueue", operation: { kind: "inspect", checkpoint: true } })).toMatchObject({ ok: true, data: { queue: { checkpoint: null } } })
+  expect(w.calls).toHaveLength(0)
+  w.gateway.dispose()
+})

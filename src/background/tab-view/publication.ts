@@ -14,7 +14,7 @@ export type PublicationPorts = {
   readonly producer: TabViewProducer<TabView>
   readonly clock: { now(): number; after(milliseconds: number, run: () => void): () => void }
 }
-export type ViewPublication = { readonly ready: Promise<void>; dispose(): void }
+export type ViewPublication = { refresh(): void; readonly ready: Promise<void>; dispose(): void }
 
 export function viewChangeTarget(event: ConfirmedViewChange): ViewTarget {
   switch (event.kind) {
@@ -127,5 +127,5 @@ export function createViewPublication(ports: PublicationPorts): ViewPublication 
   subscribe(ports.monitor.subscribeView(event => request(event), dispose))
   subscribe(ports.privateSkips.subscribePrivateSkips(event => request({ kind: "account", acct: event.acct, scope: event.scope }), dispose))
   subscribe(ports.tabs.subscribeLifetime(dispose))
-  return { ready, dispose }
+  return { ready, dispose, refresh: () => request({ kind: "all" }) }
 }

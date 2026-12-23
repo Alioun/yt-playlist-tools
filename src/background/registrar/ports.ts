@@ -4,7 +4,7 @@ import type { Settings } from "../../shared/model/types"
 
 export type OwnerSnapshot =
   | { readonly kind: "held"; readonly revision: number }
-  | { readonly kind: "ok"; readonly revision: number; readonly consent: boolean; readonly schemaOk: boolean; readonly settings: Settings }
+  | { readonly kind: "ok"; readonly revision: number; readonly consent: boolean; readonly schemaOk: boolean; readonly watchQueues?: boolean; readonly settings: Settings }
 
 export type OwnerPort = {
   ready(): Promise<"ok" | "held">

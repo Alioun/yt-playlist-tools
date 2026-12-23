@@ -13,7 +13,7 @@ export type SavedQueue = Scope & {
   status: "current" | "stale" | "manual" | "opening" | "building"
   copy: QueueCopy | null
 }
-type Book = { signedOut: boolean; queues: SavedQueue[] }
+type Book = { grant: string; signedOut: boolean; queues: SavedQueue[] }
 export type QueueArea = {
   get(key: string): Promise<Record<string, unknown>>
   set(items: Record<string, unknown>): Promise<void>
@@ -54,7 +54,7 @@ function isSaved(v: unknown): v is SavedQueue {
   )
 }
 function isBook(v: unknown): v is Book {
-  return objectShape(v, { signedOut: b => typeof b === "boolean", queues: qs => Array.isArray(qs) && qs.every(isSaved) && new Set(qs.map(q => q.ref)).size === qs.length })
+  return objectShape(v, { grant: reference, signedOut: b => typeof b === "boolean", queues: qs => Array.isArray(qs) && qs.every(isSaved) && new Set(qs.map(q => q.ref)).size === qs.length })
 }
 const sameScope = (a: Scope, b: Scope) => a.acct === b.acct && a.container === b.container
 const latest = (q: SavedQueue) => Math.max(q.viewed ?? 0, q.edited ?? 0)
@@ -114,7 +114,7 @@ export function createQueueSaves(ports: QueueStorage) {
       const book = await read()
       if (!book) return
       const queues = book.queues.filter(q => !match(q))
-      if (queues.length !== book.queues.length || (disableSignedOut && book.signedOut)) await write({ signedOut: book.signedOut && !disableSignedOut, queues })
+      if (!disableSignedOut || book.signedOut || queues.length !== book.queues.length) await write({ grant: crypto.randomUUID(), signedOut: book.signedOut && !disableSignedOut, queues })
     })
   }
   function close(ref: string, scope: Scope, reason: "forget" | "finished" | "cleared" | "tab-closed" | "uncertain") {
@@ -137,20 +137,20 @@ export function createQueueSaves(ports: QueueStorage) {
       }
     })
   }
-  function track(context: QueueContext, ref: string, resume = false) {
+  function track(context: QueueContext, ref: string, resume = false, grant?: string) {
     const started = generation
     const scope = { acct: context.acct, container: context.container }
     return serial(async () => {
       if (context.private !== false || !reference(ref) || !verified(scope)) return
       const book = await read()
       const refs = await forgotten()
-      if (started !== generation || !admitted(book, scope) || book.queues.some(q => q.ref === ref && !sameScope(q, scope))) return
+      if (started !== generation || !admitted(book, scope) || (grant !== undefined && grant !== book.grant) || book.queues.some(q => q.ref === ref && !sameScope(q, scope))) return
       if (refs.includes(ref)) {
         if (!resume) return
         await session.set({ [suppressed]: refs.filter(r => r !== ref) })
         if (started !== generation || !verified(scope)) return
       }
-      let touched = false
+      let touched = grant !== undefined && book.queues.some(q => q.ref === ref)
       let pending: { batch: { change: QueueChange; now: number }; result: Promise<string> } | undefined
       const token = Symbol()
       observers.set(ref, { scope, token })
@@ -182,7 +182,7 @@ export function createQueueSaves(ports: QueueStorage) {
               now
             } = batch
             const book = await read()
-            if (!active() || !admitted(book, scope)) return "blocked"
+            if (!active() || !admitted(book, scope) || (grant !== undefined && grant !== book.grant)) return "blocked"
             const prior = book.queues.find(q => q.ref === ref)
             if (!prior && kind === "position") return "ignored"
             if (prior && prior.saved === now && sameCopy(prior.copy, copy) && ((kind === "view" && prior.viewed === now) || (kind === "edit" && prior.edited === now))) return "ignored"
@@ -217,18 +217,23 @@ export function createQueueSaves(ports: QueueStorage) {
     })
   }
   return {
+    preferences: () =>
+      serial(async () => {
+        const book = await read()
+        return book ? { grant: book.grant, signedOut: book.signedOut } : null
+      }),
     enable: () =>
       serial(async () => {
         const book = await read()
         if (!ports.allowed()) return false
-        if (!book) await write({ signedOut: false, queues: [] })
+        if (!book) await write({ grant: crypto.randomUUID(), signedOut: false, queues: [] })
         return true
       }),
     signedOut(on: boolean) {
       if (!on) return removeMatching(q => q.acct === "signed-out", true)
       return serial(async () => {
         const book = await read()
-        if (book && ports.allowed() && !book.signedOut) await write({ ...book, signedOut: true })
+        if (book && ports.allowed() && !book.signedOut) await write({ ...book, grant: crypto.randomUUID(), signedOut: true })
       })
     },
     disable() {

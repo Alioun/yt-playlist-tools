@@ -57,6 +57,7 @@ export function createScriptedBackend(options: ScriptedBackendOptions) {
       "ui.noteAgree": payload => take("ui.noteAgree", payload),
       "ui.playingNow": payload => take("ui.playingNow", payload),
       "ui.add": payload => take("ui.add", payload),
+      "ui.queueRecovery": payload => (!options.respond?.["ui.queueRecovery"] && answers[0]?.kind !== "ui.queueRecovery" ? null : take("ui.queueRecovery", payload)),
       "ui.playingQueue": payload => take("ui.playingQueue", payload),
       "ui.gather": payload => take("ui.gather", payload),
       "ui.gatherUndo": payload => take("ui.gatherUndo", payload),

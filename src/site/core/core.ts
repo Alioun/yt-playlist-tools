@@ -183,7 +183,7 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   const services: CoreServices<S> = {
     document, page, items, keys, i18n, actions, health, thisVideo,
     ...(site === "www" ? { playingQueue: createQueueClient(options.runtime, build, page, root, options.deadline ?? timerDeadline,
-      () => link.view?.features.some(f => f.id === "queue-button") === true && !link.view.statuses.some(s => s.feature === "queue-button" && s.state === "not-working")) } : {}),
+      () => link.view?.features.some(f => f.id === "queue-button") === true && !link.view.statuses.some(s => s.feature === "queue-button" && s.state === "not-working"),{doc:document,link}) } : {}),
     notices: { wouldAct(feature) {
       if (!wanted.has(feature)) { wanted.add(feature); actions.wouldAct(feature) }
       void deliver()

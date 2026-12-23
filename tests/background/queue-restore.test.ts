@@ -4,9 +4,9 @@ import { mountQueueRestoration } from "../../src/background/queue-restore/compos
 import type { Background } from "../../src/background/boot"
 import type { QueueContext } from "../../src/background/queue-restore/saves"
 import { readQueueCopy } from "../../src/page/parsers/queue-copy"
-import { watchQueue } from "../../src/page/adapters/watch-queue"
 import { isQueueCopy } from "../../src/shared/contracts/queue-copy"
-import { browser, eventually, started } from "./world"
+import { mountLiveQueues } from "../../src/background/queue-restore/live"
+import { acct, build, extension, browser, eventually, started } from "./world"
 
 const running: Background[] = []
 afterEach(async () => {
@@ -92,23 +92,11 @@ test("a paused reorder survives a new worker with new live entry IDs", async () 
     other = "queueVideoB"
   const row = (videoId: string, playlistSetVideoId: string) => ({ playlistPanelVideoRenderer: { videoId, playlistSetVideoId } })
   const data = { playlistId: "TLPQoriginal", totalVideos: 3, contents: [row(a, "first"), row(other, "middle"), row(a, "second")], currentIndex: 2 }
-  const video = document.createElement("video")
-  const observer = watchQueue({
-    video,
-    window,
-    listId: data.playlistId,
-    queue: { panel: () => [data], onPanel: () => () => {} },
-    player: () => ({ videoId: a, seconds: 30.125 }),
-    active: () => true,
-    send: change => {
-      void q.capture(change)
-    }
-  })
-  observer.edited()
+  const edited = () => q.capture({ kind: "edit", copy: readQueueCopy({ panel: () => [data], player: () => ({ videoId: a, seconds: 30.125 }) }, data.playlistId) ?? null })
+  await edited()
   data.contents = [row(a, "first"), row(a, "second"), row(other, "middle")]
   data.currentIndex = 1
-  observer.edited()
-  observer.dispose()
+  await edited()
   await b.drain()
   await worker.background.dispose()
   running.pop()
@@ -143,4 +131,127 @@ test("a paused reorder survives a new worker with new live entry IDs", async () 
   expect(sends).toBe(1)
   expect(restored).toEqual<unknown>({ order: [a, a, other], current: { index: 1, seconds: 30.125 } })
   expect(await next.background.queues!.list(context)).toHaveLength(1)
+})
+
+test("the live worker grants capture only after opt-in and forget suppresses the same document after a worker wake", async () => {
+  const world = browser({})
+  await world.seed()
+  const tab = world.tabs.open(1, "https://www.youtube.com/watch?v=queueVideoA&list=TLPQtest", { active: true })
+  async function start() {
+    const worker = world.worker(mountLiveQueues)
+    running.push(worker.background)
+    await started(worker)
+    await worker.background.queues!.ready
+    return worker
+  }
+  let w = await start()
+  const hello = async () => ((await w.hello(1)) as { result: { queueGrant?: string } }).result.queueGrant
+  expect(await hello()).toBeUndefined()
+  const enable = (value: boolean) => w.settings.call("ui.queueRecovery", { action: "enable", value })
+  expect(await enable(true)).toMatchObject({ kind: "answered", result: { enabled: true, signedOut: false } })
+  let grant = await hello()
+  if (!grant) throw Error("No grant for a signed-in tab with a setup")
+  let playing = true,
+    complete = true
+  const ref = crypto.randomUUID()
+  let liveRef = ref,
+    probes = 0
+  const receive = world.site.receive
+  let account: string | null = acct
+  world.site.receive = message => {
+    const { kind, id } = message as { kind: string; id: string }
+    if (kind !== "bg.queueProbe") return receive(message)
+    probes++
+    return {
+      v: 1,
+      build,
+      id,
+      kind,
+      result: {
+        document: "test",
+        grant,
+        ref: liveRef,
+        acct: account,
+        view: {
+          kind: "view",
+          session: account ? null : "a".repeat(64),
+          queue: {
+            listId: "TLPQtest",
+            playing,
+            videoId: "queueVideoA",
+            current: "entry-1",
+            title: "not stored",
+            entries: [{ setVideoId: "entry-1", videoId: "queueVideoA" }],
+            complete,
+            checkpoint: complete ? copy : null
+          }
+        }
+      }
+    }
+  }
+  const activity = (document = "test", kind = "view") =>
+    w.send(
+      { v: 1, build, id: crypto.randomUUID(), kind: "tab.queueActivity", payload: { document, grant, kind } },
+      { id: extension, url: tab.url, frameId: 0, tab: { id: 1, windowId: 1, incognito: false } }
+    )
+  const read = () => w.popup.call("ui.queueRecovery", { action: "read" })
+  expect(await activity("old")).toMatchObject({ result: false })
+  expect(await activity()).toMatchObject({ result: true })
+  expect(await read()).toMatchObject({ result: { verified: true, rows: [{ ref, copy, revision: 1 }] } })
+  const local = JSON.stringify(await fakeBrowser.storage.local.get("queueRestore.v1"))
+  expect(local).not.toContain("not stored")
+  expect(local).not.toContain("TLPQtest")
+  expect(JSON.stringify(await fakeBrowser.storage.sync.get(null))).not.toContain("queueVideoA")
+  account = null
+  expect(await activity()).toMatchObject({ result: false })
+  expect(await read()).toMatchObject({ result: { verified: false, rows: [] } })
+  account = acct
+  expect(await w.popup.call("ui.queueRecovery", { action: "check", ref, revision: 1 })).toMatchObject({ result: { status: "unsupported" } })
+  playing = false
+  liveRef = crypto.randomUUID()
+  await w.background.dispose()
+  running.pop()
+  world.tabs.tabs.delete(1)
+  w = await start()
+  const before = probes
+  expect(await w.background.queues!.startup()).toBe("waiting")
+  expect(world.tabs.urls()).toEqual([])
+  world.tabs.tabs.set(1, tab)
+  Reflect.set(tab, "discarded", true)
+  expect(await w.background.queues!.nativeReady()).toBe("waiting")
+  expect(probes).toBe(before)
+  Reflect.set(tab, "discarded", false)
+  expect(await w.background.queues!.nativeReady()).toBe("restored")
+  expect(await w.background.queues!.startup()).toBe("skipped")
+  expect(await w.popup.call("ui.queueRecovery", { action: "check", ref, revision: 1 })).toMatchObject({ result: { status: "restored" } })
+  liveRef = ref
+  complete = false
+  await activity("test", "position")
+  expect(await read()).toMatchObject({ result: { rows: [{ ref, copy, stale: true, revision: 2 }] } })
+  expect(await w.popup.call("ui.queueRecovery", { action: "forget", ref, revision: 2 })).toMatchObject({ result: { rows: [] } })
+  await w.background.dispose()
+  running.pop()
+  w = await start()
+  complete = true
+  playing = true
+  await hello()
+  expect(await activity()).toMatchObject({ result: false })
+  expect(await read()).toMatchObject({ result: { rows: [] } })
+  expect(await w.popup.call("ui.queueRecovery", { action: "save", ref: crypto.randomUUID() })).toMatchObject({ result: null })
+  expect(await w.popup.call("ui.queueRecovery", { action: "save", ref })).toMatchObject({ result: { status: "saved", rows: [{ ref, copy }] } })
+  expect(await enable(false)).toMatchObject({ result: { enabled: false } })
+  expect(await fakeBrowser.storage.local.get("queueRestore.v1")).toEqual({})
+  await enable(true)
+  expect(await activity()).toMatchObject({ result: false })
+  expect(await w.popup.call("ui.queueRecovery", { action: "enable", value: true })).toMatchObject({ result: null })
+  expect(await w.settings.call("ui.queueRecovery", { action: "signed-out", value: true })).toMatchObject({ result: { signedOut: true } })
+  account = null
+  grant = (await w.background.queues!.preferences())!.grant
+  expect(await activity()).toMatchObject({ result: true })
+  expect(await read()).toMatchObject({ result: { rows: [{ ref, copy }] } })
+  account = acct
+  expect(await read()).toMatchObject({ result: { rows: [] } })
+  await w.settings.call("ui.queueRecovery", { action: "signed-out", value: false })
+  expect(JSON.stringify(await fakeBrowser.storage.local.get("queueRestore.v1"))).not.toContain("queueVideoA")
+  expect(world.tabs.urls()).toEqual([tab.url])
 })

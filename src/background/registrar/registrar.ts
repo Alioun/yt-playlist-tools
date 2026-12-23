@@ -127,8 +127,8 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
     }
     return {
       ...result,
-      scripts: desired(ports.registry, detached.settings, detached.consent, access, detached.schemaOk),
-      intent: desired(ports.registry, detached.settings, detached.consent, { www: true, music: true }, detached.schemaOk)
+      scripts: desired(ports.registry, detached.settings, detached.consent, access, detached.schemaOk, detached.watchQueues),
+      intent: desired(ports.registry, detached.settings, detached.consent, { www: true, music: true }, detached.schemaOk, detached.watchQueues)
     }
   }
   function serialize(work: () => Promise<void>): Promise<void> {

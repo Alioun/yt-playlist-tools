@@ -12,7 +12,7 @@ import { defaultSettings } from "../../shared/model/defaults"
  * The Registrar's view of the store (ARC-MAN-11): consent, a known layout and the shared settings, read from
  * the owner's tab projection. `refresh` re-reads after anything that may change them.
  */
-export function registrarOwner(lifecycle: StoreLifecycle) {
+export function registrarOwner(lifecycle: StoreLifecycle, watchQueues?: () => Promise<boolean>) {
   let snapshot: OwnerSnapshot = { kind: "held", revision: 0 }
   let revision = 0
   const listeners = new Set<() => void>()
@@ -21,7 +21,13 @@ export function registrarOwner(lifecycle: StoreLifecycle) {
     if (!owner) return undefined
     const projection = await owner.readTabProjection({ private: false, account: { kind: "unknown" } })
     if (projection.kind === "projection" && projection.projection.settings.kind === "value") {
-      return { kind: "ok", consent: true, schemaOk: true, settings: decodeSettings(projection.projection.settings.settings) }
+      return {
+        kind: "ok",
+        consent: true,
+        schemaOk: true,
+        ...(watchQueues && (await watchQueues().catch(() => false)) ? { watchQueues: true } : {}),
+        settings: decodeSettings(projection.projection.settings.settings)
+      }
     }
     const schemaOk = !(projection.kind === "unavailable" && projection.reason === "newer-layout")
     return { kind: "ok", consent: false, schemaOk, settings: defaultSettings() }

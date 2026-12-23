@@ -74,13 +74,20 @@ export function pageLinkEntries(registry: readonly RegistrationFeature[]): Entry
   return entries
 }
 
-export function desired(registry: readonly RegistrationFeature[], settings: Settings, consent: boolean, access: Readonly<Record<Site, boolean>>, schemaOk: boolean): RegisteredScript[] {
+export function desired(
+  registry: readonly RegistrationFeature[],
+  settings: Settings,
+  consent: boolean,
+  access: Readonly<Record<Site, boolean>>,
+  schemaOk: boolean,
+  watchQueues = false
+): RegisteredScript[] {
   if (!consent || !schemaOk) return []
   pageLinkEntries(registry)
   const result: RegisteredScript[] = []
   for (const site of sites) {
     if (!access[site] || (site === "music" && !settings.musicSection)) continue
-    const selected: RegistrationPage[] = []
+    const selected: RegistrationPage[] = watchQueues && site === "www" ? [{ needs: [] }] : []
     for (const feature of registry) {
       if (feature.setting === "device.syncOn" || !settings[feature.setting].on) continue
       const page = feature.pages[site]

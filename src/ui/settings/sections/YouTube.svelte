@@ -10,6 +10,7 @@
   import type { createFeatureCopy } from "../../onboarding/features"
   import type { PageState } from "../../lib/page-state.svelte"
   import FeatureSwitchCard from "../FeatureSwitchCard.svelte"
+  import QueueRecovery from "../../components/QueueRecovery.svelte"
   import OptionSwitch from "../OptionSwitch.svelte"
   import CornerOption from "../CornerOption.svelte"
   import { GatherRow } from "../../lib/gather.svelte"
@@ -134,6 +135,7 @@
       <CornerOption {pageState} value={settings.queueButton.corner} />
       <OptionSwitch {pageState} field="queueButton.feedback" checked={settings.queueButton.feedback} label={i18n.message("set_feedback")} />
     </FeatureSwitchCard>
+    {#if pageState.agreed && !pageState.private}<QueueRecovery {pageState} settings />{/if}
     <FeatureSwitchCard {pageState} {features} feature="watch-button">
       <OptionSwitch {pageState} field="watchButton.shorts" checked={settings.watchButton.shorts} label={i18n.message("set_wbShorts")} />
       <OptionSwitch {pageState} field="watchButton.feedback" checked={settings.watchButton.feedback} label={i18n.message("set_feedback")} note={i18n.message("set_wbFeedbackNote")} />

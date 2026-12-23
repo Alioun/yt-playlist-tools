@@ -30,7 +30,13 @@ export async function notifyQueueLink(native: Pick<NativeBrowser, "permissions" 
   }
 }
 
-export function composePlayingQueue(native: Native, browser: "firefox" | "chrome", build: BuildId, actions: Pick<Actions, "settings">) {
+export function composePlayingQueue(
+  native: Native,
+  browser: "firefox" | "chrome",
+  build: BuildId,
+  actions: Pick<Actions, "settings">,
+  activity?: (id: number, event: QueueRequests["tab.queueActivity"]["payload"]) => Promise<boolean>
+) {
   const match = siteBundles.www.match
   let disposed = false
   async function current(id: number) {
@@ -78,6 +84,7 @@ export function composePlayingQueue(native: Native, browser: "firefox" | "chrome
   const stop = rpc.handle({
     authenticate: authenticateTab(native),
     handlers: {
+      "tab.queueActivity": (event, tab) => (tab.site === "www" && !tab.origin.incognito && activity ? activity(tab.origin.tabId, event) : false),
       "tab.playingQueue": (request, tab) => (tab.site === "www" ? queue.request(tab.origin, request) : { kind: "changed" })
     }
   })

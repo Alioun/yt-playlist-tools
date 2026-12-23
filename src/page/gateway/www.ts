@@ -63,7 +63,9 @@ export function wwwGateway(port?: WwwQueuePort): SiteGateway {
             if (operation.kind === "inspect") {
               const session = await identity.session()
               if (!identity.valid()) return { ok: false, reason: "unavailable" }
-              return { ok: true, data: { kind: "view", queue: playingQueueView(reads, port?.panel()), session }, route: route.id }
+              const view = playingQueueView(reads, port?.panel(), operation.checkpoint ? () => port?.panel() : undefined)
+              if (!identity.valid()) return { ok: false, reason: "unavailable" }
+              return { ok: true, data: { kind: "view", queue: view, session }, route: route.id }
             }
             // Cross-tab requests already waited in the background. Never park a stale source check behind a local edit.
             if (lanes.busy("app-state")) return { ok: false, reason: "unavailable" }

@@ -16,7 +16,16 @@ function completePanel(candidates: unknown, listId: string) {
     if (field(data, "playlistId") === undefined) continue
     const panel = parseQueuePanel([data])
     const rows = field(data, "contents")
-    if (!panel || panel.listId !== listId || !Array.isArray(rows) || field(data, "isInfinite") === true || field(data, "totalVideos") !== panel.entries.length || !panel.entries.length) return
+    if (
+      !panel ||
+      panel.listId !== listId ||
+      !Array.isArray(rows) ||
+      field(data, "continuations") ||
+      field(data, "isInfinite") === true ||
+      field(data, "totalVideos") !== panel.entries.length ||
+      !panel.entries.length
+    )
+      return
     const local = field(data, "localCurrentIndex")
     if (local !== undefined && local !== field(data, "currentIndex")) return
     const display = field(rows[0], "playlistPanelVideoRenderer")
