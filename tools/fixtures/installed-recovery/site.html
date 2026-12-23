@@ -1,0 +1,127 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body {
+    margin: 70px;
+  }
+  ytd-menu-renderer,
+  ytmusic-player-bar,
+  #top-level-buttons-computed {
+    display: flex;
+    width: 650px;
+    height: 55px;
+  }
+</style>
+<div id="movie_player"><video muted></video></div>
+<main></main>
+<script>
+  const music = location.hostname === "music.youtube.com"
+  const videoId = music ? "synthetic02" : "synthetic01"
+  const row = music
+    ? '<ytmusic-player-bar><button id="like-button-renderer">Like</button></ytmusic-player-bar>'
+    : '<ytd-watch-metadata><ytd-menu-renderer><div id="top-level-buttons-computed"></div></ytd-menu-renderer></ytd-watch-metadata>'
+  document.querySelector("main").innerHTML = music ? "<ytmusic-app>" + row + "</ytmusic-app>" : "<ytd-app>" + row + "</ytd-app>"
+  const counts = { menus: 0, pickers: 0, writes: 0, wrongItem: 0, playback: 0, membership: 0, adds: 0 }
+  const hellos = []
+  window.fixture = {
+    counts,
+    hellos,
+    blocked: 0,
+    requests: 0,
+    replace: () => {
+      document.querySelector(music ? "ytmusic-player-bar" : "ytd-watch-metadata").outerHTML = row
+    }
+  }
+  window.ytcfg = { get: key => ({ LOGGED_IN: true, DATASYNC_ID: "synthetic-account" })[key] }
+  const response = { videoDetails: { videoId, title: "Test track", lengthSeconds: "120" } }
+  Object.assign(document.querySelector("#movie_player"), {
+    getPlayerResponse: () => response,
+    getVideoData: () => ({ video_id: videoId }),
+    getPresentingPlayerType: () => 1,
+    getDuration: () => 120,
+    getCurrentTime: () => 15
+  })
+  Object.defineProperties(document.querySelector("video"), {
+    duration: { value: 120 },
+    paused: { value: false },
+    currentTime: { get: () => 15, set: () => counts.playback++ },
+    pause: { value: () => counts.playback++ },
+    play: {
+      value: async () => {
+        counts.playback++
+      }
+    }
+  })
+  const playlist = { playlistAddToOptionRenderer: { playlistId: "PL_synthetic", title: { simpleText: "Fixture list" }, containsSelectedVideos: "NONE" } }
+  function answer(path, body) {
+    window.fixture.requests++
+    const responseContext = { mainAppWebResponseContext: { datasyncId: "synthetic-account" } }
+    if (path.endsWith("/playlist/get_add_to_playlist")) return { responseContext, contents: [playlist] }
+    if (path.endsWith("/browse")) return { responseContext, playlistRenderer: playlist.playlistAddToOptionRenderer }
+    if (path.endsWith("/account/account_menu")) return { responseContext, accountHeaderRenderer: { accountName: "Fixture account" } }
+    if (
+      path.endsWith("/browse/edit_playlist") &&
+      body?.playlistId === "PL_synthetic" &&
+      Array.isArray(body.actions) &&
+      body.actions.length === 1 &&
+      body.actions[0]?.action === "ACTION_ADD_VIDEO" &&
+      body.actions[0].addedVideoId === videoId
+    ) {
+      counts.writes++
+      return { responseContext, status: "STATUS_SUCCEEDED", videoId }
+    }
+    counts.wrongItem++
+    return {}
+  }
+  if (music) {
+    const song = { selected: true, title: { runs: [{ text: "Test track" }] }, longBylineText: { runs: [{ text: "Test artist" }] }, navigationEndpoint: { watchEndpoint: { videoId, index: 0 } } }
+    const items = [{ playlistPanelVideoRenderer: song }]
+    Object.assign(document.querySelector("ytmusic-app"), {
+      networkManager: { fetch: async (path, body) => answer(path, body) },
+      queue: { getItems: () => items, getCurrentItemIndex: () => 0, store: { getState: () => ({ queue: { items }, castStatus: false }), subscribe: () => () => {} } }
+    })
+  } else {
+    document.addEventListener("yt-action", event => {
+      if (event.detail.actionName !== "yt-service-request") return
+      const path = event.detail.args[0].commandMetadata.webCommandMetadata.apiUrl
+      event.target.dispatchEvent(new CustomEvent("yt-service-request-completed", { detail: { response: answer(path, event.detail.args[0].playlistEditEndpoint) } }))
+    })
+  }
+  const stall = Number(new URLSearchParams(location.search).get("stall"))
+  document.addEventListener(
+    "ppt:res",
+    event => {
+      const message = JSON.parse(event.detail)
+      if (message.kind === "run" && message.result.reason === "accountChanged") window.fixture.blocked++
+      if (message.kind !== "hello") return
+      hellos.push(performance.now())
+      if (hellos.length <= stall) event.stopImmediatePropagation()
+    },
+    true
+  )
+  document.addEventListener("ppt:req", event => {
+    const request = JSON.parse(event.detail)
+    if (request.kind === "watch" && request.stream === "nowPlaying") {
+      setTimeout(() => document.querySelector("video").dispatchEvent(new Event("timeupdate")), 0)
+    }
+    if (request.kind === "watch" && request.stream === "nav") {
+      const detail = { pageType: "WATCH", endpoint: { watchEndpoint: { videoId } }, playerResponse: response }
+      setTimeout(() => document.dispatchEvent(new CustomEvent("yt-navigate-finish", { detail })), 0)
+    }
+    if (request.kind !== "run") return
+    const job = request.job
+    if (job.kind === "add" || job.kind === "save") counts.adds++
+    if (job.kind === "membership") {
+      counts.membership++
+      if (job.videoId !== videoId) counts.wrongItem++
+    }
+    if (!["add", "save", "account", "accountLabel", "membership", "playlists", "ownedPlaylists", "videoInfo", "nowPlaying", "castState", "channelOf"].includes(job.kind)) counts.wrongItem++
+  })
+  new MutationObserver(records => {
+    for (const record of records)
+      for (const node of record.addedNodes) {
+        if (node.localName === "pp-watch-menu") counts.menus++
+        if (node.localName === "pp-picker") counts.pickers++
+      }
+  }).observe(document.body, { childList: true, subtree: true })
+</script>
