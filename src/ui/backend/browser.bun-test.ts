@@ -59,7 +59,7 @@ test("native permission request failures use local fixed observations", async ()
   }
 })
 test("the disclosure version is pinned to the actual rendered text for both builds", () => {
-  expect(FIRST_RUN_DISCLOSURE_VERSION).toBe(1)
+  expect(FIRST_RUN_DISCLOSURE_VERSION).toBe(2)
   const disclosure = englishFirstRunText().disclosure
   for (const browser of ["chrome", "firefox"] as const) {
     expect(matchesRenderedDisclosure(browser, disclosure)).toBe(true)
@@ -94,7 +94,7 @@ test("changed canonical text refuses agreement without upgrading displayed versi
     const older = h.openView()
     catalogue.disclosure_intro.message = before + " Changed canonical disclosure."
     const current = h.openView()
-    expect(FIRST_RUN_DISCLOSURE_VERSION).toBe(1)
+    expect(FIRST_RUN_DISCLOSURE_VERSION).toBe(2)
     for (const view of [older, current]) {
       expect(matchesRenderedDisclosure("chrome", view.text.disclosure)).toBe(false)
       expect(await view.firstRun.agree({ displayed: view.text.disclosure, attempt: 1, selected: [], syncOn: false, permissions: Promise.resolve({ music: false, browserMenu: false }) })).toEqual({
