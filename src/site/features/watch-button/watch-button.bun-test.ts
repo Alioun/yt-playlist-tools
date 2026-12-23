@@ -43,7 +43,7 @@ function setup(state: "working" | "not-working" = "working", shorts = false, cha
   const thisVideo = createThisVideoChannel()
   const navs: ((nav: NavData) => void)[] = []
   const menus: WatchMenuRequest[] = [], notices: string[] = []
-  const popovers: Popovers = { openPicker() {}, openWatchMenu(request) { menus.push(request) }, isOpen: () => false, close() {} }
+  const popovers: Popovers = { openPicker() {}, openWatchMenu(request) { if ("queue" in request) throw Error("Unexpected queue menu"); menus.push(request) }, isOpen: () => false, close() {} }
   const scope = new Scope({ document, onError: () => {} })
   void watchButton.start({ site: "www", scope, document, i18n: englishI18n(), os: "windows", thisVideo,
     view: { read: () => buttonView(state, shorts), subscribe: () => () => {} },
@@ -117,8 +117,27 @@ function menuWorld(answer: TabAddReport) {
   running.push(() => { menu.close(); root.dispose(); keys.dispose(); timers.restore(); document.body.replaceChildren() })
   menu.open({ video, title: "First video", anchor, status: "Save this video with Perchling", share: null, autoAdd: null, quickSave: { playlist, name: "Mixes" }, pickerKey: "Alt+Shift+P" })
   const rows = () => [...document.querySelector("pp-watch-menu")?.shadowRoot?.querySelectorAll("button") ?? []]
-  return { adds, pickers, rows, anchor, toast: () => feedback.read()?.feedback.toaster.read() ?? null }
+  return { menu, adds, pickers, rows, anchor, toast: () => feedback.read()?.feedback.toaster.read() ?? null }
 }
+
+test("the queue menu sends the chosen tab's index and cancels only on dismissal", () => {
+  const { menu, rows, anchor } = menuWorld({ kind: "choose" })
+  const actions: (string | number)[] = []
+  const open = () => menu.open({
+    video, anchor, queue: { kind: "choose", silent: true, choices: [
+      { title: "First track", playing: true, windowId: 1, tab: 4 },
+      { title: "Second track", playing: false, windowId: 2, tab: 3 }
+    ] },
+    run: action => actions.push(action), cancel: () => actions.push("cancel"), local: () => actions.push("local")
+  })
+  open()
+  expect(rows().map(button => button.textContent)).toEqual(["First track · Playing · Window 1, tab 4", "Second track · Paused · Window 2, tab 3", "Cancel"])
+  rows()[1]?.click()
+  expect(actions).toEqual([1])
+  open()
+  rows()[2]?.click()
+  expect(actions).toEqual([1, "cancel"])
+})
 
 test("the menu's Save row saves to the quick-save playlist in place and raises no toast for a confirmed save", async () => {
   const saved: TabAddReport = { kind: "report", outcomes: { [playlist]: { kind: "added" } }, feedback: true, undo: null, titles: {}, toast: null }

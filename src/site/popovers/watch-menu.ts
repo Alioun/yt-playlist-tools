@@ -1,3 +1,5 @@
+import type { QueueAction, QueueResult } from "../../shared/contracts/queue-routing"
+import type { I18n } from "../../shared/i18n"
 import type { PlaylistId, VideoId } from "../../shared/model"
 import type { ThisVideo, VideoChannel } from "../../shared/contracts/this-video"
 import type { TabFilter } from "../../shared/contracts/tab-view"
@@ -30,6 +32,39 @@ export type WatchMenuRequest = {
   /** The Shorts column's menu opens to the left of the button (UI-YT-23). */
   readonly side?: "left"
   readonly queueRows?: { choices: { label: string; select(): void }[]; cancel(): void }
+}
+
+export type QueueMenuRequest = {
+  video: VideoId
+  anchor: Element
+  queue: QueueResult | null
+  run(action: QueueAction): void
+  cancel(): void
+  local(): void
+}
+
+export function queueMenu({ video, anchor, queue, run, cancel, local }: QueueMenuRequest, i18n: I18n): WatchMenuRequest {
+  const choice = (label: string, next: QueueAction) => ({ label, select: () => run(next) })
+  const here = { label: i18n.message("playingQueue_local"), select() { cancel(); local() } }
+  const menu = (status: string, ...choices: { label: string; select(): void }[]) => ({
+    video, anchor, status, share: null, autoAdd: null, quickSave: null, pickerKey: null, queueRows: { choices, cancel }
+  })
+  if (!queue) return menu(i18n.message("playingQueue_choose"), choice(i18n.message("playingQueue_add"), "start"), here)
+  if (queue.kind === "choose") {
+    const choices = queue.choices.map((item, index) => choice(i18n.message("playingQueue_choice", {
+      title: item.title, state: i18n.message(item.playing ? "playingQueue_playing" : "playingQueue_paused"),
+      window: i18n.number(item.windowId), tab: i18n.number(item.tab)
+    }), index))
+    return menu(i18n.message(queue.silent ? "playingQueue_missing" : "playingQueue_choose"), ...choices)
+  }
+  if (queue.kind === "confirm") {
+    const keys = { now: "playingQueue_now", duplicate: "playingQueue_duplicate", partial: "playingQueue_partial" } as const
+    return menu(i18n.message(keys[queue.risk]), choice(i18n.message(queue.risk === "partial" ? "playingQueue_anyway" : "playingQueue_again"), "again"))
+  }
+  if (queue.kind === "uncertain") {
+    return menu(i18n.message(queue.present ? "playingQueue_present" : "playingQueue_uncertain"), choice(i18n.message("playingQueue_check"), "check"), choice(i18n.message("playingQueue_anyway"), "again"))
+  }
+  return menu(i18n.message(queue.kind === "silent" ? "playingQueue_silent" : "playingQueue_none"), choice(i18n.message("playingQueue_check"), "scan"), here)
 }
 
 const width = 280
@@ -69,11 +104,12 @@ export function createWatchMenu(options: {
   const { document } = options
   let open: { close(): void } | null = null
 
-  function openMenu(request: WatchMenuRequest): void {
+  function openMenu(input: WatchMenuRequest | QueueMenuRequest): void {
     const core = options.core(), kit = options.kit()
     if (!core || !kit) return
     open?.close()
     const { i18n } = core
+    const request = "queue" in input ? queueMenu(input, i18n) : input
     const host = document.createElement("pp-watch-menu")
     const shadow = host.attachShadow({ mode: "open" })
     const style = document.createElement("style"); style.textContent = skin

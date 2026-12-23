@@ -1,3 +1,4 @@
+import { queueMenu } from "../../popovers/watch-menu"
 import { playingActions } from "./playing"
 import { englishI18n } from "../../../../tools/fixtures/localization/scripted"
 import { afterEach, expect, spyOn, test } from "bun:test"
@@ -692,7 +693,7 @@ test("the playing queue stays beside the native control, combines presses and st
       }
     },
     async popovers() {
-      return { openWatchMenu(request) { menus.push(request) }, isOpen: () => true, close() {}, openPicker() {} }
+      return { openWatchMenu(request) { menus.push("queue" in request ? queueMenu(request, englishI18n()) : request) }, isOpen: () => true, close() {}, openPicker() {} }
     }
   } })
   const target = card()

@@ -1,4 +1,4 @@
-import type { QueueAction } from "../../../shared/contracts/queue-routing"
+import type { QueueAction, QueueResult } from "../../../shared/contracts/queue-routing"
 import type { I18n } from "../../../shared/i18n"
 import type { VideoId } from "../../../shared/model"
 import type { QueueClient } from "../../core/playing-queue"
@@ -19,15 +19,14 @@ export function playingActions(scope: Scope, services: PlayingServices, feedback
   function notice(text: string) {
     feedback()?.toaster.show({ text, tone: "failure", auto: false, action: null })
   }
-  async function menu(selection: Selection, status: string, choices: { label: string; select(): void }[], cancel: () => void) {
+  async function menu(selection: Selection, queue: QueueResult | null, run: (action: QueueAction) => void, cancel: () => void) {
     const popovers = await services.popovers()
     if (!popovers || !selection.valid()) {
       cancel()
       if (!scope.disposed) notice(i18n.message("playingQueue_changed"))
       return
     }
-    popovers.openWatchMenu({ video: selection.video, anchor: selection.anchor, status, share: null, autoAdd: null, quickSave: null,
-      pickerKey: null, queueRows: { choices, cancel } })
+    popovers.openWatchMenu({ video: selection.video, anchor: selection.anchor, queue, run, cancel, local: selection.local })
   }
   function start(selection: Selection) {
     const { video: videoId } = selection
@@ -78,22 +77,7 @@ export function playingActions(scope: Scope, services: PlayingServices, feedback
         notice(i18n.message(result.kind === "changed" ? "playingQueue_changed" : "playingQueue_refused"))
         return
       }
-      const choice = (label: string, next: QueueAction) => ({ label, select: () => void run(next) })
-      const local = { label: i18n.message("playingQueue_local"), select() { cancel(); selection.local() } }
-      if (result.kind === "choose") {
-        const choices = result.choices.map((item, index) => choice(i18n.message("playingQueue_choice", {
-          title: item.title, state: i18n.message(item.playing ? "playingQueue_playing" : "playingQueue_paused"),
-          window: i18n.number(item.windowId), tab: i18n.number(item.tab)
-        }), index))
-        await menu(selection, i18n.message(result.silent ? "playingQueue_missing" : "playingQueue_choose"), choices, cancel)
-      } else if (result.kind === "confirm") {
-        const keys = { now: "playingQueue_now", duplicate: "playingQueue_duplicate", partial: "playingQueue_partial" } as const
-        await menu(selection, i18n.message(keys[result.risk]), [choice(i18n.message(result.risk === "partial" ? "playingQueue_anyway" : "playingQueue_again"), "again")], cancel)
-      } else if (result.kind === "uncertain") {
-        await menu(selection, i18n.message(result.present ? "playingQueue_present" : "playingQueue_uncertain"), [choice(i18n.message("playingQueue_check"), "check"), choice(i18n.message("playingQueue_anyway"), "again")], cancel)
-      } else {
-        await menu(selection, i18n.message(result.kind === "silent" ? "playingQueue_silent" : "playingQueue_none"), [choice(i18n.message("playingQueue_check"), "scan"), local], cancel)
-      }
+      await menu(selection, result, run, cancel)
     }
     void run("start")
   }
@@ -111,10 +95,7 @@ export function playingActions(scope: Scope, services: PlayingServices, feedback
     },
     busy: (video: VideoId) => active.has(video),
     open(selection: Selection) {
-      void menu(selection, i18n.message("playingQueue_choose"), [
-        { label: i18n.message("playingQueue_add"), select: () => start(selection) },
-        { label: i18n.message("playingQueue_local"), select: selection.local }
-      ], () => {})
+      void menu(selection, null, () => start(selection), () => {})
     }
   }
 }

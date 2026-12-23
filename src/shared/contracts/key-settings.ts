@@ -1,4 +1,6 @@
-import { isKey, isShortcutId, type Key, type Settings, type ShortcutId } from "../model"
+import { isKey } from "../model/keys"
+import type { Key, Settings } from "../model/types"
+import { isShortcutId, type ShortcutId } from "../model/validation"
 import type { ShortcutTarget, Site } from "../keys"
 import { objectShape } from "./object-shape"
 

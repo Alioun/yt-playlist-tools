@@ -2,10 +2,8 @@ import type { Site } from "../../shared/contracts"
 import { siteFeedbackText, Scope } from "$core"
 import type { AnySiteCore } from "../core/core"
 import { tabAsks } from "../core/asks"
-import type { MusicItems } from "../core/items-music"
-import { loadPopovers } from "../popovers/loader"
-import { osOf } from "../../shared/keys/policy"
-import type { createMusicQuick, MusicQuick } from "./music/quick"
+import type { installMusic } from "./music/install"
+import type { MusicQuick } from "./music/quick"
 import { toasterNoticePresenter } from "./feedback/notice"
 import { createFeedbackSession } from "./feedback/session"
 import type { createOverlayKit, OverlayKit } from "./overlay"
@@ -23,20 +21,10 @@ export type Kit = {
 }
 
 const ignore = () => {}
-const viewWaitMs = 5_000
-export type KitParts = { readonly quick?: typeof createMusicQuick; readonly overlay?: typeof createOverlayKit }
-
-function viewReady(link: AnySiteCore["link"], scope: Scope): Promise<boolean> {
-  if (link.view) return Promise.resolve(true)
-  return new Promise(resolve => {
-    let stop = () => {}
-    const timer = scope.timeout(() => { stop(); resolve(false) }, viewWaitMs)
-    stop = link.onView(view => { if (!view) return; timer(); stop(); resolve(true) })
-  })
-}
+export type KitParts = { readonly music?: typeof installMusic; readonly overlay?: typeof createOverlayKit }
 
 /** One kit per page (06 §6.4.2): the toaster, the moving overlay and Svelte mounting for feature scopes. */
-export function installKit(core: AnySiteCore, lib: typeof import("./index"), { quick, overlay: makeOverlay }: KitParts): Kit {
+export function installKit(core: AnySiteCore, lib: typeof import("./index"), { music: installMusic, overlay: makeOverlay }: KitParts): Kit {
   const { document, i18n, keys, root, site, link } = core
   const labels = siteFeedbackText(i18n)
   const view = link.view
@@ -51,24 +39,13 @@ export function installKit(core: AnySiteCore, lib: typeof import("./index"), { q
   const own = new Scope({ document, onError: ignore })
   root.add(() => own.dispose())
   const toaster = feedback.use(own)?.toaster
-  const timer = (ms: number, done: () => void) => own.timeout(done, ms)
-  const music = quick && core.site === "music" ? quick({ owner: root, document, page: core.page, items: core.items as MusicItems, actions: core.actions, health: core.health,
-    i18n, view: () => link.view, feedback: () => feedback.use(root), popovers: () => loadPopovers(core.actions.need, timer), location: window.location,
-    notices: core.notices as { wouldAct(feature: "music-keys" | "shortcuts"): void }, os: osOf(navigator.platform) }) : null
-  const asks = tabAsks({ site, document, actions: core.actions, i18n, feedback: () => feedback.use(root) })
+  const session = () => feedback.use(root)
+  const music = core.site === "music" ? installMusic?.(core, own, session) : undefined
+  const asks = tabAsks({ document, actions: core.actions, i18n, feedback: session, anchor: music?.anchor })
   core.attachKit({
     mount: svelteScopeMount(ignore),
-    asks: music ? { ...asks, async music(payload) {
-      // A tab the background has just injected may still be meeting its page half and its view.
-      await core.page.hello
-      if (!await viewReady(link, own)) return { kind: "failed", text: null }
-      const found = await music.playing(payload.action)
-      const answer = found.kind === "target"
-        ? await music.act(payload.action, found.target, { opener: "any-tab-keys", feedback: payload.feedback, by: "key", anyTab: true })
-        : found
-      return { kind: answer.kind === "done" || answer.kind === "already" ? "done" : "failed", text: answer.text }
-    } } : asks,
+    asks: music ? { ...asks, music: music.ask } : asks,
     notices: toaster ? toasterNoticePresenter({ source: toaster, scope: own, document }) : { present: () => ignore }
   })
-  return { site, core, feedback, overlay, lib, music }
+  return { site, core, feedback, overlay, lib, music: music?.quick ?? null }
 }

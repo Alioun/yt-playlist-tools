@@ -1,7 +1,7 @@
 import type { FeatureStatus, PageFeatureId } from "../../shared/contracts/tab-view"
 import type { LikeEndpoint } from "../../shared/contracts"
 import type { I18n, SimpleMessageKey } from "../../shared/i18n"
-import { display } from "../../shared/keys/policy"
+import { display } from "$core"
 import type { Key, MusicAction } from "../../shared/model"
 import type { MusicAction as ItemAction } from "../core/items-music"
 import type { SiteView } from "../core/feature-host"

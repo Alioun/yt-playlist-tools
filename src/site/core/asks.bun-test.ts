@@ -24,7 +24,7 @@ function world(need: () => Promise<boolean>, gatherUndo: TabActions["gatherUndo"
   const undone: unknown[] = [], settings: unknown[] = []
   const actions = { need, undo: async (handle: unknown) => { undone.push(handle); return { kind: "undone" } }, settings: (target: unknown) => { settings.push(target) },
     gatherUndo: async (id: string) => { undone.push(id); return gatherUndo(id) } } as unknown as TabActions
-  const asks = tabAsks({ site: "www", document, actions, i18n, feedback: () => feedback.use(root) })
+  const asks = tabAsks({ document, actions, i18n, feedback: () => feedback.use(root) })
   running.push(() => { root.dispose(); keys.dispose(); timers.restore() })
   return { asks, timers, undone, settings, toast: () => feedback.read()?.feedback.toaster.read() ?? null }
 }
