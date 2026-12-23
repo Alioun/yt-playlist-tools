@@ -166,6 +166,21 @@ test("overlapping link clicks append once, then a new click discovers that the d
   }
 })
 
+test("a fresh link click discovers players again after the popup rejects a closed queue", async () => {
+  const world = await setup()
+  const click = () => world.background.link({ tabId: 2, incognito: false }, videoId)
+  try {
+    world.pause()
+    expect(await click()).toMatchObject({ kind: "choose" })
+    world.closeDestination()
+    expect(await world.background.popup({ windowId: 3, activeTabId: 2, incognito: false }, {})).toMatchObject({ result: { kind: "changed" } })
+    expect(await click()).toEqual({ kind: "none" })
+    expect(world.requests.filter(r => r.endsWith("append"))).toEqual([])
+  } finally {
+    world.dispose()
+  }
+})
+
 test("an uncertain link result stays pending until the user resolves it", async () => {
   const world = await setup(true)
   const click = () => world.background.link({ tabId: 2, incognito: false }, videoId)

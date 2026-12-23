@@ -20,10 +20,10 @@ After opt-in, [playback checkpoints](../../src/site/core/queue-checkpoints.ts) r
 
 Private queues never qualify. Signed-out queues require another opt-in. Saves expire seven days after the last viewing or edit. Reopening the browser does not renew them. **Forget** removes one save. Disabling saving clears all saved queues on this device.
 
-On startup the [browser adapter](../../src/background/queue-restore/live.ts) checks the last watched queue. It waits for unloaded tabs and verifies the account, container, list, order, current entry, pause state and exact time twice. It leaves newer activity alone. The popup shows the saved order and position for manual recovery.
+On startup the [browser adapter](../../src/background/queue-restore/live.ts) checks the last watched queue. It waits for unloaded tabs and checks the account, container, list, order, current entry and pause state twice. It leaves newer activity alone. The popup shows the saved order and position for manual recovery.
 
-The adapter can confirm a queue the browser already restored paused. It cannot yet open a missing tab, rebuild the queue or seek. Those operations need evidence that the player stays paused until the user presses Play.
+If the browser reopened the same watch page paused at zero, the [seek handler](../../src/site/core/queue-seek.ts) can restore the saved position once. It requires an untouched player and a reachable time. It checks the time and pause state afterward. Popup checks never seek. Perchling leaves a missing queue for manual recovery because creating one can start playback.
 
 ## Verify the behavior
 
-The [installed browser check](../../tools/fixtures/installed-queue/README.md) uses local pages in Firefox and Chromium. It verifies cross-tab selection, saving in open tabs, a paused seek and erasure. It cannot demonstrate native session restoration or playback continuity on live YouTube.
+The [installed browser check](../../tools/fixtures/installed-queue/README.md) uses local pages in Firefox and Chromium. It verifies cross-tab selection, saving in open tabs and erasure. The [media check](../../tools/fixtures/queue-seek/check-browser.mjs) verifies that restoring a position keeps a real video paused. Neither check demonstrates native session restoration or playback continuity on live YouTube.

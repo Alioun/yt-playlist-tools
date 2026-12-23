@@ -6669,7 +6669,7 @@
     "message": "Perchling skips private windows. These saves and your saving choices never sync. Clearing browser history may leave saves here. Turn this off to delete all saved queues, or use Forget in the popup to delete one."
   },
   "queueRecovery_limit": {
-    "message": "Perchling can check a paused queue after restart. It won't open a tab, rebuild the queue or seek because YouTube could start playing."
+    "message": "If your browser reopens the same queue paused at the start of the video, Perchling can restore your position and wait for Play. It won't open a new tab or rebuild a missing queue. Check Saved queues in the popup for the list and time."
   },
   "queueRecovery_signedOut": {
     "message": "Save signed-out queues too"

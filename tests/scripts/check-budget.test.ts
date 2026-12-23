@@ -52,6 +52,7 @@ async function build(browser: "chrome" | "firefox", overrides: Overrides = {}) {
     "manifest.json": JSON.stringify(overrides.manifest ?? { manifest_version: 3 }),
     "background.js": weighing(1),
     "queue-client.js": weighing(1),
+    "queue-seek.js": weighing(0.75),
     "popovers.js": weighing(2),
     "page-jobs-www.js": weighing(3),
     "page-jobs-music.js": weighing(2.5),
@@ -86,6 +87,7 @@ async function build(browser: "chrome" | "firefox", overrides: Overrides = {}) {
         .map(piece => piece.file.replace(/\.js$/, "")),
       "popovers",
       "queue-client",
+      "queue-seek",
       "page-jobs-www",
       "page-jobs-music"
     ])
@@ -117,7 +119,8 @@ describe("check:budget", () => {
   test("charges the optional queue client once to the button and the full YouTube registration", async () => {
     const result = checkBudget([await build("chrome")], budget)
     expect(row(result, "www/queue-button alone")?.kb).toBeCloseTo(3, 1)
-    expect(row(result, "www everything on")?.kb).toBeCloseTo(5.5, 1)
+    expect(row(result, "queue-seek")?.kb).toBeCloseTo(0.75, 1)
+    expect(row(result, "www everything on")?.kb).toBeCloseTo(6.25, 1)
     expect(row(result, "music everything on")?.kb).toBeCloseTo(3, 1)
     const tight = { ...budget, sites: { ...budget.sites, www: { ...budget.sites.www, page: 0.6, core: 0.6, kit: 0.6 } } }
     const over = checkBudget([await build("chrome")], { ...tight, totals: { ...budget.totals, www: 13.55 } })

@@ -3,7 +3,7 @@ import { basename, join } from "node:path"
 import { gzipSync } from "node:zlib"
 import { parseAst } from "vite"
 import type { Site } from "../src/shared/contracts/vocabulary"
-import { popoversBundle, queueBundle, siteBundles } from "../src/shared/features/registration"
+import { popoversBundle, queueBundle, seekBundle, siteBundles } from "../src/shared/features/registration"
 import { features } from "../src/shared/features/registry"
 
 type Kb = number
@@ -183,6 +183,7 @@ function provenanceProblems(directory: string, browser: Browser): string[] {
   const kits = new Set<string>(sites.map(site => siteBundles[site].kit))
   const featureFiles = new Set(features.flatMap(feature => Object.values(feature.pages).flatMap(page => (page?.file ? [page.file] : []))))
   featureFiles.add(queueBundle)
+  featureFiles.add(seekBundle)
   for (const name of readdirSync(evidenceDir)
     .filter(entry => entry.endsWith(".json"))
     .sort()) {
@@ -231,7 +232,9 @@ export function checkBuild(directory: string, budget: PerfBudget): BuildReport {
   const pieces = sitePieces()
   for (const site of sites) {
     const queue = site === "www" ? size(`${queueBundle}.js`) : 0
+    const seek = site === "www" ? size(`${seekBundle}.js`) : 0
     if (queue) rows.push({ id: queueBundle, kind: "reported", kb: queue })
+    if (seek) rows.push({ id: seekBundle, kind: "reported", kb: seek })
     const pieceRows = new Map(pieces[site].map(piece => [piece.id, gated(`${site}/${piece.id}`, "piece", budget.sites[site][piece.id] ?? 0, size(piece.file))]))
     const sum = (ids: readonly string[], key: "budget" | "limit" | "kb") => ids.reduce((total, id) => total + (pieceRows.get(id)?.[key] ?? 0), 0)
     for (const piece of pieces[site].slice(libraries.length)) {
@@ -239,7 +242,7 @@ export function checkBuild(directory: string, budget: PerfBudget): BuildReport {
       rows.push({ id: `${site}/${piece.id} alone`, kind: "alone", budget: sum(ids, "budget"), limit: sum(ids, "limit"), kb: sum(ids, "kb") + (piece.queue ? queue : 0) })
     }
     const all = pieces[site].map(piece => piece.id)
-    rows.push({ id: `${site} everything on`, kind: "site", budget: budget.totals[site], limit: sum(all, "limit"), kb: sum(all, "kb") + queue })
+    rows.push({ id: `${site} everything on`, kind: "site", budget: budget.totals[site], limit: sum(all, "limit"), kb: sum(all, "kb") + queue + seek })
   }
   for (const file of lazyFiles) gated(file, "lazy", budget.lazy[file], size(`${file}.js`))
 

@@ -29,7 +29,7 @@ export const siteBundles = {
   music: { match: "https://music.youtube.com/*", page: "page-music", jobs: "page-jobs-music", core: "core-music", kit: "kit-music" }
 } as const satisfies Record<Site, { match: string; page: string; jobs: string; core: string; kit: string }>
 export const queueBundle = "queue-client"
-const seekBundle = "queue-seek"
+export const seekBundle = "queue-seek"
 export const popoversBundle = "popovers"
 const sites: readonly Site[] = ["www", "music"]
 

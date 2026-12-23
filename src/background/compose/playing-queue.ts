@@ -132,7 +132,12 @@ export function composePlayingQueue(
       const previous = await step.result
       const result = previous.kind === "accounts" || previous.kind === "choose" ? await queue.popupChoices(item.source, item.videoId, item.token) : previous
       const tab = await checked(item.source)
-      return tab?.windowId === req.windowId && links.get(id) === item && item.step === step ? { token: step.token, result } : null
+      if (tab?.windowId !== req.windowId || links.get(id) !== item || item.step !== step) return null
+      if (result.kind === "changed") {
+        item.stop()
+        links.delete(id)
+      }
+      return { token: step.token, result }
     },
     dispose() {
       disposed = true

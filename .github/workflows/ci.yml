@@ -224,7 +224,9 @@ jobs:
           bun run check:pilot
 
       - name: Check installed queues in Chromium and Firefox
-        run: node tools/fixtures/installed-queue/check-browser.mjs
+        run: |
+          node tools/fixtures/installed-queue/check-browser.mjs
+          node tools/fixtures/queue-seek/check-browser.mjs
 
       - name: Check installed control recovery in Chromium and Firefox
         run: node tools/fixtures/installed-recovery/check-browser.mjs
