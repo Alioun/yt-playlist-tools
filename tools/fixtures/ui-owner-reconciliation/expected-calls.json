@@ -12,7 +12,7 @@
         "windowId": 1,
         "change": {
           "kind": "first-run-agree",
-          "displayedVersion": 1,
+          "displayedVersion": 2,
           "attempt": 1,
           "selected": [
             "quick-save"
