@@ -17,6 +17,6 @@ Playwright serves two local watch pages at the YouTube origin and blocks other p
 
 The runner clicks **Add to playing queue** in the first tab and chooses **Second track**. It checks the confirmation, the exact add action, both queue orders and playback. It also checks that saving stays off, the extension sends no checkpoint activity and local storage holds no saved queue.
 
-The runner then configures the synthetic account and turns on queue saving. After another add, it checks the saved order and the middle track's position at 15 seconds. It pauses at 29 seconds and seeks to 63.25 seconds while paused. Each step must update the saved position without changing the order or current track.
+The runner configures the synthetic account and turns on queue saving without reloading either watch page. It waits for both open tabs to send their first position. After another add, it checks the saved order and the middle track's position at 15 seconds. It pauses at 29 seconds and seeks to 63.25 seconds while paused. Each step must update the saved position without changing the order or current track.
 
 The runner checks that the local record is gone when Settings confirms that saving is off. It seeks again, resumes playback and adds another video. The test fails if the record returns, even briefly. It reports any further checkpoint messages separately.

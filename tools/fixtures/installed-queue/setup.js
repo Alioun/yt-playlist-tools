@@ -16,9 +16,13 @@ async function setup() {
   }
   let activity = false
   let acct
-  api.runtime.onMessage.addListener(message => {
+  const positions = new Set()
+  api.runtime.onMessage.addListener((message, sender) => {
     if (message.kind === "tab.hello") acct = message.payload.acct
-    if (message.kind === "tab.queueActivity") activity = true
+    if (message.kind === "tab.queueActivity") {
+      activity = true
+      if (message.payload.kind === "position") positions.add(sender.tab.id)
+    }
   })
   async function savingOff() {
     const stored = await api.storage.local.get("queueRestore.v1")
@@ -57,10 +61,14 @@ async function setup() {
     const change = { kind: "setup-destination", acct, destination: { kind: "gather" }, expected: { setup: "none" }, playlist: "WL" }
     const result = await call("ui.change", { change })
     if (result?.outcome?.kind !== "confirmed") return marker("account-setup-failed")
+    if (activity) return marker("activity")
     const enabled = await call("ui.queueRecovery", { action: "enable", value: true })
     if (!enabled?.enabled) return marker("enable-failed")
+    // Each open queue sends its initial position when it receives the grant.
+    for (let i = 0; i < 100 && positions.size < 2; i++) await new Promise(resolve => setTimeout(resolve, 50))
+    if (positions.size !== 2) return marker("missing-queue-grant")
     await step("enabled")
-    if (!(await savedAt(15))) return marker(activity ? "save-failed" : "no-activity")
+    if (!(await savedAt(15))) return marker("save-failed")
     await step("saved")
     if (!(await savedAt(29))) return marker("pause-failed")
     await step("paused")

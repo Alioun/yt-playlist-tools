@@ -81,8 +81,6 @@ async function exercise(context, marker) {
   console.log("PASS: chose second queue, appended once, playback unchanged, saving off")
   await off.close()
   const enabled = await status(context, "enabled")
-  await destination.goto(second)
-  await destination.locator("pp-watch-button button").waitFor()
   await destination.evaluate(() => window.prepareQueue())
   await addToSecond(source)
   await enabled.close()
@@ -94,6 +92,7 @@ async function exercise(context, marker) {
   await paused.close()
   const disabled = await status(context, "disabled")
   const snapshot = await destination.evaluate(() => window.snapshot())
+  assert.equal(snapshot.commands.length, 2)
   assert.equal(snapshot.paused, true)
   assert.deepEqual(snapshot.playback, [])
 
@@ -140,7 +139,7 @@ async function run(engine) {
     if (engine === firefox) await installFirefox(profile, path)
     const marker = await status(context, "ready")
     await exercise(context, marker)
-    console.log("PASS: opted in, saved exact queue and paused seek, disabled and stayed erased")
+    console.log("PASS: both open tabs opted in without reload, saved exact queue and paused seek, disabled and stayed erased")
   } finally {
     await context?.close()
     await rm(temp, { recursive: true, force: true })
