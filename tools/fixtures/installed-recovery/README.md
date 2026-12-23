@@ -11,11 +11,25 @@ timeout -k 10 540 remote-job -- bash -ec '
 '
 ```
 
-The check exits with a nonzero status on failure. Keep the output with the commit that produced the builds. Each run prints the browser and extension versions. The runner times how long it takes the button and then the shortcut to show the playlist. Both measurements use the same start time, so the shortcut time includes the button test. The timer for popup repair starts before the popup opens. The timer for a lost reply starts before navigation.
+The check exits with a nonzero status on failure. Keep the output with the commit that produced the builds, including partial observations and missed deadlines. Each run prints the browser and extension versions.
+
+## Read the timings
+
+The page records `startMs` on its own clock once it can run scripts, the tab is visible and the site's controls have layout. This includes pages where Perchling never answers. On a return, the fixture starts a new measurement when the tab becomes visible or just before the simulated return if it stayed visible. Popup repair starts just before the request to open the popup.
+
+Both inputs share that start. The page reports elapsed milliseconds for each step.
+
+- `readyMs` records the first frame the fixture observes an enabled, visible button or a live Alt+P binding. The fixture checks both before the first click. Button layout alone cannot prove a working click handler.
+- `inputMs` records the browser's click or Alt+P event. The shortcut follows dismissal of the first picker.
+- `playlistMs` records the first frame with the visible playlist row after that input. Both rows must appear within 5,000 ms of the same start. The runner never subtracts the first interaction or resets the deadline after a late response.
+
+Subtract `inputMs` from `playlistMs` to see how long the response took, including the Save to menu on YouTube. The page also reports handshake times since the start in `helloMs` and cumulative counts for the document. In the lost reply case, `earlyKeyMs` must fall between the two replies. The runner rounds times up for display and checks the original values.
 
 ## What runs
 
-The runner installs copies of both builds in disposable profiles. Chromium loads an unpacked extension. Firefox uses WebDriver BiDi for a temporary install. To configure Firefox, the runner replaces the copy's onboarding page with a script that sends the same consent request used in Chromium. The YouTube profile keeps the built manifest. Profiles that need Music access move its declared optional origin to required permissions. The background, content scripts, popup and picker come from the builds unchanged.
+The runner installs copies of both builds in disposable profiles. Chromium loads an unpacked extension. Firefox uses WebDriver BiDi for a temporary install. To configure Firefox, the runner replaces the copy's onboarding page with a script that sends the same consent request used in Chromium. Profiles that need Music access move its declared optional origin to required permissions.
+
+The recovery profiles add a separate observer to the copied manifest on permitted sites. It reads the extension's confirmed settings and checks the live shortcut registration in the isolated world without sending a command or waking the background. The runner leaves the built scripts unchanged.
 
 Playwright serves local pages at the two site origins and blocks other page requests. The pages supply synthetic account, player and playlist data. The local service doubles count playlist edits. The runner checks the video and playlist on the one simulated add after recovery. No browser profile or signed-in account is needed.
 
@@ -23,7 +37,7 @@ Playwright serves local pages at the two site origins and blocks other page requ
 
 - Click the watch button and its Save to menu item on YouTube, or the player bar button on Music. Then press Alt+P. Each action must open one picker for the playing item.
 - Switch tabs ten times and replace the controls. The runner sends a focus event on return because headless Chromium can keep both tabs visible. The extension must send no recovery hello or feature load request.
-- Drop one page handshake reply. Check the combined two-second timeout and one-second delay. Ignore an early key press and require both the button and shortcut to show the playlist within five seconds of navigation. Drop two replies and check for a third attempt before a new focus event.
+- Drop one page handshake reply. Check the combined two-second timeout and one-second delay. Ignore an early key press and require both inputs to show the playlist within five seconds of site readiness. Drop two replies and check for a third attempt before a new focus event.
 - Remove feature files from both sites' registrations while retaining the page, core and kit. Require one feature load request per site and working controls in the same document.
 - Check disabled controls and missing Music access. After an account switch, the page guard must reject the first membership check or a pending YouTube playlist refresh before any service request. The loading picker must close and a second shortcut must do nothing.
 - In Chromium, stop the extension worker and verify its next instance handles fresh input. Remove both registrations for one site, reload with no handshake, open the popup and verify the registrations and controls return.
