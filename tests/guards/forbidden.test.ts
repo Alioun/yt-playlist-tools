@@ -17,6 +17,8 @@ describe("forbidden APIs", () => {
     ["outbound", "src/ui/backend/telemetry.ts", 'await fetch("https://example.com/collect", { method: "POST" })'],
     ["outbound", "src/page/gateway/www-request.ts", 'window.fetch("https://www.youtube.com/youtubei/v1/browse")'],
     ["outbound", "src/site/core/socket.ts", 'new WebSocket("wss://example.com")'],
+    ["container-id", "src/background/queue-restore/live.ts", "const store = tab.cookieStoreId"],
+    ["container-id", "src/background/adapters/queue-container.ts", "const record = {cookieStoreId: id}"],
     ["container-id", "src/background/tabs/tabs.ts", "const store = tab.cookieStoreId"],
     ["container-id", "src/shared/model/device.ts", 'type Device = { "cookieStoreId": string }'],
     ["state-identity", "src/site/kit/picker/Picker.svelte", '<script lang="ts">let rows = $state([]); const picked = rows.find(row => row === chosen)</script>'],
@@ -58,7 +60,7 @@ describe("forbidden APIs", () => {
     expect(existsSync(`${root}/src/lib`)).toBe(false)
   })
 
-  test("current source registers no update listener, sends nothing, stores no container ID and compares no $state object by identity", () => {
+  test("current source registers no update listener, sends nothing, limits container reads to the queue adapter and compares no $state object by identity", () => {
     expect(inspectForbidden(readSources(root))).toEqual([])
   })
 })

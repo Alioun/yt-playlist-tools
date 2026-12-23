@@ -1,3 +1,4 @@
+import { queueContainer } from "../adapters/queue-container"
 import { queueRequests, queueTargets, type QueueRequests, type QueueTargets, type QueuePopup, type QueuePopupRequest } from "../../shared/contracts/queue-routing"
 import type { VideoId } from "../../shared/model"
 import type { Requester } from "../tabs/ports"
@@ -11,11 +12,13 @@ import type { NativeSender, SenderOriginPorts } from "../adapters/sender-origin"
 import type { Actions } from "./actions"
 
 type Native = Pick<NativeBrowser, "tabs" | "permissions"> & SenderOriginPorts & { runtime: RuntimePort }
-type Tab = { incognito: boolean; discarded?: boolean; status?: string; url?: string; frozen?: boolean; cookieStoreId?: string }
+type Tab = { incognito: boolean; discarded?: boolean; status?: string; url?: string; frozen?: boolean }
 export function sameQueueContext(browser: "firefox" | "chrome", source: Tab, target: Tab) {
   if (typeof source.incognito !== "boolean" || target.incognito !== source.incognito) return false
   if (target.discarded || target.frozen || target.status === "unloaded" || !target.url?.startsWith("https://www.youtube.com/")) return false
-  return browser === "chrome" || (!!source.cookieStoreId && source.cookieStoreId === target.cookieStoreId)
+  if (browser === "chrome") return true
+  const scope = queueContainer(source)
+  return !!scope && scope === queueContainer(target)
 }
 
 /** The notification carries no page, player or account details. A private action only uses the source tab's badge. */

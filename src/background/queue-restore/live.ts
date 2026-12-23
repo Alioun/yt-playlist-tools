@@ -1,3 +1,4 @@
+import { queueContainer } from "../adapters/queue-container"
 import { sameCopy } from "../../shared/contracts/queue-copy"
 import { queueTargets, type QueueActivity, type QueueTargets } from "../../shared/contracts/queue-routing"
 import type { RecoveryRequest, RecoveryView } from "../../shared/contracts/queue-recovery"
@@ -16,8 +17,8 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
   function container(tab: { incognito: boolean; url?: string }) {
     if (tab.incognito !== false || !tab.url?.startsWith("https://www.youtube.com/")) return
     if (platform.browser === "chrome") return "default"
-    const id = "cookieStoreId" in tab ? tab.cookieStoreId : undefined
-    if (typeof id === "string" && /^firefox-(default|container-[0-9]+)$/.test(id)) return id
+    const id = queueContainer(tab)
+    if (id && /^firefox-(default|container-[0-9]+)$/.test(id)) return id
     return
   }
   async function current(id: number) {

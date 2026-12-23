@@ -41,7 +41,7 @@ Registry, fixture-privacy, and watchlist guards are not implemented by this unit
 | `item-migrations` | a `defineItem` call passes `version` or `migrations` (REL-MIG-07) |
 | `oauth` | `browser.identity`, `chrome.identity`, `getAuthToken`, `launchWebAuthFlow` or `removeCachedAuthToken` appears, or `src/lib` exists (REL-CI-53) |
 | `outbound` | `XMLHttpRequest`, `sendBeacon`, `WebSocket`, `EventSource` or `RTCPeerConnection` appears, or a global `fetch` is called anywhere except `src/page/adapters/live-www.ts` (HEALTH-21) |
-| `container-id` | `cookieStoreId` appears, as a name or a string key (ACC-41) |
+| `container-id` | `cookieStoreId` appears outside the queue adapter’s tab check and property read. Only an opted-in [local queue save](../../.scratch/feature-health/issues/22-restore-queue.md) may retain the reference. |
 | `state-identity` | kit or feature code compares a proxied `$state` value by identity (Q-TEST-33, UI-RULE-33) |
 
 `state-identity` treats a `$state` binding as proxied when it starts as an object, array or `new` value, or when its type argument isn't a primitive or a DOM type. `$state.raw` doesn't proxy. Elements read through `for...of` or an array callback such as `find` count as proxied too. It fails on `===`, `!==`, `==` or `!=` against the binding or an element access on it, and on `includes`, `indexOf` or `lastIndexOf` with a non-literal argument. A property read such as `row.id` passes, so comparing by ID passes. Svelte templates aren't scanned.

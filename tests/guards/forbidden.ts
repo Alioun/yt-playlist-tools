@@ -5,7 +5,7 @@ import { scriptText, type Source } from "./checker"
 export type ForbiddenRule = "update-listener" | "item-migrations" | "oauth" | "outbound" | "container-id" | "state-identity"
 export type ForbiddenFinding = { file: string; line: number; rule: ForbiddenRule; evidence: string }
 
-/** Names that may not appear in production source at all, as an identifier, property or string key. */
+/** Check identifiers, properties and string keys, including indirect API access. */
 const forbiddenNames: Record<string, ForbiddenRule> = {
   onUpdateAvailable: "update-listener",
   getAuthToken: "oauth",
@@ -118,7 +118,14 @@ export function inspectForbidden(sources: readonly Source[]): ForbiddenFinding[]
         if (element && ts.isIdentifier(element.name)) proxied.add(element.name.text)
       }
       const name = ts.isIdentifier(node) || ts.isStringLiteral(node) ? node.text : undefined
-      if (name !== undefined && Object.hasOwn(forbiddenNames, name)) report(forbiddenNames[name]!, node)
+      if (name !== undefined && Object.hasOwn(forbiddenNames, name)) {
+        const queueRead =
+          name === "cookieStoreId" &&
+          source.file === "src/background/adapters/queue-container.ts" &&
+          ((ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.InKeyword && node.parent.left === node) ||
+            (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node))
+        if (!queueRead) report(forbiddenNames[name]!, node)
+      }
       if (ts.isPropertyAccessExpression(node) && node.name.text === "identity" && ts.isIdentifier(node.expression) && extensionNamespaces.has(node.expression.text)) report("oauth", node)
       if (ts.isCallExpression(node)) {
         const callee = unwrap(node.expression)
