@@ -87,7 +87,7 @@ export async function runStartingOwnerConsumer() {
     check(duplicateRefused, "consumer duplicate-owner refusal")
     hold.release()
     check((await readiness) === "ok", "consumer initial readiness resolves")
-    const answer = await ui.call("ui.change", { windowId: 1, change: { kind: "first-run-agree", displayedVersion: 1, attempt: 1, selected: ["quick-save"], syncOn: false } })
+    const answer = await ui.call("ui.change", { windowId: 1, change: { kind: "first-run-agree", displayedVersion: 2, attempt: 1, selected: ["quick-save"], syncOn: false } })
     confirmedChoice = answer.kind === "answered" && answer.result.kind === "agreement" && answer.result.outcome.kind === "agreed"
     check(confirmedChoice, "real authenticated receiver confirms one first-run choice")
     const settings = await owner.read("settings")

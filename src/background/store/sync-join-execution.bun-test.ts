@@ -17,7 +17,7 @@ import type { JsonObject } from "../../shared/contracts/json"
 const ui = { kind: "ui", windowId: 1, incognito: false } as const
 const local = (): JsonObject => ({
   schema: 1,
-  device: { id: "L", consent: { v: 1, at: 1 }, syncOn: false },
+  device: { id: "L", consent: { v: 2, at: 1 }, syncOn: false },
   "doc:settings": { v: 1, gen: "L", at: 1, by: "L", data: { theme: "light", autoAdd: { on: true } } }
 })
 const remote = (): JsonObject => ({ "s:meta": { v: 1, id: "H", created: 0 }, "s:settings": { v: 1, gen: "R", at: 2, by: "R", data: { theme: "dark", autoAdd: { on: false } } } })
@@ -371,7 +371,7 @@ test("an accepted session snapshot failure retains its error and closes all ordi
 
 test("a later-history cancellation refuses an unavailable retirement host before acceptance", async () => {
   const initial = local()
-  initial.device = { id: "L", consent: { v: 1, at: 1 }, syncOn: true }
+  initial.device = { id: "L", consent: { v: 2, at: 1 }, syncOn: true }
   initial.sync = { joined: "old", pushed: { "doc:settings": "L" }, status: "ok", editedSinceOff: false }
   const h = syncJoinHarness({ local: initial, sync: remote() }),
     owner = h.owner()

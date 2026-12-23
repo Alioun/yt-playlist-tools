@@ -18,8 +18,8 @@ export function initial(syncOn = false): RemovalFixtureState {
     deviceId: "this-browser",
     generation: 1,
     lastAgreementAt: 7,
-    legacyBasis: { kind: "observed", agreement: { v: 1, at: 7 } },
-    state: { kind: "agreed", current: { v: 1, at: 7 }, prior: null }
+    legacyBasis: { kind: "observed", agreement: { v: 2, at: 7 } },
+    state: { kind: "agreed", current: { v: 2, at: 7 }, prior: null }
   }
   return { local: input.local, session: input.session, sync: input.sync.kind === "on" ? input.sync.records : {} }
 }

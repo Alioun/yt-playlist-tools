@@ -5,6 +5,7 @@ import type { PageSetup, PageView } from "../../shared/model/page-view"
 import type { AccountLabel, Settings } from "../../shared/model/types"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { AccountKey, PlaylistId } from "../../shared/model/validation"
+import { CONSENT_VERSION } from "../../shared/model/documents"
 import { cacheRows, WATCH_LATER } from "../../shared/model/account-cache"
 import type { PageFeatureId } from "../onboarding/features"
 import type { ExtensionPage } from "../shell/start"
@@ -72,7 +73,7 @@ export class PageState {
   }
   get agreed(): boolean {
     const view = this.ready
-    return view?.device.kind === "current" && view.device.device.consent !== null && view.device.device.upgradeNote?.state !== "pending"
+    return view?.device.kind === "current" && view.device.device.consent?.v === CONSENT_VERSION && view.device.device.upgradeNote?.state !== "pending"
   }
   get editable(): boolean {
     const view = this.ready

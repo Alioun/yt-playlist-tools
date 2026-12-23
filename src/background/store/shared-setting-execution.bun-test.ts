@@ -84,7 +84,7 @@ export async function executionAcceptance(execute: typeof executeSharedSetting, 
   function harness(raw: unknown = { ...stamp, data: {} }, on = false) {
     let records: Record<string, unknown> = {
       schema: 1,
-      device: { id: "fixture", consent: { v: 1, at: 1 }, syncOn: on },
+      device: { id: "fixture", consent: { v: 2, at: 1 }, syncOn: on },
       "doc:settings": raw,
       sync: { joined: on ? "history" : null, pushed: {}, status: on ? "ok" : "off", editedSinceOff: false, extension: { keep: [1] } }
     }
@@ -109,7 +109,7 @@ export async function executionAcceptance(execute: typeof executeSharedSetting, 
           batches.push(copy(items))
           if (mode === "reject") throw error
           if (mode !== "partial") records = { ...records, ...copy(items) }
-          if (mode === "authority") records.device = { id: "other", consent: { v: 1, at: 1 }, syncOn: on }
+          if (mode === "authority") records.device = { id: "other", consent: { v: 2, at: 1 }, syncOn: on }
         }
       },
       sync: {

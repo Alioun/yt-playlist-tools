@@ -36,7 +36,7 @@ async function acceptance(create: typeof createLocalFilterWriter, acct: AccountK
       schema: 1,
       device: {
         id: "device-fixture",
-        consent: { v: 1, at: 1 },
+        consent: { v: 2, at: 1 },
         syncOn: false,
         upgradeNote: null,
         claimNotice: null,
@@ -316,9 +316,9 @@ async function acceptance(create: typeof createLocalFilterWriter, acct: AccountK
     {},
     { id: "x" },
     { id: "x", consent: null, syncOn: false },
-    { id: "x", consent: { v: 2, at: 1 }, syncOn: false },
-    { id: "", consent: { v: 1, at: 1 }, syncOn: false },
-    { id: "x", consent: { v: 1, at: 1 }, syncOn: "false" }
+    { id: "x", consent: { v: 3, at: 1 }, syncOn: false },
+    { id: "", consent: { v: 2, at: 1 }, syncOn: false },
+    { id: "x", consent: { v: 2, at: 1 }, syncOn: "false" }
   ]) {
     const x = harness()
     x.records.device = device
@@ -329,7 +329,7 @@ async function acceptance(create: typeof createLocalFilterWriter, acct: AccountK
     const x = harness()
     x.records.device = {
       id: "x",
-      consent: { v: 1, at: 1 },
+      consent: { v: 2, at: 1 },
       syncOn: false,
       upgradeNote: {
         state: "pending",
@@ -768,7 +768,7 @@ async function syncAcceptance(create: typeof createLocalFilterWriter, acct: Acco
   }
   const seed = (): Record<string, unknown> => ({
     schema: 1,
-    device: { id: "device-fixture", consent: { v: 1, at: 1 }, syncOn: true },
+    device: { id: "device-fixture", consent: { v: 2, at: 1 }, syncOn: true },
     sync: { joined: "history", pushed: { [key]: "old" }, status: "ok", editedSinceOff: false, future: { keep: true }, v: 99, ...own },
     "doc:settings": { ...stamp, gen: "settings-pending", data: {} },
     [setup]: { ...stamp, gen: "setup-pending", data: { autoAdd: [{ pl: playlist, takes: "videos" }] } },
@@ -988,7 +988,7 @@ async function syncAcceptance(create: typeof createLocalFilterWriter, acct: Acco
   {
     const h = harness(),
       get = h.local.get
-    h.local.get = async keys => (keys === null ? { ...h.records, device: { id: "fresh-device", consent: { v: 1, at: 1 }, syncOn: true } } : get(keys))
+    h.local.get = async keys => (keys === null ? { ...h.records, device: { id: "fresh-device", consent: { v: 2, at: 1 }, syncOn: true } } : get(keys))
     equal(await h.change(), ok, "authoritative Device supplies stamp identity")
     const saved = h.sets[0]?.[key]
     equal(saved && typeof saved === "object" && "by" in saved ? saved.by : undefined, "fresh-device", "no stale Device identity")
@@ -1177,7 +1177,7 @@ async function flushAcceptance(create: typeof createLocalFilterWriter, acct: Acc
   // A fitting push from full settles the status to ok (SYNC-17), which sync-new-documents covers, so these exact effects start at ok.
   const history = { joined: "H", pushed: { [key]: "g0", [setup]: "setup" }, status: "ok", editedSinceOff: true, future: { keep: [1, null, own] }, v: 99, ...own }
   const meta = { v: 1, id: "H", created: 0, extra: own }
-  const seed = (): Record<string, unknown> => ({ schema: 1, device: { id: "device", consent: { v: 1, at: 1 }, syncOn: true }, sync: clone(history), [setup]: setupDoc, [key]: g1 })
+  const seed = (): Record<string, unknown> => ({ schema: 1, device: { id: "device", consent: { v: 2, at: 1 }, syncOn: true }, sync: clone(history), [setup]: setupDoc, [key]: g1 })
   const remote = (): Record<string, unknown> => ({ "s:meta": meta, [base]: g0, [`s:${setup.slice(4)}`]: setupDoc })
   function harness(records = seed(), syncRecords = remote()) {
     const reads: (readonly string[] | null)[] = [],
@@ -1422,9 +1422,9 @@ async function flushAcceptance(create: typeof createLocalFilterWriter, acct: Acc
       set = h.sync.set
     h.sync.set = async items => {
       await set(items)
-      if (change === "off") h.records.device = { id: "device", consent: { v: 1, at: 1 }, syncOn: false }
+      if (change === "off") h.records.device = { id: "device", consent: { v: 2, at: 1 }, syncOn: false }
       if (change === "consent") h.records.device = { id: "device", consent: null, syncOn: true }
-      if (change === "device") h.records.device = { id: "other", consent: { v: 1, at: 1 }, syncOn: true }
+      if (change === "device") h.records.device = { id: "other", consent: { v: 2, at: 1 }, syncOn: true }
       if (change === "schema") h.records.schema = 2
       if (change === "history") h.records.sync = { ...history, joined: "other" }
       if (change === "meta") h.syncRecords["s:meta"] = { ...meta, extra: { changed: true } }
@@ -1522,7 +1522,7 @@ async function flushAcceptance(create: typeof createLocalFilterWriter, acct: Acc
   }
   {
     const h = harness()
-    h.records.device = { id: "device", consent: { v: 1, at: 1 }, syncOn: false }
+    h.records.device = { id: "device", consent: { v: 2, at: 1 }, syncOn: false }
     h.records.sync = { ...history, status: "off" }
     equal(await h.writer.flushSync(), { kind: "idle" }, "off flush is idle")
     equal(h.counts().syncReads, 0, "off flush has zero sync access")
@@ -1593,7 +1593,7 @@ async function driverAcceptance(create: typeof createLocalFilterWriter, acct: Ac
     let serial = 0
     const records: Record<string, unknown> = {
       schema: 1,
-      device: { id: "synthetic-device", consent: { v: 1, at: 0 }, syncOn: !off },
+      device: { id: "synthetic-device", consent: { v: 2, at: 0 }, syncOn: !off },
       sync: { joined: "H", pushed: { [key]: "g0", [setup]: "S" }, status: off ? "off" : "ok", editedSinceOff: false, future: { keep: true } },
       [setup]: clone(setupDoc),
       [key]: clone(g0)
@@ -1863,7 +1863,7 @@ async function driverAcceptance(create: typeof createLocalFilterWriter, acct: Ac
     await active.writer.startSync()
     active.move(1000)
     await active.change(false)
-    active.records.device = { id: "synthetic-device", consent: { v: 1, at: 0 }, syncOn: false }
+    active.records.device = { id: "synthetic-device", consent: { v: 2, at: 0 }, syncOn: false }
     active.records.sync = { joined: "H", pushed: {}, status: "off", editedSinceOff: false }
     const before = active.counts().accesses
     await active.event()
@@ -2201,7 +2201,7 @@ async function receiveAcceptance(create: typeof createLocalFilterWriter, acct: A
   const history = { joined: "h", pushed: { [F]: "f0", [S]: "s0", [Q]: "q0" }, status: "ok", editedSinceOff: false, extra: { keep: true } }
   const device = {
     id: "device-a",
-    consent: { v: 1, at: 1 },
+    consent: { v: 2, at: 1 },
     syncOn: true,
     upgradeNote: null,
     claimNotice: null,
@@ -2867,7 +2867,7 @@ async function automaticIncomingAcceptance(create: typeof createLocalFilterWrite
     C = Q.replace("doc:", "s:")
   const key = { kind: "filter", acct, playlist } as const
   const local = JSON.parse(
-    '{"schema":1,"device":{"id":"device-a","consent":{"v":1,"at":1},"syncOn":true},"sync":{"joined":"h","pushed":{"doc:filter:AAAAAAAAAAAAAAAA:PL_P":"f0","doc:setup:AAAAAAAAAAAAAAAA":"s0","doc:filter:AAAAAAAAAAAAAAAA:PL_Q":"q0"},"status":"ok","editedSinceOff":false,"extra":{"keep":true}},"doc:setup:AAAAAAAAAAAAAAAA":{"v":1,"gen":"s0","at":1,"by":"device-a","data":{"autoAdd":[{"pl":"PL_P","takes":"both"},{"pl":"PL_Q","takes":"videos"}]}},"doc:filter:AAAAAAAAAAAAAAAA:PL_P":{"v":1,"gen":"f0","at":10,"by":"device-a","data":{"mode":"deny","on":true,"channels":[]},"oldOnly":"discard"},"doc:filter:AAAAAAAAAAAAAAAA:PL_Q":{"v":1,"gen":"q1","at":15,"by":"device-a","data":{"on":true},"pending":{"keep":true}}}'
+    '{"schema":1,"device":{"id":"device-a","consent":{"v":2,"at":1},"syncOn":true},"sync":{"joined":"h","pushed":{"doc:filter:AAAAAAAAAAAAAAAA:PL_P":"f0","doc:setup:AAAAAAAAAAAAAAAA":"s0","doc:filter:AAAAAAAAAAAAAAAA:PL_Q":"q0"},"status":"ok","editedSinceOff":false,"extra":{"keep":true}},"doc:setup:AAAAAAAAAAAAAAAA":{"v":1,"gen":"s0","at":1,"by":"device-a","data":{"autoAdd":[{"pl":"PL_P","takes":"both"},{"pl":"PL_Q","takes":"videos"}]}},"doc:filter:AAAAAAAAAAAAAAAA:PL_P":{"v":1,"gen":"f0","at":10,"by":"device-a","data":{"mode":"deny","on":true,"channels":[]},"oldOnly":"discard"},"doc:filter:AAAAAAAAAAAAAAAA:PL_Q":{"v":1,"gen":"q1","at":15,"by":"device-a","data":{"on":true},"pending":{"keep":true}}}'
   )
   const remote = JSON.parse(
     '{"s:meta":{"v":1,"id":"h","created":1,"extension":{"keep":true}},"s:setup:AAAAAAAAAAAAAAAA":{"v":1,"gen":"s0","at":1,"by":"device-a","data":{"autoAdd":[{"pl":"PL_P","takes":"both"},{"pl":"PL_Q","takes":"videos"}]}},"s:filter:AAAAAAAAAAAAAAAA:PL_P":{"v":1,"gen":"f1","at":20,"by":"device-b","envelope":{"future":true},"__proto__":{"keep":true},"toJSON":"inert","data":{"mode":"allow","on":false,"channels":[["UCaaaaaaaaaaaaaaaaaaaaaa","Title",null,{"future":1}]],"future":{"keep":[null,1]}}},"s:filter:AAAAAAAAAAAAAAAA:PL_Q":{"v":1,"gen":"q0","at":5,"by":"device-a","data":{}}}'
@@ -3686,7 +3686,7 @@ async function settingsIncomingAcceptance(create: typeof createLocalFilterWriter
     if (stable(actual) !== stable(expected)) throw Error(label + ": " + stable(actual) + " != " + stable(expected))
   }
   const literal = JSON.parse(
-    '{"local":{"schema":1,"device":{"id":"device-a","consent":{"v":1,"at":1},"syncOn":true,"pickerSortAZ":true,"detailedLog":false,"recentAdds":false,"newPlaylistVisibility":"PRIVATE"},"sync":{"joined":"h","pushed":{"doc:settings":"s0","doc:filter:AAAAAAAAAAAAAAAA:PL_Q":"q0","doc:setup:AAAAAAAAAAAAAAAA":"a0"},"status":"ok","editedSinceOff":false,"extra":{"keep":true}},"doc:settings":{"v":1,"gen":"s0","at":10,"by":"device-a","data":{"theme":"light"},"oldOnly":"discard"},"doc:filter:AAAAAAAAAAAAAAAA:PL_Q":{"v":1,"gen":"q1","at":15,"by":"device-a","data":{"on":true},"pending":{"keep":true}},"doc:setup:AAAAAAAAAAAAAAAA":{"v":1,"gen":"a0","at":1,"by":"device-a","data":{"autoAdd":[{"pl":"PL_Q","takes":"videos"}]}}},"remote":{"s:meta":{"v":1,"id":"h","created":1,"extra":{"keep":true}},"s:settings":{"v":1,"gen":"s1","at":20,"by":"device-b","data":{"theme":"dark","undoKey":null,"autoAdd":{"on":true,"feedback":false,"pct":65,"toolbarTick":false,"toolbarPaused":true},"shortcuts":{"on":true,"feedback":true,"music":true,"preset":true,"picker":null,"list":[{"id":"ABCDEF","key":{"code":"KeyW","ctrl":false,"alt":true,"shift":false,"meta":false},"label":"  Keep label  ","watchLaterOnEveryAccount":true,"extra":{"keep":true}}]},"quickSave":{"on":true,"feedback":true,"shortsShelves":false},"queueButton":{"on":true,"feedback":false},"watchButton":{"on":false,"feedback":true,"shorts":true},"cardMenu":{"on":true,"keepLinkMenu":true},"browserMenu":{"on":true,"feedback":true},"musicSection":false,"musicActions":{"on":true,"feedback":true,"preset":true,"buttons":{"next":true,"queue":false,"save":true,"like":false,"remove":true,"bar":false,"library":true,"mix":false,"album":true,"artist":false}},"musicKeys":{"on":true,"feedback":false,"preset":true,"keys":{"next":null,"queue":null,"save":null,"picker":null,"like":null,"remove":null,"library":null,"mix":null,"album":null,"artist":null}},"anyTabKeys":{"on":true,"feedback":true},"gather":{"on":true,"feedback":true,"to":"playlist","order":"left-to-right","close":true,"auto":{"unvisited":true,"after":"1w","background":true,"count":true,"n":20}},"future":{"keep":[null,1]},"syncOn":false,"consent":{"v":999}},"envelope":{"keep":true},"__proto__":{"keep":true},"toJSON":"inert"},"s:filter:AAAAAAAAAAAAAAAA:PL_Q":{"v":1,"gen":"q0","at":5,"by":"device-a","data":{}},"s:setup:AAAAAAAAAAAAAAAA":{"v":1,"gen":"a0","at":1,"by":"device-a","data":{"autoAdd":[{"pl":"PL_Q","takes":"videos"}]}}},"incoming":{"v":1,"gen":"s1","at":20,"by":"device-b","data":{"theme":"dark","undoKey":null,"autoAdd":{"on":true,"feedback":false,"pct":65,"toolbarTick":false,"toolbarPaused":true},"shortcuts":{"on":true,"feedback":true,"music":true,"preset":true,"picker":null,"list":[{"id":"ABCDEF","key":{"code":"KeyW","ctrl":false,"alt":true,"shift":false,"meta":false},"label":"  Keep label  ","watchLaterOnEveryAccount":true,"extra":{"keep":true}}]},"quickSave":{"on":true,"feedback":true,"shortsShelves":false},"queueButton":{"on":true,"feedback":false},"watchButton":{"on":false,"feedback":true,"shorts":true},"cardMenu":{"on":true,"keepLinkMenu":true},"browserMenu":{"on":true,"feedback":true},"musicSection":false,"musicActions":{"on":true,"feedback":true,"preset":true,"buttons":{"next":true,"queue":false,"save":true,"like":false,"remove":true,"bar":false,"library":true,"mix":false,"album":true,"artist":false}},"musicKeys":{"on":true,"feedback":false,"preset":true,"keys":{"next":null,"queue":null,"save":null,"picker":null,"like":null,"remove":null,"library":null,"mix":null,"album":null,"artist":null}},"anyTabKeys":{"on":true,"feedback":true},"gather":{"on":true,"feedback":true,"to":"playlist","order":"left-to-right","close":true,"auto":{"unvisited":true,"after":"1w","background":true,"count":true,"n":20}},"future":{"keep":[null,1]},"syncOn":false,"consent":{"v":999}},"envelope":{"keep":true},"__proto__":{"keep":true},"toJSON":"inert"},"expectedSet":{"doc:settings":{"v":1,"gen":"s1","at":20,"by":"device-b","data":{"theme":"dark","undoKey":null,"autoAdd":{"on":true,"feedback":false,"pct":65,"toolbarTick":false,"toolbarPaused":true},"shortcuts":{"on":true,"feedback":true,"music":true,"preset":true,"picker":null,"list":[{"id":"ABCDEF","key":{"code":"KeyW","ctrl":false,"alt":true,"shift":false,"meta":false},"label":"  Keep label  ","watchLaterOnEveryAccount":true,"extra":{"keep":true}}]},"quickSave":{"on":true,"feedback":true,"shortsShelves":false},"queueButton":{"on":true,"feedback":false},"watchButton":{"on":false,"feedback":true,"shorts":true},"cardMenu":{"on":true,"keepLinkMenu":true},"browserMenu":{"on":true,"feedback":true},"musicSection":false,"musicActions":{"on":true,"feedback":true,"preset":true,"buttons":{"next":true,"queue":false,"save":true,"like":false,"remove":true,"bar":false,"library":true,"mix":false,"album":true,"artist":false}},"musicKeys":{"on":true,"feedback":false,"preset":true,"keys":{"next":null,"queue":null,"save":null,"picker":null,"like":null,"remove":null,"library":null,"mix":null,"album":null,"artist":null}},"anyTabKeys":{"on":true,"feedback":true},"gather":{"on":true,"feedback":true,"to":"playlist","order":"left-to-right","close":true,"auto":{"unvisited":true,"after":"1w","background":true,"count":true,"n":20}},"future":{"keep":[null,1]},"syncOn":false,"consent":{"v":999}},"envelope":{"keep":true},"__proto__":{"keep":true},"toJSON":"inert"},"sync":{"joined":"h","pushed":{"doc:settings":"s1","doc:filter:AAAAAAAAAAAAAAAA:PL_Q":"q0","doc:setup:AAAAAAAAAAAAAAAA":"a0"},"status":"ok","editedSinceOff":false,"extra":{"keep":true}}}}'
+    '{"local":{"schema":1,"device":{"id":"device-a","consent":{"v":2,"at":1},"syncOn":true,"pickerSortAZ":true,"detailedLog":false,"recentAdds":false,"newPlaylistVisibility":"PRIVATE"},"sync":{"joined":"h","pushed":{"doc:settings":"s0","doc:filter:AAAAAAAAAAAAAAAA:PL_Q":"q0","doc:setup:AAAAAAAAAAAAAAAA":"a0"},"status":"ok","editedSinceOff":false,"extra":{"keep":true}},"doc:settings":{"v":1,"gen":"s0","at":10,"by":"device-a","data":{"theme":"light"},"oldOnly":"discard"},"doc:filter:AAAAAAAAAAAAAAAA:PL_Q":{"v":1,"gen":"q1","at":15,"by":"device-a","data":{"on":true},"pending":{"keep":true}},"doc:setup:AAAAAAAAAAAAAAAA":{"v":1,"gen":"a0","at":1,"by":"device-a","data":{"autoAdd":[{"pl":"PL_Q","takes":"videos"}]}}},"remote":{"s:meta":{"v":1,"id":"h","created":1,"extra":{"keep":true}},"s:settings":{"v":1,"gen":"s1","at":20,"by":"device-b","data":{"theme":"dark","undoKey":null,"autoAdd":{"on":true,"feedback":false,"pct":65,"toolbarTick":false,"toolbarPaused":true},"shortcuts":{"on":true,"feedback":true,"music":true,"preset":true,"picker":null,"list":[{"id":"ABCDEF","key":{"code":"KeyW","ctrl":false,"alt":true,"shift":false,"meta":false},"label":"  Keep label  ","watchLaterOnEveryAccount":true,"extra":{"keep":true}}]},"quickSave":{"on":true,"feedback":true,"shortsShelves":false},"queueButton":{"on":true,"feedback":false},"watchButton":{"on":false,"feedback":true,"shorts":true},"cardMenu":{"on":true,"keepLinkMenu":true},"browserMenu":{"on":true,"feedback":true},"musicSection":false,"musicActions":{"on":true,"feedback":true,"preset":true,"buttons":{"next":true,"queue":false,"save":true,"like":false,"remove":true,"bar":false,"library":true,"mix":false,"album":true,"artist":false}},"musicKeys":{"on":true,"feedback":false,"preset":true,"keys":{"next":null,"queue":null,"save":null,"picker":null,"like":null,"remove":null,"library":null,"mix":null,"album":null,"artist":null}},"anyTabKeys":{"on":true,"feedback":true},"gather":{"on":true,"feedback":true,"to":"playlist","order":"left-to-right","close":true,"auto":{"unvisited":true,"after":"1w","background":true,"count":true,"n":20}},"future":{"keep":[null,1]},"syncOn":false,"consent":{"v":999}},"envelope":{"keep":true},"__proto__":{"keep":true},"toJSON":"inert"},"s:filter:AAAAAAAAAAAAAAAA:PL_Q":{"v":1,"gen":"q0","at":5,"by":"device-a","data":{}},"s:setup:AAAAAAAAAAAAAAAA":{"v":1,"gen":"a0","at":1,"by":"device-a","data":{"autoAdd":[{"pl":"PL_Q","takes":"videos"}]}}},"incoming":{"v":1,"gen":"s1","at":20,"by":"device-b","data":{"theme":"dark","undoKey":null,"autoAdd":{"on":true,"feedback":false,"pct":65,"toolbarTick":false,"toolbarPaused":true},"shortcuts":{"on":true,"feedback":true,"music":true,"preset":true,"picker":null,"list":[{"id":"ABCDEF","key":{"code":"KeyW","ctrl":false,"alt":true,"shift":false,"meta":false},"label":"  Keep label  ","watchLaterOnEveryAccount":true,"extra":{"keep":true}}]},"quickSave":{"on":true,"feedback":true,"shortsShelves":false},"queueButton":{"on":true,"feedback":false},"watchButton":{"on":false,"feedback":true,"shorts":true},"cardMenu":{"on":true,"keepLinkMenu":true},"browserMenu":{"on":true,"feedback":true},"musicSection":false,"musicActions":{"on":true,"feedback":true,"preset":true,"buttons":{"next":true,"queue":false,"save":true,"like":false,"remove":true,"bar":false,"library":true,"mix":false,"album":true,"artist":false}},"musicKeys":{"on":true,"feedback":false,"preset":true,"keys":{"next":null,"queue":null,"save":null,"picker":null,"like":null,"remove":null,"library":null,"mix":null,"album":null,"artist":null}},"anyTabKeys":{"on":true,"feedback":true},"gather":{"on":true,"feedback":true,"to":"playlist","order":"left-to-right","close":true,"auto":{"unvisited":true,"after":"1w","background":true,"count":true,"n":20}},"future":{"keep":[null,1]},"syncOn":false,"consent":{"v":999}},"envelope":{"keep":true},"__proto__":{"keep":true},"toJSON":"inert"},"expectedSet":{"doc:settings":{"v":1,"gen":"s1","at":20,"by":"device-b","data":{"theme":"dark","undoKey":null,"autoAdd":{"on":true,"feedback":false,"pct":65,"toolbarTick":false,"toolbarPaused":true},"shortcuts":{"on":true,"feedback":true,"music":true,"preset":true,"picker":null,"list":[{"id":"ABCDEF","key":{"code":"KeyW","ctrl":false,"alt":true,"shift":false,"meta":false},"label":"  Keep label  ","watchLaterOnEveryAccount":true,"extra":{"keep":true}}]},"quickSave":{"on":true,"feedback":true,"shortsShelves":false},"queueButton":{"on":true,"feedback":false},"watchButton":{"on":false,"feedback":true,"shorts":true},"cardMenu":{"on":true,"keepLinkMenu":true},"browserMenu":{"on":true,"feedback":true},"musicSection":false,"musicActions":{"on":true,"feedback":true,"preset":true,"buttons":{"next":true,"queue":false,"save":true,"like":false,"remove":true,"bar":false,"library":true,"mix":false,"album":true,"artist":false}},"musicKeys":{"on":true,"feedback":false,"preset":true,"keys":{"next":null,"queue":null,"save":null,"picker":null,"like":null,"remove":null,"library":null,"mix":null,"album":null,"artist":null}},"anyTabKeys":{"on":true,"feedback":true},"gather":{"on":true,"feedback":true,"to":"playlist","order":"left-to-right","close":true,"auto":{"unvisited":true,"after":"1w","background":true,"count":true,"n":20}},"future":{"keep":[null,1]},"syncOn":false,"consent":{"v":999}},"envelope":{"keep":true},"__proto__":{"keep":true},"toJSON":"inert"},"sync":{"joined":"h","pushed":{"doc:settings":"s1","doc:filter:AAAAAAAAAAAAAAAA:PL_Q":"q0","doc:setup:AAAAAAAAAAAAAAAA":"a0"},"status":"ok","editedSinceOff":false,"extra":{"keep":true}}}}'
   )
   const D = "doc:settings",
     Q = `doc:filter:${acct}:PL_Q`,
@@ -4405,7 +4405,7 @@ async function keptIncomingAcceptance(create: typeof createLocalFilterWriter, ac
   const key = { kind: "filter", acct, playlist: keptPlaylist } as const
   const pKey = { kind: "filter", acct, playlist: selectedPlaylist } as const
   const local = JSON.parse(
-    '{"schema":1,"device":{"id":"synthetic-local","consent":{"v":1,"at":0},"syncOn":true},"sync":{"joined":"synthetic-history","pushed":{"doc:setup:AAAAAAAAAAAAAAAA":"a0","doc:filter:AAAAAAAAAAAAAAAA:PL_K":"k0","doc:filter:AAAAAAAAAAAAAAAA:PL_Q":"q0"},"status":"ok","editedSinceOff":false,"extra":{"keep":true}},"doc:setup:AAAAAAAAAAAAAAAA":{"v":1,"gen":"a0","at":1,"by":"synthetic-local","data":{"autoAdd":[],"gather":"PL_G"},"extension":{"keep":true}},"doc:filter:AAAAAAAAAAAAAAAA:PL_K":{"v":1,"gen":"k0","at":10,"by":"synthetic-local","data":{"mode":"deny","on":false,"channels":[]},"oldOnly":true},"doc:filter:AAAAAAAAAAAAAAAA:PL_Q":{"v":1,"gen":"q1","at":15,"by":"synthetic-local","data":{"on":true}}}'
+    '{"schema":1,"device":{"id":"synthetic-local","consent":{"v":2,"at":0},"syncOn":true},"sync":{"joined":"synthetic-history","pushed":{"doc:setup:AAAAAAAAAAAAAAAA":"a0","doc:filter:AAAAAAAAAAAAAAAA:PL_K":"k0","doc:filter:AAAAAAAAAAAAAAAA:PL_Q":"q0"},"status":"ok","editedSinceOff":false,"extra":{"keep":true}},"doc:setup:AAAAAAAAAAAAAAAA":{"v":1,"gen":"a0","at":1,"by":"synthetic-local","data":{"autoAdd":[],"gather":"PL_G"},"extension":{"keep":true}},"doc:filter:AAAAAAAAAAAAAAAA:PL_K":{"v":1,"gen":"k0","at":10,"by":"synthetic-local","data":{"mode":"deny","on":false,"channels":[]},"oldOnly":true},"doc:filter:AAAAAAAAAAAAAAAA:PL_Q":{"v":1,"gen":"q1","at":15,"by":"synthetic-local","data":{"on":true}}}'
   )
   const incoming = JSON.parse(
     '{"v":1,"gen":"k1","at":20,"by":"synthetic-remote","extension":{"keep":[null,1]},"data":{"mode":"allow","on":true,"channels":[["UCbbbbbbbbbbbbbbbbbbbbbb","  Kept channel  "]],"future":{"x":1}}}'
@@ -5153,7 +5153,7 @@ async function setupIncomingAcceptance(create: typeof createLocalFilterWriter, a
   const key = { kind: "setup", acct } as const,
     filterKey = { kind: "filter", acct, playlist } as const
   const local = JSON.parse(
-    '{"schema":1,"device":{"id":"synthetic-local","consent":{"v":1,"at":0},"syncOn":true,"extension":{"keep":true}},"lastAccount":"AAAAAAAAAAAAAAAA","sync":{"joined":"synthetic-history","pushed":{"doc:setup:AAAAAAAAAAAAAAAA":"a0","doc:filter:AAAAAAAAAAAAAAAA:PL_K":"k0","doc:filter:AAAAAAAAAAAAAAAA:PL_P":"p0","doc:filter:AAAAAAAAAAAAAAAA:PL_Q":"q0"},"status":"ok","editedSinceOff":false,"extension":{"keep":true}},"doc:setup:AAAAAAAAAAAAAAAA":{"v":1,"gen":"a0","at":10,"by":"synthetic-local","data":{"autoAdd":[{"pl":"PL_P","takes":"both"}],"gather":"PL_OLD"},"oldOnly":true},"doc:filter:AAAAAAAAAAAAAAAA:PL_K":{"v":1,"gen":"k0","at":10,"by":"synthetic-local","data":{"on":false,"channels":[]}},"doc:filter:AAAAAAAAAAAAAAAA:PL_P":{"v":1,"gen":"p0","at":10,"by":"synthetic-local","data":{}},"doc:filter:AAAAAAAAAAAAAAAA:PL_Q":{"v":1,"gen":"q1","at":15,"by":"synthetic-local","data":{"on":true}},"cache:AAAAAAAAAAAAAAAA":{"fixture":"retain"},"progress:AAAAAAAAAAAAAAAA:0":{"fixture":"retain"}}'
+    '{"schema":1,"device":{"id":"synthetic-local","consent":{"v":2,"at":0},"syncOn":true,"extension":{"keep":true}},"lastAccount":"AAAAAAAAAAAAAAAA","sync":{"joined":"synthetic-history","pushed":{"doc:setup:AAAAAAAAAAAAAAAA":"a0","doc:filter:AAAAAAAAAAAAAAAA:PL_K":"k0","doc:filter:AAAAAAAAAAAAAAAA:PL_P":"p0","doc:filter:AAAAAAAAAAAAAAAA:PL_Q":"q0"},"status":"ok","editedSinceOff":false,"extension":{"keep":true}},"doc:setup:AAAAAAAAAAAAAAAA":{"v":1,"gen":"a0","at":10,"by":"synthetic-local","data":{"autoAdd":[{"pl":"PL_P","takes":"both"}],"gather":"PL_OLD"},"oldOnly":true},"doc:filter:AAAAAAAAAAAAAAAA:PL_K":{"v":1,"gen":"k0","at":10,"by":"synthetic-local","data":{"on":false,"channels":[]}},"doc:filter:AAAAAAAAAAAAAAAA:PL_P":{"v":1,"gen":"p0","at":10,"by":"synthetic-local","data":{}},"doc:filter:AAAAAAAAAAAAAAAA:PL_Q":{"v":1,"gen":"q1","at":15,"by":"synthetic-local","data":{"on":true}},"cache:AAAAAAAAAAAAAAAA":{"fixture":"retain"},"progress:AAAAAAAAAAAAAAAA:0":{"fixture":"retain"}}'
   )
   const incoming = JSON.parse(
     '{"v":1,"gen":"a1","at":30,"by":"synthetic-remote","__proto__":{"keep":true},"extension":{"future":[null,1]},"data":{"autoAdd":[{"pl":"PL_N","takes":"shorts","pct":40}],"gather":"PL_G","targets":{"gone99":"PL_T"},"marks":{"PL_UNUSED":"full"},"future":{"constructor":{"keep":true},"__proto__":{"keep":true}}}}'
@@ -6088,7 +6088,7 @@ async function recoveryAcceptance(create: typeof createLocalFilterWriter, acct: 
       stamps = 0
     const records: JsonObject = initial
       ? clone(initial)
-      : { schema: 1, device: { id: "synthetic", consent: { v: 1, at: 0 }, syncOn: true, ...own }, sync: clone(history), [key]: clone(g1), [setup]: clone(setupDoc), unrelated: clone(own) }
+      : { schema: 1, device: { id: "synthetic", consent: { v: 2, at: 0 }, syncOn: true, ...own }, sync: clone(history), [key]: clone(g1), [setup]: clone(setupDoc), unrelated: clone(own) }
     const remote: JsonObject = { "s:meta": { v: 1, id: "H", created: 0, ...own }, [base]: clone(g0), "s:setup:AAAAAAAAAAAAAAAA": clone(setupDoc) }
     const sets: JsonObject[] = [],
       invocations: { at: number; batch: unknown }[] = [],
@@ -6472,7 +6472,7 @@ async function recoveryAcceptance(create: typeof createLocalFilterWriter, acct: 
       set = h.local.set
     h.local.set = async items => {
       await set(items)
-      if (blocker === "off") h.records.device = { id: "synthetic", consent: { v: 1, at: 0 }, syncOn: false }
+      if (blocker === "off") h.records.device = { id: "synthetic", consent: { v: 2, at: 0 }, syncOn: false }
       if (blocker === "consent") h.records.device = { id: "synthetic", consent: null, syncOn: true }
       if (blocker === "waiting") h.records.sync = { ...history, status: "waiting" }
       if (blocker === "reset") h.remote["s:meta"] = { v: 1, id: "H", created: 0, reset: true }
@@ -6777,7 +6777,7 @@ async function recoveryFixtureAcceptance(afterEffects: boolean, execute: () => v
   const g1 = { ...g0, gen: "g1", at: 10, data: { ...g0.data, on: false } }
   const setupDoc = { v: 1, gen: "S", at: 1, by: "synthetic", data: { autoAdd: [{ pl: "PL_P", takes: "videos" }] } }
   const history = { joined: "H", pushed: { [key]: "g0", [setup]: "S" }, status: "ok", editedSinceOff: false, future: { keep: true } }
-  const records: JsonObject = { schema: 1, device: { id: "synthetic", consent: { v: 1, at: 0 }, syncOn: true }, sync: clone(history), [key]: clone(g1), [setup]: clone(setupDoc) }
+  const records: JsonObject = { schema: 1, device: { id: "synthetic", consent: { v: 2, at: 0 }, syncOn: true }, sync: clone(history), [key]: clone(g1), [setup]: clone(setupDoc) }
   const remote: JsonObject = { "s:meta": { v: 1, id: "H", created: 0 }, [base]: clone(g0), [setup.replace("doc:", "s:")]: clone(setupDoc) }
   let mono = 0,
     wall = 1000000,
@@ -6965,7 +6965,7 @@ export async function noticeOwnerAcceptance(
   const notice = { acct, dropped: 1, extension: { nested: [true] } }
   const seed = () => ({
     schema: 1,
-    device: { id: "fixture", consent: { v: 1, at: 1 }, syncOn: false, claimNotice: notice },
+    device: { id: "fixture", consent: { v: 2, at: 1 }, syncOn: false, claimNotice: notice },
     unclaimed: null,
     "doc:settings": { v: 1, gen: "old", at: 1, by: "fixture", data: {} },
     [`doc:setup:${acct}`]: { v: 1, gen: "old", at: 1, by: "fixture", data: { autoAdd: [{ pl: playlist }] } }

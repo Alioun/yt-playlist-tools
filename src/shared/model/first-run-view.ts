@@ -83,7 +83,7 @@ function deviceView(raw: unknown): DeviceView {
   try {
     const device = decodeDevice(raw)
     if (device.consent && device.consent.v > CONSENT_VERSION) return { kind: "newer-version", version: device.consent.v }
-    return { kind: "current", consent: device.consent ? "agreed" : "required", syncOn: device.syncOn, upgradePending: device.upgradeNote?.state === "pending" }
+    return { kind: "current", consent: device.consent?.v === CONSENT_VERSION ? "agreed" : "required", syncOn: device.syncOn, upgradePending: device.upgradeNote?.state === "pending" }
   } catch (error) {
     if (error instanceof DecodeError) return { kind: "invalid" }
     throw error

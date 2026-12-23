@@ -3,7 +3,7 @@ import type { Stamp, Stamped, Tombstone } from "./types"
 
 export const DOCUMENT_VERSION = 1
 export const STORAGE_SCHEMA_VERSION = 1
-export const CONSENT_VERSION = 1
+export const CONSENT_VERSION = 2
 
 export const decodeStamp = object<Stamp>({ v: positive, gen: nonempty, at: natural, by: nonempty })
 

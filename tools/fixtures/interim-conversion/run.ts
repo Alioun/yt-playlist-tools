@@ -34,7 +34,7 @@ function body(): JsonObject {
 export function interimFixture(): JsonObject {
   return {
     schema: 1,
-    device: { id: "synthetic-device", consent: { v: 1, at: 1 }, syncOn: true, future: { retained: true } },
+    device: { id: "synthetic-device", consent: { v: 2, at: 1 }, syncOn: true, future: { retained: true } },
     unclaimed: null,
     sync: { joined: "history", pushed: {}, status: "ok", editedSinceOff: false, opaqueWrite: { gate: { kind: "held", notBefore: 1060000 }, diagnostic: { name: "Original", message: "opaque" } } },
     [`account:${A}`]: {
@@ -730,7 +730,7 @@ export async function runInterimConversion(
   check(interruptedBeforeDevice, "actual accepted interruption captured")
   for (const fault of ["third-device", "source-loss", "tombstone", "foreign-cache", "v2-root-extension"] as const) {
     const initial = copy(interruptedBeforeDevice)
-    if (fault === "third-device") initial.device = { id: "synthetic-device", consent: { v: 1, at: 100 }, syncOn: false, foreign: true }
+    if (fault === "third-device") initial.device = { id: "synthetic-device", consent: { v: 2, at: 100 }, syncOn: false, foreign: true }
     if (fault === "source-loss") delete initial.sessionConsent
     if (fault === "tombstone") initial["doc:settings"] = { v: 1, gen: "foreign", at: 1, by: "foreign", deleted: true }
     if (fault === "foreign-cache") initial["cache:AAAAAAAAAAAAAAAA"] = { foreign: [null] }
@@ -780,7 +780,7 @@ export async function runInterimConversion(
       })
     if (fault === "old-current-consent")
       h.foreign(raw => {
-        raw.device = { id: "synthetic-device", consent: { v: 1, at: 1 }, syncOn: false }
+        raw.device = { id: "synthetic-device", consent: { v: 2, at: 1 }, syncOn: false }
       })
     if (fault === "pending-removal")
       h.foreign(raw => {
@@ -882,8 +882,8 @@ export async function runInterimConversion(
     if (expected === "installed-interim") {
       check(agreement.kind === "review" && agreement.presentation.kind === "retained" && agreement.presentation.agreement === "confirmed", "installed restart retains actual agreement")
       const duplicate = await owner.agree(ui, { review: agreement.review, displayedVersion: agreement.version, choice: { kind: "retained-disclosure" }, access: Promise.resolve(access) })
-      equal(duplicate, { kind: "unchanged", reason: "already-agreed", consent: { v: 1, at: 200 }, activation: "held" }, "actual installed restart Agree allocates nothing")
-      equal(await owner.resumeRetainedAgreement(ui), { kind: "unchanged", reason: "already-agreed", consent: { v: 1, at: 200 }, activation: "held" }, "installed agreement resume never rewrites v3")
+      equal(duplicate, { kind: "unchanged", reason: "already-agreed", consent: { v: 2, at: 200 }, activation: "held" }, "actual installed restart Agree allocates nothing")
+      equal(await owner.resumeRetainedAgreement(ui), { kind: "unchanged", reason: "already-agreed", consent: { v: 2, at: 200 }, activation: "held" }, "installed agreement resume never rewrites v3")
     } else check(agreement.kind === "unavailable", "pending installation cannot issue another agreement capability")
     await closed(owner, h)
     equal(h.writes, [], "held installed readers have zero writes")
@@ -912,7 +912,7 @@ export async function runInterimConversion(
       proposal.caches.map(x => x.path),
       "review contains every original cache in order"
     )
-    equal(shown.consent, { v: 1, at: 200 }, "review shows actual agreement time")
+    equal(shown.consent, { v: 2, at: 200 }, "review shows actual agreement time")
     const batch: JsonObject = Object.fromEntries([...proposal.documents.map(x => [x.path, x.document]), ...proposal.caches.map(x => [x.path, x.data])])
     if (!Object.hasOwn(fixture.records, "schema")) batch.schema = 1
     const states: JsonObject[] = []
@@ -1298,7 +1298,7 @@ if (import.meta.main)
 export async function withdrawalRetainedAgreementFixture() {
   const initial: JsonObject = {
     schema: 1,
-    device: { id: "synthetic-device", consent: { v: 1, at: 1 }, syncOn: false, future: { keep: [null, false] } },
+    device: { id: "synthetic-device", consent: { v: 2, at: 1 }, syncOn: false, future: { keep: [null, false] } },
     sessionConsent: 1,
     unrelated: { keep: [null, false] },
     sync: { joined: null, pushed: {}, status: "off", editedSinceOff: false }
@@ -1381,7 +1381,7 @@ export async function withdrawalRetainedAgreementFixture() {
 export async function withdrawalRetainedV1Fixture() {
   const initial: JsonObject = {
     schema: 1,
-    device: { id: "synthetic-device", consent: { v: 1, at: 1 }, syncOn: false, future: { keep: [null, false] } },
+    device: { id: "synthetic-device", consent: { v: 2, at: 1 }, syncOn: false, future: { keep: [null, false] } },
     sessionConsent: 1,
     unrelated: { keep: [null, false] },
     sync: { joined: null, pushed: {}, status: "off", editedSinceOff: false }
@@ -1426,7 +1426,7 @@ export async function withdrawalRetainedV1Fixture() {
       }
     }
   })
-  const withdrawn = await supervisor.withdrawConsent(settingsOrigin, { v: 1, at: 1 })
+  const withdrawn = await supervisor.withdrawConsent(settingsOrigin, { v: 2, at: 1 })
   if (withdrawn.kind !== "withdrawn" || writes.length !== 2) throw Error("Actual V1 withdrawal missing")
   const withdrawnStores = { local: lifecycle.stores().local, session: lifecycle.stores().session, sync: copy(sync) }
   await supervisor.dispose()
@@ -1862,7 +1862,7 @@ export async function runWithdrawalRetainedV1Acceptance() {
     equal(ledger?.jobs[0]?.identity.operation.record.retained, before.local.interimConversion, "Complete historical V1 exact")
     equal(ledger?.next, 1, "Only one occurrence allocated")
     equal(ledger?.jobs[0]?.identity.occurrence, 0, "First occurrence is zero")
-    equal(ledger?.jobs[0]?.identity.original, { v: 1, at: 300 }, "Fixed effect uses the accepting consent")
+    equal(ledger?.jobs[0]?.identity.original, { v: 2, at: 300 }, "Fixed effect uses the accepting consent")
     equal(stores().session, before.session, "Complete session store preserved")
     equal(stores().sync, before.sync, "Complete sync store preserved")
     check(
@@ -2520,7 +2520,7 @@ export async function runWithdrawalRetainedInstallation() {
   await restart(schema.stores, "P3-schema-applied", true)
   const absentSchema = await withdrawalRetainedInstallationFixture({ initial: { sessionConsent: 1 }, mask: 0 })
   check(absentSchema.kind === "schema-unreachable", "Absent schema cannot be relabeled post-withdrawal positive")
-  const empty = await withdrawalRetainedInstallationFixture({ initial: { schema: 1, device: { id: "synthetic-device", consent: { v: 1, at: 1 }, syncOn: false }, sessionConsent: 1 } })
+  const empty = await withdrawalRetainedInstallationFixture({ initial: { schema: 1, device: { id: "synthetic-device", consent: { v: 2, at: 1 }, syncOn: false }, sessionConsent: 1 } })
   check(empty.kind === "ready" && Object.keys(empty.original.batch).length === 0, "Actual empty fixed installation remains an explicit receipt action")
   await restart(empty.stores, "empty-fixed-effect", true)
   return {
@@ -2818,7 +2818,7 @@ export async function runWithdrawalNewInstallationAcceptance() {
         effects: h.effects
       })
     }
-  const empty = await withdrawalConfirmedInstallationFixture("ordinary", { schema: 1, device: { id: "synthetic-device", consent: { v: 1, at: 1 }, syncOn: false }, sessionConsent: 1 })
+  const empty = await withdrawalConfirmedInstallationFixture("ordinary", { schema: 1, device: { id: "synthetic-device", consent: { v: 2, at: 1 }, syncOn: false }, sessionConsent: 1 })
   await restart(empty.stores, "empty-fixed-effect", true)
   return {
     mode: "actual-confirmed-v2-new-installation-acceptance",

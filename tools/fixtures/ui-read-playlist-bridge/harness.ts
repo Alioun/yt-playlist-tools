@@ -26,7 +26,7 @@ export function consumerSeed(): RemovalFixtureState {
   return {
     local: {
       schema: 1,
-      device: { id: "fixture", consent: { v: 1, at: 1 }, syncOn: false },
+      device: { id: "fixture", consent: { v: 2, at: 1 }, syncOn: false },
       lastAccount: a,
       sync: { joined: null, pushed: {}, status: "off", editedSinceOff: true, everEdited: true },
       "doc:settings": { v: 1, gen: "settings", at: 1, by: "fixture", data: {} },

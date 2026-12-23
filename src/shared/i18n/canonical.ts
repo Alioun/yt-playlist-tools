@@ -25,11 +25,25 @@ export const disclosureCatalogue = {
     message:
       "[[strong]]keeps its settings in this browser,[[/strong]] including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days)."
   },
+  "disclosure_bullet_7": {
+    message:
+      "[[strong]]checks YouTube queues across windows[[/strong]] when you use Add to playing queue. It checks the account, video titles and IDs, queue order and player state. It keeps private windows and browser containers separate."
+  },
+  "disclosure_bullet_8": {
+    message:
+      "[[strong]]reads the YouTube link you choose on another site[[/strong]] only if you enable the menu action. It sends the video ID to YouTube without reading the surrounding page. Optional notifications show no video or account details. Private windows use the toolbar icon."
+  },
+  "disclosure_bullet_9": {
+    message:
+      "[[strong]]saves queues only if you opt in on this browser.[[/strong]] It keeps video IDs in order, the current entry, playback time, activity dates and account and container references for seven days after you last watch or edit. It checks for a match after restart. Signed-out saves need a separate opt-in. Saves never sync or include private windows. Use Forget in the popup to delete one or turn off saving to delete all. Clearing browsing history may leave saves here."
+  },
   "disclosure_closing_chrome": {
-    message: "Nothing is sent to us or to anyone but YouTube. There are no ads and no analytics. If you turn on Settings sync, your settings also travel through Chrome's own sync."
+    message:
+      "Perchling sends no usage data to the developer. It has no ads or analytics. Opening a problem report sends the fields you review to GitHub. If you turn on Settings sync, your settings also travel through Chrome's own sync."
   },
   "disclosure_closing_firefox": {
-    message: "Nothing is sent to us or to anyone but YouTube. There are no ads and no analytics. If you turn on Settings sync, your settings also travel through Firefox's own sync."
+    message:
+      "Perchling sends no usage data to the developer. It has no ads or analytics. Opening a problem report sends the fields you review to GitHub. If you turn on Settings sync, your settings also travel through Firefox's own sync."
   },
   "disclosure_policyLabel": { message: "Privacy policy" }
 } as const

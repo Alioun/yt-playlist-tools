@@ -40,7 +40,7 @@ export function createOwnerConsent(owner: Owner) {
     try {
       const records = await heldObservation()
       if (!records) return { kind: "unavailable", reason: "stale" }
-      const read = readConsentDevice(records)
+      const read = readConsentDevice(records, "review")
       if (read.kind !== "supported" || read.control?.state.kind === "withdrawing") return { kind: "unavailable", reason: read.kind === "newer-layout" ? "newer-layout" : "consent-held" }
       const review: AgreementReview = Object.freeze({ kind: "agreement-review" })
       owner.agreementReviews.set(review, { origin: snapshot(origin), records, revision: owner.ownerState.agreementRevision, retained: undefined, context: "existing", consumed: false })
@@ -76,7 +76,7 @@ export function createOwnerConsent(owner: Owner) {
       try {
         const records = await heldObservation()
         if (!records || capture.revision !== owner.ownerState.agreementRevision || !sameSyncJson(records, capture.records)) return { kind: "unavailable", reason: "stale" }
-        const read = readConsentDevice(records)
+        const read = readConsentDevice(records, "review")
         if (read.kind !== "supported" || !read.control) return { kind: "unavailable", reason: "consent-held" }
         if (version !== CONSENT_VERSION) return { kind: "unavailable", reason: "newer-consent" }
         const items = agreementItems(read, owner.ownerDeps.now())

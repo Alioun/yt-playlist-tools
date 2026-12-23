@@ -8,7 +8,7 @@ import { syncJoinHarness } from "../../../tools/fixtures/account-removal-admissi
 import type { AgreeChange } from "../../shared/contracts/first-run"
 import { choiceHarness, acct as autoAcct, one as autoOne, captured as autoCaptured, change as autoChange } from "../../../tools/fixtures/auto-add-choice/harness"
 
-const selected: AgreeChange = { kind: "first-run-agree", displayedVersion: 1, attempt: 1, selected: ["quick-save"], syncOn: false }
+const selected: AgreeChange = { kind: "first-run-agree", displayedVersion: 2, attempt: 1, selected: ["quick-save"], syncOn: false }
 
 test("auto-add calls use the actual authenticated receiver and correlate the confirmed fact", async () => {
   const h = await choiceHarness()
@@ -124,7 +124,7 @@ test("the scope expectation matches every application from the real canonical pl
       state,
       choice: { kind: "first-run", selected: pageFeatures, syncOn: false },
       access: { www: true, music: true, browserMenu: true },
-      consent: { v: 1, at: 200 },
+      consent: { v: 2, at: 200 },
       context: h.store.deps.startup.context
     })
     check(plan.kind === "prepared", "canonical application plan")
@@ -283,7 +283,7 @@ test("the real owner refuses copied and stale review objects", async () => {
   try {
     const read = await h.owner.readAgreement(origin)
     check(read.kind === "review", "real captured review")
-    const input = { displayedVersion: 1, choice: { kind: "first-run", selected: ["quick-save"], syncOn: false } as const, access: Promise.resolve({ www: true, music: true, browserMenu: true }) }
+    const input = { displayedVersion: 2, choice: { kind: "first-run", selected: ["quick-save"], syncOn: false } as const, access: Promise.resolve({ www: true, music: true, browserMenu: true }) }
     expect(await h.owner.agree(origin, { ...input, review: { ...read.review } })).toEqual({ kind: "unavailable", reason: "stale" })
     h.store.foreign(records => {
       records.foreign = true
@@ -301,7 +301,7 @@ test("displayed version mismatch refuses without substituting the background ver
       ...real,
       async readAgreement(origin) {
         const read = await real.readAgreement(origin)
-        return read.kind === "review" ? { ...read, version: 2 } : read
+        return read.kind === "review" ? { ...read, version: 3 } : read
       },
       agree(origin, input) {
         agreeCalls++
@@ -313,7 +313,7 @@ test("displayed version mismatch refuses without substituting the background ver
     const view = h.openView()
     const answer = await view.firstRun.agree({ displayed: view.text.disclosure, attempt: 7, selected: ["quick-save"], syncOn: false, permissions: Promise.resolve({ music: true, browserMenu: true }) })
     expect(answer).toEqual({ kind: "not-agreed", attempt: 7, reason: "update-needed" })
-    expect(h.requestBytes[0]).toContain('"displayedVersion":1')
+    expect(h.requestBytes[0]).toContain('"displayedVersion":2')
     expect(agreeCalls).toBe(0)
     expect(h.store.batches).toEqual([])
   } finally {

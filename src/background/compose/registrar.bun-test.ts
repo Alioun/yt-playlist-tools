@@ -25,7 +25,7 @@ test("a Registrar in a worker that started held becomes ready after Agree activa
     const origin = { kind: "ui", windowId: 1, incognito: false } as const
     const read = await owner.readAgreement(origin)
     if (read.kind !== "review" || read.presentation.kind !== "held") throw Error("Missing held disclosure")
-    expect((await owner.agree(origin, { review: read.review, displayedVersion: 1, choice: { kind: "disclosure" }, access: new Promise(() => {}) })).kind).toBe("committed")
+    expect((await owner.agree(origin, { review: read.review, displayedVersion: 2, choice: { kind: "disclosure" }, access: new Promise(() => {}) })).kind).toBe("committed")
     expect((await lifecycle.activate()).kind).toBe("active")
     expect(await view.port.ready()).toBe("ok")
     expect(view.port.current()).toMatchObject({ kind: "ok", consent: true, schemaOk: true })

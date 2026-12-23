@@ -23,7 +23,7 @@ This module owns the browser-independent document bodies in DATA-12 and the enve
 - `deleted` carries a tombstone, which the store treats as absent.
 - `newer-version` carries the version and untouched raw record. Its data is never decoded or adopted.
 
-`DOCUMENT_VERSION`, `STORAGE_SCHEMA_VERSION` and `CONSENT_VERSION` are 1. The model has no prior 2.x document version to migrate. Layout refusal, migration, sync refusal, tombstone expiry and write ownership remain the store's responsibility.
+`DOCUMENT_VERSION` and `STORAGE_SCHEMA_VERSION` are 1. `CONSENT_VERSION` is 2. The queue disclosure requires fresh agreement before features run. The model has no prior 2.x document version to migrate. Layout refusal, migration, sync refusal, tombstone expiry and write ownership remain the store's responsibility.
 
 Known objects retain unknown fields through decode, object-spread edits and JSON serialization. Filter tuples also retain future columns. Reconstructing an edited object from known fields alone discards extensions. The write normalization helpers preserve them. Unknown values must stay unchanged when the caller edits known fields.
 

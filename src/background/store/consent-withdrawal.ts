@@ -28,7 +28,7 @@ function exact(raw: JsonObject, names: readonly string[]): boolean {
   return Object.keys(raw).length === names.length && names.every(name => Object.hasOwn(raw, name))
 }
 export function isAgreement(raw: unknown): raw is Agreement {
-  return isJsonObject(raw) && exact(raw, ["v", "at"]) && raw.v === CONSENT_VERSION && typeof raw.at === "number" && Number.isSafeInteger(raw.at) && raw.at >= 0
+  return isJsonObject(raw) && exact(raw, ["v", "at"]) && (raw.v === 1 || raw.v === CONSENT_VERSION) && typeof raw.at === "number" && Number.isSafeInteger(raw.at) && raw.at >= 0
 }
 export function parseConsentState(raw: unknown): ConsentStateV1 | undefined {
   if (
@@ -58,7 +58,7 @@ export function parseConsentState(raw: unknown): ConsentStateV1 | undefined {
   if ((parsed.kind === "agreed" ? parsed.current.at : parsed.prior.at) > raw.lastAgreementAt) return
   return { v: 1, kind: "consent-state", deviceId: raw.deviceId, generation: raw.generation, lastAgreementAt: raw.lastAgreementAt, legacyBasis, state: parsed }
 }
-export function readConsentDevice(records: unknown): ConsentDeviceRead {
+export function readConsentDevice(records: unknown, purpose: "current" | "review" = "current"): ConsentDeviceRead {
   if (!isJsonObject(records)) return { kind: "layout" }
   if (typeof records.schema === "number" && records.schema > STORAGE_SCHEMA_VERSION) return { kind: "newer-layout" }
   if (records.schema !== STORAGE_SCHEMA_VERSION) return { kind: "layout" }
@@ -72,7 +72,7 @@ export function readConsentDevice(records: unknown): ConsentDeviceRead {
   }
   if (device.consent !== null) {
     const consent = { v: device.consent.v, at: device.consent.at }
-    if (!isAgreement(consent)) return { kind: "invalid-device" }
+    if (!isAgreement(consent) || (purpose === "current" && consent.v !== CONSENT_VERSION)) return { kind: "invalid-device" }
     device = { ...device, consent }
   }
   if (!Object.hasOwn(records, consentStateKey)) return { kind: "supported", device, raw, control: null }

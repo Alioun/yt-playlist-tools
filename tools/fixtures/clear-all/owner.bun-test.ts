@@ -301,7 +301,7 @@ test("fresh agreement cannot silently authorize admitted old reset cleanup", asy
     h.h.mutate(records => {
       const raw = records.device
       check(raw !== null && typeof raw === "object" && !Array.isArray(raw), "device")
-      raw.consent = { v: 1, at: 2 }
+      raw.consent = { v: 2, at: 2 }
     })
     const before = h.records()
     await h.restart()
@@ -332,7 +332,7 @@ test("explicit fresh recovery preserves original reset authority and consumes th
     h.h.mutate(records => {
       const device = records.device
       check(device !== null && typeof device === "object" && !Array.isArray(device), "device")
-      device.consent = { v: 1, at: 2 }
+      device.consent = { v: 2, at: 2 }
     })
     const review = await owner.readWithdrawnWork(settingsOrigin.origin)
     check(review.kind === "held", "reset-only evidence is reviewable")
@@ -350,7 +350,7 @@ test("explicit fresh recovery preserves original reset authority and consumes th
     expect((await owner.recoverWithdrawnWork(settingsOrigin.origin, { review: review.review, job: selected.selection })).kind).toBe("recovered")
     expect(authorizationObserved, "durable authorization precedes recovery deletion").toBe(true)
     expect((await owner.recoverWithdrawnWork(settingsOrigin.origin, { review: review.review, job: selected.selection })).kind).toBe("unavailable")
-    expect(h.records().device).toMatchObject({ consent: { v: 1, at: 2 }, syncOn: true })
+    expect(h.records().device).toMatchObject({ consent: { v: 2, at: 2 }, syncOn: true })
     expect(h.records()[receivedResetKey]).toBeUndefined()
   } finally {
     await h.dispose()

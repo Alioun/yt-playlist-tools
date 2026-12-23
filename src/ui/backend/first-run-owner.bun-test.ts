@@ -19,7 +19,7 @@ async function agreed(services: Partial<FirstRunServices["chooser"]>, selected: 
     answers: [],
     records: {
       schema: 1,
-      device: { id: "device", consent: { v: 1, at: 1 }, syncOn: false },
+      device: { id: "device", consent: { v: 2, at: 1 }, syncOn: false },
       "doc:settings": stamped({ quickSave: { on: true, feedback: true }, autoAdd: { on: true, feedback: true } }),
       [`doc:setup:${acct}`]: stamped({ quickSave: "PLa", autoAdd: [{ pl: "PLb", takes: "videos" }] })
     },

@@ -125,7 +125,7 @@ test("fresh agreement with repeated clocks invalidates older authority and leave
   expect(h.records().interimConversion).toEqual(fixture.stores.local.interimConversion)
   const fresh = await retainedSelection(writer)
   expect((await writer.recoverWithdrawnWork(origin, fresh)).kind).toBe("recovered")
-  expect(h.records().device).toEqual({ ...(fixture.stores.local.device as object), consent: { v: 1, at: 301 } })
+  expect(h.records().device).toEqual({ ...(fixture.stores.local.device as object), consent: { v: 2, at: 301 } })
   await writer.dispose()
 })
 
@@ -160,7 +160,7 @@ test("the public comparison permits only current consent and exact terminal rece
     parsed = readRetainedCheckpoint(fixture.stores.local.interimConversion)
   if (parsed.kind !== "agreement") throw Error("Generated accepted V2 invalid")
   const snapshot = interimSnapshot(fixture.stores.local),
-    current = { v: 1, at: 300 }
+    current = { v: 2, at: 300 }
   expect(retainedCheckpointDifference(parsed.checkpoint, snapshot)).toBe("canonical")
   expect(recoveredRetainedAgreementDifference(parsed.checkpoint, snapshot, current, "accepted")).toBeUndefined()
   const raw = fixture.stores.local.interimConversion
@@ -184,7 +184,7 @@ test("strict retained ledger parsing preserves order and rejects mismatched iden
   const fixture = await retainedAgreementSeed(),
     record = fixture.stores.local.interimConversion
   if (!record || typeof record !== "object" || Array.isArray(record)) throw Error("Missing generated raw accepted receipt")
-  const identity = { deviceId: "synthetic-device", occurrence: 4, operation: { kind: "retained-agreement", record }, original: { v: 1, at: 100 } }
+  const identity = { deviceId: "synthetic-device", occurrence: 4, operation: { kind: "retained-agreement", record }, original: { v: 2, at: 100 } }
   const entry = { identity, progress: { kind: "accepted" }, permission: { kind: "held" } }
   const ledger = { v: 1, kind: "consent-jobs", deviceId: "synthetic-device", next: 5, jobs: [entry, { ...entry, identity: { ...identity, occurrence: 2 } }] }
   expect(parseConsentJobs(ledger)?.jobs.map(job => job.identity.occurrence)).toEqual([4, 2])
@@ -192,11 +192,11 @@ test("strict retained ledger parsing preserves order and rejects mismatched iden
     { ...ledger, next: 4 },
     { ...ledger, jobs: [entry, entry] },
     { ...ledger, extra: true },
-    { ...ledger, jobs: [{ ...entry, identity: { ...identity, original: { v: 1, at: 300 } } }] },
+    { ...ledger, jobs: [{ ...entry, identity: { ...identity, original: { v: 2, at: 300 } } }] },
     { ...ledger, jobs: [{ ...entry, identity: { ...identity, deviceId: "foreign" } }] },
-    { ...ledger, jobs: [{ ...entry, permission: { kind: "retiring", generation: 2, current: { v: 1, at: 300 } } }] },
+    { ...ledger, jobs: [{ ...entry, permission: { kind: "retiring", generation: 2, current: { v: 2, at: 300 } } }] },
     { ...ledger, jobs: [{ ...entry, progress: { kind: "terminal" } }] },
-    { ...ledger, jobs: [{ ...entry, permission: { kind: "prepared", generation: 2, current: { v: 1, at: 300 }, extra: true } }] }
+    { ...ledger, jobs: [{ ...entry, permission: { kind: "prepared", generation: 2, current: { v: 2, at: 300 }, extra: true } }] }
   ]
   for (const value of invalid) expect(parseConsentJobs(value)).toBeUndefined()
 })

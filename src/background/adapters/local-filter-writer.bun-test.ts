@@ -40,7 +40,7 @@ beforeEach(async () => {
   sender = { id: fakeBrowser.runtime.id, frameId: 0, url: fakeBrowser.runtime.getURL("/options.html"), tab }
   await fakeBrowser.storage.local.set({
     schema: 1,
-    device: { id: "synthetic", consent: { v: 1, at: 1 }, syncOn: false },
+    device: { id: "synthetic", consent: { v: 2, at: 1 }, syncOn: false },
     "doc:setup:AAAAAAAAAAAAAAAA": { v: 1, gen: "setup", at: 1, by: "old", data: { autoAdd: [{ pl: "PL_P" }] } },
     [key]: { v: 1, gen: "old", at: 1, by: "old", data: { mode: "deny", on: true, channels: [] } }
   })
@@ -396,7 +396,7 @@ test("synthetic false history remains inert for private provenance and failed ba
 test("synthetic joined adapter lazily confirms Filter and true provenance without a sync write", async () => {
   const rawSync = { joined: "history", pushed: { [key]: "old" }, status: "ok", editedSinceOff: true, future: true }
   const before = await fakeBrowser.storage.local.get(null)
-  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 1, at: 1 }, syncOn: true }, sync: rawSync })
+  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 2, at: 1 }, syncOn: true }, sync: rawSync })
   await fakeBrowser.storage.sync.set({ "s:meta": { v: 1, id: "history", created: 0 }, [key.replace("doc:", "s:")]: before[key], unknown: true })
   const get = spyOn(fakeBrowser.storage.local, "get"),
     set = spyOn(fakeBrowser.storage.local, "set")
@@ -418,7 +418,7 @@ test("synthetic joined adapter lazily confirms Filter and true provenance withou
 })
 
 test("synthetic joined sync-read rejection propagates and recovers without writes", async () => {
-  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 1, at: 1 }, syncOn: true }, sync: { joined: "history", pushed: {}, status: "ok", editedSinceOff: false } })
+  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 2, at: 1 }, syncOn: true }, sync: { joined: "history", pushed: {}, status: "ok", editedSinceOff: false } })
   await fakeBrowser.storage.sync.set({ "s:meta": { v: 1, id: "history", created: 0 } })
   const marker = Error("native sync read"),
     get = spyOn(fakeBrowser.storage.sync, "get"),
@@ -440,7 +440,7 @@ test("synthetic manual flush forwards native object and string items on the same
   const history = { joined: "H", pushed: { [key]: "old", [setup]: "setup" }, status: "ok", editedSinceOff: false, future: { keep: true } }
   const g1 = { v: 1, gen: "g1", at: 10, by: "synthetic", data: { mode: "deny", on: false, channels: [] } }
   const settings = { v: 1, gen: "settings-pending", at: 1, by: "old", data: { future: "x".repeat(9000) } }
-  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 1, at: 1 }, syncOn: true }, sync: history, [key]: g1, "doc:settings": settings })
+  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 2, at: 1 }, syncOn: true }, sync: history, [key]: g1, "doc:settings": settings })
   await fakeBrowser.storage.sync.set({ "s:meta": { v: 1, id: "H", created: 0 }, [base]: before[key], [setup.replace("doc:", "s:")]: before[setup] })
   const get = spyOn(fakeBrowser.storage.sync, "get"),
     set = spyOn(fakeBrowser.storage.sync, "set"),
@@ -501,7 +501,7 @@ test("synthetic off start is lazy and dispose rejects later work", async () => {
 test("synthetic active start owns one area listener forwards original automatic errors and never restarts", async () => {
   const before = await fakeBrowser.storage.local.get(null)
   const rawSync = { joined: "H", pushed: { [key]: "old", "doc:setup:AAAAAAAAAAAAAAAA": "setup" }, status: "ok", editedSinceOff: false }
-  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 1, at: 1 }, syncOn: true }, sync: rawSync })
+  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 2, at: 1 }, syncOn: true }, sync: rawSync })
   await fakeBrowser.storage.sync.set({ "s:meta": { v: 1, id: "H", created: 0 }, [key.replace("doc:", "s:")]: before[key], "s:setup:AAAAAAAAAAAAAAAA": before["doc:setup:AAAAAAAAAAAAAAAA"] })
   const subscribe = spyOn(fakeBrowser.storage.sync.onChanged, "addListener"),
     unsubscribe = spyOn(fakeBrowser.storage.sync.onChanged, "removeListener")
@@ -545,7 +545,7 @@ test("manual receive forwards raw native storage on the existing adapter owner",
     '{"v":1,"gen":"incoming","at":20,"by":"other","extra":true,"data":{"mode":"allow","on":false,"channels":[["UCaaaaaaaaaaaaaaaaaaaaaa","Title",null,{"future":1}]]},"__proto__":{"keep":true},"toJSON":"inert"}'
   )
   const history = { joined: "h", pushed: { [key]: "old", [setup]: "setup" }, status: "ok", editedSinceOff: false, extra: true }
-  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 1, at: 1 }, syncOn: true }, sync: history })
+  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 2, at: 1 }, syncOn: true }, sync: history })
   await fakeBrowser.storage.sync.set({ "s:meta": { v: 1, id: "h", created: 1 }, [key.replace("doc:", "s:")]: before[key], [setup.replace("doc:", "s:")]: before[setup] })
   const get = spyOn(fakeBrowser.storage.local, "get"),
     syncGet = spyOn(fakeBrowser.storage.sync, "get"),
@@ -615,7 +615,7 @@ test("actual adapter startup and area listener automatically adopt on the same o
     '{"v":1,"gen":"f1","at":20,"by":"device-b","data":{"on":false,"channels":[["UCaaaaaaaaaaaaaaaaaaaaaa","Title",null,{"future":1}]]},"__proto__":{"keep":true},"toJSON":"inert"}'
   )
   const history = { joined: "h", pushed: { [key]: "old", [setup]: "setup" }, status: "ok", editedSinceOff: false, extra: { keep: true } }
-  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 1, at: 1 }, syncOn: true }, sync: history })
+  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 2, at: 1 }, syncOn: true }, sync: history })
   await fakeBrowser.storage.sync.set({ "s:meta": { v: 1, id: "h", created: 1 }, [base]: incoming, [setup.replace("doc:", "s:")]: before[setup] })
   const localSet = spyOn(fakeBrowser.storage.local, "set"),
     syncSet = spyOn(fakeBrowser.storage.sync, "set")
@@ -656,7 +656,7 @@ test("shared Settings manual start and area consumers need no Setup or native au
   const incoming = JSON.parse(
     '{"v":1,"gen":"s1","at":20,"by":"device-b","data":{"theme":"dark","browserMenu":{"on":true},"anyTabKeys":{"on":true},"gather":{"on":true},"syncOn":false,"consent":{"v":999}},"__proto__":{"keep":true},"toJSON":"inert"}'
   )
-  const device = { id: "synthetic", consent: { v: 1, at: 1 }, syncOn: true, detailedLog: false, recentAdds: false }
+  const device = { id: "synthetic", consent: { v: 2, at: 1 }, syncOn: true, detailedLog: false, recentAdds: false }
   const history = { joined: "h", pushed: { "doc:settings": "s0" }, status: "ok", editedSinceOff: false }
   await fakeBrowser.storage.local.set({ schema: 1, device, sync: history, "doc:settings": old })
   await fakeBrowser.storage.sync.set({ "s:meta": { v: 1, id: "h", created: 1 }, "s:settings": incoming })
@@ -726,7 +726,7 @@ test("intrinsic Setup forwarding shares the native owner without UI authority ca
   const addressed = { kind: "setup", acct } as const
   const old = { v: 1, gen: "a0", at: 10, by: "synthetic", data: {} }
   const incoming = JSON.parse('{"v":1,"gen":"a1","at":20,"by":"other","__proto__":{"keep":true},"data":{"gather":"PL_G","targets":{"gone99":"PL_T"},"marks":{"PL_UNUSED":"full"}}}')
-  const device = { id: "synthetic", consent: { v: 1, at: 1 }, syncOn: true }
+  const device = { id: "synthetic", consent: { v: 2, at: 1 }, syncOn: true }
   const history = { joined: "h", pushed: { [S]: "a0", [key]: "old" }, status: "ok", editedSinceOff: false, extension: { keep: true } }
   const before = await fakeBrowser.storage.local.get(null)
   await fakeBrowser.storage.local.set({ device, lastAccount: acct, sync: history, [S]: old })
@@ -796,7 +796,7 @@ test("synthetic adapter forwards independent wall clock and retains original rec
     base = key.replace("doc:", "s:")
   const history = { joined: "H", pushed: { [key]: "old", [setup]: "setup" }, status: "ok", editedSinceOff: false }
   const pending = { v: 1, gen: "g1", at: 10, by: "synthetic", data: { mode: "deny", on: false, channels: [] } }
-  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 1, at: 0 }, syncOn: true }, sync: history, [key]: pending })
+  await fakeBrowser.storage.local.set({ device: { id: "synthetic", consent: { v: 2, at: 0 }, syncOn: true }, sync: history, [key]: pending })
   await fakeBrowser.storage.sync.set({ "s:meta": { v: 1, id: "H", created: 0 }, [base]: initial[key], [setup.replace("doc:", "s:")]: initial[setup] })
   let mono = 0,
     wall = 1000000
@@ -902,7 +902,7 @@ test("failed disposal retains duplicate admission and its rejection", async () =
   })
   const snapshot = await fakeBrowser.storage.local.get(null)
   await fakeBrowser.storage.local.set({
-    device: { id: "synthetic", consent: { v: 1, at: 1 }, syncOn: true },
+    device: { id: "synthetic", consent: { v: 2, at: 1 }, syncOn: true },
     sync: { joined: "H", pushed: { [key]: "old", "doc:setup:AAAAAAAAAAAAAAAA": "setup" }, status: "ok", editedSinceOff: false }
   })
   await fakeBrowser.storage.sync.set({ "s:meta": { v: 1, id: "H", created: 1 }, [key.replace("doc:", "s:")]: snapshot[key], "s:setup:AAAAAAAAAAAAAAAA": snapshot["doc:setup:AAAAAAAAAAAAAAAA"] })
@@ -930,7 +930,7 @@ test("adapter ownership remains held through unresolved incoming readback and dr
   if (!isAccountKey(acct) || !isPlaylistId(playlist)) throw Error("Invalid synthetic address")
   const initial = await fakeBrowser.storage.local.get(null)
   await fakeBrowser.storage.local.set({
-    device: { id: "synthetic", consent: { v: 1, at: 1 }, syncOn: true },
+    device: { id: "synthetic", consent: { v: 2, at: 1 }, syncOn: true },
     sync: { joined: "H", pushed: { [key]: "old", [setup]: "setup" }, status: "ok", editedSinceOff: false }
   })
   await fakeBrowser.storage.sync.set({

@@ -59,7 +59,7 @@ for (const route of routes) {
         })
       ).toMatchObject({ kind: "committed", settingsChanged: false, activation: "held" })
       expect(restored.settings().autoAdd.on).toBe(true)
-      expect(readFeatureProgress(restored.h.records()[featureProgressKey])).toMatchObject({ kind: "valid", record: { state: "accepted", original: { v: 1, at: 1 } } })
+      expect(readFeatureProgress(restored.h.records()[featureProgressKey])).toMatchObject({ kind: "valid", record: { state: "accepted", original: { v: 2, at: 1 } } })
       expect((await restored.change({ kind: "music-section", value: true })).kind).toBe("refused")
       const review = await restored.owner.readWithdrawnWork(restored.origin)
       if (review.kind !== "held") throw Error("Expected fresh exact recovery review")
@@ -67,7 +67,7 @@ for (const route of routes) {
       if (selected?.kind !== "feature-settings") throw Error("Expected exact feature cleanup")
       expect(await restored.owner.recoverWithdrawnWork(restored.origin, { review: review.review, job: selected.selection })).toMatchObject({
         kind: "feature-settings-recovered",
-        original: { v: 1, at: 1 }
+        original: { v: 2, at: 1 }
       })
       expect(restored.settings().autoAdd.on).toBe(false)
       for (const acct of ["AAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBB"]) for (let shard = 0; shard < 16; shard++) expect(restored.h.records()[`progress:${acct}:${shard}`]).toEqual({})
@@ -151,7 +151,7 @@ test("private shared configuration is accepted while private setup and first-run
     await w.owner.ready()
     expect(await w.change(musicOn)).toMatchObject({ kind: "confirmed" })
     const before = w.h.records()
-    const agreed = await w.backend.change({ kind: "first-run-agree", displayedVersion: 1, attempt: 1, selected: [], syncOn: false })
+    const agreed = await w.backend.change({ kind: "first-run-agree", displayedVersion: 2, attempt: 1, selected: [], syncOn: false })
     expect(agreed.kind).toBe("not-agreed")
     const raw = await w.network.connect({ id: "feature-fixture", url: "chrome-extension://feature-fixture/popup.html" }).send({
       v: CONTRACT_VERSION,

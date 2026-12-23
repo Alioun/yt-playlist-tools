@@ -43,7 +43,7 @@ for (const route of ["owner", "native", "wire"] satisfies readonly Route[]) {
         if (selected?.kind !== "key-settings") throw Error("Expected key removal selection")
         expect(await restored.owner.recoverWithdrawnWork(restored.origin, { review: held.review, job: selected.selection })).toMatchObject({
           kind: "key-settings-recovered",
-          original: { v: 1, at: 1 }
+          original: { v: 2, at: 1 }
         })
         expect(restored.h.records().device).toEqual(device)
         expect(restored.settings().shortcuts.list).toEqual([])

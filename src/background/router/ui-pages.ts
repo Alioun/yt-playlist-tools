@@ -361,9 +361,11 @@ export function createPageReceiver(ports: PageReceiverPorts): RpcHandlers<PageMe
       const origin = context.ui.ui.origin
       const read = await ports.owner.readAgreement(origin)
       if (read.kind !== "review") return { kind: "refused", reason: "unavailable" }
-      if (read.presentation.kind !== "held") return { kind: "not-held" }
-      const paused = pausedJobs(read.presentation.work).length
-      if (payload.action === "read") return { kind: "held", paused }
+      const { presentation } = read
+      const updated = !!presentation.consent && presentation.consent.v < read.version
+      if (presentation.kind !== "held" && !(updated && presentation.kind === "canonical" && presentation.note?.state !== "pending")) return { kind: "not-held" }
+      const paused = presentation.kind === "held" ? pausedJobs(presentation.work).length : 0
+      if (payload.action === "read") return updated ? { kind: "held", paused, updated: true } : { kind: "held", paused }
       if (payload.displayedVersion !== read.version) return { kind: "refused", reason: "update-needed" }
       const access = await ports.readAccess()
       if (!access) return { kind: "refused", reason: "unavailable" }

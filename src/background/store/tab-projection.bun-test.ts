@@ -480,7 +480,7 @@ describe("canonical owner tab storage projection", () => {
 
   test("invalid device and rejected storage reads do not become usable defaults", async () => {
     const seed = projectionSeed()
-    seed.local.device = { id: "fixture", consent: { v: 1, at: 1 }, syncOn: false, pickerSortAZ: "bad" }
+    seed.local.device = { id: "fixture", consent: { v: 2, at: 1 }, syncOn: false, pickerSortAZ: "bad" }
     const h = projectionWorld(seed)
     try {
       expect(await h.owner.readTabProjection(signedIn)).toEqual({ kind: "invalid", part: "device" })

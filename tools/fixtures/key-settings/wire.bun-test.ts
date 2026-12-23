@@ -12,7 +12,7 @@ test("one catalogue authenticates private shared key/options/feature edits and r
     expect(await w.backend.change({ kind: "theme", value: "dark" })).toMatchObject({ kind: "confirmed" })
     expect(await w.backend.change({ kind: "music-section", value: true })).toMatchObject({ kind: "confirmed" })
     const before = w.h.records()
-    expect(await w.backend.change({ kind: "first-run-agree", displayedVersion: 1, attempt: 1, selected: [], syncOn: false })).toMatchObject({ kind: "not-agreed" })
+    expect(await w.backend.change({ kind: "first-run-agree", displayedVersion: 2, attempt: 1, selected: [], syncOn: false })).toMatchObject({ kind: "not-agreed" })
     const answer = await w.network.connect(w.sender).send({
       v: CONTRACT_VERSION,
       build,

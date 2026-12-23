@@ -9,7 +9,7 @@
 </head>
 <body>
   <!--
-    The text the owner approved on 2026-11-01 (G14), as drafted in spec 08-release §10.2 (REL-STORE-17).
+    This policy accompanies consent version 2 for the release after 2.0.
     Change it only with the owner's approval, in a minor release, together with
     the consent version and store/cws-dashboard.md (REL-STORE-19). Date each change on this page.
   -->
@@ -28,7 +28,7 @@
     <h1>Privacy policy: Perchling for YouTube™</h1>
     <p class="meta"><em>{{effective}}. Covers Perchling for YouTube™ for Firefox and Chrome, including development builds of the 2.0 rebuild distributed as YouTube Playlist Tools. Developer: Alioun (<a href="https://github.com/Alioun">github.com/Alioun</a>).</em></p>
 
-    <p><strong>In short:</strong> Perchling has no server. It works inside your YouTube and YouTube Music tabs, as the account you're signed in to there, and keeps its settings in your browser. Nothing is sent to the developer or to anyone else. No analytics, no ads, no tracking.</p>
+    <p><strong>In short:</strong> Perchling has no server. It works inside your YouTube and YouTube Music tabs, as the account you're signed in to there, and keeps its settings in your browser. Perchling sends no usage data to the developer. No analytics, no ads, no tracking.</p>
 
     <h2>What it handles, and why</h2>
     <p>Only for features you switch on, and only after you agree to the notice the extension shows first:</p>
@@ -41,6 +41,9 @@
       <li><strong>YouTube's sign-in cookie, inside your YouTube tab:</strong> to sign the extension's requests to YouTube the same way YouTube's own page does, where YouTube's code can't send a request itself. It's used on the spot and never stored, logged or sent anywhere but YouTube.</li>
       <li><strong>Channels you add to channel filters:</strong> their IDs, names and @handles.</li>
       <li><strong>The YouTube tabs open in a window, when you gather them</strong> (Gather tabs, or its automatic options if you switch them on): their addresses, titles, place in the window and when you last switched to them. Used to collect their videos in the order you chose, and to close those tabs if you asked. Only the videos' IDs leave your browser, sent to YouTube to build the list or add them to your playlist.</li>
+      <li><strong>Add to playing queue.</strong> When you use the button on a thumbnail or watch page, Perchling checks open YouTube tabs across windows for a queue on the same account or signed-out session. It checks the current video title and ID, player state, queue entries and order. It uses window and tab positions to show choices. Right-click the thumbnail button and choose <strong>Add to queue in this tab</strong> to keep the action local.</li>
+      <li><strong>YouTube links on other sites.</strong> If you turn on the separate menu option, Perchling reads the direct YouTube link you choose to get the video ID. It ignores tracking parameters and never reads the surrounding page or follows redirects. Only the video ID goes to YouTube for the queue action. If several accounts or sessions qualify, choose one in the popup.</li>
+      <li><strong>Link notifications.</strong> With separate permission, Perchling shows a generic result or asks you to open the popup. Notifications contain no title, link or account details. Without notifications, and always in private windows, check the toolbar icon. The popup keeps the result for that tab in memory for up to a minute.</li>
     </ul>
 
     <h2>What leaves your browser</h2>
@@ -55,16 +58,23 @@
     <h2>What's kept in your browser</h2>
     <ul>
       <li>Your settings and each account's setup, and your consent.</li>
-      <li>If you turn on <strong>Save YouTube queues on this browser</strong>, Perchling saves the video IDs in order, the current entry, playback time and a local queue reference. It keeps the account code or signed-out status, the browser container reference, when you watched or edited the queue, when it saved the copy and whether it could read the full queue. Signed-out saving requires separate permission. Anyone sharing that browser profile and container while signed out could see those saves.</li>
-      <li>Queue saves expire seven days after you last watch or edit the queue. Neither the saves nor the two choices sync. Settings files and diagnostics omit the saves. Clearing browsing history may leave them in extension storage. Use <strong>Forget</strong> in the popup to delete one copy. Turning off saving, withdrawing consent or removing an account setup deletes the affected saves. Perchling checks for a matching paused queue after restart. It never opens a video or seeks during that check.</li>
       <li>A list of each account's playlists (names, counts, thumbnail links), refreshed when it's shown and more than 5 minutes old; playlists you created in the last 24 hours.</li>
       <li>Watch progress per video (which stretches you played, the length, when it last played). It's deleted once auto-add has added the video or found it already there, if the video's length changes, 30 days after it last played, or when you switch auto-add off.</li>
       <li>Settings from 1.x that are waiting for their account.</li>
       <li>Until the browser closes, or the extension updates: pause, videos you chose not to auto-add, the list of your recent adds (you can switch it off in Settings › Privacy &amp; data), the last gathers, with the addresses of the tabs they closed, so you can undo them, and notes about YouTube changes that stop a feature. Skipped videos and recent adds name videos and playlists, but they stay in this browser's memory until it closes, and are never synced or sent anywhere. The notes about YouTube changes name no video, playlist, channel or account.</li>
     </ul>
 
+    <h2>Saved queues</h2>
+    <p>Saving is off by default. After you agree and allow YouTube access, you can turn on <strong>Save YouTube queues on this browser</strong> in Settings. Perchling keeps one local copy of each queue you watch or edit. After a restart it checks for a matching paused queue in your YouTube tabs.</p>
+    <ul>
+      <li>Each save holds the video IDs in order, the current entry or video outside the list, playback time, a local queue reference, the account code or signed-out status and the browser container reference. Perchling records when you watched or edited the queue, when it saved the copy and whether the copy is complete and current. It saves no titles or page addresses.</li>
+      <li>Perchling shows saves only in the original browser profile and container after it verifies the same account or signed-out status. Signed-out saving requires a separate choice. Anyone sharing that profile and container while signed out could see those saves.</li>
+      <li>Neither the saves nor the two saving choices sync. Settings files and diagnostics omit the saves. Clearing browsing history may leave them in extension storage. Perchling has no access to your browsing history.</li>
+      <li>Saves expire seven days after you last watch or edit the queue. Use <strong>Forget</strong> in the popup to delete one copy. Turning off signed-out saving deletes signed-out copies. Removing an account setup deletes its copies. Turning off saving, withdrawing consent or clearing all extension data deletes all copies. These actions leave your queues on YouTube alone.</li>
+    </ul>
+
     <h2>Private windows</h2>
-    <p>The extension runs there only if you allow it in your browser. Nothing from a private session is stored: no setups, lists, watch progress or account details.</p>
+    <p>The extension runs there only if you allow it in your browser. Perchling keeps private queue actions in memory and separate from regular windows. Queue actions stay in the same browser container. Perchling never saves or restores queues in private windows. It stores no private setups, lists, watch progress or account details.</p>
 
     <h2>Diagnostics report</h2>
     <p>Settings › Diagnostics can show a report about the extension's state. It names no video, playlist, channel or account. It's shown only to you, and leaves your browser only if you copy and share it yourself, for example by pasting it into a problem report.</p>

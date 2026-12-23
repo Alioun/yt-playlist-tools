@@ -44,7 +44,7 @@ export async function settingsAcceptance(
   const stamp = { v: 1, gen: "g0", at: 1, by: "fixture", envelopeFuture: { keep: [1] } }
   const device = {
     id: "fixture",
-    consent: { v: 1, at: 1 },
+    consent: { v: 2, at: 1 },
     syncOn: false,
     upgradeNote: null,
     claimNotice: { acct, dropped: 0, extension: "saved-notice" },
@@ -718,7 +718,7 @@ export async function followAcceptance(follow: typeof import("../../../tools/fix
     })
     return { promise, resolve }
   }
-  let records: Record<string, unknown> = { schema: 1, device: { id: "fixture", consent: { v: 1, at: 1 }, syncOn: false }, "doc:settings": { v: 1, gen: "g0", at: 1, by: "fixture", data: {} } }
+  let records: Record<string, unknown> = { schema: 1, device: { id: "fixture", consent: { v: 2, at: 1 }, syncOn: false }, "doc:settings": { v: 1, gen: "g0", at: 1, by: "fixture", data: {} } }
   const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value))
   const owner = create({
     local: {

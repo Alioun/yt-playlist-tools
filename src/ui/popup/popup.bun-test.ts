@@ -21,7 +21,7 @@ afterEach(() => {
   localStorage.clear()
 })
 const stamped = (data: object) => ({ v: 1, gen: "g", at: 1, by: "device", data }) as never
-const agreed = { schema: 1, device: { id: "device", consent: { v: 1, at: 1 }, syncOn: false } }
+const agreed = { schema: 1, device: { id: "device", consent: { v: 2, at: 1 }, syncOn: false } }
 const status = (overrides: Partial<Extract<UiStatus, { kind: "status" }>> = {}): UiStatus => ({
   kind: "status",
   paused: false,
@@ -74,6 +74,28 @@ function popup(records: JsonObject, respond: ScriptedResponders = {}, grants = {
   render(Popup, { page: page as never, markSrc: "mark.svg" })
   return { opened, sent, scripted }
 }
+
+test("the queue update asks for review before reading YouTube or changing settings", async () => {
+  let reads = 0
+  const { opened, sent } = popup(
+    { schema: 1, device: { id: "device", consent: { v: 1, at: 1 }, syncOn: false }, "doc:settings": stamped({ queueButton: { on: true } }) },
+    {
+      "ui.accountInView": () => {
+        reads++
+        return { kind: "none" }
+      },
+      "ui.status": () => {
+        reads++
+        return status()
+      }
+    }
+  )
+  expect(await screen.findByText(/Review privacy notice 2/)).toBeVisible()
+  await userEvent.click(screen.getByRole("button", { name: "Review" }))
+  expect(opened).toEqual(["first-run"])
+  expect(reads).toBe(0)
+  expect(sent).toEqual([])
+})
 
 test("before consent it shows the waiting banner, reads no account, and switching a feature on raises the consent sheet", async () => {
   const { opened, sent } = popup(

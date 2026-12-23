@@ -85,7 +85,7 @@ test("valid consent-held startup permits read-only export but not unresolved rec
     generation: 1,
     lastAgreementAt: 1,
     legacyBasis: { kind: "not-observed" },
-    state: { kind: "withdrawn", prior: { v: 1, at: 1 } }
+    state: { kind: "withdrawn", prior: { v: 2, at: 1 } }
   }
   const h = harness(records)
   await expect(h.owner.ready()).rejects.toBeInstanceOf(StartupReadinessError)
@@ -224,7 +224,7 @@ for (const name of ["doc:settings", `doc:setup:${accountA}`, `doc:filter:${accou
 
 test("an export queued behind a real Settings write reads the committed generation", async () => {
   const records = seed()
-  records.device = { id: "synthetic-device", consent: { v: 1, at: 1 }, syncOn: false }
+  records.device = { id: "synthetic-device", consent: { v: 2, at: 1 }, syncOn: false }
   delete records.sync
   const h = harness(records)
   await h.ready()

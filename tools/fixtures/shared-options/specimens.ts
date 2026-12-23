@@ -3,7 +3,7 @@ import type { SharedOptionChange } from "../../../src/background/store/settings-
 
 export const initial: JsonObject = {
   "schema": 1,
-  "device": { "id": "starting-fixture", "consent": { "v": 1, "at": 1 }, "syncOn": false },
+  "device": { "id": "starting-fixture", "consent": { "v": 2, "at": 1 }, "syncOn": false },
   "doc:settings": {
     "v": 1,
     "gen": "settings-0",

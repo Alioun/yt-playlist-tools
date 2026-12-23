@@ -86,7 +86,7 @@ function driver(records: Record<string, unknown>, options: { www?: boolean; brok
   })
   return { badge, calls, fire: () => fire?.() }
 }
-const agreedRecords = { schema: 1, device: { id: "d", consent: { v: 1, at: 1 }, syncOn: false } }
+const agreedRecords = { schema: 1, device: { id: "d", consent: { v: 2, at: 1 }, syncOn: false } }
 
 test("before consent every tab shows a violet ! titled that Perchling is waiting", async () => {
   const { badge, calls } = driver({ schema: 1, device: { id: "d", consent: null, syncOn: false } })

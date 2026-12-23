@@ -24,6 +24,9 @@ export function createDisclosure(i18n: I18n) {
         i18n.canonical("disclosure_bullet_4"),
         i18n.canonical("disclosure_bullet_5"),
         i18n.canonical("disclosure_bullet_6"),
+        i18n.canonical("disclosure_bullet_7"),
+        i18n.canonical("disclosure_bullet_8"),
+        i18n.canonical("disclosure_bullet_9"),
         i18n.canonical(browser === "firefox" ? "disclosure_closing_firefox" : "disclosure_closing_chrome"),
         i18n.canonical("disclosure_policyLabel"),
         policyUrl
@@ -36,7 +39,10 @@ export function createDisclosure(i18n: I18n) {
       { parts: i18n.rich("disclosure_bullet_3") },
       { parts: i18n.rich("disclosure_bullet_4"), provisional: "ticket-25-cookie" },
       { parts: i18n.rich("disclosure_bullet_5") },
-      { parts: i18n.rich("disclosure_bullet_6") }
+      { parts: i18n.rich("disclosure_bullet_6") },
+      { parts: i18n.rich("disclosure_bullet_7") },
+      { parts: i18n.rich("disclosure_bullet_8") },
+      { parts: i18n.rich("disclosure_bullet_9") }
     ] satisfies readonly DisclosureItem[],
     closing: { chrome: i18n.message("disclosure_closing_chrome"), firefox: i18n.message("disclosure_closing_firefox") } satisfies Record<BrowserKind, string>,
     policyLabel: i18n.message("disclosure_policyLabel"),

@@ -47,7 +47,7 @@ async function retentionAcceptance(api: RetentionApi) {
   }
   const local: Record<string, unknown> = {
     schema: 1,
-    device: { id: "device-a", consent: { v: 1, at: 1 }, syncOn: true },
+    device: { id: "device-a", consent: { v: 2, at: 1 }, syncOn: true },
     sync: { joined: "history", pushed: { "doc:settings": "g0" }, status: "ok", editedSinceOff: false },
     "doc:settings": next
   }

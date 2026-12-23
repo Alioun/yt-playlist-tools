@@ -27,7 +27,7 @@ function host() {
   settings.shortcuts.list = [{ id: "orig01", key: null, label: "Renamed", watchLaterOnEveryAccount: true }]
   let records: Record<string, unknown> = {
     schema: 1,
-    device: { ...defaultDevice("fixture"), consent: { v: 1, at: 1 }, extension: "keep" },
+    device: { ...defaultDevice("fixture"), consent: { v: 2, at: 1 }, extension: "keep" },
     "doc:settings": envelope(settings),
     unclaimed: source,
     sync: { joined: "history", pushed: {}, status: "off", editedSinceOff: false, extension: "keep" }
@@ -137,7 +137,7 @@ describe("exclusive fixture claim transaction", () => {
     expect(await writer.claim(h.claim)).toEqual({ kind: "committed", notice, write: { kind: "resolved" } })
     expect(h.batches).toEqual([
       {
-        device: { ...defaultDevice("fixture"), consent: { v: 1, at: 1 }, extension: "keep", claimNotice: notice },
+        device: { ...defaultDevice("fixture"), consent: { v: 2, at: 1 }, extension: "keep", claimNotice: notice },
         unclaimed: null,
         [`doc:setup:${acct}`]: {
           v: 1,
@@ -179,7 +179,7 @@ describe("exclusive fixture claim transaction", () => {
   })
   test.each(["authority", "consent", "sync-on", "schema", "interim", "notice", "orphan", "tombstone", "future", "invalid-source", "sync"])("refuses %s before lookup", async which => {
     const h = host(),
-      device = { ...defaultDevice("fixture"), consent: { v: 1, at: 1 } }
+      device = { ...defaultDevice("fixture"), consent: { v: 2, at: 1 } }
     if (which === "authority") h.authority = { kind: "unavailable" }
     if (which === "consent") h.records.device = { ...device, consent: null }
     if (which === "sync-on") h.records.device = { ...device, syncOn: true }

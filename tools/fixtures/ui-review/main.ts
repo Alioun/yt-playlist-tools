@@ -129,7 +129,7 @@ const scripted = createScriptedBackend({
   },
   records: {
     schema: 1,
-    device: { id: "review-device", consent: scenario === "fresh" || upgradeNote ? null : { v: 1, at: 1_700_000_000_000 }, syncOn: false, upgradeNote },
+    device: { id: "review-device", consent: scenario === "fresh" || upgradeNote ? null : { v: 2, at: 1_700_000_000_000 }, syncOn: false, upgradeNote },
     "doc:settings": stamp(settings),
     // The other-account note needs an account with no setup of its own (ACC-33).
     ...(scenario === "note-other-account" ? {} : { [`doc:setup:${acct}`]: stamp(setup) }),
@@ -154,7 +154,7 @@ const scripted = createScriptedBackend({
       if (view === "onboarding-host" && change.kind === "first-run-agree") {
         for (const [feature, key] of Object.entries(featureSettings)) settings[key].on = change.selected.some(selected => selected === feature)
         scripted.replace({
-          device: { id: "review-device", consent: { v: 1, at: Date.now() }, syncOn: false },
+          device: { id: "review-device", consent: { v: 2, at: Date.now() }, syncOn: false },
           "doc:settings": stamp(settings)
         })
         return {
@@ -254,7 +254,7 @@ const scripted = createScriptedBackend({
     "ui.noteAgree": payload => {
       if (scenario === "note-claimed") {
         const claimNotice = { acct, dropped: 1, claim: { autoAddAdded: 1, filtersAdded: 0, shortcut: { kind: "filled", shortcut: "orig01" }, playlists: [playlist] } }
-        setTimeout(() => scripted.replace({ device: { id: "review-device", consent: { v: 1, at: Date.now() }, syncOn: false, upgradeNote: { ...upgradeNote, state: "done" }, claimNotice } }), 400)
+        setTimeout(() => scripted.replace({ device: { id: "review-device", consent: { v: 2, at: Date.now() }, syncOn: false, upgradeNote: { ...upgradeNote, state: "done" }, claimNotice } }), 400)
       }
       return { kind: "agreed", attempt: payload.change.attempt, applications: [] }
     },

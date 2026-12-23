@@ -363,7 +363,7 @@ test("confirmed adopted sync Filter changes target the account and equal data ge
       seed.sync[`s:${name.slice(4)}`] = structuredClone(value)
       pushed[name] = value.gen
     }
-  seed.local.device = { id: "fixture", consent: { v: 1, at: 1 }, syncOn: true }
+  seed.local.device = { id: "fixture", consent: { v: 2, at: 1 }, syncOn: true }
   seed.local.sync = { joined: "history", pushed, status: "ok", editedSinceOff: false }
   const h = await publicationWorld(seed)
   try {

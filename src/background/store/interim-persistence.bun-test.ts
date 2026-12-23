@@ -23,7 +23,7 @@ test("V1 recovery comparison pins complete history and permits only the current-
   if (retained.kind !== "valid" || accepted.kind !== "agreement" || accepted.checkpoint.agreement.kind !== "accepted") throw Error("Actual checkpoints absent")
   const fixed = { ...accepted.checkpoint, agreement: accepted.checkpoint.agreement },
     current = interimSnapshot(fixture.stores.local),
-    agreement = { v: 1, at: 300 }
+    agreement = { v: 2, at: 300 }
   expect(recoveredRetainedV1AgreementDifference(retained.checkpoint, fixed, current, agreement, "v1")).toBeUndefined()
   expect(retainedCheckpointDifference(retained.checkpoint, current)).toBe("canonical")
   expect(
@@ -38,7 +38,7 @@ test("V1 recovery comparison pins complete history and permits only the current-
   expect(
     recoveredRetainedV1AgreementDifference(retained.checkpoint, fixed, { ...current, canonical: { ...current.canonical, device: { ...rawDevice, future: { changed: true } } } }, agreement, "v1")
   ).toBe("canonical")
-  expect(recoveredRetainedV1AgreementDifference(retained.checkpoint, fixed, current, { v: 1, at: 301 }, "v1")).toBe("canonical")
+  expect(recoveredRetainedV1AgreementDifference(retained.checkpoint, fixed, current, { v: 2, at: 301 }, "v1")).toBe("canonical")
   await owner.dispose()
 })
 import type { InterimConversionContext } from "./interim-conversion"
@@ -319,7 +319,7 @@ test("a checkpoint without any markers closes every preinitialized first operati
   await held.dispose()
   const canonical: JsonObject = {
     schema: 1,
-    device: { id: "fixture", consent: { v: 1, at: 1 }, syncOn: false },
+    device: { id: "fixture", consent: { v: 2, at: 1 }, syncOn: false },
     "doc:settings": { v: 1, gen: "g", at: 1, by: "fixture", data: {} },
     unclaimed: null,
     interimConversion: capture.records().interimConversion!
@@ -357,7 +357,7 @@ test("a checkpoint without any markers closes every preinitialized first operati
 })
 
 test("a checkpoint observed during legacy startup cannot be overwritten by the final readiness assignment", async () => {
-  const h = createInterimHarness({ schema: 1, device: { id: "synthetic-device", consent: { v: 1, at: 1 }, syncOn: false }, unclaimed: null })
+  const h = createInterimHarness({ schema: 1, device: { id: "synthetic-device", consent: { v: 2, at: 1 }, syncOn: false }, unclaimed: null })
   h.deps.startup.readSnapshot = async () => {
     h.foreign(records => {
       records.interimConversion = { v: 9, keep: [null] }

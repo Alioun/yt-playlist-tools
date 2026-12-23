@@ -96,7 +96,7 @@ export async function readinessAcceptance(
   }
   const device = {
     id: "fixture",
-    consent: { v: 1, at: 1 },
+    consent: { v: 2, at: 1 },
     syncOn: false,
     upgradeNote: null,
     claimNotice: null,

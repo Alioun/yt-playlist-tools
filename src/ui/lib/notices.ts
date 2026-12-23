@@ -81,7 +81,7 @@ export function banners(facts: NoticeFacts): Banner[] {
   if (device?.upgradeNote?.state === "pending") result.push({ kind: "upgrade", carried: carried(view) })
   else if (!device?.consent) result.push({ kind: "consent" })
   else if (device.consent.v < CONSENT_VERSION) result.push({ kind: "consent-version", version: CONSENT_VERSION })
-  if (!device?.consent) return result
+  if (device?.consent?.v !== CONSENT_VERSION) return result
   const reset = receivedReset(view)
   if (reset !== null && reset !== facts.resetSeen) result.push({ kind: "reset", id: reset })
   const settings = view.settings.kind === "value" ? view.settings.settings : null

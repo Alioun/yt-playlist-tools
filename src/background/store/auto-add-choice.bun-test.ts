@@ -238,7 +238,7 @@ test("sync quota and newer Setup admission return actual refusals without a writ
     try {
       const capture = captured(await h.owner.readAutoAddChoice(ui, { kind: "auto-add-read", acct, playlist: one }))
       h.store.foreign(records => {
-        records.device = { id: "fixture", consent: { v: 1, at: 2 }, syncOn: true, legacyCleared: true }
+        records.device = { id: "fixture", consent: { v: 2, at: 2 }, syncOn: true, legacyCleared: true }
         records.sync = { joined: "history", pushed: { "doc:settings": "original", [setupKey]: "original" }, status: "ok", editedSinceOff: false, everEdited: true }
       })
       // The authority change revokes captures. Capture the current authority before the admitted edit.

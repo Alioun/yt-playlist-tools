@@ -203,7 +203,7 @@ test("canonical cancellation is read-only and malformed, future or pending addre
   const cases: JsonObject[] = [
     seed(),
     { ...seed(), device: { id: "bad", consent: null } },
-    { ...seed(), device: { id: "future", consent: { v: 2, at: 1 }, syncOn: false } },
+    { ...seed(), device: { id: "future", consent: { v: 3, at: 1 }, syncOn: false } },
     { ...seed(), "pending:account-removal": { v: 99 } }
   ]
   for (const initial of cases) {

@@ -204,7 +204,7 @@ test("withdrawal around each write retains the original effect and a later Agree
           marker = readSettingsImport(held.local[settingsImportKey])
         expect(marker.kind === "valid" || marker.kind === "retired").toBe(true)
         const job = parseConsentJobs(held.local["consent:jobs"])?.jobs[0]
-        expect(job?.identity.original).toEqual({ v: 1, at: 7 })
+        expect(job?.identity.original).toEqual({ v: 2, at: 7 })
         const writes = h.counts().writes
         h.agree()
         expect((await h.owner.resumeSettingsImport(ui)).kind).toBe("held")
@@ -221,7 +221,7 @@ test("withdrawal around each write retains the original effect and a later Agree
         expect((await h.owner.recoverWithdrawnWork(ui, { review: review.review, job: selected.selection })).kind).toBe("unavailable")
         expect(h.h.state()).toEqual(done)
         expect(h.counts().writes).toBe(after)
-        expect(object(done.local.device).consent).not.toEqual({ v: 1, at: 7 })
+        expect(object(done.local.device).consent).not.toEqual({ v: 2, at: 7 })
         expect(done.local[`cache:${B}`]).toBeUndefined()
         expect(done.local[`cache:${C}`]).toEqual(initial().local[`cache:${C}`])
       } finally {

@@ -253,7 +253,7 @@ test("capture detaches exact local session consent and join identities", () => {
     result = planned(planSettingsImport(input))
   expect(result.capture.local).toEqual(input.local)
   expect(result.capture.session).toEqual(input.session)
-  expect(result.capture.binding).toEqual({ deviceId, consent: { v: 1, at: 7 }, consentControl: null, joined: "joined-copy" })
+  expect(result.capture.binding).toEqual({ deviceId, consent: { v: 2, at: 7 }, consentControl: null, joined: "joined-copy" })
   input.local[`doc:filter:${A}:PL_added_after_capture`] = old("late", { mode: "deny", on: false, channels: [] })
   input.session.outside = false
   if (input.sync.kind !== "on" || result.capture.sync.kind !== "on") throw new Error("Expected sync capture")
@@ -319,8 +319,8 @@ test("recognized consent generation is captured without granting execution", () 
     deviceId,
     generation: 4,
     lastAgreementAt: 7,
-    legacyBasis: { kind: "observed", agreement: { v: 1, at: 7 } },
-    state: { kind: "agreed", current: { v: 1, at: 7 }, prior: null }
+    legacyBasis: { kind: "observed", agreement: { v: 2, at: 7 } },
+    state: { kind: "agreed", current: { v: 2, at: 7 }, prior: null }
   }
   const result = planned(planSettingsImport(input))
   if (result.capture.binding.consentControl === null) throw Error("Expected captured consent control")

@@ -22,7 +22,7 @@ export function popupPage(label: { readonly name: string; readonly handle?: stri
     },
     records: {
       schema: 1,
-      device: { id: "device", consent: { v: 1, at: 1 }, syncOn: false },
+      device: { id: "device", consent: { v: 2, at: 1 }, syncOn: false },
       [`doc:setup:${acct}`]: stamped(label),
       ...(secondSetup ? { [`doc:setup:${other}`]: stamped({ name: "Bea" }) } : {})
     },

@@ -55,7 +55,7 @@ async function compositionAcceptance(create: typeof createLocalFilterWriter, acc
       schema: 1,
       device: {
         id: "fixture",
-        consent: { v: 1, at: 1 },
+        consent: { v: 2, at: 1 },
         syncOn: false,
         upgradeNote: null,
         claimNotice: null,

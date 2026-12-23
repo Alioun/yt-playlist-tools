@@ -126,7 +126,7 @@ for (const route of routes) {
 
   test(`${route} retired, Setup-only and unclaimed IDs are never reused`, async () => {
     const initial = seed()
-    initial["key-settings:progress"] = { v: 1, kind: "key-settings-progress", id: "retired", deviceId: "starting-fixture", original: { v: 1, at: 1 }, retired: ["new001"], state: "terminal" }
+    initial["key-settings:progress"] = { v: 1, kind: "key-settings-progress", id: "retired", deviceId: "starting-fixture", original: { v: 2, at: 1 }, retired: ["new001"], state: "terminal" }
     object(object(initial["doc:setup:AAAAAAAAAAAAAAAA"]).data).targets = { save01: "PL_shortcut", new002: "PL_orphan" }
     initial.unclaimed = { from: "1.5.0", autoAdd: [], shortcutPlaylist: "PL_migrated", originalShortcutId: "new003", filters: {}, at: 1 }
     const w = world(route, initial)

@@ -35,7 +35,7 @@ export async function noticeAcceptance(api: { project: typeof projectClaimNotice
   }
   const seed = (notice: unknown = full) => ({
     schema: 1,
-    device: { id: "fixture", consent: { v: 1, at: 1 }, claimNotice: notice, extension: { keep: true } },
+    device: { id: "fixture", consent: { v: 2, at: 1 }, claimNotice: notice, extension: { keep: true } },
     unclaimed: null,
     other: { preserve: [1, 2] }
   })
@@ -57,8 +57,8 @@ export async function noticeAcceptance(api: { project: typeof projectClaimNotice
   }
   equal(api.project({ records: seed(minimum) }), { kind: "pending", notice: minimum }, "old minimum notice")
   equal(api.project({ records: seed(null) }), { kind: "empty" }, "null notice")
-  equal(api.project({ records: { schema: 1, device: { id: "fixture", consent: { v: 1, at: 1 } } } }), { kind: "empty" }, "partial Device in-memory defaults")
-  for (const v of [null, { v: 2, at: 1 }, { v: 3, at: 1 }])
+  equal(api.project({ records: { schema: 1, device: { id: "fixture", consent: { v: 2, at: 1 } } } }), { kind: "empty" }, "partial Device in-memory defaults")
+  for (const v of [null, { v: 1, at: 1 }, { v: 3, at: 1 }])
     equal(api.project({ records: { schema: 1, device: { ...seed().device, consent: v } } }), { kind: "held", reason: "consent" }, "current consent equality")
   const details = {
     from: "1.5.0",
@@ -227,7 +227,7 @@ export async function noticeAcceptance(api: { project: typeof projectClaimNotice
   }
   for (const input of [
     { schema: 1 },
-    { ...seed(), device: { ...seed().device, consent: { v: 2, at: 1 } } },
+    { ...seed(), device: { ...seed().device, consent: { v: 3, at: 1 } } },
     { ...seed(), device: { ...seed().device, consent: null } },
     { schema: 1, device: noteDevice },
     { ...seed(), schema: 2 },

@@ -101,7 +101,7 @@ export async function runUiBridgeConsumer() {
     const held = await backend.call("ui.accountInView", { windowId: 1 })
     check(held.kind === "answered" && held.result.kind === "unavailable", "held consent is unavailable")
     check(firstRun.stats().accountReads === 0 && firstRun.stats().playlistReads === 0, "held consent calls no Tabs or Playlists")
-    const agreement = await backend.change({ kind: "first-run-agree", displayedVersion: 1, attempt: 1, selected: ["quick-save"], syncOn: false })
+    const agreement = await backend.change({ kind: "first-run-agree", displayedVersion: 2, attempt: 1, selected: ["quick-save"], syncOn: false })
     check(agreement.kind === "agreed", "first-run agreement survives composed router")
     transcript.push({ case: "held-and-agree", held, agreement, accessReads: firstRun.stats().accessReads })
   } finally {

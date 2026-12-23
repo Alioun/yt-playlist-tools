@@ -34,7 +34,7 @@ export function gate() {
 export function agreedSeed(syncOn = false): JsonObject {
   return {
     schema: 1,
-    device: { id: "starting-fixture", consent: { v: 1, at: 1 }, syncOn },
+    device: { id: "starting-fixture", consent: { v: 2, at: 1 }, syncOn },
     "doc:settings": { v: 1, gen: "settings-0", at: 1, by: "starting-fixture", data: {} },
     sync: { joined: syncOn ? "history" : null, pushed: syncOn ? { "doc:settings": "settings-0" } : {}, status: syncOn ? "ok" : "off", editedSinceOff: false, everEdited: false }
   }

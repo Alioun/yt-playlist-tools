@@ -114,7 +114,7 @@ test("renewed agreement with later key progress cannot continue the old reset", 
     expect((await owner.receiveSyncReset()).kind, "interrupted reception holds before success").toBe("reset-held")
     check(h.records()[receivedResetKey], "admitted receive marker retained")
     h.h.mutate(records => {
-      object(records.device).consent = { v: 1, at: 2 }
+      object(records.device).consent = { v: 2, at: 2 }
       records[keySettingsProgressKey] = copy({ v: 1, kind: "key-settings-progress", state: "accepted" })
     })
     const before = h.records()

@@ -48,7 +48,7 @@ const initial = {
   schema: 1,
   device: {
     id: "synthetic-durable-device",
-    consent: { v: 1, at: 1 },
+    consent: { v: 2, at: 1 },
     syncOn: false,
     upgradeNote: null,
     claimNotice: null,
@@ -962,7 +962,7 @@ try {
 const driverSetup = { v: 1, gen: "S", at: 1, by: "synthetic-device", data: { autoAdd: [{ pl: "PL_P", takes: "videos" }] } }
 const driverG0 = { v: 1, gen: "g0", at: 1, by: "synthetic-device", data: { mode: "deny", on: true, channels: [] }, future: { keep: 1 } }
 const driverHistory = { joined: "H", pushed: { [key]: "g0", [setupKey]: "S" }, status: "ok", editedSinceOff: false, future: { keep: true } }
-const driverLocal = { schema: 1, device: { id: "synthetic-device", consent: { v: 1, at: 0 }, syncOn: true }, sync: driverHistory, [setupKey]: driverSetup, [key]: driverG0 }
+const driverLocal = { schema: 1, device: { id: "synthetic-device", consent: { v: 2, at: 0 }, syncOn: true }, sync: driverHistory, [setupKey]: driverSetup, [key]: driverG0 }
 const driverRemote = { "s:meta": { v: 1, id: "H", created: 0 }, [setupKey.replace("doc:", "s:")]: driverSetup, [syncBase]: driverG0 }
 async function driverWait(browser, condition, message) {
   for (let i = 0; i < 600; i++) {

@@ -37,7 +37,7 @@ export function removalFixture(synced = false): RemovalFixtureState {
   const stamp = (data: JsonObject, gen: string): JsonObject => ({ v: 1, gen, at: 1, by: "old", envelope: { keep: [null, 1] }, data })
   const local: JsonObject = {
     schema: 1,
-    device: { id: "fixture", consent: { v: 1, at: 1, extension: true }, syncOn: synced, extension: { keep: 1 } },
+    device: { id: "fixture", consent: { v: 2, at: 1, extension: true }, syncOn: synced, extension: { keep: 1 } },
     lastAccount: acct,
     sync: {
       joined: "history",
@@ -1041,7 +1041,7 @@ export async function runWithdrawalRemoval() {
     check(h.mutations.length === 0, "Held startup writes nothing")
     const review = await owner.readAgreement(ui)
     if (review.kind !== "review") throw Error("Missing disclosure")
-    const agreement = await owner.agree(ui, { review: review.review, displayedVersion: 1, choice: { kind: "disclosure" }, access: new Promise(() => {}) })
+    const agreement = await owner.agree(ui, { review: review.review, displayedVersion: 2, choice: { kind: "disclosure" }, access: new Promise(() => {}) })
     check(agreement.kind === "committed", "Disclosure must not wait for feature access")
     const agreed = h.state(),
       work = await owner.readWithdrawnWork(ui)

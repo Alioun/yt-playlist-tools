@@ -1,6 +1,7 @@
 import type { HealthGap, UiCheck, UiFeatureHealth, UiSignal } from "../../shared/contracts/ui-pages"
 import type { Site } from "../../shared/contracts/vocabulary"
 import type { FeatureId } from "../../shared/contracts/vocabulary"
+import { CONSENT_VERSION } from "../../shared/model/documents"
 import type { PageView } from "../../shared/model/page-view"
 import type { Settings } from "../../shared/model/types"
 import type { Snapshot } from "../../shared/model/settings-view"
@@ -108,7 +109,7 @@ export function diagnosticsReport(input: {
     `Perchling ${input.version}${input.beta ? " (beta)" : ""}`,
     `Browser: ${input.browser} · ${input.os}`,
     `Layout: ${view.layout === "current" ? "schema 1" : view.layout}`,
-    `Consent: ${device?.consent ? "agreed" : "not agreed"}`,
+    `Consent: ${device?.consent?.v === CONSENT_VERSION ? "agreed" : "not agreed"}`,
     `Features on: ${on.length ? on.join(", ") : "none"}`,
     `YouTube Music section: ${settings?.musicSection === false ? "off" : "on"}`,
     `Site access: YouTube ${input.access ? (input.access.www ? "yes" : "no") : "unknown"}, YouTube Music ${input.access ? (input.access.music ? "yes" : "no") : "unknown"}`,

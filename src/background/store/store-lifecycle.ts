@@ -401,7 +401,7 @@ export function createStoreLifecycle(deps: StoreLifecycleDependencies): StoreLif
       finish({ kind: "failed", stage: "stop", shutdown: stopped })
       return
     }
-    const read = readConsentDevice(baseline)
+    const read = readConsentDevice(baseline, "review")
     if (read.kind !== "supported") {
       finish({ kind: "unavailable", reason: read.kind === "newer-layout" ? "newer-layout" : "layout", shutdown: stopped })
       return

@@ -169,7 +169,7 @@ test("session notifications compare committed values and ignore net-zero and boo
 function joinSeed(removed = false) {
   const seed = publicationSeed(),
     remote: JsonObject = { "s:meta": { v: 1, id: "remote-history", created: 1 } }
-  seed.local.device = { id: "local", consent: { v: 1, at: 1 }, syncOn: false }
+  seed.local.device = { id: "local", consent: { v: 2, at: 1 }, syncOn: false }
   seed.local.sync = { joined: "old-history", pushed: {}, status: "off", editedSinceOff: true, everEdited: true }
   let n = 0
   for (const [name, raw] of Object.entries(seed.local))

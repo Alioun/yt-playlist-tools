@@ -297,11 +297,20 @@
     "message": "[[strong]]keeps its settings in this browser,[[/strong]] including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days).",
     "description": "A complete message. The [[strong]] and [[/strong]] markers select emphasis and render as escaped text."
   },
+  "disclosure_bullet_7": {
+    "message": "[[strong]]checks YouTube queues across windows[[/strong]] when you use Add to playing queue. It checks the account, video titles and IDs, queue order and player state. It keeps private windows and browser containers separate."
+  },
+  "disclosure_bullet_8": {
+    "message": "[[strong]]reads the YouTube link you choose on another site[[/strong]] only if you enable the menu action. It sends the video ID to YouTube without reading the surrounding page. Optional notifications show no video or account details. Private windows use the toolbar icon."
+  },
+  "disclosure_bullet_9": {
+    "message": "[[strong]]saves queues only if you opt in on this browser.[[/strong]] It keeps video IDs in order, the current entry, playback time, activity dates and account and container references for seven days after you last watch or edit. It checks for a match after restart. Signed-out saves need a separate opt-in. Saves never sync or include private windows. Use Forget in the popup to delete one or turn off saving to delete all. Clearing browsing history may leave saves here."
+  },
   "disclosure_closing_chrome": {
-    "message": "Nothing is sent to us or to anyone but YouTube. There are no ads and no analytics. If you turn on Settings sync, your settings also travel through Chrome's own sync."
+    "message": "Perchling sends no usage data to the developer. It has no ads or analytics. Opening a problem report sends the fields you review to GitHub. If you turn on Settings sync, your settings also travel through Chrome's own sync."
   },
   "disclosure_closing_firefox": {
-    "message": "Nothing is sent to us or to anyone but YouTube. There are no ads and no analytics. If you turn on Settings sync, your settings also travel through Firefox's own sync."
+    "message": "Perchling sends no usage data to the developer. It has no ads or analytics. Opening a problem report sends the fields you review to GitHub. If you turn on Settings sync, your settings also travel through Firefox's own sync."
   },
   "disclosure_policyLabel": {
     "message": "Privacy policy"
@@ -364,7 +373,7 @@
     "message": "A button in YouTube's row under the video, before Save, that shows auto-add's status, with Save to…, Don't auto-add this video and this channel's filter."
   },
   "feature_description_4": {
-    "message": "Adds the video to the end of the queue."
+    "message": "Add to a playing YouTube queue, even in another window. Right-click the button to add in this tab."
   },
   "feature_description_3": {
     "message": "One click saves to your quick-save playlist. Use ▾ to pick another."
@@ -2938,7 +2947,7 @@
     "message": "Show Add to playing queue on YouTube links on other sites"
   },
   "playingQueue_notifications": {
-    "message": "Show notifications for links added from other sites"
+    "message": "Show a notification after a link action, without video or account details"
   },
   "playingQueue_badge": {
     "message": "Notifications are off. Check the Perchling icon instead."
@@ -4623,6 +4632,9 @@
   "held_lead": {
     "message": "You withdrew your consent, so Perchling reads nothing from YouTube. It kept your settings. Agree again to turn your features back on."
   },
+  "held_updated": {
+    "message": "Perchling has paused your features until you agree to the new privacy notice. Your settings stay the same."
+  },
   "held_paused_one": {
     "message": "$COUNT$ change that stopped when you withdrew stays paused until you continue it in Settings, under Waiting for your review.",
     "placeholders": {
@@ -4739,7 +4751,7 @@
     "message": "Withdraw and pause everything"
   },
   "consent_withdrawConfirm": {
-    "message": "[[strong]]Withdraw your consent?[[/strong]] Every feature stops in this browser, and Perchling reads nothing from YouTube until you agree again. It keeps your settings."
+    "message": "[[strong]]Withdraw your consent?[[/strong]] Every feature stops in this browser. Perchling deletes saved queues and turns off queue saving. It keeps your other settings and reads nothing from YouTube until you agree again."
   },
   "consent_withdrawButton": {
     "message": "Withdraw"
@@ -5322,7 +5334,7 @@
     "message": "Nothing runs on YouTube until you agree. Switching a feature on asks first."
   },
   "banner_consentVersion_title": {
-    "message": "Perchling $VERSION$ handles your data in a new way. Review and agree to keep it running.",
+    "message": "Perchling has paused your features. Review privacy notice $VERSION$ and agree to keep using them.",
     "placeholders": {
       "version": {
         "content": "$1"
@@ -5539,7 +5551,7 @@
     "message": "Asks where to save the first time"
   },
   "summary_queue": {
-    "message": "Adds to the end of the queue"
+    "message": "Adds to a playing queue across windows"
   },
   "summary_watch": {
     "message": "Under the video, before YouTube's Save"
@@ -6651,10 +6663,10 @@
     "message": "Save YouTube queues on this browser"
   },
   "queueRecovery_help": {
-    "message": "Perchling keeps video IDs in order, the current entry and playback time, and a queue reference for each account and browser container. Saves expire seven days after you last watch or edit the queue."
+    "message": "Perchling saves video IDs in order, the current entry, playback time, activity dates and a queue reference for each account and browser container. Saves expire seven days after you last watch or edit the queue."
   },
   "queueRecovery_privacy": {
-    "message": "These saves never sync. Clearing browser history may leave them here. Turn this off to delete all saved queues, or use Forget in the popup to delete one."
+    "message": "Perchling skips private windows. These saves and your saving choices never sync. Clearing browser history may leave saves here. Turn this off to delete all saved queues, or use Forget in the popup to delete one."
   },
   "queueRecovery_limit": {
     "message": "Perchling can check a paused queue after restart. It won't open a tab, rebuild the queue or seek because YouTube could start playing."
@@ -6663,7 +6675,7 @@
     "message": "Save signed-out queues too"
   },
   "queueRecovery_shared": {
-    "message": "Anyone using this browser profile while signed out could see these saves. Turn this off to erase them."
+    "message": "Anyone using this browser profile and container while signed out could see these saves. Turn this off to erase them."
   },
   "queueRecovery_heading": {
     "message": "Saved queues"

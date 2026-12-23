@@ -105,7 +105,7 @@ test("queued caller changes and nested port aliases cannot alter accepted instal
   await owner.ready().catch(() => {})
   const disclosure = await owner.readAgreement(ui)
   if (disclosure.kind !== "review") throw Error("Missing disclosure")
-  await owner.agree(ui, { review: disclosure.review, displayedVersion: 1, choice: { kind: "retained-disclosure" }, access: Promise.resolve({ www: false, music: false, browserMenu: false }) })
+  await owner.agree(ui, { review: disclosure.review, displayedVersion: 2, choice: { kind: "retained-disclosure" }, access: Promise.resolve({ www: false, music: false, browserMenu: false }) })
   const shown = await owner.readInterimInstallation(ui)
   if (shown.kind !== "review") throw Error("Missing installation")
   if (leaked && object(leaked.device)) leaked.device.syncOn = true
@@ -155,7 +155,7 @@ test("disposal drains explicit continuation at both remaining write stages witho
       await original.ready().catch(() => {})
       const disclosure = await original.readAgreement(ui)
       if (disclosure.kind !== "review") throw Error("Missing disclosure")
-      await original.agree(ui, { review: disclosure.review, displayedVersion: 1, choice: { kind: "retained-disclosure" }, access: Promise.resolve({ www: false, music: false, browserMenu: false }) })
+      await original.agree(ui, { review: disclosure.review, displayedVersion: 2, choice: { kind: "retained-disclosure" }, access: Promise.resolve({ www: false, music: false, browserMenu: false }) })
       const shown = await original.readInterimInstallation(ui)
       if (shown.kind !== "review") throw Error("Missing installation review")
       let attempt = 0
@@ -248,7 +248,7 @@ test("live installation comparison projects current consent and keeps exact hist
     effect: derived.effect,
     current: interimSnapshot(fixture.stores.local),
     history: history.history,
-    agreement: { v: 1 as const, at: 300 },
+    agreement: { v: 2 as const, at: 300 },
     expected: { checkpoint: "accepted" as const, progress: "accepted" as const }
   }
   expect(retainedInstallationDifference({ checkpoint: accepted, current: input.current, history: history.history })).toBe("canonical")

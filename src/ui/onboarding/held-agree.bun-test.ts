@@ -58,7 +58,7 @@ test("with work withdrawal paused, the page says Agree leaves it paused, and aft
 
   await userEvent.click(screen.getByRole("button", { name: "Agree" }))
   expect(await screen.findByText("You agreed again.", {}, { timeout: 5000 })).toBeTruthy()
-  expect(sent).toEqual([{ action: "read" }, { action: "agree", displayedVersion: 1 }])
+  expect(sent).toEqual([{ action: "read" }, { action: "agree", displayedVersion: 2 }])
   expect(screen.getByText("Perchling is on again.")).toBeTruthy()
   expect(screen.getByText(paused)).toBeTruthy()
   await userEvent.click(screen.getByRole("button", { name: "Open Settings" }))

@@ -55,7 +55,7 @@ function pick(records: JsonObject, keys: readonly string[]): JsonObject {
 
 const device = {
   id: "fixture",
-  consent: { v: 1, at: 1000 },
+  consent: { v: 2, at: 1000 },
   syncOn: false,
   upgradeNote: null,
   claimNotice: null,
@@ -1214,7 +1214,7 @@ export async function runConsentWithdrawalFaults() {
     { label: "malformed-control", local: { ...intentSeed.local, "consent:state": { v: 1 } } },
     { label: "newer-control", local: { ...intentSeed.local, "consent:state": { v: 2 } } },
     { label: "different-device", local: { ...intentSeed.local, device: { ...parsed.raw, id: "different-device" } } },
-    { label: "different-consent", local: { ...intentSeed.local, device: { ...parsed.raw, consent: { v: 1, at: 1001 } } } },
+    { label: "different-consent", local: { ...intentSeed.local, device: { ...parsed.raw, consent: { v: 2, at: 1001 } } } },
     { label: "newer-schema", local: { ...intentSeed.local, schema: 2 } },
     { label: "invalid-generation", local: { ...intentSeed.local, "consent:state": { ...parsed.control, generation: -1 } } }
   ]

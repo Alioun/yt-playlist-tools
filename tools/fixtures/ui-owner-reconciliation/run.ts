@@ -20,7 +20,7 @@ export async function reconciliationConsumer() {
     check(held.kind === "answered" && held.result.kind === "unavailable", "first-run consent holds playlist services")
     equal(first.stats().accountReads, 0)
     equal(first.stats().playlistReads, 0)
-    const agreement = await backend.change({ kind: "first-run-agree", displayedVersion: 1, attempt: 1, selected: ["quick-save"], syncOn: false })
+    const agreement = await backend.change({ kind: "first-run-agree", displayedVersion: 2, attempt: 1, selected: ["quick-save"], syncOn: false })
     deepStrictEqual(agreement, { kind: "agreed", attempt: 1, applications: [{ feature: "quick-save", state: "enabled" }] })
     equal(first.stats().accessReads, 3)
     deepStrictEqual(wireCalls(first.requestBytes.map(text => ({ event: "sent", from: 0, text }))), expectedCalls.firstRun, "exact first-run wire calls")

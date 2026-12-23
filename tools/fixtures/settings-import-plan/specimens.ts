@@ -100,7 +100,7 @@ export function currentLocal(syncOn = false): JsonObject {
   settings.future = { keep: [1, 2] }
   return {
     schema: 1,
-    device: object({ ...defaultDevice(deviceId), consent: { v: 1, at: 7 }, syncOn, deviceFuture: "keep" }),
+    device: object({ ...defaultDevice(deviceId), consent: { v: 2, at: 7 }, syncOn, deviceFuture: "keep" }),
     lastAccount: B,
     sync: { joined: syncOn ? "joined-copy" : null, pushed: {}, status: syncOn ? "ok" : "off", editedSinceOff: false, everEdited: false, historyFuture: "keep" },
     "doc:settings": old("settings-old", settings, { envelope: "settings-extension" }),

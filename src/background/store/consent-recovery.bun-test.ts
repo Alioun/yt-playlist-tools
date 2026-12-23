@@ -173,7 +173,7 @@ test("a new agreement invalidates an old exact review even when the wall clock r
   const agreement = await writer.readAgreement(origin)
   if (agreement.kind !== "review") throw Error("Missing disclosure")
   const before = readConsentDevice(h.state().local)
-  expect((await writer.agree(origin, { review: agreement.review, choice: { kind: "disclosure" }, displayedVersion: 1, access: new Promise(() => {}) })).kind).toBe("committed")
+  expect((await writer.agree(origin, { review: agreement.review, choice: { kind: "disclosure" }, displayedVersion: 2, access: new Promise(() => {}) })).kind).toBe("committed")
   const after = readConsentDevice(h.state().local)
   if (before.kind !== "supported" || after.kind !== "supported") throw Error("Missing controls")
   expect(after.control?.generation).toBe((before.control?.generation ?? 0) + 1)
@@ -263,7 +263,7 @@ test("ordinary feature agreement after recovery keeps Device and its control pai
   const before = readConsentDevice(h.state().local)
   const result = await writer.agree(origin, {
     review: shown.review,
-    displayedVersion: 1,
+    displayedVersion: 2,
     choice: { kind: "feature", feature: "music-keys" },
     access: Promise.resolve({ www: true, music: true, browserMenu: true })
   })
@@ -298,7 +298,7 @@ for (const terminal of [false, true])
     expect(restarted.mutations).toEqual([])
     const disclosure = await next.readAgreement(origin)
     if (disclosure.kind !== "review") throw Error("Missing held disclosure")
-    expect((await next.agree(origin, { review: disclosure.review, displayedVersion: 1, choice: { kind: "disclosure" }, access: new Promise(() => {}) })).kind).toBe("committed")
+    expect((await next.agree(origin, { review: disclosure.review, displayedVersion: 2, choice: { kind: "disclosure" }, access: new Promise(() => {}) })).kind).toBe("committed")
     const work = await next.readWithdrawnWork(origin)
     if (work.kind !== "held") throw Error("Missing held work")
     const selected = work.work.find(view => view.kind === "account-removal")
@@ -541,7 +541,7 @@ test("strict V1 proposal parsing rejects malformed wrappers without invoking acc
       rawObject(rawObject(ledger.retainedV1).descriptor).deviceId = "other"
     },
     ledger => {
-      rawObject(rawObject(rawObject(ledger.retainedV1).descriptor).proposedUnder).current = { v: 1, at: 301 }
+      rawObject(rawObject(rawObject(ledger.retainedV1).descriptor).proposedUnder).current = { v: 2, at: 301 }
     },
     ledger => {
       rawObject(rawObject(rawObject(ledger.retainedV1).descriptor).retained).extra = true
@@ -550,7 +550,7 @@ test("strict V1 proposal parsing rejects malformed wrappers without invoking acc
       rawObject(rawObject(ledger.retainedV1).descriptor).accepted = {}
     },
     ledger => {
-      rawObject(ledger.retainedV1).permission = { kind: "armed", generation: Infinity, current: { v: 1, at: 300 } }
+      rawObject(ledger.retainedV1).permission = { kind: "armed", generation: Infinity, current: { v: 2, at: 300 } }
     },
     ledger => {
       rawObject(ledger.retainedV1).self = ledger
@@ -927,7 +927,7 @@ test("installation strict parsing binds effect, history, original agreement and 
       rawObject(rawObject(rawObject(installationRawJob(raw)).identity).operation).effect = {}
     },
     raw => {
-      rawObject(rawObject(installationRawJob(raw)).identity).original = { v: 1, at: 301 }
+      rawObject(rawObject(installationRawJob(raw)).identity).original = { v: 2, at: 301 }
     },
     raw => {
       rawObject(rawObject(installationRawJob(raw)).identity).occurrence = raw.next!
@@ -936,7 +936,7 @@ test("installation strict parsing binds effect, history, original agreement and 
       rawObject(installationRawJob(raw)).permission = { kind: "done" }
     },
     raw => {
-      rawObject(installationRawJob(raw)).permission = { kind: "retiring", generation: 2, current: { v: 1, at: 300 } }
+      rawObject(installationRawJob(raw)).permission = { kind: "retiring", generation: 2, current: { v: 2, at: 300 } }
     },
     raw => {
       rawObject(rawObject(rawObject(installationRawJob(raw)).identity).operation).kind = "retained-agreement"

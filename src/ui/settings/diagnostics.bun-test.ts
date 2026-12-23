@@ -21,7 +21,7 @@ afterEach(() => {
   location.hash = ""
 })
 const stamped = (data: object) => ({ v: 1, gen: "g", at: 1, by: "device", data }) as never
-const agreed = { schema: 1, device: { id: "device", consent: { v: 1, at: 1_700_000_000_000 }, syncOn: false } }
+const agreed = { schema: 1, device: { id: "device", consent: { v: 2, at: 1_700_000_000_000 }, syncOn: false } }
 const noTabs = { kind: "diagnostics", tabs: { www: false, music: false }, signals: [], checks: [] } as const
 
 function diagnostics(options: {

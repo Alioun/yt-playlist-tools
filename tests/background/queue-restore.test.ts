@@ -64,7 +64,7 @@ for (const action of ["withdraw", "clear"]) {
   test(action + " erases queue activity before Settings receives confirmation", async () => {
     const { worker, q } = await setup()
     if (action === "withdraw") {
-      expect(await worker.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toMatchObject({ kind: "answered", result: { kind: "withdrawn" } })
+      expect(await worker.settings.call("ui.withdraw", { expected: { v: 2, at: 1 } })).toMatchObject({ kind: "answered", result: { kind: "withdrawn" } })
     } else {
       const review = await worker.settings.call("ui.clearAll", { action: "review", alsoSynced: false })
       if (review.kind !== "answered" || review.result.kind !== "reviewed") throw Error("Clear all review unavailable")
@@ -79,7 +79,7 @@ for (const action of ["withdraw", "clear"]) {
 test("a fresh worker finishes erasure interrupted by shutdown during consent withdrawal", async () => {
   const w = await setup()
   const before = await fakeBrowser.storage.local.get("queueRestore.v1")
-  expect(await w.worker.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toMatchObject({ kind: "answered", result: { kind: "withdrawn" } })
+  expect(await w.worker.settings.call("ui.withdraw", { expected: { v: 2, at: 1 } })).toMatchObject({ kind: "answered", result: { kind: "withdrawn" } })
   await w.worker.background.dispose()
   running.pop()
   await fakeBrowser.storage.local.set(before)

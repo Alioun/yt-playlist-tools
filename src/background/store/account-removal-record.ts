@@ -51,7 +51,7 @@ export function parsePendingAccountRemoval(raw: unknown): { readonly record: Pen
     typeof raw.deviceId !== "string" ||
     raw.deviceId.length === 0 ||
     !isJsonObject(raw.consent) ||
-    raw.consent.v !== CONSENT_VERSION ||
+    (raw.consent.v !== 1 && raw.consent.v !== CONSENT_VERSION) ||
     typeof raw.consent.at !== "number" ||
     !Number.isSafeInteger(raw.consent.at) ||
     raw.consent.at < 0 ||

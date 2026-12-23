@@ -43,7 +43,7 @@ test("export and checking reject changes to device or consent binding during a r
         h.hooks.read = async () => {
           if (++reads !== 2) return
           if (change === "device") object(h.records.device).id = "replaced-device"
-          else object(h.records.device).consent = { v: 1, at: 2 }
+          else object(h.records.device).consent = { v: 2, at: 2 }
         }
         expect(await (method === "export" ? h.owner.exportSettings(normal) : h.owner.importCheck(normal, text))).toEqual({ kind: "unavailable", reason: "stale" })
         expect(h.calls.some(call => typeof call === "object" && call !== null && "set" in call)).toBe(false)

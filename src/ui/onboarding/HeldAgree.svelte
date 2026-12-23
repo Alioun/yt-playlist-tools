@@ -9,9 +9,9 @@
   import type { PageState } from "../lib/page-state.svelte"
   import type { FirstRunText } from "./text"
 
-  // Review after a withdrawal (FT-35, R167): the disclosure again, with no feature choices. Agree saves consent and turns
+  // Review after a disclosure change or withdrawal (FT-35, R167): the disclosure again, with no feature choices. Agree saves consent and turns
   // the features back on, and each job the withdrawal paused waits for its own Continue in Settings › Privacy & data (R181).
-  let { pageState, text, markSrc, paused }: { pageState: PageState; text: FirstRunText; markSrc: string; paused: number } = $props()
+  let { pageState, text, markSrc, paused, updated }: { pageState: PageState; text: FirstRunText; markSrc: string; paused: number; updated: boolean } = $props()
   const { i18n, backend, platform } = untrack(() => pageState.page)
   let phase = $state<"review" | "agreeing" | "done">("review")
   let failure = $state<string | null>(null)
@@ -47,7 +47,8 @@
     {:else}
       <Disclosure context="upgrade-note" text={text.disclosure} browser={platform.browser} level={1}>
         {#snippet lead()}
-          <p class="text-muted-foreground mt-2 text-[15px]">{i18n.message("held_lead")}</p>
+          <p class="text-muted-foreground mt-2 text-[15px]">{i18n.message(updated ? "held_updated" : "held_lead")}</p>
+          {#if updated}<p class="mt-2 text-[14.5px]">{i18n.message("playingQueue_help")}</p>{/if}
           {#if pausedLine}<p class="mt-2 text-[14.5px]">{pausedLine}</p>{/if}
         {/snippet}
       </Disclosure>

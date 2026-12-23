@@ -90,7 +90,7 @@ describe("Disclosure", () => {
     render(Disclosure, { props: { context, text: localized.disclosure, browser: "chrome", size: context === "feature" ? "sm" : "md", level: context === "first-run" ? 1 : 2 } })
     expect(screen.getByRole("heading", { name: heading })).toBeVisible()
     expect(screen.getByText(/your settings also travel through Chrome's own sync\.$/)).toBeVisible()
-    expect(screen.getAllByRole("listitem")).toHaveLength(6)
+    expect(screen.getAllByRole("listitem")).toHaveLength(9)
   })
 })
 

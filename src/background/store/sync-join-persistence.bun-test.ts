@@ -5,7 +5,7 @@ import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
 
 async function accepted() {
   const h = syncJoinHarness({
-    local: { schema: 1, device: { id: "L", consent: { v: 1, at: 1 }, syncOn: false }, "doc:settings": { v: 1, gen: "L", at: 1, by: "L", data: { theme: "light" } } },
+    local: { schema: 1, device: { id: "L", consent: { v: 2, at: 1 }, syncOn: false }, "doc:settings": { v: 1, gen: "L", at: 1, by: "L", data: { theme: "light" } } },
     sync: { "s:meta": { v: 1, id: "H", created: 0 }, "s:settings": { v: 1, gen: "R", at: 2, by: "R", data: { theme: "dark" } } }
   })
   const owner = h.owner()
@@ -33,7 +33,7 @@ test("loader reconstructs actual accepted selection, Device and truthful target 
       ;(((raw.effect as JsonObject).device as JsonObject).after as JsonObject).id = "foreign"
     },
     raw => {
-      ;(((raw.effect as JsonObject).device as JsonObject).after as JsonObject).consent = { v: 1, at: 999 }
+      ;(((raw.effect as JsonObject).device as JsonObject).after as JsonObject).consent = { v: 2, at: 999 }
     },
     raw => {
       ;((raw.effect as JsonObject).selection as JsonObject).decision = { kind: "proven-never-edited" }

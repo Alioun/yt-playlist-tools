@@ -35,7 +35,7 @@ export async function setupExecutionAcceptance(execute: typeof executeSetupDesti
   function seed(setup: JsonValue | undefined, on: boolean): Record<string, JsonValue> {
     const records: Record<string, JsonValue> = {
       schema: 1,
-      device: { id: "fixture", consent: { v: 1, at: 1 }, syncOn: on, future: [0] },
+      device: { id: "fixture", consent: { v: 2, at: 1 }, syncOn: on, future: [0] },
       "doc:settings": { ...stamp, data: { shortcuts: { list: [{ id: s1, key: null, label: "One", watchLaterOnEveryAccount: false }] } } },
       [SB]: { ...stamp, data: { quickSave: two } },
       sync: { joined: on ? "history" : null, pushed: on ? { "doc:settings": "old", [SB]: "old" } : {}, status: on ? "ok" : "off", editedSinceOff: false, extension: { keep: [1] } },
@@ -101,7 +101,7 @@ export async function setupExecutionAcceptance(execute: typeof executeSetupDesti
       authority(values) {
         try {
           const device = decodeDevice(values.device)
-          if (device.consent?.v !== 1) return { kind: "unavailable", reason: "startup" }
+          if (device.consent?.v !== 2) return { kind: "unavailable", reason: "startup" }
           const raw = values.sync as JsonObject,
             state = decodeSyncState(raw)
           return { kind: "ready", device, rawDevice: values.device as JsonObject, history: { raw, editedSinceOff: state.editedSinceOff, joined: state.joined } }

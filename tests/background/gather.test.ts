@@ -43,7 +43,7 @@ test("Gather in the popup saves the window's video tabs to the gather playlist, 
 
 test("with Keep a list of recent adds off, the first gather after the worker starts lists nothing in the popup's Recent adds", async () => {
   const world = browser({})
-  await world.seed({ device: { id: "e2e-device", consent: { v: 1, at: 1 }, syncOn: false, recentAdds: false } })
+  await world.seed({ device: { id: "e2e-device", consent: { v: 2, at: 1 }, syncOn: false, recentAdds: false } })
   world.tabs.open(1, "https://www.youtube.com/", { active: true })
   for (const n of [1, 2]) world.tabs.open(9 + n, watch(n))
   const w = world.worker()

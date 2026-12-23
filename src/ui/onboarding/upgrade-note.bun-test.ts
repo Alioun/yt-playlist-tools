@@ -85,7 +85,7 @@ test("Agree turns on the kept features with the question's answer, then shows th
   await userEvent.click(await screen.findByRole("radio", { name: "Once half of it is watched, as 1.4.5 showed" }, { timeout: 5000 }))
   await userEvent.click(screen.getByRole("button", { name: "Agree and turn on 2 features" }))
   expect(await screen.findByText(/You're all set\./, {}, { timeout: 5000 })).toBeTruthy()
-  expect(sent[1]).toEqual({ displayedVersion: 1, attempt: 1, selected: ["auto-add", "shortcuts"], syncOn: false, percentage: "half" })
+  expect(sent[1]).toEqual({ displayedVersion: 2, attempt: 1, selected: ["auto-add", "shortcuts"], syncOn: false, percentage: "half" })
 })
 
 test("New in 2.0 ends with Settings sync, named for this browser, and a ticked sync row counts toward Agree and reaches the note's Agree (REL-CON-04)", async () => {
@@ -100,7 +100,7 @@ test("New in 2.0 ends with Settings sync, named for this browser, and a ticked s
   await userEvent.click(sync)
   await userEvent.click(screen.getByRole("button", { name: "Agree and turn on 3 features" }))
   expect(await screen.findByText(/You're all set\./, {}, { timeout: 5000 })).toBeTruthy()
-  expect(sent[1]).toEqual({ displayedVersion: 1, attempt: 1, selected: ["auto-add", "shortcuts"], syncOn: true, percentage: "immediate" })
+  expect(sent[1]).toEqual({ displayedVersion: 2, attempt: 1, selected: ["auto-add", "shortcuts"], syncOn: true, percentage: "immediate" })
 })
 
 test("an earlier version's choices waiting for review put a Review in Settings link on the note, before and after Agree (UI-ONB-11)", async () => {
@@ -125,7 +125,7 @@ test("with nothing waiting for review the note has no Review in Settings link", 
 const acct = "AAAAAAAAAAAAAAAA"
 const stamp = (data: object) => ({ v: 1, gen: "note", at: 1, by: "d", data })
 const signedIn = { kind: "account", source: "active", tabId: 4, signedIn: true, acct: acct as AccountKey } as const
-const agreedDevice = { id: "d", consent: { v: 1, at: 2 }, syncOn: false, upgradeNote: { state: "done", details, opened: true, seen: true, reopened: false } }
+const agreedDevice = { id: "d", consent: { v: 2, at: 2 }, syncOn: false, upgradeNote: { state: "done", details, opened: true, seen: true, reopened: false } }
 // The account's setup and playlist cache, as claiming leaves them, so the note can name the claimed titles.
 const claimedRecords = {
   [`doc:setup:${acct}`]: stamp({ ...defaultSetup(), label: { name: "Alex Morgan", handle: "@alexmorgan" }, autoAdd: [{ pl: "PLideas", takes: "videos" }] }),

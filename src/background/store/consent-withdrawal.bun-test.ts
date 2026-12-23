@@ -5,7 +5,7 @@ import { sameSyncJson } from "./sync-write-admission"
 import { createLifecycleHarness, lifecycleSeeds, settingsOrigin, unticked } from "../../../tools/fixtures/device-lifecycle/run"
 import { accepted } from "../../../tools/fixtures/consent-recovery/cases"
 
-const device = { id: "withdrawal-device", consent: { v: 1, at: 10 }, syncOn: false, extension: { kept: true } }
+const device = { id: "withdrawal-device", consent: { v: 2, at: 10 }, syncOn: false, extension: { kept: true } }
 test("withdrawal preserves raw Device omissions and extensions and advances a durable generation", () => {
   const read = readConsentDevice({ schema: 1, device })
   expect(read.kind).toBe("supported")
@@ -17,7 +17,7 @@ test("withdrawal preserves raw Device omissions and extensions and advances a du
   const held = readConsentDevice({ schema: 1, ...items })
   if (held.kind !== "supported") throw Error("Missing withdrawn Device")
   const agreed = agreementItems(held, 10)
-  expect(agreed?.device.consent).toEqual({ v: 1, at: 11 })
+  expect(agreed?.device.consent).toEqual({ v: 2, at: 11 })
   expect(agreed?.["consent:state"].generation).toBe(2)
 })
 
@@ -135,7 +135,7 @@ test("withdrawal stops both producers before the first hanging Device read and d
   })
   await supervisor.ready()
   admitted = true
-  const withdrawal = supervisor.withdrawConsent(settingsOrigin, { v: 1, at: 1 })
+  const withdrawal = supervisor.withdrawConsent(settingsOrigin, { v: 2, at: 1 })
   await entered.promise
   expect(order).toEqual(["dispose", "quiesce", "read"])
   await supervisor.dispose()
@@ -163,7 +163,7 @@ for (const mode of ["exact", "applied-reject", "unchanged-reject", "partial", "r
           if (mode === "unchanged-reject") throw Error("Synthetic unchanged rejection")
           if (mode === "partial") {
             await original.set(items)
-            return original.set({ ...items, device: { ...items.device, consent: { v: 1, at: 1 } } })
+            return original.set({ ...items, device: { ...items.device, consent: { v: 2, at: 1 } } })
           }
           await original.set(items)
           if (mode === "applied-reject") throw Error("Synthetic applied rejection")
@@ -208,7 +208,7 @@ test("repeated withdrawal and agreement advance generation while preserving the 
     if (!owner) throw Error("Missing held owner")
     const review = await owner.readAgreement({ kind: "ui", windowId: 1, incognito: false })
     if (review.kind !== "review") throw Error("Missing held agreement")
-    expect((await owner.agree({ kind: "ui", windowId: 1, incognito: false }, { review: review.review, displayedVersion: 1, choice: { kind: "disclosure" }, access: new Promise(() => {}) })).kind).toBe(
+    expect((await owner.agree({ kind: "ui", windowId: 1, incognito: false }, { review: review.review, displayedVersion: 2, choice: { kind: "disclosure" }, access: new Promise(() => {}) })).kind).toBe(
       "committed"
     )
     const current = readConsentDevice(h.stores().local)
@@ -324,7 +324,7 @@ for (const target of ["initial-read", "baseline-read", "intent-write", "intent-r
       if (read.kind !== "supported") throw Error("Missing Device")
       const pending = supervisor.withdrawConsent(settingsOrigin, read.device.consent)
       expect(supervisor.withdrawConsent(settingsOrigin, read.device.consent)).toBe(pending)
-      expect(await supervisor.withdrawConsent(settingsOrigin, { v: 1, at: 999 })).toEqual({ kind: "unavailable", reason: "withdrawal-in-progress" })
+      expect(await supervisor.withdrawConsent(settingsOrigin, { v: 2, at: 999 })).toEqual({ kind: "unavailable", reason: "withdrawal-in-progress" })
       await entered.promise
       const invoked = writes
       const completion =
@@ -429,7 +429,7 @@ const ui = { kind: "ui", windowId: 1, incognito: false } as const
 async function agreeWhileHeld(owner: ReturnType<typeof createStoreLifecycle>["owner"] extends () => infer O ? NonNullable<O> : never) {
   const review = await owner.readAgreement(ui)
   if (review.kind !== "review" || review.presentation.kind !== "held") throw Error("Missing held agreement")
-  expect((await owner.agree(ui, { review: review.review, displayedVersion: 1, choice: { kind: "disclosure" }, access: new Promise(() => {}) })).kind).toBe("committed")
+  expect((await owner.agree(ui, { review: review.review, displayedVersion: 2, choice: { kind: "disclosure" }, access: new Promise(() => {}) })).kind).toBe("committed")
 }
 
 test("after agreeing again while held, one activation replaces the held owner with one that runs, and repeat or concurrent calls start no other (R167)", async () => {

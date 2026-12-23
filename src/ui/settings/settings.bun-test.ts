@@ -20,7 +20,7 @@ afterEach(() => {
   location.hash = ""
 })
 const stamped = (data: object) => ({ v: 1, gen: "g", at: 1, by: "device", data }) as never
-const agreed = { schema: 1, device: { id: "device", consent: { v: 1, at: 1_700_000_000_000 }, syncOn: false } }
+const agreed = { schema: 1, device: { id: "device", consent: { v: 2, at: 1_700_000_000_000 }, syncOn: false } }
 
 function settings(records: JsonObject, respond: ScriptedResponders = {}, hash = "", grants = { www: true, music: true, browserMenu: true }) {
   location.hash = hash
@@ -165,7 +165,7 @@ test("withdrawing asks first, then sends the stored agreement", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Withdraw and pause everything" }, { timeout: 5000 }))
   await userEvent.click(await screen.findByRole("button", { name: "Withdraw" }, { timeout: 5000 }))
   expect(await screen.findByText("Withdrawn. Every feature has stopped in this browser.", {}, { timeout: 5000 })).toBeTruthy()
-  expect(sent).toEqual([{ v: 1, at: 1_700_000_000_000 }])
+  expect(sent).toEqual([{ v: 2, at: 1_700_000_000_000 }])
 }, 20_000)
 
 test("removing an account setup shows ACC-25's confirmation for this browser and removes it", async () => {
@@ -365,7 +365,7 @@ test("with synced settings full and a kept filter, Everywhere offers Remove kept
   settings(
     {
       schema: 1,
-      device: { id: "device", consent: { v: 1, at: 1_700_000_000_000 }, syncOn: true },
+      device: { id: "device", consent: { v: 2, at: 1_700_000_000_000 }, syncOn: true },
       sync: { joined: "history", pushed: {}, status: "full", editedSinceOff: false },
       "doc:settings": stamped({}),
       [`doc:setup:${acct}`]: stamped({ autoAdd: [{ pl: "PL_on", takes: "videos" }] }),
@@ -432,7 +432,7 @@ test("a later history's waiting question opens from the status link, and switchi
   settings(
     {
       schema: 1,
-      device: { id: "device", consent: { v: 1, at: 1_700_000_000_000 }, syncOn: true },
+      device: { id: "device", consent: { v: 2, at: 1_700_000_000_000 }, syncOn: true },
       "doc:settings": stamped({}),
       sync: { joined: "history", pushed: {}, status: "ok", editedSinceOff: false },
       "pending:sync-join": { v: 1, kind: "sync-join", phase: "choice" }
@@ -672,7 +672,7 @@ test("the queue link menu offers notifications separately and explains the badge
   settings({ ...agreed, "doc:settings": stamped({ queueButton: { on: true, links: true, feedback: true, corner: "top-right" } }) })
   const menu = await screen.findByRole("switch", { name: "Show Add to playing queue on YouTube links on other sites" })
   expect(menu).toHaveAttribute("aria-checked", "true")
-  const notifications = await screen.findByRole("switch", { name: "Show notifications for links added from other sites" })
+  const notifications = await screen.findByRole("switch", { name: "Show a notification after a link action, without video or account details" })
   expect(notifications).toHaveAttribute("aria-checked", "false")
   await userEvent.click(notifications)
   expect(await screen.findByText("Notifications are off. Check the Perchling icon instead.")).toBeTruthy()

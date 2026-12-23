@@ -121,7 +121,7 @@ test("agreeing at first run with Save from the browser's menu ticked draws the m
     drawn.push(item.id)
   }
   await started(worker)
-  const agreed = await worker.onboarding.call("ui.change", { change: { kind: "first-run-agree", displayedVersion: 1, attempt: 1, selected: ["browser-menu"], syncOn: false } })
+  const agreed = await worker.onboarding.call("ui.change", { change: { kind: "first-run-agree", displayedVersion: 2, attempt: 1, selected: ["browser-menu"], syncOn: false } })
   expect(agreed).toMatchObject({ kind: "answered", result: { outcome: { kind: "agreed", applications: [{ feature: "browser-menu", state: "enabled" }] } } })
   await eventually(() => drawn.length === 4, "the menu")
   expect(drawn).toEqual(["pp-save", "pp-save-quick", "pp-save-later", "pp-save-choose"])

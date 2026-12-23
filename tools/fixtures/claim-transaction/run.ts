@@ -260,7 +260,7 @@ export async function runCanonicalAgreements(api = { create: createStartingLocal
     const result = await owner.agree(ui, input)
     h.retire(result)
     check(result.kind === "committed", "agreement combined commit")
-    check(result.consent.at === 200 && result.consent.v === 1, "agreement invocation clock")
+    check(result.consent.at === 200 && result.consent.v === 2, "agreement invocation clock")
     check(
       h.effects.slice(begin).indexOf("request-menu-before-await") < h.effects.slice(begin).findIndex(effect => isAgreementObject(effect) && "get" in effect),
       "permissions initiated before Store await"
@@ -558,7 +558,7 @@ export async function runCanonicalAgreements(api = { create: createStartingLocal
   {
     const local = cloneAgreement(joined)
     if (!isAgreementObject(local.device)) throw Error("No active Device")
-    local.device.consent = { v: 1, at: 1 }
+    local.device.consent = { v: 2, at: 1 }
     const h = agreementHarness(local, remote),
       callbacks: (() => void)[] = [],
       timers: { run: () => void; cancelled: boolean }[] = [],
@@ -1004,7 +1004,7 @@ export async function runClaimFixture(api = { create: createStartingLocalFilterW
     playlist = "PLowned"
   if (!isAccountKey(acct) || !isPlaylistId(playlist)) throw new Error("Invalid synthetic fixture identifiers")
   const authority: ClaimAuthority = { acct, lease: "fixture-lease", browserSession: "fixture-session", consentGeneration: "fixture-consent", signedIn: true, incognito: false }
-  const device = { ...defaultDevice("fixture-device"), consent: { v: 1, at: 1 }, extension: { keep: true } }
+  const device = { ...defaultDevice("fixture-device"), consent: { v: 2, at: 1 }, extension: { keep: true } }
   const settings = defaultSettings()
   settings.shortcuts.list = [{ id: "orig01", key: null, label: "Renamed", watchLaterOnEveryAccount: true }]
   const envelope = (data: unknown) => ({ v: 1, gen: "old", at: 1, by: "fixture-device", data, extension: "retained" })

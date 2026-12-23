@@ -41,7 +41,7 @@ export async function agreed(synced = false) {
   expect(h.mutations).toEqual([])
   const review = await writer.readAgreement(origin)
   if (review.kind !== "review" || review.presentation.kind !== "held") throw Error("Missing held disclosure")
-  const result = await writer.agree(origin, { review: review.review, choice: { kind: "disclosure" }, displayedVersion: 1, access: new Promise(() => {}) })
+  const result = await writer.agree(origin, { review: review.review, choice: { kind: "disclosure" }, displayedVersion: 2, access: new Promise(() => {}) })
   expect(result.kind).toBe("committed")
   expect(h.mutations.length).toBe(1)
   return { h, writer }

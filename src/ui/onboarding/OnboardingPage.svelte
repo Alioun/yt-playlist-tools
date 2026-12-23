@@ -25,7 +25,7 @@
     {/await}
   {:else if view?.kind === "held"}
     {#await import("./HeldAgree.svelte") then { default: Held }}
-      <Held {pageState} {text} {markSrc} paused={view.paused} />
+      <Held {pageState} {text} {markSrc} paused={view.paused} updated={view.updated === true} />
     {/await}
   {:else}
     <FirstRun {owner} {text} {markSrc} />

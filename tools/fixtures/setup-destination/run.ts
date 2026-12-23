@@ -51,7 +51,7 @@ export async function runSetupDestinationFixture(api = { create: createLocalFilt
   const stamp = { v: 1, gen: "g0", at: 1, by: "fixture", envelopeFuture: { keep: [1] } }
   const device = {
     id: "fixture",
-    consent: { v: 1, at: 1 },
+    consent: { v: 2, at: 1 },
     syncOn: false,
     upgradeNote: null,
     claimNotice: null,
@@ -475,7 +475,7 @@ export async function runSetupDestinationFixture(api = { create: createLocalFilt
     cases++
     const records = seed()
     if (variant === "withdrawn") records.device = { ...device, consent: null }
-    if (variant === "withdrawing") records["consent:state"] = { v: 1, generation: 2, state: { kind: "withdrawing", prior: { v: 1, at: 1 } } }
+    if (variant === "withdrawing") records["consent:state"] = { v: 1, generation: 2, state: { kind: "withdrawing", prior: { v: 2, at: 1 } } }
     if (variant === "newer-layout") records.schema = 2
     if (variant === "pending-upgrade") records.device = { ...device, upgradeNote: { state: "pending", details: {}, opened: false, seen: false, reopened: false } }
     const h = harness(records),

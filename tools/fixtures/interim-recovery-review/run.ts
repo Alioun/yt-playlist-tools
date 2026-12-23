@@ -547,7 +547,7 @@ export const recoveryAcceptanceFixture = {
   "expectedAgreementDevice": {
     "id": "synthetic-device",
     "consent": {
-      "v": 1,
+      "v": 2,
       "at": 100
     },
     "syncOn": false,
@@ -1001,7 +1001,7 @@ export const recoverySyncFixture = {
   "expectedAgreementDevice": {
     "id": "synthetic-device",
     "consent": {
-      "v": 1,
+      "v": 2,
       "at": 100
     },
     "syncOn": true,
@@ -1145,7 +1145,7 @@ export const authorityAcceptanceFixture = {
     "device": {
       "id": "synthetic-device",
       "consent": {
-        "v": 1,
+        "v": 2,
         "at": 1
       },
       "syncOn": false,
@@ -1187,7 +1187,7 @@ export const authorityAcceptanceFixture = {
   },
   "setupProcedure": [
     "Use createInterimHarness with the literal seed, create the actual starting owner, and save the original ready promise and rejection object.",
-    "Read the real disclosure and Agree with displayedVersion 1, retained-disclosure choice and resolved synthetic false access for www, music and browserMenu.",
+    "Read the real disclosure and Agree with displayedVersion 2, retained-disclosure choice and resolved synthetic false access for www, music and browserMenu.",
     "Read the actual installation review and invoke installInterimConversion. It must complete installed V3 while activation remains held.",
     "Compare the entire selected canonical inventory to installedCanonical and the entire selected source inventory to seed minus device, unclaimed and unrelated.",
     "Save the complete actual V3 checkpoint before handoff. Its exact data must occur once in the V5 archive. No future expected canonical value is computed from this checkpoint."
@@ -1197,7 +1197,7 @@ export const authorityAcceptanceFixture = {
     "device": {
       "id": "synthetic-device",
       "consent": {
-        "v": 1,
+        "v": 2,
         "at": 100
       },
       "syncOn": false,
@@ -1889,7 +1889,7 @@ export async function installAuthorityFixture(h: ReturnType<typeof createAuthori
   if (agreement.kind !== "review") throw Error("No actual retained disclosure")
   const agreed = await owner.agree(recoveryUi, {
     review: agreement.review,
-    displayedVersion: 1,
+    displayedVersion: 2,
     choice: { kind: "retained-disclosure" },
     access: Promise.resolve({ www: false, music: false, browserMenu: false })
   })
@@ -1981,7 +1981,7 @@ export async function observeCanonicalAuthorityExecution() {
   if (agreement.kind !== "review") throw Error("Canonical agreement review refused archive")
   const agreed = await reopened.agree(recoveryUi, {
     review: agreement.review,
-    displayedVersion: 1,
+    displayedVersion: 2,
     choice: { kind: "disclosure" },
     access: Promise.resolve({ www: false, music: false, browserMenu: false })
   })

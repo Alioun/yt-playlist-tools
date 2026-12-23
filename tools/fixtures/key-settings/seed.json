@@ -3,7 +3,7 @@
   "device": {
     "id": "starting-fixture",
     "consent": {
-      "v": 1,
+      "v": 2,
       "at": 1
     },
     "syncOn": false

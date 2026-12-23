@@ -49,7 +49,7 @@ const stamped = (gen: string, by: string, data: Record<string, unknown>) => ({ v
 async function seed() {
   await fakeBrowser.storage.local.set({
     schema: 1,
-    device: { id: "this-browser", consent: { v: 1, at: 1 }, syncOn: false },
+    device: { id: "this-browser", consent: { v: 2, at: 1 }, syncOn: false },
     "doc:settings": stamped("settings-here", "this-browser", { theme: "light" }),
     [`doc:setup:${here}`]: stamped("setup-here", "this-browser", { label: { name: "Here" } }),
     sync: { joined: null, pushed: {}, status: "off", editedSinceOff: true, everEdited: true }

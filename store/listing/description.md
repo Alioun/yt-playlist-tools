@@ -6,7 +6,7 @@ On YouTube
 • Quick-save puts a video in your chosen playlist with one click. A check mark means the playlist already contains the video. When choosing a Quick-save destination, you can select a checked playlist without adding another copy.
 • Give up to 20 playlist shortcuts their own keys and labels. Use them on the video you're watching or pointing at.
 • Auto-add saves videos after you watch a percentage you choose for each playlist. Filter by channel and include Shorts if you want. The watch-page button shows your progress and lets you skip a video.
-• Add a video to the end of the queue from its thumbnail.
+• Queue button on thumbnails. Add to a playing YouTube queue across windows. Right-click the button to add in this tab.
 • Right-click a video to open YouTube's own menu, or add "Save to" to the browser's right-click menu.
 • Gather tabs collects the YouTube videos open in one window into a list, a new queue or a playlist. Choose whether to close the tabs afterward. Gather tabs is a port of GatherTube by Karim Elgazar.
 
@@ -16,6 +16,8 @@ On YouTube Music
 • Assign keys to actions and use them on the item under your pointer.
 
 Across tabs
+• Add to playing queue on other sites. Turn on the menu to queue a direct YouTube link without Perchling reading the surrounding page. Notifications are optional.
+• Save YouTube queues on this browser. Keep video IDs in order and your playback position for seven days after you last watch or edit. Saves stay with your account and browser container. Signed-out saving needs a separate opt-in. Saves never sync or include private windows.
 • Set browser shortcuts to save or like the song that's playing, or save the current video to Watch Later.
 • Check recent saves in the popup. Use Undo when a save message offers it.
 • Choose playlists separately for each YouTube account. Export your settings to a file or turn on your browser's settings sync.

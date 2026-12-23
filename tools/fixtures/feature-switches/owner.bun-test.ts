@@ -35,7 +35,7 @@ for (const route of routes)
             if (["doc:settings", "sync"].includes(name)) continue
             expect(w.h.records()[name]).toEqual(specimen.name === "auto-add" && /^progress:[AB]{16}:/.test(name) ? {} : raw)
           }
-          if (specimen.name === "auto-add") expect(readFeatureProgress(w.h.records()[featureProgressKey])).toMatchObject({ kind: "valid", record: { state: "terminal", original: { v: 1, at: 1 } } })
+          if (specimen.name === "auto-add") expect(readFeatureProgress(w.h.records()[featureProgressKey])).toMatchObject({ kind: "valid", record: { state: "terminal", original: { v: 2, at: 1 } } })
         } finally {
           await w.dispose()
         }
@@ -72,7 +72,7 @@ for (const route of routes)
         expect(w.settings().musicActions.on).toBe(false)
         expect(w.settings().musicKeys.on).toBe(false)
         expect(w.settings().shortcuts.music).toBe(false)
-        expect(object(w.h.records().device).consent).toEqual({ v: 1, at: 1 })
+        expect(object(w.h.records().device).consent).toEqual({ v: 2, at: 1 })
       } finally {
         await w.dispose()
       }
@@ -264,14 +264,14 @@ for (const route of routes) {
     try {
       await expect(restored.owner.ready()).rejects.toThrow()
       expect(restored.batches).toEqual([])
-      expect(readFeatureProgress(restored.h.records()[featureProgressKey])).toMatchObject({ kind: "valid", record: { original: { v: 1, at: 1 } } })
+      expect(readFeatureProgress(restored.h.records()[featureProgressKey])).toMatchObject({ kind: "valid", record: { original: { v: 2, at: 1 } } })
       const review = await restored.owner.readWithdrawnWork(restored.origin)
       if (review.kind !== "held") throw Error("Expected explicit fresh review")
       const selection = review.work.find(entry => entry.kind === "feature-settings")
       if (selection?.kind !== "feature-settings") throw Error("Expected selected cleanup")
       expect(await restored.owner.recoverWithdrawnWork(restored.origin, { review: review.review, job: selection.selection })).toMatchObject({
         kind: "feature-settings-recovered",
-        original: { v: 1, at: 1 }
+        original: { v: 2, at: 1 }
       })
       expect(object(restored.h.records().device).consent).toEqual(object(agreed.device).consent)
       expect(restored.settings().autoAdd.on).toBe(false)

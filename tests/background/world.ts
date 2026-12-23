@@ -391,7 +391,7 @@ export function browser(gather: Record<string, unknown>) {
     async seed(patch: Record<string, unknown> = {}) {
       await fakeBrowser.storage.local.set({
         schema: 1,
-        device: { id: "e2e-device", consent: { v: 1, at: 1 }, syncOn: false },
+        device: { id: "e2e-device", consent: { v: 2, at: 1 }, syncOn: false },
         "doc:settings": documented("settings", { gather: { on: true, feedback: true, to: "playlist", order: "left-to-right", close: true, ...gather } }),
         [`doc:setup:${acct}`]: documented("setup", { label: { name: "Alpha" }, gather: "WL" }),
         sync: { joined: null, pushed: {}, status: "off", editedSinceOff: false, everEdited: false },

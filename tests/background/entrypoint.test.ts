@@ -88,7 +88,7 @@ async function eventually(check: () => boolean | Promise<boolean>) {
 function agreedWith(settings: Record<string, unknown>) {
   return {
     schema: 1,
-    device: { id: "boot-device", consent: { v: 1, at: 1 }, syncOn: false },
+    device: { id: "boot-device", consent: { v: 2, at: 1 }, syncOn: false },
     "doc:settings": { v: 1, gen: "settings-boot", at: 1, by: "boot-device", data: settings },
     sync: { joined: null, pushed: {}, status: "off", editedSinceOff: false, everEdited: false }
   }

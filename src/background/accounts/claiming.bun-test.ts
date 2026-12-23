@@ -19,7 +19,7 @@ function playlist(value: string): PlaylistId {
 /** The accounts-label world after a 1.x upgrade and Agree: complete Device with consent, and a pending `unclaimed` setup. */
 function claimable(unclaimed: object = source) {
   const initial = seed()
-  initial.local.device = object(JSON.parse(JSON.stringify({ ...defaultDevice("fixture"), consent: { v: 1, at: 1 } })))
+  initial.local.device = object(JSON.parse(JSON.stringify({ ...defaultDevice("fixture"), consent: { v: 2, at: 1 } })))
   initial.local.unclaimed = object(structuredClone(unclaimed))
   return initial
 }
@@ -103,7 +103,7 @@ test("an owned-set read commits the claim through the production host", async ()
   try {
     const claim = await claimOf(h)
     expect(claim).toMatchObject({ kind: "owner", result: { kind: "committed", write: { kind: "resolved" } } })
-    expect(asked).toEqual([{ authority: { acct: a, lease: "tab:1", browserSession: "browser-session-1", consentGeneration: "0:1:1", signedIn: true, incognito: false }, tabId: 1 }])
+    expect(asked).toEqual([{ authority: { acct: a, lease: "tab:1", browserSession: "browser-session-1", consentGeneration: "0:2:1", signedIn: true, incognito: false }, tabId: 1 }])
     expect(h.stored().unclaimed).toBeNull()
     const notice = object(h.stored().device).claimNotice
     expect(notice).toMatchObject({ acct: a, claim: { autoAddAdded: 1, playlists: [owned] } })
@@ -177,7 +177,7 @@ const midLookup: readonly (readonly [string, (h: World) => void])[] = [
     "consent is agreed again",
     h =>
       h.removal.foreign(state => {
-        object(state.local.device).consent = { v: 1, at: 2 }
+        object(state.local.device).consent = { v: 2, at: 2 }
       })
   ],
   [
@@ -218,7 +218,7 @@ test("a claim needs consent, a normal tab that still answers for the account, an
     })
     expect(await h.claiming.onSeen(context)).toEqual({ kind: "unavailable", reason: "authority" })
     h.removal.foreign(state => {
-      object(state.local.device).consent = { v: 1, at: 1 }
+      object(state.local.device).consent = { v: 2, at: 1 }
     })
     h.claiming.dispose()
     expect(await h.claiming.onSeen(context)).toEqual({ kind: "unavailable", reason: "authority" })
