@@ -40,7 +40,7 @@ def wait(read, message):
     raise TimeoutError(message)
 
 
-def with_version(work, source, version):
+def with_manifest(work, source, version, manifest=None):
     path = work / (version + ".xpi")
     with ZipFile(source) as original, ZipFile(path, "w") as copy:
         for name in original.namelist():
@@ -48,12 +48,12 @@ def with_version(work, source, version):
                 continue
             data = original.read(name)
             if name == "manifest.json":
-                data = json.dumps({**json.loads(data), "version": version}).encode()
+                data = manifest or json.dumps({**json.loads(data), "version": version}).encode()
             copy.writestr(name, data)
     return path
 
 
-def packages(work, legacy, build):
+def public_package(work, legacy, build):
     require(sha256(legacy.read_bytes()).hexdigest() == DIGEST, "Expected Mozilla's listed 1.4.5 XPI")
     with ZipFile(build) as archive:
         manifest = json.loads(archive.read("manifest.json"))
@@ -63,28 +63,37 @@ def packages(work, legacy, build):
     require((major, minor, patch) > (1, 4, 5), "Expected a higher candidate version")
     candidate = work / (manifest["version"] + ".xpi")
     candidate.write_bytes(build.read_bytes())
-    rollback = with_version(work, legacy, f"{major}.{minor}.{patch + 1}")
-    repair = with_version(work, candidate, f"{major}.{minor}.{patch + 2}")
+    return candidate
+
+
+def packages(work, legacy, build):
+    candidate = public_package(work, legacy, build)
+    major, minor, patch = map(int, candidate.stem.split("."))
+    rollback = with_manifest(work, legacy, f"{major}.{minor}.{patch + 1}")
+    repair = with_manifest(work, candidate, f"{major}.{minor}.{patch + 2}")
     return candidate, rollback, repair
 
 
 class Profile:
-    def __init__(self, firefox, origin):
+    def __init__(self, firefox, origin, addon_id=ID):
+        self.addon_id = addon_id
         self.firefox = firefox
         self.origin = f"moz-extension://{origin}/"
 
     def js(self, expression, *args):
         return self.firefox.execute_script("return " + expression, script_args=args, sandbox=None)
 
-    def install(self, path, *, listed=False, old=False):
+    def install(self, path, *, signed_version=None, old=False):
         from marionette_driver.addons import Addons
 
         self.firefox.navigate("about:blank")
-        addon = Addons(self.firefox).install(str(path), temp=not listed)
-        require(addon == ID, "Firefox installed a different ID")
-        self.firefox.navigate(self.origin + ("src/options/options.html" if listed or old else "popup.html"))
-        version = "1.4.5" if listed else path.stem
-        require(self.js("[browser.runtime.id, browser.runtime.getManifest().version]") == [ID, version],
+        addon = Addons(self.firefox).install(str(path), temp=signed_version is None)
+        require(addon == self.addon_id, "Firefox installed a different ID")
+        self.open(signed_version or path.stem, old=old)
+
+    def open(self, version, *, old=False):
+        self.firefox.navigate(self.origin + ("src/options/options.html" if old else "popup.html"))
+        require(self.js("[browser.runtime.id, browser.runtime.getManifest().version]") == [self.addon_id, version],
                 f"Expected active version {version} under the same ID")
 
     def storage(self):
@@ -100,7 +109,7 @@ class Profile:
 
 
 @contextmanager
-def profile(binary, work):
+def profile(binary, work, extra_origins=None):
     from marionette_driver.marionette import Marionette
 
     origin = str(uuid.uuid4())
@@ -108,7 +117,7 @@ def profile(binary, work):
         bin=binary, port=0, headless=True, workspace=str(work),
         gecko_log=str(work / "gecko.log"),
         prefs={
-            "extensions.webextensions.uuids": json.dumps({ID: origin}),
+            "extensions.webextensions.uuids": json.dumps({ID: origin, **(extra_origins or {})}),
             "extensions.update.enabled": False,
             "network.proxy.type": 1,
             "network.proxy.http": "127.0.0.1", "network.proxy.http_port": 1,
@@ -148,7 +157,7 @@ def check_migration(records):
 
 def check_empty(p, legacy, candidate):
     if legacy:
-        p.install(legacy, listed=True)
+        p.install(legacy, signed_version="1.4.5", old=True)
         require(not p.storage(), "Unexpected data in untouched 1.4.5")
     p.install(candidate)
     wait(lambda: p.storage().get("schema") == 1, "Missing initial schema")
@@ -161,6 +170,8 @@ def check_empty(p, legacy, candidate):
     tabs = p.firefox.window_handles
     if legacy:
         require(len(tabs) == 1, "Unexpected tab on untouched update")
+        wait(lambda: p.js("[...document.querySelectorAll('button')].some(b => b.innerText.trim() === 'Review')"),
+             "Missing Review button on untouched update")
         print("PASS untouched 1.4.5 update")
     else:
         require(len(tabs) == 2, "Expected first-run tab")
@@ -170,7 +181,7 @@ def check_empty(p, legacy, candidate):
 
 
 def check_resume(p, legacy, candidate, pending):
-    p.install(legacy, listed=True)
+    p.install(legacy, signed_version="1.4.5", old=True)
     interrupted = {**SEED, **deepcopy(pending)}
     del interrupted["schema"]
     interrupted["device"]["upgradeNote"]["opened"] = False
@@ -185,11 +196,11 @@ def check_resume(p, legacy, candidate, pending):
     print("PASS simulated interruption after the canonical batch")
 
 
-def upgrade(p, legacy, candidate):
-    p.install(legacy, listed=True)
+def pause_upgrade(p, legacy, candidate, signed_version=None):
+    p.install(legacy, signed_version="1.4.5", old=True)
     p.js("browser.storage.local.set(arguments[0])", SEED)
     require(p.storage() == SEED, "Could not seed 1.4.5")
-    p.install(candidate)
+    p.install(candidate, signed_version=signed_version)
     wait(lambda: p.storage().get("device", {}).get("upgradeNote", {}).get("opened"), "No upgrade note")
     pending = p.storage()
     check_migration(pending)
@@ -204,11 +215,18 @@ def upgrade(p, legacy, candidate):
     check_migration(p.storage())
     require(not p.scripts(), "Content scripts after Not now")
     print("PASS configured upgrade, pending consent and Not now")
+    return pending, main
+
+
+def upgrade(p, legacy, candidate, signed_version=None):
+    pending, main = pause_upgrade(p, legacy, candidate, signed_version)
     p.js("document.querySelector('#kept-shortcuts')").click()
     p.click("Agree and turn on 1 feature")
     scripts = wait(p.scripts, "No scripts after Agree")
     require(all(s["matches"] and all(m.startswith("https://www.youtube.com/") for m in s["matches"]) for s in scripts),
             "Unexpected site after Agree")
+    features = [name for script in scripts for name in script["js"] if name.startswith("feature-")]
+    require(features == ["feature-auto-add.js"], "Expected only Auto-add to register after Agree")
     saved = p.storage()
     require(saved["device"]["consent"] and saved["device"]["upgradeNote"]["state"] == "done", "Agreement missing")
     settings = saved["doc:settings"]["data"]

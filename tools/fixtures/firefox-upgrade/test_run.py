@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 
+import development
 import run
 
 
@@ -52,3 +53,23 @@ class Packages(unittest.TestCase):
                 archive(self.build, version, "candidate", addon_id)
                 with self.assertRaises(AssertionError):
                     self.prepare()
+
+    def test_signed_development_build_requires_the_exact_artifact(self):
+        archive(self.build, "1.5.0.307", "other build")
+        with patch("sys.argv", ["development.py", "firefox", str(self.legacy), "candidate.zip", str(self.build)]):
+            with self.assertRaisesRegex(AssertionError, "signed development artifact"):
+                development.main()
+
+    def test_public_rehearsal_outranks_the_previous_four_part_version(self):
+        for version in ("1.5.0", "1.5.1", "2.0.0"):
+            with self.subTest(version=version):
+                candidate = self.work / f"{version}.xpi"
+                archive(candidate, version, "public")
+                higher = development.public_update(self.work, candidate)
+                with ZipFile(higher) as package:
+                    manifest = json.loads(package.read("manifest.json"))
+                    self.assertEqual(manifest["version"], "1.5.1" if version == "1.5.0" else version)
+                    self.assertEqual(manifest["browser_specific_settings"]["gecko"]["id"], run.ID)
+                    self.assertEqual(package.read("background.js"), b"public")
+        with self.assertRaises(AssertionError):
+            development.public_update(self.work, self.work / "1.4.6.xpi")
