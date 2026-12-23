@@ -86,6 +86,13 @@ async function setup() {
       if (i === 100) return marker("missing-native-edit")
       await new Promise(resolve => setTimeout(resolve, 50))
     }
+    positions.clear()
+    await step("edited")
+    for (let i = 0; i < 100 && !positions.size; i++) await new Promise(resolve => setTimeout(resolve, 50))
+    if (!positions.size) return marker("no-reopen-position")
+    await step("reopened")
+    const retained = (await api.storage.local.get("queueRestore.v1"))["queueRestore.v1"]?.queues
+    if (retained?.length !== 2 || !retained.some(q => q.copy?.current?.seconds === 41 && q.viewed === null) || !retained.some(q => q.copy?.current?.seconds === 63.25)) return marker("position-lost")
     const disabled = await call("ui.queueRecovery", { action: "enable", value: false })
     if (disabled?.enabled !== false) return marker("disable-failed")
     let recreated = false

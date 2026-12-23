@@ -21,4 +21,6 @@ The runner configures the synthetic account and turns on queue saving without re
 
 In the first tab the runner pauses at 41 seconds and clicks a simulated native thumbnail button. The fixture appends the video after a short delay. Perchling must save the second queue as edited without marking it watched. The player must stay paused and the extension must send no add command.
 
+The runner reloads that first tab with the same queue paused at zero. After the new document reports its position and the panel refreshes, the saved positions must still be 41 and 63.25 seconds. The check covers a document reload. A browser restart still needs a separate test.
+
 The runner checks that the local record is gone when Settings confirms that saving is off. It seeks again, resumes playback and adds another video. The test fails if the record returns, even briefly. It reports any further checkpoint messages separately.

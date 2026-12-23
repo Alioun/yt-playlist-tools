@@ -27,8 +27,9 @@
   const media = document.querySelector("video")
   const player = document.querySelector("#movie_player")
   const playback = []
-  let time = 15
-  let paused = false
+  const reopened = sessionStorage.getItem("reopen") === "paused"
+  let time = reopened ? 0 : 15
+  let paused = reopened
   Object.assign(player, {
     getPlayerResponse: () => response,
     getVideoData: () => ({ video_id: videoId }),
@@ -55,6 +56,10 @@
   const panel = document.querySelector("ytd-playlist-panel-renderer")
   const entry = (videoId, playlistSetVideoId) => ({ playlistPanelVideoRenderer: { videoId, playlistSetVideoId } })
   panel.data = { playlistId, currentIndex: 0, totalVideos: 1, contents: [entry(videoId, "entry-1")] }
+  if (reopened) {
+    panel.data.contents.push(entry("synthetic04", "entry-4"))
+    panel.data.totalVideos++
+  }
   window.prepareNativeEdit = () => {
     window.mediaEvent("pause", 41)
     const card = document.createElement("ytd-video-renderer")
