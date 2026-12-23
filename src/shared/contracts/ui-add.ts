@@ -1,5 +1,5 @@
 import { isAccountKey, isPlaylistId, isVideoId, type AccountKey, type PlaylistId, type VideoId } from "../model/validation"
-import { objectShape } from "./object-shape"
+import { natural, oneOf, objectShape } from "./object-shape"
 import { isUndoHandle, isYouTubeChecks, TITLE_LIMIT, type UndoHandle, type YouTubeChecks } from "./tab-actions"
 import { isMembershipRow, type MembershipRow } from "./jobs"
 import { isSite, type Site } from "./vocabulary"
@@ -40,12 +40,7 @@ export type UiAddMessages = {
   readonly "ui.addUndo": { readonly payload: UiAddUndoPayload; readonly result: UiAddUndoAnswer }
 }
 
-const natural = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const is = (expected: string) => (value: unknown) => value === expected
-const oneOf =
-  (...values: readonly string[]) =>
-  (value: unknown) =>
-    typeof value === "string" && values.includes(value)
 const optionalTitle = { title: (title: unknown) => typeof title === "string" && title.length <= TITLE_LIMIT }
 const opener = oneOf("playing-now", "popup")
 function isPopupAddRequest(value: unknown): value is PopupAddRequest {

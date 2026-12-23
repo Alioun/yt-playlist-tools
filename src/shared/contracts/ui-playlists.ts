@@ -1,4 +1,4 @@
-import { objectShape } from "./object-shape"
+import { bool, natural, oneOf, objectShape } from "./object-shape"
 import { isJobDataFor, isJobResultFor, type AccountData, type Job, type JobOf, type JobResult, type PlaylistRow } from "./jobs"
 import { isPrivacy, isSite, type Site, type Privacy } from "./vocabulary"
 import { isAccountKey, isPlaylistId, isVideoId, type AccountKey, type PlaylistId, type VideoId } from "../model/validation"
@@ -102,14 +102,8 @@ export type PlaylistUiMessages = {
   readonly "ui.resolveChannel": { readonly payload: WindowClaim & { readonly input: string }; readonly result: UiJobOutcome<JobOf<"resolveChannel">> | UiUnavailable }
 }
 
-const natural = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-const bool = (value: unknown) => typeof value === "boolean"
 const text = (value: unknown) => typeof value === "string"
 const windowClaim = { windowId: natural }
-const oneOf =
-  <T extends string>(...values: readonly T[]) =>
-  (value: unknown): value is T =>
-    typeof value === "string" && values.some(item => item === value)
 const sessionReason = oneOf("consent-held", "startup", "newer-layout", "disposed", "stale", "session-host", "session-layout", "revision", "pending-removal")
 const sessionStatus = oneOf("memory", "committed", "failed", "unavailable", "unconfirmed")
 export function isUiUnavailable(value: unknown): value is UiUnavailable {

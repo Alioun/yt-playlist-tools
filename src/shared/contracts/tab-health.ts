@@ -1,5 +1,5 @@
 import type { BreakageSignal, WatchId } from "./diagnostics"
-import { objectShape } from "./object-shape"
+import { bool, natural as count, objectShape } from "./object-shape"
 import { isJobId, type JobId } from "./vocabulary"
 import { isAccountKey, type AccountKey } from "../model/validation"
 import type { AnchorId } from "../features/registry"
@@ -52,8 +52,6 @@ export type TabHealthMessages = {
 }
 export const HEALTH_REPORTS = 40
 
-const bool = (value: unknown) => typeof value === "boolean"
-const count = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 // The Monitor checks each signal against the diagnostics vocabulary itself; the wire only bounds its shape.
 const signal = (value: unknown) => value !== null && typeof value === "object" && !Array.isArray(value)
 export function isTabHealthReport(value: unknown): value is TabHealthReport {

@@ -3,7 +3,7 @@ import { isAccountKey, isChannelId, isPlaylistId, isShortcutId, isVideoId, type 
 import type { RpcContract } from "../rpc/rpc"
 import { isDestinationExpectation, isSetupDestination, isDestinationAnswer, type DestinationAnswer, type DestinationExpectation, type SetupDestination } from "./first-run"
 import { isMembershipRow, type MembershipRow, type PlaylistRow } from "./jobs"
-import { objectShape } from "./object-shape"
+import { bool, natural as count, objectShape } from "./object-shape"
 import { isFeatureId, isPrivacy, isSite, type FeatureId, type Privacy, type Site } from "./vocabulary"
 import { isThisVideo, type ThisVideo } from "./this-video"
 import type { FilterChannelChange } from "./ui-pages"
@@ -148,8 +148,6 @@ export type TabProgressMessages = {
 }
 
 type Check = (value: unknown) => boolean
-const bool: Check = value => typeof value === "boolean"
-const count: Check = value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const oneOf =
   (...values: readonly unknown[]): Check =>
   value =>

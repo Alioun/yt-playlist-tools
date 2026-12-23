@@ -9,7 +9,7 @@ import {
   type SharedSettingAnswer
 } from "./shared-settings"
 import { isKeySettingChange, isKeySettingAnswer, type KeySettingChange, type KeySettingAnswer } from "./key-settings"
-import { objectShape } from "./object-shape"
+import { bool as boolean, natural as integer, objectShape } from "./object-shape"
 import { isFirstRunFeature, type FirstRunFeature } from "./vocabulary"
 import { isAccountKey, isPlaylistId, isShortcutId, type AccountKey, type PlaylistId, type ShortcutId } from "../model/validation"
 import type { RpcContract } from "../rpc/rpc"
@@ -69,9 +69,7 @@ export type FirstRunMessages = {
   readonly "ui.syncedChoices": { readonly payload: { readonly windowId?: number }; readonly result: SyncedChoices }
 }
 
-const integer = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const positive = (value: unknown) => integer(value) && value > 0
-const boolean = (value: unknown) => typeof value === "boolean"
 const playlist = (value: unknown) => value === null || isPlaylistId(value)
 export function isFeatureSelection(value: unknown): value is readonly FirstRunFeature[] {
   return Array.isArray(value) && value.length <= 11 && value.every(isFirstRunFeature) && new Set(value).size === value.length

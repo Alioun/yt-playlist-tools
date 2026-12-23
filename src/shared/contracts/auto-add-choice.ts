@@ -1,4 +1,4 @@
-import { objectShape } from "./object-shape"
+import { bool as boolean, objectShape } from "./object-shape"
 import { isAccountKey, isPlaylistId, isPercent, type AccountKey, type PlaylistId } from "../model/validation"
 import type { AutoAddPlaylist } from "../model/types"
 
@@ -37,7 +37,6 @@ export type AutoAddChoiceAnswer =
     }
 const takes = (v: unknown): v is Takes => v === "videos" || v === "shorts" || v === "both"
 const pct = (v: unknown) => v === null || isPercent(v)
-const boolean = (v: unknown) => typeof v === "boolean"
 export function isAutoAddLifetime(v: unknown): v is AutoAddLifetime {
   return typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v)
 }

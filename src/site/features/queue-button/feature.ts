@@ -3,7 +3,6 @@ import type { SiteHealth } from "../../core/health"
 import type { JobOf } from "../../../shared/contracts"
 import type { QueueButtonText, QueueButtonToast } from "../../../shared/copy"
 import type { ToastPlan } from "../../../shared/rules/outcomes"
-import { toastPlan } from "$kit"
 import type { FeatureContext, FeatureDefinition, SiteView } from "../../core/feature-host"
 import type { WwwItems, WwwItemTarget, WwwPointed } from "../../core/items-www"
 import type { PageLink } from "../../core/page-link"
@@ -193,11 +192,7 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
   async function undo(session: Feedback, entry: QueueEntry, video: WwwItemTarget["identity"]["videoId"], revision: number, handle: () => ToastHandle | null): Promise<ToastContent | null> {
     const answer = await page.run<JobOf<"queueUndo">>({ job: { kind: "queueUndo", listId: entry.listId, setVideoId: entry.setVideoId } })
     if (scope.disposed) return null
-    if (!answer.ok) {
-      const plan = toastPlan({ kind: "undo-failed" }, true)
-      if (!plan) throw new Error("Canonical Undo failure plan unavailable")
-      return session.format(plan, {}, null)
-    }
+    if (!answer.ok) return session.undoFailed()
     handle()?.release()
     const state = outcomes.read(video)
     if (outcomes.revision === revision && state.kind === "added" && state.entry === entry) { outcomes.write(video, idle); render() }

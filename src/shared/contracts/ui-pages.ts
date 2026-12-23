@@ -1,5 +1,5 @@
 import { musicControls, type MusicControl } from "../features/registry"
-import { objectShape } from "./object-shape"
+import { bool, natural, oneOf, objectShape } from "./object-shape"
 import { isBreakageKind, isFeatureId, isJobId, isSite, type BreakageKind, type FeatureId, type JobId, type Privacy, type Site } from "./vocabulary"
 import { isUiUnavailable, type UiUnavailable } from "./ui-playlists"
 import { isAccountKey, isChannelId, isPlaylistId, isVideoId, type AccountKey, type ChannelId, type PlaylistId, type VideoId } from "../model/validation"
@@ -213,13 +213,7 @@ export type UiPausedWork =
 export type UiDiscard = { readonly kind: "discarded" | "absent" } | { readonly kind: "refused"; readonly reason: "private" | "failed" | "unavailable" }
 export type PageCall = keyof PageMessages
 
-const natural = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-const bool = (value: unknown): value is boolean => typeof value === "boolean"
 const text = (value: unknown): value is string => typeof value === "string"
-const oneOf =
-  <T extends string>(...values: readonly T[]) =>
-  (value: unknown): value is T =>
-    typeof value === "string" && values.some(item => item === value)
 const list =
   <T>(check: (value: unknown) => value is T, max = 200) =>
   (value: unknown): value is readonly T[] =>

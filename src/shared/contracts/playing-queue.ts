@@ -1,7 +1,7 @@
 import { isQueueCopy, type QueueCopy } from "./queue-copy"
 import { isVideoId, type VideoId } from "../model/validation"
 import { isQueueListId, isSetVideoId, type QueueListId, type SetVideoId } from "./identifiers"
-import { objectShape } from "./object-shape"
+import { bool, objectShape } from "./object-shape"
 
 export type QueueView = {
   listId: QueueListId
@@ -34,7 +34,6 @@ export type QueueReceipt =
   | { kind: "confirm"; risk: QueueRisk }
 
 export const isRisk = (v: unknown): v is QueueRisk => v === "now" || v === "duplicate" || v === "partial"
-const bool = (v: unknown) => typeof v === "boolean"
 const listId = (v: unknown) => isQueueListId(v) && v.startsWith("TLPQ") && v.length > 4
 const player = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 64
 export function isQueueOperation(v: unknown): v is QueueOperation {

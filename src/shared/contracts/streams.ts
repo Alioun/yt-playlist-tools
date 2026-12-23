@@ -6,7 +6,7 @@ import type { VideoInfo, NowPlaying } from "./media"
 import { isVideoInfo, isNowPlaying } from "./media"
 import type { Site, Stream } from "./vocabulary"
 import { isStream } from "./vocabulary"
-import { objectShape as shape } from "./object-shape"
+import { bool as boolean, objectShape as shape } from "./object-shape"
 
 export type PlayerData =
   | { ad: true; at: number; player: "watch" | "shorts" }
@@ -37,7 +37,6 @@ export type StreamDataById = { player: PlayerData; nav: NavData; nowPlaying: Now
 export type StreamData<S extends Stream> = StreamDataById[S]
 
 type Check = (value: unknown) => boolean
-const boolean: Check = value => typeof value === "boolean"
 const nonnegative: Check = value => typeof value === "number" && Number.isFinite(value) && value >= 0
 const positive: Check = value => typeof value === "number" && Number.isFinite(value) && value > 0
 const duration: Check = value => value === null || positive(value)

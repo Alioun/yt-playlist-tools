@@ -1,4 +1,4 @@
-import { objectShape } from "./object-shape"
+import { bool as boolean, objectShape } from "./object-shape"
 import { isThumbnailCorner } from "../model/validation"
 import { isFirstRunFeature, type FirstRunFeature } from "./vocabulary"
 import type { Settings } from "../model"
@@ -109,7 +109,6 @@ export type SharedSettingAnswer =
   | { readonly kind: "confirmed"; readonly change: SharedSettingChange; readonly status: "changed" | "unchanged" }
   | { readonly kind: "refused"; readonly reason: "invalid" | "unavailable" | "stale" | "sync-full" | "update-needed" | "unconfirmed" | "rejected" }
 
-const boolean = (value: unknown) => typeof value === "boolean"
 const optionChecks = {
   "autoAdd.feedback": boolean,
   "shortcuts.feedback": boolean,

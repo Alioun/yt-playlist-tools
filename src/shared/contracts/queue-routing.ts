@@ -1,6 +1,6 @@
 import { isAccountKey, isVideoId, type AccountKey, type VideoId } from "../model/validation"
 import type { RpcContract } from "../rpc/rpc"
-import { objectShape } from "./object-shape"
+import { bool, natural as index, oneOf, objectShape } from "./object-shape"
 import { isQueueOperation, isQueueReceipt, isRisk, type QueueEdit, type QueueReceipt, type QueueRisk } from "./playing-queue"
 
 export type PlayerChoice = { title: string; playing: boolean; windowId: number; tab: number }
@@ -23,12 +23,6 @@ export type QueueTargets = {
 }
 
 const token = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 64
-const index = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0
-const bool = (v: unknown) => typeof v === "boolean"
-const oneOf =
-  (...values: string[]) =>
-  (v: unknown) =>
-    typeof v === "string" && values.includes(v)
 export const queueGuards = { objectShape, isAccountKey, isVideoId, isRisk, isQueueOperation, isQueueReceipt }
 export function queueRequestContract({ objectShape, isAccountKey, isVideoId, isRisk }: Pick<typeof queueGuards, "objectShape" | "isAccountKey" | "isVideoId" | "isRisk">): RpcContract<QueueRequests> {
   return {

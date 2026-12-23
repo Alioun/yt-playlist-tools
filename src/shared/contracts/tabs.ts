@@ -1,5 +1,5 @@
 import { isAccountKey, type AccountKey } from "../model/validation"
-import { objectShape } from "./object-shape"
+import { bool, objectShape } from "./object-shape"
 import { isBuildId, isSite, type BuildId, type Site } from "./vocabulary"
 import { isJobInvocation, isJobResultFor, type AccountData, type Job, type JobInvocation, type JobResult } from "./jobs"
 
@@ -18,7 +18,6 @@ export type TabJobMessages<J extends Job> = {
   "bg.job": { payload: JobInvocation<J>; result: JobResult<J> }
 }
 
-const bool = (value: unknown) => typeof value === "boolean"
 export function isTabPing(value: unknown): value is TabPing {
   return (
     objectShape(value, { site: isSite, build: isBuildId, signedIn: v => v === true, acct: isAccountKey }) ||

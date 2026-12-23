@@ -51,6 +51,7 @@ export function createFeedback(options: {
     toaster,
     update(next: typeof state) { if (scope.disposed) return; state = next; refresh() },
     format: content,
+    undoFailed: failed,
     report(input: { readonly report: Report; readonly feedback: boolean; readonly titles: Titles; readonly action: ToastAction | null }) {
       const plan = toastPlan(input.report, input.feedback)
       return plan ? toaster.show(content(plan, input.titles, input.action)) : null

@@ -4,7 +4,7 @@ import type { RouteId } from "./identifiers"
 import { isRouteId } from "./identifiers"
 import type { ShapeOutline } from "./shape-outline"
 import { isShapeOutline } from "./shape-outline"
-import { objectShape } from "./object-shape"
+import { natural as time, objectShape } from "./object-shape"
 
 export type WatchId = string & { readonly __brand: "WatchId" }
 export type DiagnosticPageType = "watch" | "shorts" | "home" | "search" | "music-browse" | "other"
@@ -66,7 +66,6 @@ export function isProbeReportFor(expected: { site: Site; watchIds: readonly Watc
     return false
   }
 }
-const time = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 
 export function isBreakageSignal(value: unknown, vocabulary: DiagnosticVocabulary): value is BreakageSignal {
   try {

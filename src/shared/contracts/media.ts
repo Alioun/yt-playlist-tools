@@ -4,7 +4,7 @@ import type { QueueItemId, MusicType, PageType } from "./identifiers"
 import { isQueueItemId, isMusicType, isPageType } from "./identifiers"
 import type { QueueInsertEndpoint, LikeEndpoint, LibraryEndpoint, NavigationEndpoint, AddToPlaylistEndpoint, RemoveFromQueueEndpoint } from "./endpoints"
 import { isQueueInsertEndpoint, isLikeEndpoint, isLibraryEndpoint, isNavigationEndpoint, isAddToPlaylistEndpoint, isRemoveFromQueueEndpoint } from "./endpoints"
-import { objectShape as shape } from "./object-shape"
+import { bool as boolean, natural as count, objectShape as shape } from "./object-shape"
 
 export type VideoInfo = { videoId: VideoId; title: string; length: number | null; kind: "video" | "short" }
 export type NowPlaying = {
@@ -47,10 +47,8 @@ export type ItemInfo = {
 type Check = (value: unknown) => boolean
 const text: Check = value => typeof value === "string"
 const nonempty: Check = value => typeof value === "string" && value.length > 0
-const boolean: Check = value => typeof value === "boolean"
 const position: Check = value => typeof value === "number" && Number.isFinite(value) && value >= 0
 const duration: Check = value => value === null || (typeof value === "number" && Number.isFinite(value) && value > 0)
-const count: Check = value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 export function isVideoInfo(value: unknown): value is VideoInfo {
   return shape(value, { videoId: isVideoId, title: text, length: duration, kind: v => v === "video" || v === "short" })
 }

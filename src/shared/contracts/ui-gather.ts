@@ -1,4 +1,4 @@
-import { objectShape } from "./object-shape"
+import { natural, oneOf, objectShape } from "./object-shape"
 import { CONTRACT_VERSION } from "./protocol"
 import type { BuildId } from "./vocabulary"
 import type { RpcContract } from "../rpc/rpc"
@@ -21,12 +21,7 @@ export type UiGatherMessages = {
   readonly "ui.gathers": { readonly payload: WindowClaim; readonly result: UiGathers }
 }
 
-const natural = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const id = (value: unknown) => typeof value === "string" && value.length > 0 && value.length <= 200
-const oneOf =
-  (...values: readonly string[]) =>
-  (value: unknown) =>
-    typeof value === "string" && values.includes(value)
 export function isGatherLineAction(value: unknown): value is GatherLineAction {
   return objectShape(value, { kind: oneOf("undo", "retry"), id }) || objectShape(value, { kind: oneOf("choose", "sign-in", "open-youtube") })
 }

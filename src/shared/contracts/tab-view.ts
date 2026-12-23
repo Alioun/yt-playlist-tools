@@ -4,7 +4,7 @@ import type { Snapshot } from "../model/settings-view"
 import { isKey } from "../model/keys"
 import { isAccountKey, isChannelId, isPercent, isPlaylistId, isShortcutId, isThumbnailCorner, isVideoId, type PlaylistId, type VideoId } from "../model/validation"
 import { anchors, features, musicControls, type AnchorId, type MusicControl } from "../features/registry"
-import { objectShape } from "./object-shape"
+import { bool, objectShape } from "./object-shape"
 import { supportsJob, type AccountData } from "./jobs"
 import type { TabPing } from "./tabs"
 import { isBreakageKind, isBuildId, isJobId, isPrivacy, isSite, type BreakageKind, type JobId, type Privacy, type Site } from "./vocabulary"
@@ -72,7 +72,6 @@ export type TabView = ViewSite &
 export type TabViewFacts = TabPing & { readonly tabId: number; readonly windowId: number; readonly private: boolean }
 
 type Check = (value: unknown) => boolean
-const bool: Check = value => typeof value === "boolean"
 const text: Check = value => typeof value === "string"
 const list =
   (check: Check): Check =>

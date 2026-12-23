@@ -1,5 +1,5 @@
 import { isAccountKey, isChannelId, isPlaylistId, isVideoId, type AccountKey, type ChannelId, type PlaylistId, type VideoId } from "../model/validation"
-import { objectShape } from "./object-shape"
+import { natural, oneOf, objectShape } from "./object-shape"
 import type { RpcContract } from "../rpc/rpc"
 
 /**
@@ -42,12 +42,7 @@ export type ThisVideoMessages = {
   readonly "ui.skip": { readonly payload: WindowClaim & ThisVideoSkip; readonly result: ThisVideoSkipAnswer }
 }
 
-const natural = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const percent = (value: unknown): value is number => natural(value) && value <= 100
-const oneOf =
-  (...values: readonly string[]) =>
-  (value: unknown) =>
-    typeof value === "string" && values.includes(value)
 const ids = (value: unknown) => Array.isArray(value) && value.length <= 200 && value.every(isPlaylistId)
 const text = (max: number) => (value: unknown) => typeof value === "string" && value.length <= max
 export function isAutoAddState(value: unknown): value is AutoAddState {

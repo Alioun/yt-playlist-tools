@@ -1,6 +1,6 @@
 import { isNowPlaying, type NowPlaying } from "./media"
 import { isAccountKey, type AccountKey } from "../model/validation"
-import { objectShape } from "./object-shape"
+import { natural, oneOf, objectShape } from "./object-shape"
 import type { RpcContract } from "../rpc/rpc"
 
 /**
@@ -16,11 +16,6 @@ export type PlayingNowMessages = {
   readonly "ui.playingNow": { readonly payload: { readonly windowId?: number }; readonly result: PlayingNow }
 }
 
-const natural = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-const oneOf =
-  (...values: readonly string[]) =>
-  (value: unknown) =>
-    typeof value === "string" && values.includes(value)
 export function isPlayingNow(value: unknown): value is PlayingNow {
   return (
     objectShape(value, { kind: oneOf("song"), tabId: natural, acct: isAccountKey, song: isNowPlaying }) ||

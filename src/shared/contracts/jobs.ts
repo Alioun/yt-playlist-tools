@@ -10,7 +10,7 @@ import { isQueueInsertEndpoint, isLikeEndpoint, isLibraryEndpoint, isNavigationE
 import type { VideoInfo, NowPlaying, ItemInfo } from "./media"
 import { isVideoInfo, isNowPlaying, isItemInfo } from "./media"
 import { isJsonValue } from "./json"
-import { objectShape as shape } from "./object-shape"
+import { bool as boolean, natural as integer, objectShape as shape } from "./object-shape"
 import type { JobFailure } from "./results"
 import { isJobFailure } from "./results"
 import type { MusicAdFailure } from "./music-playback"
@@ -114,8 +114,6 @@ type Check = (value: unknown) => boolean
 type Fields = Record<string, Check>
 const text: Check = value => typeof value === "string"
 const nonempty: Check = value => typeof value === "string" && value.length > 0
-const boolean: Check = value => typeof value === "boolean"
-const integer: Check = value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const noData: Check = value => value === null
 const finite: Check = value => typeof value === "number" && Number.isFinite(value)
 function list(value: unknown, check: Check, min = 0, max = Infinity): value is unknown[] {
