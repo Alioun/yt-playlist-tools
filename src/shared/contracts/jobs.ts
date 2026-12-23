@@ -129,7 +129,7 @@ function queueIds(value: unknown, min = 0): boolean {
 declare const __PP_JOB_SITE__: Site | "ui" | "all"
 const allSites = typeof __PP_JOB_SITE__ === "undefined" || __PP_JOB_SITE__ === "all"
 export const includesWwwJobs = allSites || __PP_JOB_SITE__ === "www"
-const music = allSites || __PP_JOB_SITE__ === "music"
+export const includesMusicJobs = allSites || __PP_JOB_SITE__ === "music"
 type JobsFor<S extends Site> = { [K in JobId]: (typeof jobSites)[K] extends S[] ? K : never }[JobId]
 type UiWwwJob = "playlists" | "resolveChannel"
 type SharedJob = Exclude<JobId, JobsFor<"www"> | JobsFor<"music">>
@@ -165,7 +165,7 @@ const inputFields: Partial<Record<JobId, Fields>> = {
         openCardMenu: { videoId: isVideoId, at: v => shape(v, { x: finite, y: finite }) }
       } satisfies Record<Exclude<JobsFor<"www">, UiWwwJob>, Fields>)
     : {}),
-  ...(music
+  ...(includesMusicJobs
     ? ({
         save: { playlistId: isPlaylistId, videoId: isVideoId },
         unsave: { playlistId: isPlaylistId, setVideoId: isSetVideoId },
@@ -190,7 +190,7 @@ export function isJob(value: unknown): value is Job {
     if (value.kind === "remove" || value.kind === "unsave")
       return shape(value, { kind: isJobId, playlistId: isPlaylistId, setVideoId: isSetVideoId }) || shape(value, { kind: isJobId, playlistId: isPlaylistId, videoId: isVideoId })
     if (!shape(value, { kind: isJobId, ...inputFields[value.kind] }, value.kind === "create" ? { videoId: isVideoId } : {})) return false
-    if (!music || value.kind !== "queueInsert") return true
+    if (!includesMusicJobs || value.kind !== "queueInsert") return true
     const endpoint = value.endpoint
     if (!isQueueInsertEndpoint(endpoint)) return false
     const body = endpoint.queueAddEndpoint
@@ -254,7 +254,7 @@ const dataGuards: Partial<Record<JobId, DataGuard>> = {
         openCardMenu: noData
       } satisfies Record<Exclude<JobsFor<"www">, UiWwwJob>, DataGuard>)
     : {}),
-  ...(music
+  ...(includesMusicJobs
     ? ({
         save: v => shape(v, { setVideoId: addedIdentity }),
         unsave: noData,
@@ -296,7 +296,7 @@ export function isJobResultFor<J extends Job>(job: J, value: unknown): value is 
 }
 export function isJobFailureFor<J extends Job>(job: J, value: unknown): value is JobFailureFor<J> {
   try {
-    return isJob(job) && (isJobFailure(value) || (music && job.kind === "nowPlaying" && isMusicAdFailure(value)))
+    return isJob(job) && (isJobFailure(value) || (includesMusicJobs && job.kind === "nowPlaying" && isMusicAdFailure(value)))
   } catch {
     return false
   }

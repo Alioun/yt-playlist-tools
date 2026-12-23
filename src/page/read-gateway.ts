@@ -1,5 +1,6 @@
 import { isJob, isJobFailureFor, isStreamData, pageShapeOutline, supportsJob, supportsStream } from "../shared/contracts"
 import type { BreakageSignal, Job, JobFailureFor, JobId, JobOf, NavData, Site, Stream, StreamData, WatchId } from "../shared/contracts"
+import { includesMusicJobs } from "../shared/contracts/jobs"
 import { isPageJobResultFor } from "../shared/contracts/page"
 import type { PageAccountData, PageJobData, PageJobResult } from "../shared/contracts/page"
 import type { PageEvent, PageRead, PageReadPort } from "./read-port"
@@ -22,6 +23,7 @@ type PageLoadAccount = { kind: "known"; data: PageAccountData } | { kind: "unava
 
 /** What the read half lends the jobs half: the live port, the pinned identity, the guarded reads, and the signal sinks. */
 export interface PageReads {
+  readonly parsePlayer: typeof parsePlayer
   readonly pageShapeOutline: typeof pageShapeOutline
   readonly isJob: typeof isJob
   readonly isJobFailureFor: typeof isJobFailureFor
@@ -196,6 +198,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
     })
   }
   function nowPlaying() {
+    if (!includesMusicJobs) return undefined
     const metadata = read("mediaMetadata", "nowPlaying")
     const player = read("watchPlayer", "nowPlaying")
     const queue = read("musicQueue", "nowPlaying")
@@ -210,6 +213,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
     castState: {
       id: readRoutes.castState,
       read() {
+        if (!includesMusicJobs) return undefined
         const state = read("musicState", "castState")
         const primary = parsed(readWatches.musicState, state, "castState", () => {
           const casting = field(state, "castStatus")
@@ -248,6 +252,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
       case "nowPlaying":
         return nowPlaying()
       case "queue": {
+        if (!includesMusicJobs) return undefined
         const raw = read("musicQueue")
         return parsed(readWatches.musicQueue, raw, null, () => parseQueue(raw))
       }
@@ -330,6 +335,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
     return stop
   }
   return {
+    parsePlayer,
     pageShapeOutline,
     isJob,
     isJobFailureFor,

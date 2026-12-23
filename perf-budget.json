@@ -52,12 +52,6 @@
   "background": 230,
   "exceptions": [
     {
-      "row": "www/page",
-      "kb": 14.3,
-      "since": "2026-12-10",
-      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery."
-    },
-    {
       "row": "www/core",
       "kb": 32.66,
       "since": "2026-12-10",
@@ -83,15 +77,15 @@
     },
     {
       "row": "first-run/js",
-      "kb": 65.5,
+      "kb": 65.8,
       "since": "2026-11-22",
-      "why": "Feature selection includes localized examples and a loader for the illustrated previews. The illustration component is a separate lazy chunk. The shared UI contract includes the live account name. The dependency bump of 2026-11-24 adds up to 0.4 KB, mostly from bits-ui 2.22.0. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0. The shared job contract's queuePlayNext entry adds a few bytes. The dependency bump of 2026-11-30 (Svelte 5.59.2, Vite 8.4.0) adds up to 0.25 KB. The brand mark loads as a packaged file instead of an inlined data URL, which takes about 1 KB off. Icons are now tree-shaken so each bundle includes only the shapes it draws. The dependency bump of 2026-12-07 (Svelte 5.60.2, Vite 8.4.1, bits-ui 2.24.0) takes 1 to 1.5 KB off. The shared page contract also checks the recovery result for the active tab."
+      "why": "Feature selection includes localized examples and a loader for the illustrated previews. The illustration component is a separate lazy chunk. The shared UI contract includes the live account name. The dependency bump of 2026-11-24 adds up to 0.4 KB, mostly from bits-ui 2.22.0. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0. The shared job contract's queuePlayNext entry adds a few bytes. The dependency bump of 2026-11-30 (Svelte 5.59.2, Vite 8.4.0) adds up to 0.25 KB. The brand mark loads as a packaged file instead of an inlined data URL, which takes about 1 KB off. Icons are now tree-shaken so each bundle includes only the shapes it draws. The dependency bump of 2026-12-07 (Svelte 5.60.2, Vite 8.4.1, bits-ui 2.24.0) takes 1 to 1.5 KB off. The shared page contract also checks the recovery result for the active tab. The new queue disclosure and consent version add about 0.5 KB. Loading queue controls separately keeps this below the previous release limit."
     },
     {
       "row": "first-run/upgrade/js",
-      "kb": 70.4,
+      "kb": 70.7,
       "since": "2026-11-22",
-      "why": "The upgrade entry shares the first-run shell, including the localized example captions and lazy preview loader, and the shared UI contract. The dependency bump of 2026-11-24 adds up to 0.4 KB, mostly from bits-ui 2.22.0. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0. The dependency bump of 2026-11-30 (Svelte 5.59.2, Vite 8.4.0) adds up to 0.25 KB. The UI polish of 2026-11-30 aligns the upgrade note's kept rows, shows each with its footprint tag and draws its failure lines as warning boxes. The shared JSON helpers that slimmed the background add about 0.02 KB. The upgrade note's Settings sync row, its link to choices waiting for review and its claim outcomes with the claimed titles add about 0.6 KB. Naming the other account only when the account in view has no setup adds 0.02 KB, and reporting a kept shortcut target 0.01 KB. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.03 KB. The brand mark loads as a packaged file instead of an inlined data URL, which takes about 1 KB off. Icons are now tree-shaken so each bundle includes only the shapes it draws. The dependency bump of 2026-12-07 (Svelte 5.60.2, Vite 8.4.1, bits-ui 2.24.0) takes 1 to 1.5 KB off. The upgrade page shares the updated recovery contract."
+      "why": "The upgrade entry shares the first-run shell, including the localized example captions and lazy preview loader, and the shared UI contract. The dependency bump of 2026-11-24 adds up to 0.4 KB, mostly from bits-ui 2.22.0. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0. The dependency bump of 2026-11-30 (Svelte 5.59.2, Vite 8.4.0) adds up to 0.25 KB. The UI polish of 2026-11-30 aligns the upgrade note's kept rows, shows each with its footprint tag and draws its failure lines as warning boxes. The shared JSON helpers that slimmed the background add about 0.02 KB. The upgrade note's Settings sync row, its link to choices waiting for review and its claim outcomes with the claimed titles add about 0.6 KB. Naming the other account only when the account in view has no setup adds 0.02 KB, and reporting a kept shortcut target 0.01 KB. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.03 KB. The brand mark loads as a packaged file instead of an inlined data URL, which takes about 1 KB off. Icons are now tree-shaken so each bundle includes only the shapes it draws. The dependency bump of 2026-12-07 (Svelte 5.60.2, Vite 8.4.1, bits-ui 2.24.0) takes 1 to 1.5 KB off. The upgrade page shares the updated recovery contract. The new queue disclosure and consent version add about 0.5 KB. Loading queue controls separately keeps this below the previous release limit."
     },
     {
       "row": "www/card-menu",
