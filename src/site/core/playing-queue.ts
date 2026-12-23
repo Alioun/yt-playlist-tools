@@ -32,7 +32,6 @@ export function createQueueClient<S>(
   const sources = new Map<string, () => boolean>()
   const rpc = createRpc<QueueTargets, S>(runtime.transport, { build, deadline, contract: queueTargetContract(queue) })
   const caller = createRpcCaller<QueueRequests>(runtime.transport, { build, deadline, contract: queueRequestContract(queue) })
-  const references = new Map<string, string>()
   type Change = QueueRequests["tab.queueActivity"]["payload"]
   let sending = false,
     pending: Change | undefined
@@ -77,16 +76,6 @@ export function createQueueClient<S>(
         const acct = page.state.snapshot.acct
         const answer = await page.run<JobOf<"playingQueue">>({ job: { kind: "playingQueue", operation: { kind: "inspect", ...(checkpoint ? { checkpoint } : {}) } } })
         if (!valid() || page.state.kind !== "ready" || page.state.snapshot.acct !== acct || !answer.ok || answer.data.kind !== "view") return null
-        if (checkpoint && answer.data.ending) {
-          const ref = references.get(JSON.stringify([acct, answer.data.ending.listId]))
-          return { document, acct, view: answer.data, ...(ref ? { ref } : {}), grant }
-        }
-        if (checkpoint && answer.data.queue) {
-          const key = JSON.stringify([acct, answer.data.queue.listId])
-          const ref = references.get(key) ?? crypto.randomUUID()
-          references.set(key, ref)
-          return { document, acct, view: answer.data, ref, grant }
-        }
         return { document, acct, view: answer.data, ...(checkpoint ? { grant } : {}) }
       },
       async "bg.queueEdit"(request) {
@@ -107,7 +96,6 @@ export function createQueueClient<S>(
   })
   root.add(() => {
     pending = undefined
-    references.clear()
     sources.clear()
     unconfirmed.clear()
     stop()

@@ -13,7 +13,7 @@ export type QueueResult =
   | { kind: "none" | "silent" | "changed" | "refused" | "removed" | "undo-failed" }
 export type QueueAction = "start" | "scan" | "again" | "check" | "undo" | "cancel" | number
 export type QueueRequest = { token: string; videoId: VideoId; action: QueueAction }
-export type QueueProbe = { grant?: string; ref?: string; document: string; acct: AccountKey | null; view: Extract<QueueReceipt, { kind: "view" }> }
+export type QueueProbe = { grant?: string; document: string; acct: AccountKey | null; view: Extract<QueueReceipt, { kind: "view" }> }
 export type QueueReply = Exclude<QueueReceipt, { kind: "view" }> | { kind: "changed" | "refused" | "uncertain" }
 export type QueueActivity = { document: string; grant: string; kind: "view" | "position" | "edit" | "exit" }
 export type QueueRequests = { "tab.queueActivity": { payload: QueueActivity; result: boolean }; "tab.playingQueue": { payload: QueueRequest; result: QueueResult } }
@@ -67,7 +67,7 @@ export function queueTargetContract({ objectShape, isAccountKey, isQueueOperatio
             acct: a => a === null || isAccountKey(a),
             view: q => isQueueReceipt(q) && q.kind === "view"
           },
-          { ref: token, grant: token }
+          { grant: token }
         ),
       timeoutMs: 3_000
     },

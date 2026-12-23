@@ -194,7 +194,7 @@ test("notifications require the local grant, skip private windows and fall back 
   expect(await notifyQueueLink({ ...native, notifications: undefined as never }, source, "Open Perchling")).toBe(false)
 })
 
-test("the queue client requires a current grant and ties repeated probes to one document and list", async () => {
+test("the queue client requires a current grant and reports the current list and document", async () => {
   const root = new Scope({
     document,
     onError(error) {
@@ -245,23 +245,21 @@ test("the queue client requires a current grant and ties repeated probes to one 
     )
     const probe = async () =>
       (await receive?.({ sender: extension, message: { v: 1, build, id: crypto.randomUUID(), kind: "bg.queueProbe", payload: { source: null, checkpoint: true } } })) as {
-        result: { ref: string; document: string } | null
+        result: { document: string } | null
       }
     const first = (await probe()).result
     expect(first).toMatchObject({ grant, view: { queue: { checkpoint: { order: [videoId], current: { index: 0, seconds: 30 } } } } })
-    expect((await probe()).result?.ref).toBe(first?.ref)
+    expect((await probe()).result).toMatchObject({ view: { queue: { listId } } })
     listId = "TLPQanother"
     const another = (await probe()).result
-    expect(another?.ref).not.toBe(first?.ref)
+    expect(another).toMatchObject({ view: { queue: { listId } } })
     expect(another?.document).toBe(first?.document)
     cleared = true
     listId = "TLPQfirst"
-    expect((await probe()).result?.ref).toBe(first?.ref)
-    listId = "TLPQunknown"
-    expect((await probe()).result?.ref).toBeUndefined()
+    expect((await probe()).result).toMatchObject({ view: { ending: { kind: "cleared", listId } } })
     view.queueGrant = undefined
     expect((await probe()).result).toBeNull()
-    expect(requests).toBe(5)
+    expect(requests).toBe(4)
   } finally {
     root.dispose()
     page.dispose()

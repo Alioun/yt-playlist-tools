@@ -14,7 +14,7 @@ export type SavedQueue = Scope & {
   status: "current" | "stale" | "manual" | "opening" | "building"
   copy: QueueCopy | null
 }
-type Book = { grant: string; signedOut: boolean; queues: SavedQueue[] }
+type Book = { salt: string; grant: string; signedOut: boolean; queues: SavedQueue[] }
 export type QueueArea = {
   get(key: string): Promise<Record<string, unknown>>
   set(items: Record<string, unknown>): Promise<void>
@@ -35,8 +35,9 @@ const sourceKey = "queueRestore.tabs"
 type Binding = { ref: string; source: QueueSource }
 type CloseReason = "forget" | "finished" | "cleared" | "tab-closed" | "uncertain"
 const week = 7 * 86_400_000
-const reference = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v)
+const uuid = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v)
 const account = (v: unknown) => v === "signed-out" || isAccountKey(v)
+const reference = (v: unknown): v is string => uuid(v) || (typeof v === "string" && /^[a-zA-Z0-9+/]{36}$/.test(v))
 const container = (v: unknown) => typeof v === "string" && /^(default|firefox-default|firefox-container-[0-9]+)$/.test(v)
 const time = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0
 const activity = (v: unknown) => v === null || time(v)
@@ -58,7 +59,7 @@ function isSaved(v: unknown): v is SavedQueue {
   )
 }
 function isBook(v: unknown): v is Book {
-  return objectShape(v, { grant: reference, signedOut: b => typeof b === "boolean", queues: qs => Array.isArray(qs) && qs.every(isSaved) && new Set(qs.map(q => q.ref)).size === qs.length })
+  return objectShape(v, { salt: uuid, grant: uuid, signedOut: b => typeof b === "boolean", queues: qs => Array.isArray(qs) && qs.every(isSaved) && new Set(qs.map(q => q.ref)).size === qs.length })
 }
 const sameScope = (a: Scope, b: Scope) => a.acct === b.acct && a.container === b.container
 const latest = (q: SavedQueue) => Math.max(q.viewed ?? 0, q.edited ?? 0)
@@ -139,7 +140,7 @@ export function createQueueSaves(ports: QueueStorage) {
       const book = await read()
       if (!book) return
       const queues = book.queues.filter(q => !match(q))
-      if (!disableSignedOut || book.signedOut || queues.length !== book.queues.length) await write({ grant: crypto.randomUUID(), signedOut: book.signedOut && !disableSignedOut, queues })
+      if (!disableSignedOut || book.signedOut || queues.length !== book.queues.length) await write({ ...book, grant: crypto.randomUUID(), signedOut: book.signedOut && !disableSignedOut, queues })
       await unbind(book.queues.filter(match).map(q => q.ref))
     })
   }
@@ -205,14 +206,17 @@ export function createQueueSaves(ports: QueueStorage) {
         await session.set({ [suppressed]: refs.filter(r => r !== ref) })
         if (started !== generation || !verified(scope)) return
       }
-      let touched = grant !== undefined && book.queues.some(q => q.ref === ref)
+      // A reopened player can report zero before the user presses Play. Passive reads
+      // belong only to the document that last watched or edited this queue.
+      let touched = !!source && (await bindings()).some(b => b.ref === ref && b.source.tab === source.tab && b.source.document === source.document)
+      if (started !== generation || !verified(scope)) return
       let pending: { batch: { change: QueueChange; now: number }; result: Promise<string> } | undefined
       const token = Symbol()
       observers.set(ref, { scope, token })
       const active = () => observers.get(ref)?.token === token && verified(scope)
       return {
         close(reason: CloseReason) {
-          return active() ? close(ref, scope, reason) : Promise.resolve()
+          return (!source || touched) && active() ? close(ref, scope, reason) : Promise.resolve()
         },
         capture(change: QueueChange) {
           if (
@@ -276,13 +280,13 @@ export function createQueueSaves(ports: QueueStorage) {
     preferences: () =>
       serial(async () => {
         const book = await read()
-        return book ? { grant: book.grant, signedOut: book.signedOut } : null
+        return book ? { salt: book.salt, grant: book.grant, signedOut: book.signedOut } : null
       }),
     enable: () =>
       serial(async () => {
         const book = await read()
         if (!ports.allowed()) return false
-        if (!book) await write({ grant: crypto.randomUUID(), signedOut: false, queues: [] })
+        if (!book) await write({ salt: crypto.randomUUID(), grant: crypto.randomUUID(), signedOut: false, queues: [] })
         return true
       }),
     signedOut(on: boolean) {

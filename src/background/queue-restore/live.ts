@@ -10,6 +10,14 @@ import { mountQueueRestoration, type QueueMount } from "./compose"
 import type { QueueContext } from "./saves"
 import { tabClosures } from "./lifecycle"
 
+// Keep the same local reference across documents without storing YouTube's list ID.
+async function queueReference(salt: string, context: QueueContext, list: string) {
+  const identity = JSON.stringify([salt, context.acct, context.container, list])
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity))
+  // 27 bytes encode to the same 36 characters as a UUID.
+  return btoa(String.fromCharCode(...new Uint8Array(digest, 0, 27)))
+}
+
 export const mountLiveQueues: QueueMount = (native, platform, consented) => {
   const identities = new Map<string, QueueContext>()
   const www = siteBundles.www.match
@@ -36,20 +44,22 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
     try {
       const answer = await caller.call("bg.queueProbe", { source: null, checkpoint: true })
       if (answer.kind !== "answered" || !answer.result) return
-      const { document, acct, view, ref, grant } = answer.result
+      const { document, acct, view, grant } = answer.result
       const prefs = await queues.preferences()
       if (!prefs || grant !== prefs.grant || (acct === null && !prefs.signedOut)) return
       if (acct === null ? !view.session : view.session !== null) return
+      const context: QueueContext = { acct: acct ?? "signed-out", container: before.scope, private: false }
+      const list = view.queue?.listId ?? view.ending?.listId
+      const ref: string | undefined = list && (await queueReference(prefs.salt, context, list))
       const after = await current(id)
       if (!after || after.scope !== before.scope || after.tab.windowId !== before.tab.windowId || after.tab.url !== before.tab.url || !(await allowed())) return
-      const context: QueueContext = { acct: acct ?? "signed-out", container: after.scope, private: false }
       identities.set(after.scope, context)
       return { context, document, ref, queue: view.queue, ending: view.ending, tab: after.tab }
     } finally {
       caller.dispose()
     }
   }
-  const queues = mountQueueRestoration({
+  const queues: ReturnType<QueueMount> = mountQueueRestoration({
     context: scope => identities.get(scope),
     async inspect(ref, scope, signal, expected) {
       const tabs = (await native.tabs.query({ url: www })).filter(tab => container(tab) === scope)
@@ -70,13 +80,8 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
           continue
         }
         if (live.context.acct !== expected.acct) return { kind: "changed" }
-        const copy = live.queue?.checkpoint
-        if (!live.queue?.complete || !copy || live.queue.playing || !sameCopy(copy, expected.copy)) {
-          if (live.ref === ref) return { kind: "changed" }
-          continue
-        }
-        // A new document has a new reference. Compare the entire paused state for readback only.
-        // Never attach a different queue to the saved reference, even if its videos match.
+        if (live.ref !== ref) continue
+        if (!live.queue?.complete || !live.queue.checkpoint || live.queue.playing || !sameCopy(live.queue.checkpoint, expected.copy)) return { kind: "changed" }
         if (candidate) return { kind: "changed" }
         candidate = live
       }

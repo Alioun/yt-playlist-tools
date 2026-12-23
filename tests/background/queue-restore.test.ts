@@ -154,9 +154,7 @@ test("the live worker grants capture only after opt-in and forget suppresses the
   if (!grant) throw Error("No grant for a signed-in tab with a setup")
   let playing = true,
     complete = true
-  const ref = crypto.randomUUID()
-  let liveRef = ref,
-    probes = 0
+  let probes = 0
   const receive = world.site.receive
   let account: string | null = acct
   world.site.receive = message => {
@@ -171,7 +169,6 @@ test("the live worker grants capture only after opt-in and forget suppresses the
       result: {
         document: "test",
         grant,
-        ref: liveRef,
         acct: account,
         view: {
           kind: "view",
@@ -198,6 +195,8 @@ test("the live worker grants capture only after opt-in and forget suppresses the
   const read = () => w.popup.call("ui.queueRecovery", { action: "read" })
   expect(await activity("old")).toMatchObject({ result: false })
   expect(await activity()).toMatchObject({ result: true })
+  if (!isAccountKey(acct)) throw Error()
+  const ref = (await w.background.queues!.list({ ...context, acct }))[0]!.ref
   expect(await read()).toMatchObject({ result: { verified: true, rows: [{ ref, copy, revision: 1 }] } })
   const local = JSON.stringify(await fakeBrowser.storage.local.get("queueRestore.v1"))
   expect(local).not.toContain("not stored")
@@ -209,7 +208,6 @@ test("the live worker grants capture only after opt-in and forget suppresses the
   account = acct
   expect(await w.popup.call("ui.queueRecovery", { action: "check", ref, revision: 1 })).toMatchObject({ result: { status: "unsupported" } })
   playing = false
-  liveRef = crypto.randomUUID()
   await w.background.dispose()
   running.pop()
   world.tabs.tabs.delete(1)
@@ -225,7 +223,6 @@ test("the live worker grants capture only after opt-in and forget suppresses the
   expect(await w.background.queues!.nativeReady()).toBe("restored")
   expect(await w.background.queues!.startup()).toBe("skipped")
   expect(await w.popup.call("ui.queueRecovery", { action: "check", ref, revision: 1 })).toMatchObject({ result: { status: "restored" } })
-  liveRef = ref
   complete = false
   await activity("test", "position")
   expect(await read()).toMatchObject({ result: { rows: [{ ref, copy, stale: true, revision: 2 }] } })
@@ -255,12 +252,34 @@ test("the live worker grants capture only after opt-in and forget suppresses the
   account = null
   grant = (await w.background.queues!.preferences())!.grant
   expect(await activity()).toMatchObject({ result: true })
-  expect(await read()).toMatchObject({ result: { rows: [{ ref, copy }] } })
+  expect(await read()).toMatchObject({ result: { rows: [{ copy }] } })
   account = acct
   expect(await read()).toMatchObject({ result: { rows: [] } })
   await w.settings.call("ui.queueRecovery", { action: "signed-out", value: false })
   expect(JSON.stringify(await fakeBrowser.storage.local.get("queueRestore.v1"))).not.toContain("queueVideoA")
   expect(world.tabs.urls()).toEqual([tab.url])
+})
+
+test("a new document must prove the same list before continuing a save, even when two paused copies match", async () => {
+  const { worker, state, queue, send, read, ref } = await liveQueue()
+  queue.playing = false
+  state.document = "reopened"
+  queue.listId = "TLPQdifferent"
+  const check = () => worker.popup.call("ui.queueRecovery", { action: "check", ref, revision: 1 })
+  expect(await check()).toMatchObject({ result: { status: "unsupported" } })
+  queue.listId = "TLPQlive"
+  expect(await check()).toMatchObject({ result: { status: "restored" } })
+  queue.checkpoint = { ...copy, current: { index: 0, seconds: 0 } }
+  await send("position", "reopened")
+  expect(await read()).toMatchObject({ result: { rows: [{ ref, copy, revision: 1 }] } })
+  queue.playing = true
+  queue.checkpoint.current.seconds = 23
+  expect(await send("view", "reopened")).toMatchObject({ result: true })
+  expect(await read()).toMatchObject({ result: { rows: [{ ref, copy: queue.checkpoint, revision: 2 }] } })
+  queue.listId = "TLPQdifferent"
+  expect(await send("view", "reopened")).toMatchObject({ result: true })
+  if (!isAccountKey(acct)) throw Error()
+  expect(await worker.background.queues!.list({ ...context, acct })).toHaveLength(2)
 })
 
 async function liveQueue() {
@@ -274,7 +293,6 @@ async function liveQueue() {
   await queues.ready
   await worker.settings.call("ui.queueRecovery", { action: "enable", value: true })
   const grant = (await queues.preferences())!.grant
-  const ref = crypto.randomUUID()
   const queue = {
     listId: "TLPQlive",
     playing: true,
@@ -285,14 +303,14 @@ async function liveQueue() {
     complete: true,
     checkpoint: copy
   }
-  const state = { ending: undefined as "finished" | "cleared" | "missing" | undefined, ref, acct }
+  const state = { document: "live", ending: undefined as "finished" | "cleared" | "missing" | undefined, acct }
   const receive = world.site.receive
   world.site.receive = message => {
     const { kind, id } = message as { kind: string; id: string }
     if (kind !== "bg.queueProbe") return receive(message)
     const ending = state.ending && state.ending !== "missing" ? { kind: state.ending, listId: queue.listId } : undefined
     const view = { kind: "view", queue: state.ending ? null : queue, session: null, ...(ending ? { ending } : {}) }
-    return { v: 1, build, id, kind, result: { document: "live", grant, ref: state.ref, acct: state.acct, view } }
+    return { v: 1, build, id, kind, result: { document: state.document, grant, acct: state.acct, view } }
   }
   const send = (kind = "view", document = "live") =>
     worker.send(
@@ -300,12 +318,14 @@ async function liveQueue() {
       { id: extension, url: tab.url, frameId: 0, tab: { id: tab.id, windowId: tab.windowId, incognito: false } }
     )
   expect(await send()).toMatchObject({ result: true })
-  return { world, worker, state, send, queues, tab, ref, read: () => worker.popup.call("ui.queueRecovery", { action: "read" }) }
+  if (!isAccountKey(acct)) throw Error()
+  const ref = (await queues.list({ ...context, acct }))[0]!.ref
+  return { world, worker, state, queue, send, queues, tab, ref, read: () => worker.popup.call("ui.queueRecovery", { action: "read" }) }
 }
 
 for (const ending of ["finished", "cleared"] as const) {
   test("a verified " + ending + " queue stays deleted across delayed events", async () => {
-    const { state, send, read, ref } = await liveQueue()
+    const { state, queue, send, read, ref } = await liveQueue()
     state.ending = "missing"
     await send("position")
     expect(await read()).toMatchObject({ result: { rows: [{ ref }] } })
@@ -316,9 +336,9 @@ for (const ending of ["finished", "cleared"] as const) {
     state.ending = undefined
     expect(await send()).toMatchObject({ result: false })
     expect(await read()).toMatchObject({ result: { rows: [] } })
-    state.ref = crypto.randomUUID()
+    queue.listId = "TLPQanother"
     expect(await send()).toMatchObject({ result: true })
-    expect(await read()).toMatchObject({ result: { rows: [{ ref: state.ref }] } })
+    expect(await read()).toMatchObject({ result: { rows: [{ copy }] } })
   })
 }
 
