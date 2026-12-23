@@ -132,7 +132,24 @@ async function checkInputs(page, site, stage, cycle, select) {
       await page.mouse.move(5, 5)
       await page.keyboard.press("Alt+p")
     }
-    await page.waitForFunction(input => window.fixture.timing[input].playlistMs !== undefined, input)
+    try {
+      await page.waitForFunction(input => window.fixture.timing[input].playlistMs !== undefined, input)
+    } catch (error) {
+      const state = await page.evaluate(() => {
+        const picker = document.querySelector("pp-picker")?.shadowRoot
+        const row = picker?.querySelector('button[data-picker-row="PL_synthetic"]')
+        return {
+          visible: !document.hidden,
+          picker: !!picker,
+          rows: picker?.querySelectorAll("button[data-picker-row]").length ?? 0,
+          target: !!row,
+          layout: !!row?.getClientRects().length,
+          requests: window.fixture.requests
+        }
+      })
+      console.error("Playlist timeout", site, stage, input, JSON.stringify(state))
+      throw error
+    }
     await row.waitFor()
     if (select && input === "key") {
       await row.click()

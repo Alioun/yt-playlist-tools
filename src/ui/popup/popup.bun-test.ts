@@ -993,7 +993,7 @@ test("the source popup chooses a paused queue and offers the confirmed entry's U
   expect(actions).toEqual([undefined, 0, "undo"])
 })
 
-test("saved queues show the duplicate occurrence and explain why a check cannot safely rebuild", async () => {
+test("saved queues show the duplicate occurrence and explain what happens when the queue is missing", async () => {
   const ref = crypto.randomUUID()
   let forgotten = false
   let reads = 0
@@ -1016,7 +1016,7 @@ test("saved queues show the duplicate occurrence and explain why a check cannot 
   expect(screen.getByRole("button", { name: "Save this queue" })).toBeTruthy()
   expect(screen.getAllByText("queueVideoA")).toHaveLength(2)
   await userEvent.click(screen.getByRole("button", { name: "Check paused queue" }))
-  expect(await screen.findByText(/YouTube could start playing/)).toBeTruthy()
+  expect(await screen.findByText(/It won't open a new tab or rebuild a missing queue/)).toBeTruthy()
   await userEvent.click(screen.getByRole("button", { name: /Forget the queue saved/ }))
   await waitFor(() => expect(screen.queryByText("queueVideoB")).toBeNull())
   expect(forgotten).toBe(true)

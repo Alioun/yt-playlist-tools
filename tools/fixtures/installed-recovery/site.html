@@ -167,7 +167,7 @@
     if (timing.readyMs === undefined || timing.inputMs !== undefined) return
     timing.inputMs = elapsed()
     requestAnimationFrame(function frame() {
-      const row = document.querySelector("pp-picker")?.shadowRoot?.querySelector("button[data-picker-row]")
+      const row = document.querySelector("pp-picker")?.shadowRoot?.querySelector('button[data-picker-row="PL_synthetic"]')
       if (row?.textContent.includes("Fixture list") && row.getClientRects().length && getComputedStyle(row).visibility === "visible") timing.playlistMs = elapsed()
       else requestAnimationFrame(frame)
     })

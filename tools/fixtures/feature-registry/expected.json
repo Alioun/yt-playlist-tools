@@ -87,6 +87,10 @@
     "queue-client": {
       "kind": "feature",
       "site": "www"
+    },
+    "queue-seek": {
+      "kind": "feature",
+      "site": "www"
     }
   },
   "catalogue": [
