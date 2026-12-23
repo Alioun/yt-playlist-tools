@@ -26,7 +26,7 @@
   window.fixture = {
     counts,
     hellos,
-    blocked: 0,
+    blocked: [],
     requests: 0,
     replace: () => {
       document.querySelector(music ? "ytmusic-player-bar" : "ytd-watch-metadata").outerHTML = row
@@ -88,12 +88,16 @@
       event.target.dispatchEvent(new CustomEvent("yt-service-request-completed", { detail: { response: answer(path, event.detail.args[0].playlistEditEndpoint) } }))
     })
   }
+  const jobs = new Map()
   const stall = Number(new URLSearchParams(location.search).get("stall"))
   document.addEventListener(
     "ppt:res",
     event => {
       const message = JSON.parse(event.detail)
-      if (message.kind === "run" && message.result.reason === "accountChanged") window.fixture.blocked++
+      if (message.kind === "run") {
+        if (message.result.reason === "accountChanged") window.fixture.blocked.push(jobs.get(message.id))
+        jobs.delete(message.id)
+      }
       if (message.kind !== "hello") return
       hellos.push(performance.now())
       if (hellos.length <= stall) event.stopImmediatePropagation()
@@ -111,6 +115,7 @@
     }
     if (request.kind !== "run") return
     const job = request.job
+    jobs.set(request.id, job.kind)
     if (job.kind === "add" || job.kind === "save") counts.adds++
     if (job.kind === "membership") {
       counts.membership++

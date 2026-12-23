@@ -11,7 +11,7 @@ timeout -k 10 540 remote-job -- bash -ec '
 '
 ```
 
-The check exits with a nonzero status on failure. Keep the output with the commit that produced the builds. Each run prints the browser and extension versions. Each successful case reports the time to find the button and the input and picker counts. The timer for popup repair starts before the popup opens. The timer for a lost reply starts before navigation.
+The check exits with a nonzero status on failure. Keep the output with the commit that produced the builds. Each run prints the browser and extension versions. The runner times how long it takes the button and then the shortcut to show the playlist. Both measurements use the same start time, so the shortcut time includes the button test. The timer for popup repair starts before the popup opens. The timer for a lost reply starts before navigation.
 
 ## What runs
 
@@ -23,9 +23,9 @@ Playwright serves local pages at the two site origins and blocks other page requ
 
 - Click the watch button and its Save to menu item on YouTube, or the player bar button on Music. Then press Alt+P. Each action must open one picker for the playing item.
 - Switch tabs ten times and replace the controls. The runner sends a focus event on return because headless Chromium can keep both tabs visible. The extension must send no recovery hello or feature load request.
-- Drop one page handshake reply. Check the combined two-second timeout and one-second delay, ignore an early key press and require a working button within five seconds. Drop two replies and check for a third attempt before a new focus event.
+- Drop one page handshake reply. Check the combined two-second timeout and one-second delay. Ignore an early key press and require both the button and shortcut to show the playlist within five seconds of navigation. Drop two replies and check for a third attempt before a new focus event.
 - Remove feature files from both sites' registrations while retaining the page, core and kit. Require one feature load request per site and working controls in the same document.
-- Check disabled controls and missing Music access. After an account switch, the first shortcut sends a membership job to the page guard. It must reject the job before any service request. The loading picker must close and a second shortcut must do nothing.
+- Check disabled controls and missing Music access. After an account switch, the page guard must reject the first membership check or a pending YouTube playlist refresh before any service request. The loading picker must close and a second shortcut must do nothing.
 - In Chromium, stop the extension worker and verify its next instance handles fresh input. Remove both registrations for one site, reload with no handshake, open the popup and verify the registrations and controls return.
 
 This measures forced failures in headless browsers. Native Windows lock and sleep cycles, private windows, revocation during pending work, stalled background settings, stale handlers and Firefox popup and background restarts still need separate checks. The player double detects playback calls. It does not play media.
