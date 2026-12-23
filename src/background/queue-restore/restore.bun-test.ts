@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { isQueueCopy, type QueueCopy } from "../../shared/contracts/queue-copy"
-import { createQueueRestoration, type QueueProbe, type PausedCapability } from "./restore"
+import { createQueueRestoration, pausedPlayer, type QueueProbe, type PausedCapability } from "./restore"
 import type { QueueArea, QueueContext } from "./saves"
 
 function area(): QueueArea {
@@ -61,7 +61,7 @@ async function setup(proof: "chrome" | "firefox" | "none" = "chrome") {
       allowed: () => state.allowed,
       context: () => state.live,
       browser: "chrome",
-      capability: proof === "none" ? undefined : capability,
+      rebuild: proof === "none" ? undefined : pausedPlayer(capability),
       async inspect() {
         state.reads++
         state.afterRead()

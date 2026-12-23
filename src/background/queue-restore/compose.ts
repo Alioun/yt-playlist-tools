@@ -5,7 +5,7 @@ import { consentDeviceKeys, readConsentDevice } from "../store/consent-withdrawa
 import { createQueueRestoration, type QueuePorts } from "./restore"
 
 /** A player can supply readback alone until paused creation and seeking have been verified. */
-export function mountQueueRestoration(player: Pick<QueuePorts, "context" | "inspect" | "capability">) {
+export function mountQueueRestoration(player: Pick<QueuePorts, "context" | "inspect" | "rebuild">) {
   return (native: NativeBrowser, platform: Platform, consented: () => boolean) => {
     let access = false,
       checked = false,

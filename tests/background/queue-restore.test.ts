@@ -1,3 +1,4 @@
+import { pausedPlayer } from "../../src/background/queue-restore/restore"
 import { afterEach, expect, test } from "bun:test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { mountQueueRestoration } from "../../src/background/queue-restore/compose"
@@ -109,7 +110,7 @@ test("a paused reorder survives a new worker with new live entry IDs", async () 
     async inspect() {
       return restored ? { kind: "existing", ...target, copy: restored, paused: true } : { kind: "ready", ...target }
     },
-    capability: {
+    rebuild: pausedPlayer({
       browser: "chrome",
       player: "watch",
       async openNeutral() {
@@ -122,7 +123,7 @@ test("a paused reorder survives a new worker with new live entry IDs", async () 
         const rebuilt = { playlistId: "TLPQrebuilt", totalVideos: copy.order.length, contents: copy.order.map((v, i) => row(v, "new" + i)), currentIndex: current.index }
         restored = readQueueCopy({ panel: () => [rebuilt], player: () => ({ videoId: copy.order[current.index]!, seconds: current.seconds }) }, rebuilt.playlistId)
       }
-    }
+    })
   })
   const next = browser({}).worker(mount)
   running.push(next.background)

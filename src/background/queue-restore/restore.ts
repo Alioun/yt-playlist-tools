@@ -20,7 +20,7 @@ export type PausedCapability = {
 }
 export type QueuePorts = QueueStorage & {
   browser: Platform["browser"]
-  capability?: PausedCapability
+  rebuild?: Rebuild
   inspect(ref: string, container: string, signal: AbortSignal, expected: Readonly<SavedQueue>): Promise<QueueProbe>
 }
 type Request = { ref: string; revision: number; context: QueueContext; acceptStale: boolean }
@@ -33,9 +33,61 @@ function sameDocument(a: Target, b: Target) {
   return a.tab === b.tab && a.document === b.document && a.player === b.player
 }
 
+type Rebuild = (attempt: {
+  probe: QueueProbe
+  row: SavedQueue
+  copy: QueueCopy
+  saves: ReturnType<typeof createQueueSaves>
+  ports: QueuePorts
+  signal: AbortSignal
+  current(): boolean
+  existing(found: Extract<QueueProbe, { kind: "existing" }>, row: SavedQueue): Promise<Result>
+  wait(revision: number, tab: number): "waiting"
+}) => Promise<Result>
+
+/** Bind the write path only in a browser with a proven paused player. */
+export function pausedPlayer(capability: PausedCapability): Rebuild {
+  return async ({ probe, row, copy, saves, ports, signal, current, existing, wait }) => {
+    if (capability.browser !== ports.browser) return "unsupported"
+    const { container, ref } = row
+    const inspect = () => ports.inspect(ref, container, signal, row)
+    const known = () => ports.context(container) !== undefined
+    if (probe.kind === "absent") {
+      if (row.status === "opening" || row.status === "building") return "unconfirmed"
+      if (probe.private !== false || probe.container !== container) return "stopped"
+      const opening = await saves.mark(row, "opening", signal)
+      if (!opening || !current()) return "stopped"
+      row = opening
+      const again = await inspect()
+      if (again.kind === "existing") return existing(again, row)
+      if (!current() || again.kind !== "absent" || again.private !== false || again.container !== container || (known() && !saves.verified(row))) return "stopped"
+      const tab = await capability.openNeutral({ container, active: false }, signal)
+      if (!current()) return "stopped"
+      probe = await inspect()
+      if (probe.kind === "waiting") return wait(row.revision, tab)
+      if (!("tab" in probe) || probe.tab !== tab) return "stopped"
+    }
+    if (!current() || !saves.verified(row)) return "stopped"
+    if (probe.kind === "existing") return existing(probe, row)
+    if (row.status === "building") return "unconfirmed"
+    if (probe.kind !== "ready" || !matchesContext(probe.context, row)) return "stopped"
+    if (capability.player !== probe.player) return "unsupported"
+    const building = await saves.mark(row, "building", signal)
+    if (!building || !current()) return "stopped"
+    row = building
+    const destination = await inspect()
+    if (destination.kind === "existing" && sameDocument(probe, destination)) return existing(destination, row)
+    if (!current() || !saves.verified(row) || destination.kind !== "ready" || !matchesContext(destination.context, row) || !sameDocument(probe, destination) || probe.revision !== destination.revision)
+      return "stopped"
+    await capability.restorePaused(destination, structuredClone(copy), signal)
+    if (!current() || !saves.verified(row)) return "stopped"
+    const after = await inspect()
+    return after.kind === "existing" && sameDocument(destination, after) ? existing(after, row) : "unconfirmed"
+  }
+}
+
 export function createQueueRestoration(ports: QueuePorts) {
   const saves = createQueueSaves(ports)
-  const capability = ports.capability?.browser === ports.browser ? ports.capability : undefined
   let busy = false,
     started = false
   let pending: { ref: string; revision: number; signal: AbortSignal; tab?: number } | undefined
@@ -66,62 +118,35 @@ export function createQueueRestoration(ports: QueuePorts) {
       const current = () => !signal.aborted && ports.allowed() && saves.fresh(selected)
       const known = () => ports.context(container) !== undefined
       if (!current() || (known() && !saves.verified(selected))) return "stopped"
-      let row = selected
-      const inspect = () => ports.inspect(ref, container, signal, row)
-      async function existing(found: Extract<QueueProbe, { kind: "existing" }>): Promise<Result> {
+      async function existing(found: Extract<QueueProbe, { kind: "existing" }>, row: SavedQueue): Promise<Result> {
         if (!current() || !saves.verified(row) || !matchesContext(found.context, row) || !found.paused || !isQueueCopy(found.copy) || !sameCopy(found.copy, copy)) return "unconfirmed"
         if ((row.status === "building" || row.status === "opening") && !(await saves.mark(row, "current", signal))) return "stopped"
         return current() && saves.verified(row) ? "restored" : "stopped"
       }
-      let probe = await inspect()
+      const probe = await ports.inspect(ref, container, signal, selected)
       if (!current()) return "stopped"
       if (probe.kind === "waiting") {
-        pending = { ref, revision: row.revision, signal, tab: waiting?.tab }
+        pending = { ref, revision: selected.revision, signal, tab: waiting?.tab }
         return "waiting"
       }
       if (kind === "arrival" && waiting?.tab !== undefined && (!("tab" in probe) || probe.tab !== waiting.tab)) return "stopped"
-      if (probe.kind === "absent") {
-        if (row.status === "opening" || row.status === "building") return "unconfirmed"
-        if (!capability) return "unsupported"
-        if (probe.private !== false || probe.container !== container) return "stopped"
-        const opening = await saves.mark(row, "opening", signal)
-        if (!opening || !current()) return "stopped"
-        row = opening
-        const again = await inspect()
-        if (again.kind === "existing") return await existing(again)
-        if (!current() || again.kind !== "absent" || again.private !== false || again.container !== container || (known() && !saves.verified(row))) return "stopped"
-        const tab = await capability.openNeutral({ container, active: false }, signal)
-        if (!current()) return "stopped"
-        probe = await inspect()
-        if (probe.kind === "waiting") {
-          pending = { ref, revision: row.revision, signal, tab }
+      if (probe.kind === "existing") return await existing(probe, selected)
+      if (probe.kind === "changed") return "stopped"
+      if (!ports.rebuild) return "unsupported"
+      return await ports.rebuild({
+        probe,
+        row: selected,
+        copy,
+        saves,
+        ports,
+        signal,
+        current,
+        existing,
+        wait(revision, tab) {
+          pending = { ref, revision, signal, tab }
           return "waiting"
         }
-        if (!("tab" in probe) || probe.tab !== tab) return "stopped"
-      }
-      if (!current() || !saves.verified(row)) return "stopped"
-      if (probe.kind === "existing") return await existing(probe)
-      if (row.status === "building") return "unconfirmed"
-      if (probe.kind !== "ready" || !matchesContext(probe.context, row)) return "stopped"
-      if (!capability || capability.player !== probe.player) return "unsupported"
-      const building = await saves.mark(row, "building", signal)
-      if (!building || !current()) return "stopped"
-      row = building
-      const destination = await inspect()
-      if (destination.kind === "existing" && sameDocument(probe, destination)) return await existing(destination)
-      if (
-        !current() ||
-        !saves.verified(row) ||
-        destination.kind !== "ready" ||
-        !matchesContext(destination.context, row) ||
-        !sameDocument(probe, destination) ||
-        probe.revision !== destination.revision
-      )
-        return "stopped"
-      await capability.restorePaused(destination, structuredClone(copy), signal)
-      if (!current() || !saves.verified(row)) return "stopped"
-      const after = await inspect()
-      return after.kind === "existing" && sameDocument(destination, after) ? await existing(after) : "unconfirmed"
+      })
     } catch {
       return "unconfirmed"
     } finally {
