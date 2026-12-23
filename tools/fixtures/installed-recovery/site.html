@@ -32,7 +32,8 @@
       document.querySelector(music ? "ytmusic-player-bar" : "ytd-watch-metadata").outerHTML = row
     }
   }
-  window.ytcfg = { get: key => ({ LOGGED_IN: true, DATASYNC_ID: "synthetic-account" })[key] }
+  const signedIn = !new URLSearchParams(location.search).has("signedout")
+  window.ytcfg = { get: key => ({ LOGGED_IN: signedIn, DATASYNC_ID: signedIn ? "synthetic-account" : null })[key] }
   const response = { videoDetails: { videoId, title: "Test track", lengthSeconds: "120" } }
   Object.assign(document.querySelector("#movie_player"), {
     getPlayerResponse: () => response,

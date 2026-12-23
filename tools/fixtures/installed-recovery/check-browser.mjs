@@ -4,8 +4,10 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { chromium, firefox } from "playwright"
+import { unexpectedMotion } from "../installed-accessibility/motion.mjs"
 
 const html = await readFile(new URL("site.html", import.meta.url), "utf8")
+const accessibility = process.argv.includes("--accessibility")
 const sites = {
   www: { host: "pp-watch-button", video: "synthetic01" },
   music: { host: "pp-music-actions[data-kind=bar]", video: "synthetic02" }
@@ -18,10 +20,10 @@ async function configure(mode) {
   const data = {
     shortcuts: { preset: true, music: true, picker },
     musicKeys: { preset: true, keys: { picker } },
-    musicActions: { preset: true, buttons: { bar: true } }
+    musicActions: { preset: true, buttons: { bar: true, ...(mode === "accessibility" ? { next: true } : {}) } }
   }
   await api.storage.local.set({ "doc:settings": { v: 1, gen: "seed", by: "fixture", at: 1, data } })
-  const selected = mode === "disabled" ? ["queue-button"] : ["watch-button", "shortcuts", "music-actions", "music-keys"]
+  const selected = mode === "disabled" ? ["queue-button"] : ["watch-button", ...(mode === "accessibility" ? ["queue-button"] : []), "shortcuts", "music-actions", "music-keys"]
   const change = { kind: "first-run-agree", displayedVersion: 2, selected, syncOn: false, attempt: 1 }
   const build = api.runtime.getManifest().version + "-production"
   const answer = await api.runtime.sendMessage({ v: 1, build, id: crypto.randomUUID(), kind: "ui.change", payload: { change } })
@@ -112,15 +114,20 @@ async function check(context, site, marker, mode) {
   let documents = 0
   await page.route("**/*", route => {
     const request = route.request()
-    if (request.method() === "GET" && [url, url + "&stall=1", url + "&stall=2"].includes(request.url()) && request.isNavigationRequest()) {
+    if (request.method() === "GET" && [url, url + "&stall=1", url + "&stall=2", url + "&signedout"].includes(request.url()) && request.isNavigationRequest()) {
       documents++
       return route.fulfill({ contentType: "text/html", body: html })
     }
     return route.abort()
   })
   try {
+    if (accessibility) {
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      await page.addInitScript(`(${observeMotion.toString()})(${unexpectedMotion.toString()})`)
+    }
     const start = performance.now()
     await page.goto(url)
+    if (accessibility) return await checkControls(page, site, sites[site].host)
     if (mode === "disabled" || (mode === "www" && site === "music")) {
       await page.waitForTimeout(1000)
       await page.evaluate(() => window.dispatchEvent(new Event("focus")))
@@ -246,7 +253,8 @@ async function installFirefox(profile, path) {
 }
 
 async function run(engine, mode) {
-  const temp = await mkdtemp(join(tmpdir(), "recovery-"))
+  // Chromium needs room for its socket filename under the profile path.
+  const temp = await mkdtemp(join(process.platform === "linux" ? "/tmp" : tmpdir(), "recovery-"))
   let context
   try {
     const path = join(temp, "extension")
@@ -263,8 +271,14 @@ async function run(engine, mode) {
     }
     const route = route => (route.request().url().startsWith("https://setup.invalid/") ? route.fulfill({ contentType: "text/html", body: "ready" }) : route.abort())
     if (engine === firefox) {
-      await writeFile(join(path, "onboarding.html"), '<script src="fixture.js"></script>')
-      await writeFile(join(path, "fixture.js"), `(${configure.toString()})(${JSON.stringify(mode)}).catch(()=>browser.tabs.create({url:"https://setup.invalid/failed"}))`)
+      await writeFile(join(path, "onboarding.html"), '<script defer src="fixture.js"></script>')
+      await writeFile(
+        join(path, "fixture.js"),
+        `(${configure.toString()})(${JSON.stringify(mode)}).catch(error => {
+        const step = {"Agreement failed": "agreement", "Registration failed": "registration", "Missing file setup failed": "files"}[error.message]
+        return browser.tabs.create({url: "https://setup.invalid/" + (step || "failed")})
+      })`
+      )
       context = await firefox.launchPersistentContext(profile, {
         headless: true,
         args: ["--remote-debugging-port=0"],
@@ -275,6 +289,7 @@ async function run(engine, mode) {
     } else {
       context = await chromium.launchPersistentContext(profile, {
         channel: "chromium",
+        env: { ...process.env, TMPDIR: temp },
         headless: true,
         args: ["--disable-extensions-except=" + path, "--load-extension=" + path, "--host-resolver-rules=MAP * ~NOTFOUND"]
       })
@@ -304,11 +319,91 @@ async function run(engine, mode) {
 function reportFailure(engine, mode, site, error) {
   const line = error.stack?.match(/check-browser\.mjs:(\d+)/)?.[1]
   console.error("FAIL", engine.name(), mode, site, error.name, "line", line)
+  if (error.message === "extension setup failed" || error.expected === "/ready") console.error("Setup step", error.actual)
   process.exitCode = 1
 }
 
+function observeMotion(sample) {
+  function frame() {
+    window.motionProblem = sample()
+    if (!window.motionProblem) requestAnimationFrame(frame)
+  }
+  frame()
+}
+
+async function checkControls(page, site, inline) {
+  const url = page.url()
+  await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" })
+  async function audit(host, content) {
+    await page.locator(host).locator(content).first().waitFor()
+    const result = await page.locator(host).evaluate(async node => {
+      const { passes, violations } = await window.axe.run(node)
+      return { motion: window.motionProblem, passes: passes.length, violations: violations.map(rule => [rule.id, rule.nodes.map(n => [n.target, n.failureSummary])]) }
+    })
+    console.log(site, host, content, JSON.stringify(result))
+    assert.ok(result.passes > 0)
+    assert.equal(result.motion, null)
+    if (result.violations.length) process.exitCode = 1
+  }
+  await audit(inline, "button")
+  if (site === "www") {
+    await page.evaluate(() => {
+      const card = document.createElement("ytd-video-renderer")
+      card.innerHTML = '<a id="thumbnail" style="display:block;width:320px;height:180px" href="/watch?v=synthetic03">Test video</a>'
+      document.querySelector("ytd-app").append(card)
+    })
+    await page.locator("#thumbnail").hover()
+    await audit("pp-overlay", "button")
+  } else {
+    await page.evaluate(() => {
+      const card = document.createElement("ytmusic-two-row-item-renderer")
+      card.innerHTML =
+        '<ytmusic-item-thumbnail-overlay-renderer style="display:block;position:relative;width:200px;height:200px"></ytmusic-item-thumbnail-overlay-renderer><a class="title" href="/watch?v=synthetic03">Test track</a>'
+      const videoId = "synthetic03"
+      const queueAddEndpoint = { queueTarget: { videoId }, queueInsertPosition: "INSERT_AFTER_CURRENT_VIDEO" }
+      card.data = {
+        title: { runs: [{ text: "Test track" }] },
+        musicVideoType: "MUSIC_VIDEO_TYPE_ATV",
+        navigationEndpoint: { watchEndpoint: { videoId, index: 7 } },
+        menu: { menuRenderer: { items: [{ menuServiceItemRenderer: { serviceEndpoint: { queueAddEndpoint } } }] } }
+      }
+      document.querySelector("ytmusic-app").append(card)
+    })
+    await page.locator("ytmusic-item-thumbnail-overlay-renderer").hover()
+    const host = "pp-music-actions[data-kind=card]"
+    await page.locator(host).locator("button").first().hover()
+    await audit(host, "button")
+  }
+  await page.mouse.move(5, 5)
+  await page.keyboard.press("Alt+p")
+  const row = page.locator("pp-picker").getByText("Fixture list", { exact: true })
+  await row.waitFor()
+  await audit("pp-picker", "button")
+  await page.goto(url + "&signedout")
+  await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" })
+  // Music hides account controls while signed out. Wait for the page handshake before pressing the key.
+  await page.waitForFunction(() => window.fixture.hellos.length > 0)
+  await page.waitForTimeout(500)
+  await page.keyboard.press("Alt+p")
+  await audit("pp-toast-layer", "[data-toast-text]")
+  // Simulate a leftover control during a stalled handshake. Perchling must block it and show the settings notice.
+  await page.goto(url + "&stall=2")
+  await page.addScriptTag({ path: "node_modules/axe-core/axe.min.js" })
+  await page.waitForFunction(() => window.fixture.hellos.length > 0)
+  assert.ok(
+    await page.evaluate(tag => {
+      const old = document.createElement(tag)
+      document.body.append(old)
+      const blocked = !old.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+      old.remove()
+      return blocked
+    }, inline.split("[")[0])
+  )
+  await audit("pp-toast-layer", "button.dismiss")
+}
+
 for (const engine of [chromium, firefox]) {
-  for (const mode of ["www", "music", "missing", "disabled"]) {
+  for (const mode of accessibility ? ["accessibility"] : ["www", "music", "missing", "disabled"]) {
     try {
       await run(engine, mode)
     } catch (error) {

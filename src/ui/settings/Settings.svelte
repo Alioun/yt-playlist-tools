@@ -100,7 +100,7 @@
   <header class="bg-card/80 sticky top-0 z-10 flex min-h-16 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-3 backdrop-blur sm:h-16 sm:flex-nowrap sm:px-6 sm:py-0">
     <Mark src={markSrc} size={30} />
     <span class="text-[17px] font-semibold">{i18n.message("extShortName")}</span>
-    <span class="text-muted-foreground text-[15px]">{i18n.message("set_title")}</span>
+    <h1 class="text-muted-foreground text-[15px] font-normal">{i18n.message("set_title")}</h1>
     {#if pageState.agreed && pageState.acct && !pageState.labelReading}
       <span class="text-muted-foreground w-full truncate text-[13.5px] sm:ml-auto sm:w-auto">{i18n.message("set_shownFor", { account: pageState.accountName() })}</span>
     {/if}
@@ -129,6 +129,9 @@
       </ul>
     </nav>
     <main class="min-w-0 flex-1" aria-label={i18n.message(names[route.section])}>
+      {#if section !== "music" && section !== "about"}
+        <h2 class="sr-only">{i18n.message(names[section])}</h2>
+      {/if}
       {#if pageState.view?.kind === "unavailable"}
         <p class="text-muted-foreground">{i18n.message("shell_unavailable")}</p>
       {:else if view}
