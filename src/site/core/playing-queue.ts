@@ -1,7 +1,7 @@
 import { queueCheckpoints, type EditCheck } from "./queue-checkpoints"
 import type { TabView } from "../../shared/contracts/tab-view"
 import type { ExtLink } from "./extlink"
-import type { BuildId, JobOf } from "../../shared/contracts"
+import type { BuildId, JobOf, JobResult } from "../../shared/contracts"
 import { queueRequestContract, queueTargetContract, type QueueRequests, type QueueTargets, type QueueRequest, type QueueResult } from "../../shared/contracts/queue-routing"
 import type { VideoId } from "../../shared/model"
 import type { Deadline } from "../../shared/rpc/rpc"
@@ -11,6 +11,7 @@ import type { PageLink } from "./page-link"
 import type { Scope } from "./scope"
 
 export type QueueClient = {
+  localAdd(videoId: VideoId, target?: Element): Promise<JobResult<JobOf<"queueAdd">>>
   request(request: QueueRequest): Promise<QueueResult>
   source(token: string, valid: () => boolean): () => void
   watch?: (video: VideoId, local: boolean, anchor: Element) => void
@@ -75,7 +76,8 @@ export function createQueueClient<S>(
     return { document, acct, view: answer.data, ...(checkpoint ? { grant } : {}) }
   }
   const items = coreFor("www")?.items
-  if (capture) root.add(queueCheckpoints(capture.doc, capture.link, activity, items && { items, inspect: () => probe({ source: null, checkpoint: true }) }))
+  const inspect = () => probe({ source: null, checkpoint: true })
+  if (capture) root.add(queueCheckpoints(capture.doc, capture.link, activity, items && { items, inspect }))
   const stop = rpc.handle({
     authenticate({ sender }) {
       const id = runtime.identity()
@@ -113,6 +115,30 @@ export function createQueueClient<S>(
     caller.dispose()
   })
   return {
+    async localAdd(videoId, target) {
+      const before = capture?.link.view
+      const answer = await page.run<JobOf<"queueAdd">>({ job: { kind: "queueAdd", videoId } }, target ? { target } : undefined)
+      const entry = answer.ok && answer.data.confirmed && answer.data.undo
+      if (!entry || !capture || !before?.queueGrant) return answer
+      const valid = () => enabled() && capture.link.view?.queueGrant === before.queueGrant && capture.link.view?.acct === before.acct
+      const matches: EditCheck = ({ view, acct, grant }) =>
+        valid() && acct === before.acct && grant === before.queueGrant && view.queue?.listId === entry.listId && view.queue.entries.some(e => e.setVideoId === entry.setVideoId && e.videoId === videoId)
+      // YouTube can acknowledge the entry before the panel refreshes. Recheck once on that update.
+      let reported = false
+      async function verify() {
+        if (!valid()) return
+        const result = await inspect()
+        if (reported || !result || !matches(result)) return
+        reported = true
+        stopUpdate()
+        expire()
+        activity("edit", matches)
+      }
+      const stopUpdate = root.on<EventTarget, "yt-playlist-data-updated">(capture.doc, "yt-playlist-data-updated", verify, { once: true, capture: true })
+      const expire = root.timeout(stopUpdate, 3000)
+      void verify()
+      return answer
+    },
     source(token, valid) {
       sources.set(token, valid)
       return () => {

@@ -38,7 +38,7 @@ async function setup(standalone = false) {
     permissions: { contains: async () => access.granted },
     windows: { get: async (id: number) => ({ id, incognito: false }) },
     tabs: {
-      get: async (id: number) => tabs[id],
+      get: async (id: number) => tabs.find(tab => tab.id === id),
       query: async () => tabs.filter(tab => tab.url),
       sendMessage: async (id: number, message: unknown) => {
         if (id === 2) throw Error("The surrounding site must never be contacted")
@@ -116,7 +116,7 @@ async function setup(standalone = false) {
     access,
     background,
     closeDestination() {
-      delete tabs[1]
+      tabs.splice(1, 1)
     },
     pause() {
       playing = false
@@ -161,6 +161,18 @@ test("overlapping link clicks append once, then a new click discovers that the d
     world.closeDestination()
     expect(await click()).toEqual({ kind: "none" })
     expect(world.requests.filter(r => r.endsWith("append"))).toEqual(["1:append"])
+  } finally {
+    world.dispose()
+  }
+})
+
+test("an uncertain link result stays pending until the user resolves it", async () => {
+  const world = await setup(true)
+  const click = () => world.background.link({ tabId: 2, incognito: false }, videoId)
+  try {
+    expect(await click()).toEqual({ kind: "uncertain", present: true })
+    expect(await click()).toEqual({ kind: "uncertain", present: true })
+    expect(world.requests.filter(r => r.endsWith("create"))).toEqual(["1:create"])
   } finally {
     world.dispose()
   }

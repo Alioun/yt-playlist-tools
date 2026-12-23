@@ -86,6 +86,8 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
   const lease = overlay.use(scope, "queue") ?? fail("Queue overlay slot is unavailable")
   items.track(scope)
   const outcomes = pageOutcomes()
+  const add = context.playing?.client.localAdd ?? ((videoId: Selection["video"], target?: Element) =>
+    page.run<JobOf<"queueAdd">>({ job: { kind: "queueAdd", videoId } }, target ? { target } : undefined))
   const playing = context.playing && context.playing.actions(scope, context.playing, () => context.feedback.use(scope), () => authority(view.read())?.feedback === true, () => render())
   const label = (state: keyof typeof visuals) => context.playing && state === "idle" ? context.playing.i18n.message("playingQueue_add") : text.label(visuals[state].label)
   const button = document.createElement("button")
@@ -233,7 +235,7 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     outcomes.write(video, busy)
     render()
     // An end card has no card data, so the gateway adds the named video to the queue's list instead.
-    const answer = await page.run<JobOf<"queueAdd">>({ job: { kind: "queueAdd", videoId: video } }, value.kind === "item" ? { target: value.target.element } : undefined)
+    const answer = await add(video, value.kind === "item" ? value.target.element : undefined)
     if (scope.disposed) return
     const after = authority(view.read())
     if (!after) return
@@ -298,7 +300,7 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     })
     playing.watch(document, () => authority(view.read())?.working === true, async video => {
       const revision = outcomes.revision
-      const answer = await page.run<JobOf<"queueAdd">>({ job: { kind: "queueAdd", videoId: video } })
+      const answer = await add(video)
       if (!scope.disposed) announce(outcomeOf(answer), undefined, video, revision, authority(view.read())?.feedback === true)
     })
   }

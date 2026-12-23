@@ -10,10 +10,10 @@ import { createQueueClient, type QueueClient } from "../../core/playing-queue"
 import { Scope } from "../../core/scope"
 import { playingActions } from "./playing"
 
-async function setup() {
+async function setup(replaceAtProbe = false) {
   const root = new Scope({ document, onError(error) { throw error } })
   const view = { ...queueView(), queueGrant: crypto.randomUUID() }
-  const listId = "TLPQtest"
+  let listId = "TLPQtest"
   const entries = [{ videoId: videoA, setVideoId: entryA }]
   const edits: unknown[] = []
   let client: QueueClient
@@ -37,6 +37,7 @@ async function setup() {
   activity.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: {
     async "tab.queueActivity"({ kind }) {
       if (kind !== "edit") return false
+      if (replaceAtProbe) listId = "TLPQreplacement"
       const answer = await caller.call("bg.queueProbe", { source: null, checkpoint: true })
       if (answer.kind !== "answered" || !answer.result) return false
       edits.push(answer.result.view.queue?.checkpoint)
@@ -89,7 +90,7 @@ for (const menu of ["card", "watch"] as const) {
         expect(f.edits).toEqual([])
         f.entries.push(f.add)
       }
-      document.dispatchEvent(new Event("yt-playlist-data-updated"))
+      document.body.dispatchEvent(new Event("yt-playlist-data-updated"))
       await settle()
       expect(f.edits).toEqual([{ order: [videoA, videoId], current: { index: 0, seconds: 15 } }])
     } finally {
@@ -97,6 +98,34 @@ for (const menu of ["card", "watch"] as const) {
     }
   })
 }
+
+test("a new grant cannot claim a menu add that was waiting for the panel to refresh", async () => {
+  const f = await setup()
+  try {
+    await f.click("card")
+    await f.ui.publish(queueView())
+    await f.ui.publish({ ...queueView(), queueGrant: crypto.randomUUID() })
+    f.entries.push(f.add)
+    document.dispatchEvent(new Event("yt-playlist-data-updated"))
+    await settle()
+    expect(f.ui.runs("queueAdd")).toHaveLength(1)
+    expect(f.edits).toEqual([])
+  } finally {
+    f.dispose()
+  }
+})
+
+test("the background cannot checkpoint another queue that reuses the confirmed entry", async () => {
+  const f = await setup(true)
+  try {
+    f.entries.push(f.add)
+    await f.click("card")
+    expect(f.ui.runs("queueAdd")).toHaveLength(1)
+    expect(f.edits).toEqual([])
+  } finally {
+    f.dispose()
+  }
+})
 
 test("a missing confirmation or a different entry cannot turn a passive update into an edit", async () => {
   const f = await setup()

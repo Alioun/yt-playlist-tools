@@ -1,5 +1,5 @@
 import { queueContainer } from "../adapters/queue-container"
-import { queueRequests, queueTargets, type QueueRequests, type QueueTargets, type QueuePopup, type QueuePopupRequest } from "../../shared/contracts/queue-routing"
+import { queueRequests, queueTargets, type QueueRequest, type QueueRequests, type QueueTargets, type QueuePopup, type QueuePopupRequest } from "../../shared/contracts/queue-routing"
 import type { VideoId } from "../../shared/model"
 import type { Requester } from "../tabs/ports"
 import type { BuildId } from "../../shared/contracts"
@@ -91,24 +91,27 @@ export function composePlayingQueue(
       "tab.playingQueue": (request, tab) => (tab.site === "www" ? queue.request(tab.origin, request) : { kind: "changed" })
     }
   })
-  type Item = { source: QueueSource; videoId: VideoId; token: string; step: string; result: Promise<QueuePopup["result"]>; stop(): void }
+  function linkStep(source: QueueSource, request: QueueRequest) {
+    const step = { token: crypto.randomUUID(), result: queue.request(source, request), pending: true }
+    void step.result.then(({ kind }) => {
+      step.pending = kind === "accounts" || kind === "choose" || kind === "confirm" || kind === "uncertain"
+    })
+    return step
+  }
+  type Item = { source: QueueSource; videoId: VideoId; token: string; step: ReturnType<typeof linkStep>; stop(): void }
   const links = new Map<number, Item>()
   return {
     async link(source: QueueSource, videoId: VideoId) {
       const context = { ...source, external: true } as const
       if (!(await checked(context))) return null
       const held = links.get(source.tabId)
-      if (held?.source.incognito === source.incognito && held.videoId === videoId) {
-        const previous = await held.result
-        if (previous.kind !== "refused" && previous.kind !== "changed" && previous.kind !== "removed" && previous.kind !== "undo-failed") return previous
-        if (links.get(source.tabId) !== held) return null
-      }
+      if (held?.source.incognito === source.incognito && held.videoId === videoId && held.step.pending) return held.step.result
       held?.stop()
       const token = crypto.randomUUID()
-      const result = queue.request(context, { token, videoId, action: "start" })
+      const step = linkStep(context, { token, videoId, action: "start" })
       const expire = timerDeadline(60_000, () => links.delete(source.tabId))
-      links.set(source.tabId, { source: context, videoId, token, step: crypto.randomUUID(), result, stop: expire })
-      return result
+      links.set(source.tabId, { source: context, videoId, token, step, stop: expire })
+      return step.result
     },
     async popup(req: Requester, payload: QueuePopupRequest): Promise<QueuePopup | null> {
       const id = req.activeTabId
@@ -117,9 +120,8 @@ export function composePlayingQueue(
       if (!item || item.source.incognito !== req.incognito || (await checked(item.source))?.windowId !== req.windowId) return null
       const answer = payload.answer
       if (answer) {
-        if (item.step !== answer.token || links.get(id) !== item) return null
-        item.step = crypto.randomUUID()
-        item.result = queue.request(item.source, { token: item.token, videoId: item.videoId, action: answer.action })
+        if (item.step.token !== answer.token || links.get(id) !== item) return null
+        item.step = linkStep(item.source, { token: item.token, videoId: item.videoId, action: answer.action })
         if (answer.action === "cancel") {
           item.stop()
           links.delete(id)
@@ -127,10 +129,10 @@ export function composePlayingQueue(
         }
       }
       const step = item.step
-      const previous = await item.result
+      const previous = await step.result
       const result = previous.kind === "accounts" || previous.kind === "choose" ? await queue.popupChoices(item.source, item.videoId, item.token) : previous
       const tab = await checked(item.source)
-      return tab?.windowId === req.windowId && links.get(id) === item && item.step === step ? { token: step, result } : null
+      return tab?.windowId === req.windowId && links.get(id) === item && item.step === step ? { token: step.token, result } : null
     },
     dispose() {
       disposed = true
