@@ -1,4 +1,4 @@
-import { bool as boolean, objectShape } from "./object-shape"
+import { bool as boolean, natural, objectShape, oneOf } from "./object-shape"
 import { isThumbnailCorner } from "../model/validation"
 import { isFirstRunFeature, type FirstRunFeature } from "./vocabulary"
 import type { Settings } from "../model"
@@ -32,8 +32,7 @@ export type FeatureSettingAnswer =
 
 export function isFeatureSettingChange(raw: unknown): raw is FeatureSettingChange {
   return (
-    objectShape(raw, { kind: v => v === "feature", feature: isFirstRunFeature, value: v => typeof v === "boolean" }) ||
-    objectShape(raw, { kind: v => v === "queue-links" || v === "music-section" || v === "shortcuts-music", value: v => typeof v === "boolean" })
+    objectShape(raw, { kind: v => v === "feature", feature: isFirstRunFeature, value: boolean }) || objectShape(raw, { kind: oneOf("queue-links", "music-section", "shortcuts-music"), value: boolean })
   )
 }
 
@@ -42,15 +41,14 @@ export function isFeatureSettingAnswer(raw: unknown): raw is FeatureSettingAnswe
     objectShape(raw, {
       kind: v => v === "confirmed",
       change: isFeatureSettingChange,
-      status: v => v === "changed" || v === "unchanged",
-      limitedMusic: v => typeof v === "boolean",
-      conflicts: v => typeof v === "number" && Number.isSafeInteger(v) && v >= 0,
-      menuPermission: v => v === "unchanged" || v === "released"
+      status: oneOf("changed", "unchanged"),
+      limitedMusic: boolean,
+      conflicts: natural,
+      menuPermission: oneOf("unchanged", "released")
     }) ||
     objectShape(raw, {
       kind: v => v === "refused",
-      reason: v =>
-        typeof v === "string" && ["invalid", "unavailable", "site-access", "browser-menu-permission", "sync-full", "update-needed", "unconfirmed", "rejected", "permission-release"].includes(v)
+      reason: oneOf("invalid", "unavailable", "site-access", "browser-menu-permission", "sync-full", "update-needed", "unconfirmed", "rejected", "permission-release")
     })
   )
 }
@@ -136,24 +134,24 @@ const optionChecks = {
   "musicActions.buttons.album": boolean,
   "musicActions.buttons.artist": boolean,
   "musicActions.buttons.bar": boolean,
-  "gather.to": v => v === "player" || v === "queue" || v === "playlist",
-  "gather.order": v => typeof v === "string" && ["newest", "oldest", "english", "non-english", "left-to-right", "right-to-left", "shuffled"].includes(v),
+  "gather.to": oneOf("player", "queue", "playlist"),
+  "gather.order": oneOf("newest", "oldest", "english", "non-english", "left-to-right", "right-to-left", "shuffled"),
   "gather.close": boolean,
   "gather.auto.unvisited": boolean,
   "gather.auto.background": boolean,
   "gather.auto.count": boolean,
-  "gather.auto.after": v => v === "1h" || v === "1d" || v === "1w",
+  "gather.auto.after": oneOf("1h", "1d", "1w"),
   "gather.auto.n": v => v === 5 || v === 10 || v === 15 || v === 20 || v === 30 || v === 50
 } satisfies Record<keyof SharedOptionValues, (value: unknown) => boolean>
 
 export function isSharedSettingChange(raw: unknown): raw is SharedSettingChange {
-  if (objectShape(raw, { kind: v => v === "theme", value: v => v === "system" || v === "light" || v === "dark" })) return true
+  if (objectShape(raw, { kind: v => v === "theme", value: oneOf("system", "light", "dark") })) return true
   if (objectShape(raw, { kind: v => v === "default-percentage", value: v => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 100 })) return true
   return Object.entries(optionChecks).some(([field, check]) => objectShape(raw, { kind: v => v === "option", field: v => v === field, value: check }))
 }
 export function isSharedSettingAnswer(raw: unknown): raw is SharedSettingAnswer {
   return (
-    objectShape(raw, { kind: v => v === "confirmed", change: isSharedSettingChange, status: v => v === "changed" || v === "unchanged" }) ||
-    objectShape(raw, { kind: v => v === "refused", reason: v => typeof v === "string" && ["invalid", "unavailable", "stale", "sync-full", "update-needed", "unconfirmed", "rejected"].includes(v) })
+    objectShape(raw, { kind: v => v === "confirmed", change: isSharedSettingChange, status: oneOf("changed", "unchanged") }) ||
+    objectShape(raw, { kind: v => v === "refused", reason: oneOf("invalid", "unavailable", "stale", "sync-full", "update-needed", "unconfirmed", "rejected") })
   )
 }

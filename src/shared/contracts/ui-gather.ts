@@ -1,4 +1,4 @@
-import { natural, oneOf, objectShape } from "./object-shape"
+import { bool, natural, oneOf, objectShape } from "./object-shape"
 import { CONTRACT_VERSION } from "./protocol"
 import type { BuildId } from "./vocabulary"
 import type { RpcContract } from "../rpc/rpc"
@@ -45,7 +45,7 @@ export const uiGatherContract: RpcContract<UiGatherMessages> = {
   "ui.gathers": {
     payload: (value): value is UiGatherMessages["ui.gathers"]["payload"] => objectShape(value, {}, { windowId: natural }),
     result: (value): value is UiGathers =>
-      objectShape(value, { kind: v => v === "gathers", running: v => typeof v === "boolean", line: v => v === null || isGatherLine(v) }) || objectShape(value, { kind: oneOf("off", "unavailable") }),
+      objectShape(value, { kind: v => v === "gathers", running: bool, line: v => v === null || isGatherLine(v) }) || objectShape(value, { kind: oneOf("off", "unavailable") }),
     timeoutMs: 10_000
   }
 }
@@ -65,7 +65,7 @@ export function isGatherPush(value: unknown, build: BuildId): value is GatherPus
     v: v => v === CONTRACT_VERSION,
     build: v => v === build,
     kind: v => v === "ui.gatherProgress",
-    payload: p => objectShape(p, { windowId: v => v === null || natural(v), running: v => typeof v === "boolean", line: v => v === null || isGatherLine(v) })
+    payload: p => objectShape(p, { windowId: v => v === null || natural(v), running: bool, line: v => v === null || isGatherLine(v) })
   })
 }
 export const isGatherPushShown = (value: unknown): boolean => objectShape(value, { shown: v => v === true })

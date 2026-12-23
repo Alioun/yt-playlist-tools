@@ -1,5 +1,5 @@
 import { isQueueCopy, type QueueCopy } from "./queue-copy"
-import { bool, natural as index, objectShape } from "./object-shape"
+import { bool, natural as index, objectShape, oneOf } from "./object-shape"
 import type { RpcContract } from "../rpc/rpc"
 
 export type RecoveryRequest = { windowId?: number } & (
@@ -26,8 +26,8 @@ export const recoveryContract: RpcContract<RecoveryMessages> = {
     payload: (v): v is RecoveryRequest =>
       objectShape(v, { action: a => a === "read" }, windowId) ||
       objectShape(v, { action: a => a === "save", ref }, windowId) ||
-      objectShape(v, { action: a => a === "enable" || a === "signed-out", value: bool }, windowId) ||
-      objectShape(v, { action: a => a === "forget" || a === "check" || a === "check-older", ref, revision: index }, windowId),
+      objectShape(v, { action: oneOf("enable", "signed-out"), value: bool }, windowId) ||
+      objectShape(v, { action: oneOf("forget", "check", "check-older"), ref, revision: index }, windowId),
     result: (v): v is RecoveryView | null =>
       v === null ||
       objectShape(v, {
@@ -36,7 +36,7 @@ export const recoveryContract: RpcContract<RecoveryMessages> = {
         saveRef: v => v === null || ref(v),
         verified: bool,
         rows: r => Array.isArray(r) && r.every(row),
-        status: s => typeof s === "string" && ["ready", "saved", "partial", "unsupported", "restored", "unavailable", "waiting"].includes(s)
+        status: oneOf("ready", "saved", "partial", "unsupported", "restored", "unavailable", "waiting")
       }),
     timeoutMs: 12000
   }

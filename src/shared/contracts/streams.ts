@@ -6,7 +6,7 @@ import type { VideoInfo, NowPlaying } from "./media"
 import { isVideoInfo, isNowPlaying } from "./media"
 import type { Site, Stream } from "./vocabulary"
 import { isStream } from "./vocabulary"
-import { bool as boolean, objectShape as shape } from "./object-shape"
+import { bool as boolean, objectShape as shape, oneOf } from "./object-shape"
 
 export type PlayerData =
   | { ad: true; at: number; player: "watch" | "shorts" }
@@ -40,7 +40,7 @@ type Check = (value: unknown) => boolean
 const nonnegative: Check = value => typeof value === "number" && Number.isFinite(value) && value >= 0
 const positive: Check = value => typeof value === "number" && Number.isFinite(value) && value > 0
 const duration: Check = value => value === null || positive(value)
-const player: Check = value => value === "watch" || value === "shorts"
+const player: Check = /* @__PURE__ */ oneOf("watch", "shorts")
 function playerData(value: unknown): boolean {
   return (
     shape(value, { ad: v => v === true, at: nonnegative, player }) ||
@@ -55,7 +55,7 @@ function playerData(value: unknown): boolean {
       rate: positive,
       playing: boolean,
       seeking: boolean,
-      content: v => v === "video" || v === "clip" || v === "made-for-kids",
+      content: oneOf("video", "clip", "made-for-kids"),
       isPostLiveDvr: boolean,
       isLive: boolean,
       isUpcoming: boolean,

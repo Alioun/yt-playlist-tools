@@ -2,7 +2,7 @@ import { isKey } from "../model/keys"
 import type { Key, Settings } from "../model/types"
 import { isShortcutId, type ShortcutId } from "../model/validation"
 import type { ShortcutTarget, Site } from "../keys"
-import { objectShape } from "./object-shape"
+import { bool as boolean, objectShape, oneOf } from "./object-shape"
 
 export type ConflictObservation = { readonly target: ShortcutTarget; readonly key: Readonly<Key>; readonly sites: readonly Site[] }
 export type KeyAssignmentChange = {
@@ -28,7 +28,6 @@ export type KeySettingAnswer =
   | { readonly kind: "conflict"; readonly conflicts: readonly ConflictObservation[] }
   | { readonly kind: "refused"; readonly reason: KeySettingRefusal }
 
-const boolean = (raw: unknown) => typeof raw === "boolean"
 const text = (raw: unknown) => typeof raw === "string"
 export function isWireKey(raw: unknown): raw is Key {
   return isKey(raw) && objectShape(raw, { code: text, ctrl: boolean, alt: boolean, shift: boolean, meta: boolean }, { char: text })
@@ -36,9 +35,9 @@ export function isWireKey(raw: unknown): raw is Key {
 const nullableKey = (raw: unknown) => raw === null || isWireKey(raw)
 export function isShortcutTarget(raw: unknown): raw is ShortcutTarget {
   return (
-    objectShape(raw, { kind: v => v === "undo" || v === "picker" }) ||
+    objectShape(raw, { kind: oneOf("undo", "picker") }) ||
     objectShape(raw, { kind: v => v === "playlist", id: isShortcutId }) ||
-    objectShape(raw, { kind: v => v === "music", action: v => typeof v === "string" && ["next", "queue", "save", "picker", "like", "remove", "library", "mix", "album", "artist"].includes(v) })
+    objectShape(raw, { kind: v => v === "music", action: oneOf("next", "queue", "save", "picker", "like", "remove", "library", "mix", "album", "artist") })
   )
 }
 export function isConflictObservations(raw: unknown): raw is readonly ConflictObservation[] {
@@ -79,13 +78,13 @@ export function isKeySettingChange(raw: unknown): raw is KeySettingChange {
 }
 export function isKeySettingAnswer(raw: unknown): raw is KeySettingAnswer {
   return (
-    objectShape(raw, { kind: v => v === "confirmed", change: isKeySettingChange, status: v => v === "changed" || v === "unchanged" }) ||
+    objectShape(raw, { kind: v => v === "confirmed", change: isKeySettingChange, status: oneOf("changed", "unchanged") }) ||
     objectShape(raw, { kind: v => v === "added", id: isShortcutId }) ||
     objectShape(raw, { kind: v => v === "removed", id: isShortcutId, receipt: isUndoReceipt, undoForMs: v => v === 6000 }) ||
     objectShape(raw, { kind: v => v === "conflict", conflicts: isConflictObservations }) ||
     objectShape(raw, {
       kind: v => v === "refused",
-      reason: v => typeof v === "string" && ["invalid", "missing-target", "stale", "limit", "expired", "unavailable", "sync-full", "update-needed", "rejected", "unconfirmed"].includes(v)
+      reason: oneOf("invalid", "missing-target", "stale", "limit", "expired", "unavailable", "sync-full", "update-needed", "rejected", "unconfirmed")
     })
   )
 }

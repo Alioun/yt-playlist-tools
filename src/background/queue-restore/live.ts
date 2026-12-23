@@ -1,10 +1,8 @@
-import { queueContainer } from "../adapters/queue-container"
+import { queueCaller, queueContainer, queueTab } from "../adapters/queue-container"
 import { sameCopy } from "../../shared/contracts/queue-copy"
-import { queueReplies, type QueueActivity, type QueueTargets } from "../../shared/contracts/queue-routing"
+import type { QueueActivity } from "../../shared/contracts/queue-routing"
 import type { RecoveryRequest, RecoveryView } from "../../shared/contracts/queue-recovery"
 import { siteBundles } from "../../shared/features/registration"
-import { createRpcCaller } from "../../shared/rpc/rpc"
-import { tabTarget, timerDeadline } from "../adapters/runtime"
 import type { Requester } from "../tabs/ports"
 import { mountQueueRestoration, type QueueMount } from "./compose"
 import { localReference, type QueueContext } from "./saves"
@@ -22,18 +20,15 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
     return
   }
   async function current(id: number) {
-    const tab = await native.tabs.get(id)
+    const tab = await queueTab(native, id)
+    if (!tab || tab.discarded || tab.frozen || tab.status !== "complete") return
     const scope = container(tab)
-    if (!scope || tab.id !== id || tab.discarded || tab.frozen || tab.status !== "complete") return
-    const win = await native.windows.get(tab.windowId)
-    if (win.id !== tab.windowId || win.incognito !== false) return
-    return { scope, tab }
+    if (scope) return { scope, tab }
   }
-  const callerFor = (id: number) => createRpcCaller<QueueTargets>(tabTarget(native.tabs, id), { build: platform.build, contract: queueReplies, deadline: timerDeadline })
   async function probe(id: number, prepare = false) {
     const before = await current(id)
     if (!before || !(await allowed())) return
-    const answer = await callerFor(id).call("bg.queueProbe", { source: null, checkpoint: true, ...(prepare ? { prepare: true } : {}) })
+    const answer = await queueCaller(native, id, platform.build).call("bg.queueProbe", { source: null, checkpoint: true, ...(prepare ? { prepare: true } : {}) })
     if (answer.kind !== "answered" || !answer.result) return
     const { document, acct, view, grant } = answer.result
     const prefs = await queues.preferences()
@@ -80,7 +75,7 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
         if (seek) {
           const { ticket } = live
           if (!ticket || !seconds || !before?.vod || !canSeek?.()) return { kind: "changed" }
-          const caller = callerFor(tab)
+          const caller = queueCaller(native, tab, platform.build)
           const cancel = () => void caller.call("bg.queueSeek", { ticket, seconds: null })
           signal.addEventListener("abort", cancel)
           try {
@@ -94,7 +89,7 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
         }
         const copy = live.queue?.checkpoint
         if (!copy) return { kind: "changed" }
-        return { kind: "existing", tab, player: "watch", document: live.document, revision: ref, context: live.context, paused: true, copy }
+        return { kind: "existing", tab, window: live.tab.windowId, player: "watch", document: live.document, revision: ref, context: live.context, paused: true, copy }
       }
       return waiting ? { kind: "waiting" } : { kind: "absent", container: scope, private: false }
     }

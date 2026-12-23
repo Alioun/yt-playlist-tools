@@ -21,7 +21,7 @@ export type QueueButtonServices = {
   readonly playing?: PlayingServices & { actions: typeof playingActions }
   readonly health?: Pick<SiteHealth, "anchorPresent" | "recheck">
   readonly document: Document
-  readonly items: Pick<WwwItems, "track" | "readPointed" | "recognise">
+  readonly items: Pick<WwwItems, "track" | "readPointed" | "recognise" | "linkedVideo">
   readonly page: Pick<PageLink, "run" | "watch" | "onState">
   readonly feedback: { use(owner: Scope): Feedback | null }
   readonly overlay: Pick<OverlayKit, "use" | "glyph">
@@ -59,17 +59,13 @@ function sameItem(a: WwwItemTarget, b: WwwItemTarget): boolean {
   return a.element === b.element && a.family === b.family && a.identity.videoId === b.identity.videoId &&
     a.identity.kind === b.identity.kind && a.identity.signature === b.identity.signature
 }
-function thumbnailOf(target: WwwItemTarget): HTMLElement | null {
+function thumbnailOf(items: Pick<WwwItems, "linkedVideo">, target: WwwItemTarget): HTMLElement | null {
   const realm = target.element.ownerDocument.defaultView
   if (!realm) return null
   for (const link of target.element.querySelectorAll(thumbnails)) {
     if (link.closest(players) || !(link instanceof realm.HTMLElement)) continue
-    const href = link.getAttribute("href")
-    if (href === null) continue
-    try {
-      const url = new URL(href, "https://www.youtube.com/")
-      if (url.pathname === "/watch" && url.searchParams.get("v") === target.identity.videoId) return link
-    } catch { continue }
+    const video = items.linkedVideo(link)
+    if (video?.kind === "video" && video.videoId === target.identity.videoId) return link
   }
   return null
 }
@@ -115,13 +111,17 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     if (!fresh || !sameItem(fresh, value.target) || !value.link.isConnected) { conceal(); return null }
     return value
   }
+  function stateOf(value: Shown) {
+    const video = videoOf(value)
+    return playing?.busy(video) ? "busy" : outcomes.read(video).kind
+  }
   function render(expected = shown) {
     if (shown !== expected) return
     const value = current()
     if (!value) return
     const allowed = authority(view.read())
     if (!allowed?.working) { conceal(); return }
-    const state = playing?.busy(videoOf(value)) ? "busy" : outcomes.read(videoOf(value)).kind
+    const state = stateOf(value)
     const visual = visuals[state]
     const coveredByNative = value.kind === "item" && (playing || visual.sends) && hasNativeQueue(value.target.element)
     const link = value.kind === "item" ? value.link : value.card.link
@@ -134,24 +134,15 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     button.dataset.state = state
     button.replaceChildren(overlay.glyph(document, visual.glyph))
   }
-  function show(target: WwwItemTarget) {
-    conceal()
-    const link = thumbnailOf(target)
-    if (!link) return
-    const value: Shown = { kind: "item", target, link, checks: [] }
+  function show(value: Shown) {
     shown = value
-    value.checks.push(scope.observe(target.element, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "title", "add-to-queue", "added-to-queue", "data-tooltip-target-id"] }, () => render(value)))
-    for (const ms of recheckAfterMs) value.checks.push(scope.timeout(() => render(value), ms))
-    render(value)
-  }
-  // The player replaces its end-screen cards as the grid pages, so a changed href or a removed card hides the button.
-  function showCard(card: EndCard) {
-    conceal()
-    const value: Shown = { kind: "end-card", card, checks: [] }
-    shown = value
-    value.checks.push(scope.observe(card.link, { attributes: true, attributeFilter: ["href"] }, () => render(value)))
-    for (const ms of recheckAfterMs) value.checks.push(scope.timeout(() => render(value), ms))
-    render(value)
+    const refresh = () => render(value)
+    // The player replaces its end cards as the grid pages. A changed href invalidates the card.
+    value.checks.push(value.kind === "end-card"
+      ? scope.observe(value.card.link, { attributes: true, attributeFilter: ["href"] }, refresh)
+      : scope.observe(value.target.element, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label", "title", "add-to-queue", "added-to-queue", "data-tooltip-target-id"] }, refresh))
+    for (const ms of recheckAfterMs) value.checks.push(scope.timeout(refresh, ms))
+    refresh()
   }
   function refresh(event?: Event) {
     if (scope.disposed) return
@@ -171,12 +162,14 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
     }
     if (card) {
       if (shown?.kind === "end-card" && shown.card.link === card.link && shown.card.videoId === card.videoId && current()) render(shown)
-      else showCard(card)
+      else { conceal(); show({ kind: "end-card", card, checks: [] }) }
       return
     }
     if (!target) return
     if (shown?.kind === "item" && sameItem(shown.target, target) && current()) { render(shown); return }
-    show(target)
+    conceal()
+    const link = thumbnailOf(items, target)
+    if (link) show({ kind: "item", target, link, checks: [] })
   }
   function announce(outcome: QueueOutcome, title: string | undefined, video: WwwItemTarget["identity"]["videoId"], revision: number, feedback: boolean) {
     const kind = toastOf(outcome, feedback)
@@ -204,7 +197,7 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
       if (scope.disposed || revision !== outcomes.revision || !authority(view.read())?.working) return false
       if (value.kind === "end-card") return value.card.link.isConnected && endCardAt(value.card.link, document)?.videoId === value.card.videoId
       const fresh = value.target.element.isConnected ? supported(items.recognise(value.target.element)) : null
-      return !!fresh && sameItem(fresh, value.target) && thumbnailOf(fresh) === value.link
+      return !!fresh && sameItem(fresh, value.target) && thumbnailOf(items, fresh) === value.link
     }
     return { video: videoOf(value), anchor: value.kind === "item" ? value.link : value.card.link, valid,
       local() { if (valid()) void local(value) } }
@@ -280,10 +273,7 @@ function start(context: FeatureContext<"www", QueueButtonServices>): void {
   }))
   scope.add(() => { stopNav(); conceal() })
   view.subscribe(() => { if (!shown) refresh(); else render() })
-  lease.tooltip(button, () => {
-    const value = shown
-    return label(value && playing?.busy(videoOf(value)) ? "busy" : value ? outcomes.read(videoOf(value)).kind : "idle")
-  })
+  lease.tooltip(button, () => label(shown ? stateOf(shown) : "idle"))
   scope.on(button, "click", invoke)
   if (playing) {
     scope.on(button, "contextmenu", event => {

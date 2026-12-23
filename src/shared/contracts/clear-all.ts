@@ -1,4 +1,4 @@
-import { objectShape } from "./object-shape"
+import { bool as boolean, objectShape, oneOf } from "./object-shape"
 import { isJsonValue, type JsonValue } from "./json"
 import type { RpcContract } from "../rpc/rpc"
 
@@ -26,7 +26,6 @@ export type ClearAllAnswer =
       readonly synced?: "kept-newer-layout"
     }
 export type ClearAllMessages = { readonly "ui.clearAll": { readonly payload: ClearAllPayload; readonly result: ClearAllAnswer } }
-const boolean = (raw: unknown) => typeof raw === "boolean"
 const token = (raw: unknown): raw is string => typeof raw === "string" && raw.length > 0 && raw.length <= 256
 export function isClearAllPayload(raw: unknown): raw is ClearAllPayload {
   return (
@@ -36,7 +35,7 @@ export function isClearAllPayload(raw: unknown): raw is ClearAllPayload {
   )
 }
 export function isClearAllAnswer(raw: unknown): raw is ClearAllAnswer {
-  if (objectShape(raw, { kind: v => v === "reviewed", review: token, alsoSynced: boolean, text: v => v === clearAllText, button: v => v === "Clear" || v === "Clear here and everywhere" }))
+  if (objectShape(raw, { kind: v => v === "reviewed", review: token, alsoSynced: boolean, text: v => v === clearAllText, button: oneOf("Clear", "Clear here and everywhere") }))
     return raw.button === (raw.alsoSynced ? "Clear here and everywhere" : "Clear")
   return (
     objectShape(raw, { kind: v => v === "cancelled" }) ||
@@ -45,12 +44,12 @@ export function isClearAllAnswer(raw: unknown): raw is ClearAllAnswer {
       raw,
       {
         kind: v => v === "clear-result",
-        scope: v => v === "local" || v === "synced",
-        erasure: v => v === "confirmed" || v === "held",
+        scope: oneOf("local", "synced"),
+        erasure: oneOf("confirmed", "held"),
         outcome: v => ["cleared", "failed", "partial", "unconfirmed", "deferred", "unavailable"].includes(String(v)),
         stage: v => typeof v === "string" && v.length > 0 && v.length <= 128,
-        readiness: v => v === "ready" || v === "held" || v === "not-started",
-        firstRun: v => v === "opened" || v === "unconfirmed" || v === "not-bound",
+        readiness: oneOf("ready", "held", "not-started"),
+        firstRun: oneOf("opened", "unconfirmed", "not-bound"),
         progress: isJsonValue
       },
       { synced: v => v === "kept-newer-layout" }

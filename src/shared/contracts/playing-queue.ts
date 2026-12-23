@@ -1,7 +1,7 @@
 import { isQueueCopy, type QueueCopy } from "./queue-copy"
 import { isVideoId, type VideoId } from "../model/validation"
 import { isQueueListId, isSetVideoId, type QueueListId, type SetVideoId } from "./identifiers"
-import { bool, objectShape } from "./object-shape"
+import { bool, objectShape, oneOf } from "./object-shape"
 
 export type QueueView = {
   listId: QueueListId
@@ -34,7 +34,7 @@ export type QueueReceipt =
   | { kind: "removed" }
   | { kind: "confirm"; risk: QueueRisk }
 
-export const isRisk = (v: unknown): v is QueueRisk => v === "now" || v === "duplicate" || v === "partial"
+export const isRisk = /* @__PURE__ */ oneOf("now", "duplicate", "partial")
 const listId = (v: unknown) => isQueueListId(v) && v.startsWith("TLPQ") && v.length > 4
 const player = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 64
 export function isQueueOperation(v: unknown): v is QueueOperation {
@@ -79,7 +79,7 @@ export function isQueueReceipt(v: unknown): v is QueueReceipt {
       v,
       { kind: k => k === "view", queue: q => q === null || isQueueView(q), session: s => s === null || (typeof s === "string" && /^[a-f0-9]{64}$/.test(s)) },
       {
-        ending: e => objectShape(e, { kind: k => k === "finished" || k === "cleared", listId }),
+        ending: e => objectShape(e, { kind: oneOf("finished", "cleared"), listId }),
         standalone: s => objectShape(s, { player, videoId: isVideoId, title: t => typeof t === "string" && t.length <= 256, playing: p => p === true, listId: id => id === null })
       }
     ) &&

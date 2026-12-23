@@ -362,7 +362,8 @@ async function reopened() {
 }
 
 test("startup seeks a late native queue once and preserves the save across the first paused checkpoint", async () => {
-  const { seeks, queues, tab, send, ref, queue, read } = await reopened()
+  const { world, seeks, queues, tab, send, ref, queue, read } = await reopened()
+  await fakeBrowser.storage.session.clear()
   Reflect.set(tab, "discarded", true)
   expect(await queues.startup()).toBe("waiting")
   Reflect.set(tab, "discarded", false)
@@ -372,6 +373,13 @@ test("startup seeks a late native queue once and preserves the save across the f
   expect(await read()).toMatchObject({ result: { rows: [{ ref, revision: 1, copy }] } })
   expect(await queues.startup()).toBe("skipped")
   expect(await queues.nativeReady()).toBe("skipped")
+  queue.checkpoint.current.seconds = 37
+  expect(await send("position", "reopened")).toMatchObject({ result: true })
+  expect(await read()).toMatchObject({ result: { rows: [{ ref, revision: 2, copy: queue.checkpoint }] } })
+  world.tabs.open(12, "https://www.youtube.com/", { active: true })
+  world.tabs.tabs.delete(tab.id)
+  await send("exit", "reopened")
+  expect(JSON.stringify(await fakeBrowser.storage.local.get("queueRestore.v1"))).not.toContain(ref)
 })
 
 test("only an unchanged, paused, zero-position VOD at startup can receive a seek", async () => {

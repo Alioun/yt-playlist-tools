@@ -1,6 +1,6 @@
 import { isAccountKey } from "../../shared/model/validation"
 import { isJsonValue, type JsonObject } from "../../shared/contracts/json"
-import { objectShape } from "../../shared/contracts/object-shape"
+import { bool, objectShape } from "../../shared/contracts/object-shape"
 import { isSite, type Site } from "../../shared/contracts/vocabulary"
 import type { AccountData } from "../../shared/contracts/jobs"
 import { isNatural } from "../../shared/model/codec"
@@ -16,13 +16,11 @@ export type TabRecord = Readonly<
   }
 >
 
-export function isTabId(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-}
+export const isTabId = isNatural
 export function isTabRecord(value: unknown): value is TabRecord {
   const optional = {
-    hidden: (v: unknown) => typeof v === "boolean",
-    fresh: (v: unknown) => typeof v === "boolean",
+    hidden: bool,
+    fresh: bool,
     at: isNatural,
     seenAt: isNatural
   }

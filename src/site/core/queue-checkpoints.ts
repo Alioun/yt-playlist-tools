@@ -115,21 +115,18 @@ export function queueCheckpoints(doc: Document, link: Pick<ExtLink<TabView>, "on
       cancel()
       if (seen || hasQueue()) send(event.persisted ? "position" : "exit")
     }
-    const events = ["timeupdate", "seeked", "pause", "ended"]
-    for (const name of events) doc.addEventListener(name, media, true)
-    doc.addEventListener("click", click, true)
-    doc.addEventListener("yt-navigate-start", cancel, true)
-    doc.addEventListener("yt-playlist-data-updated", updated, true)
-    doc.defaultView?.addEventListener("pagehide", exit)
+    const lifetime = new AbortController()
+    const options = { capture: true, signal: lifetime.signal }
+    for (const name of ["timeupdate", "seeked", "pause", "ended"]) doc.addEventListener(name, media, options)
+    doc.addEventListener("click", click, options)
+    doc.addEventListener("yt-navigate-start", cancel, options)
+    doc.addEventListener("yt-playlist-data-updated", updated, options)
+    doc.defaultView?.addEventListener("pagehide", exit, { signal: lifetime.signal })
     // The browser can restore a paused tab before this document receives its first grant.
     position()
     stop = () => {
-      for (const name of events) doc.removeEventListener(name, media, true)
+      lifetime.abort()
       cancel()
-      doc.removeEventListener("click", click, true)
-      doc.removeEventListener("yt-navigate-start", cancel, true)
-      doc.removeEventListener("yt-playlist-data-updated", updated, true)
-      doc.defaultView?.removeEventListener("pagehide", exit)
     }
   })
   return () => {

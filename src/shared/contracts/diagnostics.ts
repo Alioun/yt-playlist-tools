@@ -4,7 +4,7 @@ import type { RouteId } from "./identifiers"
 import { isRouteId } from "./identifiers"
 import type { ShapeOutline } from "./shape-outline"
 import { isShapeOutline } from "./shape-outline"
-import { natural as time, objectShape } from "./object-shape"
+import { bool, natural as time, objectShape } from "./object-shape"
 
 export type WatchId = string & { readonly __brand: "WatchId" }
 export type DiagnosticPageType = "watch" | "shorts" | "home" | "search" | "music-browse" | "other"
@@ -44,7 +44,7 @@ export function isProbeReport(value: unknown): value is ProbeReport {
         !entries.every(entry =>
           objectShape(entry, {
             id: isWatchId,
-            present: v => typeof v === "boolean"
+            present: bool
           })
         )
       )

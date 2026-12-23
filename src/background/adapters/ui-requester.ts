@@ -1,3 +1,4 @@
+import { natural as nativeId } from "../../shared/contracts/object-shape"
 import type { Authentication } from "../../shared/rpc/rpc"
 import type { Requester } from "../tabs/ports"
 import { resolveSenderOrigin, type NativeSender, type SenderOriginPorts } from "./sender-origin"
@@ -27,7 +28,6 @@ class NativeUiRequester {
   }
 }
 export type UiRequester = NativeUiRequester
-const nativeId = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 
 export async function authenticateUiRequester(
   ports: UiRequesterPorts,

@@ -1,5 +1,5 @@
 import type { BreakageSignal, WatchId } from "./diagnostics"
-import { bool, natural as count, objectShape } from "./object-shape"
+import { bool, natural as count, objectShape, oneOf } from "./object-shape"
 import { isJobId, type JobId } from "./vocabulary"
 import { isAccountKey, type AccountKey } from "../model/validation"
 import type { AnchorId } from "../features/registry"
@@ -57,7 +57,7 @@ const signal = (value: unknown) => value !== null && typeof value === "object" &
 export function isTabHealthReport(value: unknown): value is TabHealthReport {
   return (
     objectShape(value, { kind: v => v === "signal", signal, evidence: v => v === "job", online: bool, answered: bool }) ||
-    objectShape(value, { kind: v => v === "signal", signal, evidence: v => v === "playback" || v === "diagnostic" }) ||
+    objectShape(value, { kind: v => v === "signal", signal, evidence: oneOf("playback", "diagnostic") }) ||
     // The background checks the anchor against the registry; the wire keeps the tab's bundle free of it.
     objectShape(value, {
       kind: v => v === "anchor",
@@ -73,7 +73,7 @@ export function isTabHealthReport(value: unknown): value is TabHealthReport {
         }) || objectShape(v, { kind: k => k === "player-bar", requiredHere: bool, visible: bool, settledMs: count, present: bool })
     }) ||
     objectShape(value, { kind: v => v === "success", job: isJobId }, { at: count }) ||
-    objectShape(value, { kind: v => v === "navigation" || v === "item-read", at: count }) ||
+    objectShape(value, { kind: oneOf("navigation", "item-read"), at: count }) ||
     objectShape(value, { kind: v => v === "anchor-present", anchor: v => typeof v === "string" && v.length <= 40, at: count }) ||
     objectShape(value, { kind: v => v === "command-present", watchId: v => typeof v === "string" && v.length <= 100, at: count }) ||
     objectShape(value, { kind: v => v === "measured" })

@@ -8,7 +8,7 @@ export type QueueProbe =
   | { kind: "waiting" | "changed" }
   | { kind: "absent"; container: string; private: boolean }
   | ({ kind: "ready" } & Target)
-  | ({ kind: "existing"; copy: QueueCopy; paused: boolean } & Target)
+  | ({ kind: "existing"; copy: QueueCopy; paused: boolean; window?: number } & Target)
 
 /** Supply only after proving no playback during creation, selection and seeking on this browser and player. */
 export type PausedCapability = {
@@ -106,7 +106,7 @@ export function pausedPlayer(capability: PausedCapability): Rebuild {
 
 export function createQueueRestoration(ports: QueuePorts) {
   const saves = createQueueSaves(ports)
-  const { signal: attempt, verified, fresh, select, withBook: _withBook, ...commands } = saves
+  const { signal: attempt, verified, fresh, select, rebind, withBook: _withBook, ...commands } = saves
   let busy = false,
     started = false
   let pending: { ref: string; revision: number; signal: AbortSignal; tab?: number; automatic?: boolean } | undefined
@@ -153,7 +153,12 @@ export function createQueueRestoration(ports: QueuePorts) {
           return "waiting"
         })
       if (probe.kind !== "existing") return "unsupported"
-      return verified(selected) && matches(probe, selected) ? "restored" : "unconfirmed"
+      if (!verified(selected) || !matches(probe, selected)) return "unconfirmed"
+      if (automatic && probe.window !== undefined) {
+        await rebind(selected, { tab: probe.tab, window: probe.window, document: probe.document }, signal)
+        if (!canSeek()) return "stopped"
+      }
+      return "restored"
     } catch {
       return "unconfirmed"
     } finally {

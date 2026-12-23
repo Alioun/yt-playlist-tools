@@ -4,7 +4,7 @@ import type { Snapshot } from "../model/settings-view"
 import { isKey } from "../model/keys"
 import { isAccountKey, isChannelId, isPercent, isPlaylistId, isShortcutId, isThumbnailCorner, isVideoId, type PlaylistId, type VideoId } from "../model/validation"
 import { anchors, features, musicControls, type AnchorId, type MusicControl } from "../features/registry"
-import { bool, objectShape } from "./object-shape"
+import { bool, natural, objectShape, oneOf } from "./object-shape"
 import { supportsJob, type AccountData } from "./jobs"
 import type { TabPing } from "./tabs"
 import { isBreakageKind, isBuildId, isJobId, isPrivacy, isSite, type BreakageKind, type JobId, type Privacy, type Site } from "./vocabulary"
@@ -78,10 +78,6 @@ const list =
   value =>
     Array.isArray(value) && value.every(check)
 const unique = (value: readonly unknown[]) => new Set(value).size === value.length
-const oneOf =
-  (...values: readonly unknown[]): Check =>
-  value =>
-    values.includes(value)
 function dictionary(value: unknown, key: Check, entry: Check): boolean {
   return objectShape(
     value,
@@ -231,7 +227,6 @@ export function isDueNotice(value: unknown): value is DueNotice {
   return objectShape(value, { kind: v => v === "not-working", features: list(isPageFeatureId) }) && Array.isArray(value.features) && value.features.length > 0 && unique(value.features)
 }
 export function isTabViewFacts(value: unknown): value is TabViewFacts {
-  const natural: Check = v => typeof v === "number" && Number.isSafeInteger(v) && v >= 0
   const common = { site: isSite, build: isBuildId, tabId: natural, windowId: natural, private: bool }
   return objectShape(value, { ...common, signedIn: v => v === true, acct: isAccountKey }) || objectShape(value, { ...common, signedIn: v => v === false, acct: v => v === null })
 }

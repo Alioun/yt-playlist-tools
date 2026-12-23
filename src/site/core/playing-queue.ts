@@ -2,7 +2,7 @@ import { queueCheckpoints, type EditCheck } from "./queue-checkpoints"
 import type { TabView } from "../../shared/contracts/tab-view"
 import type { ExtLink } from "./extlink"
 import type { BuildId, JobOf, JobResult } from "../../shared/contracts"
-import { queueRequestContract, queueTargetContract, type QueueRequests, type QueueTargets, type QueueRequest, type QueueResult } from "../../shared/contracts/queue-routing"
+import { requestReplies, queueTargetContract, type QueueRequests, type QueueTargets, type QueueRequest, type QueueResult } from "../../shared/contracts/queue-routing"
 import type { VideoId } from "../../shared/model"
 import type { Deadline } from "../../shared/rpc/rpc"
 import { coreFor, createRpc, createRpcCaller, queue, pageGlobal } from "$core"
@@ -32,7 +32,7 @@ export function createQueueClient<S>(
   const unconfirmed = new Set<string>()
   const sources = new Map<string, () => boolean>()
   const rpc = createRpc<QueueTargets, S>(runtime.transport, { build, deadline, contract: queueTargetContract(queue) })
-  const caller = createRpcCaller<QueueRequests>(runtime.transport, { build, deadline, contract: queueRequestContract(queue) })
+  const caller = createRpcCaller<QueueRequests>(runtime.transport, { build, deadline, contract: requestReplies(queue) })
   type Change = QueueRequests["tab.queueActivity"]["payload"]
   let sending = false,
     pending: { change: Change; check?: EditCheck } | undefined,

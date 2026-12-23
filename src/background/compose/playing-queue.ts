@@ -1,13 +1,13 @@
-import { queueContainer } from "../adapters/queue-container"
-import { queueRequests, queueReplies, type QueueRequest, type QueueRequests, type QueueTargets, type QueuePopup, type QueuePopupRequest } from "../../shared/contracts/queue-routing"
+import { queueCaller, queueContainer, queueTab } from "../adapters/queue-container"
+import { queueRequests, type QueueRequest, type QueueRequests, type QueueTargets, type QueuePopup, type QueuePopupRequest } from "../../shared/contracts/queue-routing"
 import type { VideoId } from "../../shared/model"
 import type { Requester } from "../tabs/ports"
 import type { BuildId } from "../../shared/contracts"
 import { siteBundles } from "../../shared/features/registration"
-import { createRpc, createRpcCaller } from "../../shared/rpc/rpc"
+import { createRpc } from "../../shared/rpc/rpc"
 import { createPlayingQueue, type QueueSource } from "../playing-queue"
 import type { NativeBrowser } from "../adapters/browser"
-import { authenticateTab, runtimeTransport, tabTarget, timerDeadline, type RuntimePort } from "../adapters/runtime"
+import { authenticateTab, runtimeTransport, timerDeadline, type RuntimePort } from "../adapters/runtime"
 import type { NativeSender, SenderOriginPorts } from "../adapters/sender-origin"
 import type { Actions } from "./actions"
 
@@ -42,29 +42,18 @@ export function composePlayingQueue(
 ) {
   const match = siteBundles.www.match
   let disposed = false
-  async function current(id: number) {
-    const tab = await native.tabs.get(id)
-    const window = await native.windows.get(tab.windowId)
-    return tab.id === id && window.id === tab.windowId && window.incognito === tab.incognito ? tab : null
-  }
   async function checked(source: QueueSource) {
     const settings = await actions.settings(source.incognito)
     if (!settings?.queueButton.on || !(await native.permissions.contains({ origins: [match] }))) return null
     if (source.external && (!settings.queueButton.links || !(await native.permissions.contains({ permissions: ["contextMenus"] })))) return null
-    const tab = await current(source.tabId)
-    if (!tab) return null
-    if (source.external) return !disposed && !tab.url?.startsWith("https://www.youtube.com/") && tab.incognito === source.incognito && !tab.discarded && !tab.frozen ? tab : null
-    return !disposed && tab.incognito === source.incognito && sameQueueContext(browser, tab, tab) ? tab : null
+    const tab = await queueTab(native, source.tabId)
+    if (disposed || !tab || tab.incognito !== source.incognito || tab.discarded || tab.frozen) return null
+    return (source.external ? !tab.url?.startsWith("https://www.youtube.com/") : sameQueueContext(browser, tab, tab)) ? tab : null
   }
   async function ask<K extends keyof QueueTargets>(source: QueueSource, id: number, kind: K, payload: QueueTargets[K]["payload"]) {
-    const [from, to] = await Promise.all([checked(source), current(id)])
+    const [from, to] = await Promise.all([checked(source), queueTab(native, id)])
     if (disposed || !from || !to || !sameQueueContext(browser, from, to)) return null
-    const caller = createRpcCaller<QueueTargets>(tabTarget(native.tabs, id), { build, contract: queueReplies, deadline: timerDeadline })
-    try {
-      return await caller.call(kind, payload)
-    } finally {
-      caller.dispose()
-    }
+    return queueCaller(native, id, build).call(kind, payload)
   }
   const queue = createPlayingQueue({
     after: timerDeadline,

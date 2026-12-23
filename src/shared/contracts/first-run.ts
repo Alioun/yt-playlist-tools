@@ -9,7 +9,7 @@ import {
   type SharedSettingAnswer
 } from "./shared-settings"
 import { isKeySettingChange, isKeySettingAnswer, type KeySettingChange, type KeySettingAnswer } from "./key-settings"
-import { bool as boolean, natural as integer, objectShape } from "./object-shape"
+import { bool as boolean, natural as integer, objectShape, oneOf } from "./object-shape"
 import { isFirstRunFeature, type FirstRunFeature } from "./vocabulary"
 import { isAccountKey, isPlaylistId, isShortcutId, type AccountKey, type PlaylistId, type ShortcutId } from "../model/validation"
 import type { RpcContract } from "../rpc/rpc"
@@ -78,7 +78,7 @@ export function isAgreeChange(value: unknown): value is AgreeChange {
   return objectShape(value, { kind: v => v === "first-run-agree", displayedVersion: positive, attempt: positive, selected: isFeatureSelection, syncOn: boolean })
 }
 export function isSetupDestination(value: unknown): value is SetupDestination {
-  return objectShape(value, { kind: v => v === "quick-save" || v === "music-save" || v === "gather" }) || objectShape(value, { kind: v => v === "shortcut", shortcut: isShortcutId })
+  return objectShape(value, { kind: oneOf("quick-save", "music-save", "gather") }) || objectShape(value, { kind: v => v === "shortcut", shortcut: isShortcutId })
 }
 export function isDestinationExpectation(value: unknown): value is DestinationExpectation {
   return objectShape(value, { setup: v => v === "none" }) || objectShape(value, { setup: v => v === "live", playlist })
@@ -99,10 +99,10 @@ export function isChange(value: unknown): value is Change {
 }
 function isApplication(value: unknown): value is FeatureApplication {
   return (
-    objectShape(value, { feature: v => v === "shortcuts", state: v => v === "enabled", alsoOnMusic: v => v === "enabled" || v === "held-site-access" }) ||
+    objectShape(value, { feature: v => v === "shortcuts", state: v => v === "enabled", alsoOnMusic: oneOf("enabled", "held-site-access") }) ||
     (objectShape(value, {
       feature: v => isFirstRunFeature(v) && v !== "shortcuts",
-      state: v => v === "enabled" || v === "held-site-access" || v === "held-browser-menu"
+      state: oneOf("enabled", "held-site-access", "held-browser-menu")
     }) &&
       (value.state !== "held-browser-menu" || value.feature === "browser-menu"))
   )
@@ -116,7 +116,7 @@ export function isAgreementAnswer(value: unknown): value is AgreementAnswer {
     objectShape(value, {
       kind: v => v === "not-agreed",
       attempt: positive,
-      reason: v => v === "sync-full" || v === "update-needed" || v === "invalid" || v === "rejected" || v === "unconfirmed" || v === "unavailable" || v === "join-required"
+      reason: oneOf("sync-full", "update-needed", "invalid", "rejected", "unconfirmed", "unavailable", "join-required")
     })
   )
 }
@@ -125,7 +125,7 @@ export function isDestinationAnswer(value: unknown): value is DestinationAnswer 
     objectShape(value, { kind: v => v === "confirmed", playlist }) ||
     objectShape(value, {
       kind: v => v === "refused",
-      reason: v => v === "private" || v === "invalid" || v === "stale" || v === "sync-full" || v === "update-needed" || v === "rejected" || v === "unconfirmed" || v === "unavailable"
+      reason: oneOf("private", "invalid", "stale", "sync-full", "update-needed", "rejected", "unconfirmed", "unavailable")
     })
   )
 }
@@ -141,10 +141,7 @@ export function isChangeAnswer(value: unknown): value is ChangeAnswer {
   )
 }
 export function isSyncedChoices(value: unknown): value is SyncedChoices {
-  return (
-    objectShape(value, { kind: v => v === "found", features: isFeatureSelection }) ||
-    objectShape(value, { kind: v => v === "not-found" || v === "update-needed" || v === "unavailable" || v === "failed" })
-  )
+  return objectShape(value, { kind: v => v === "found", features: isFeatureSelection }) || objectShape(value, { kind: oneOf("not-found", "update-needed", "unavailable", "failed") })
 }
 export function isChangePayload(value: unknown): value is FirstRunMessages["ui.change"]["payload"] {
   return objectShape(value, { change: isChange }, { windowId: integer })

@@ -1,5 +1,5 @@
 import { isAccountKey, isChannelId, isPlaylistId, isVideoId, type AccountKey, type ChannelId, type PlaylistId, type VideoId } from "../model/validation"
-import { natural, oneOf, objectShape } from "./object-shape"
+import { bool, natural, oneOf, objectShape } from "./object-shape"
 import type { RpcContract } from "../rpc/rpc"
 
 /**
@@ -51,7 +51,7 @@ export function isAutoAddState(value: unknown): value is AutoAddState {
     objectShape(value, { kind: oneOf("counting"), goal: percent, watched: v => v === null || percent(v) }) ||
     objectShape(value, { kind: oneOf("partly"), added: ids, pending: ids, goal: percent }) ||
     objectShape(value, { kind: oneOf("added", "already-in"), playlists: ids }) ||
-    objectShape(value, { kind: oneOf("failed"), playlists: ids, offline: v => typeof v === "boolean" })
+    objectShape(value, { kind: oneOf("failed"), playlists: ids, offline: bool })
   )
 }
 export function isThisVideo(value: unknown): value is ThisVideo {
@@ -76,8 +76,7 @@ export const thisVideoContract: RpcContract<ThisVideoMessages> = {
     timeoutMs: 12_000
   },
   "ui.skip": {
-    payload: (value): value is ThisVideoMessages["ui.skip"]["payload"] =>
-      objectShape(value, { tabId: natural, acct: isAccountKey, video: isVideoId, skip: v => typeof v === "boolean" }, { windowId: natural }),
+    payload: (value): value is ThisVideoMessages["ui.skip"]["payload"] => objectShape(value, { tabId: natural, acct: isAccountKey, video: isVideoId, skip: bool }, { windowId: natural }),
     result: (value): value is ThisVideoSkipAnswer =>
       objectShape(value, { kind: oneOf("skipped", "unskipped") }) || objectShape(value, { kind: oneOf("refused"), reason: oneOf("account-changed", "unavailable") }),
     timeoutMs: 8_000

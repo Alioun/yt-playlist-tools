@@ -6,9 +6,9 @@ type Check = (value: unknown) => boolean
 export const bool = (value: unknown) => typeof value === "boolean"
 export const natural = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 export const oneOf =
-  <T extends string>(...values: readonly T[]) =>
+  <T extends string | number | boolean>(...values: readonly T[]) =>
   (value: unknown): value is T =>
-    typeof value === "string" && values.some(item => item === value)
+    values.some(item => item === value)
 
 export function objectShape(value: unknown, required: Record<string, Check>, optional: Record<string, Check> = {}): value is JsonObject {
   try {

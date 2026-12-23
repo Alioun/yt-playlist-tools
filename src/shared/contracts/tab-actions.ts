@@ -3,7 +3,7 @@ import { isAccountKey, isChannelId, isPlaylistId, isShortcutId, isVideoId, type 
 import type { RpcContract } from "../rpc/rpc"
 import { isDestinationExpectation, isSetupDestination, isDestinationAnswer, type DestinationAnswer, type DestinationExpectation, type SetupDestination } from "./first-run"
 import { isMembershipRow, type MembershipRow, type PlaylistRow } from "./jobs"
-import { bool, natural as count, objectShape } from "./object-shape"
+import { bool, natural as count, objectShape, oneOf } from "./object-shape"
 import { isFeatureId, isPrivacy, isSite, type FeatureId, type Privacy, type Site } from "./vocabulary"
 import { isThisVideo, type ThisVideo } from "./this-video"
 import type { FilterChannelChange } from "./ui-pages"
@@ -148,10 +148,6 @@ export type TabProgressMessages = {
 }
 
 type Check = (value: unknown) => boolean
-const oneOf =
-  (...values: readonly unknown[]): Check =>
-  value =>
-    values.includes(value)
 const nullable =
   (check: Check): Check =>
   value =>
@@ -250,7 +246,7 @@ export const tabActionContract: RpcContract<TabActionMessages> = {
     payload: (v): v is TabActionMessages["tab.need"]["payload"] =>
       objectShape(v, { popovers: oneOf(true) }) ||
       objectShape(v, { jobs: oneOf(true) }) ||
-      objectShape(v, { features: oneOf(true), until: n => typeof n === "number" && Number.isSafeInteger(n) && n > 0, documentId: id => typeof id === "string" && id.length > 0 && id.length <= 128 }),
+      objectShape(v, { features: oneOf(true), until: n => count(n) && n > 0, documentId: id => typeof id === "string" && id.length > 0 && id.length <= 128 }),
     result: (v): v is TabActionMessages["tab.need"]["result"] => objectShape(v, { kind: oneOf("ok", "failed") }),
     timeoutMs: 5_000
   },
@@ -414,7 +410,7 @@ export const tabAskContract: RpcContract<TabAskMessages> = {
   },
   "bg.health": {
     payload: (v): v is TabAskMessages["bg.health"]["payload"] => objectShape(v, {}),
-    result: (v): v is number | null => v === null || (Number.isSafeInteger(v) && (v as number) >= 0),
+    result: (v): v is number | null => v === null || count(v),
     timeoutMs: 8_000
   }
 }

@@ -16,7 +16,7 @@ import type { PageRequestId, PageWatchId } from "./page-ids"
 import { isPageRequestId, isPageWatchId } from "./page-ids"
 import type { WatchId, ProbeReport, BreakageSignal, DiagnosticVocabulary } from "./diagnostics"
 import { isProbeReportFor, isBreakageSignal } from "./diagnostics"
-import { objectShape } from "./object-shape"
+import { bool, objectShape } from "./object-shape"
 import type { JsonObject } from "./json"
 
 export type PageNavigationType = "navigate" | "reload" | "back_forward" | "prerender"
@@ -91,7 +91,7 @@ export function isPageRequestMessage(value: unknown, expectedBuild: BuildId): va
       case "probe":
         return envelope(value, expectedBuild, "probe", { id: isPageRequestId })
       case "loaded":
-        return envelope(value, expectedBuild, "loaded", { ok: v => typeof v === "boolean" })
+        return envelope(value, expectedBuild, "loaded", { ok: bool })
       default:
         return false
     }
@@ -105,10 +105,10 @@ function helloSnapshot(value: unknown): value is PageHelloSnapshot {
     objectShape(
       value,
       {
-        signedIn: v => typeof v === "boolean",
+        signedIn: bool,
         datasyncId: v => v === null || typeof v === "string",
         pageType: isPageType,
-        startedHidden: v => typeof v === "boolean",
+        startedHidden: bool,
         navType: v => v === null || v === "navigate" || v === "reload" || v === "back_forward" || v === "prerender"
       },
       { video: isVideoInfo }

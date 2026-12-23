@@ -16,7 +16,7 @@ import { display, explicitAdd, explicitContent } from "$kit"
 export type QuickSaveServices = {
   readonly health?: Pick<SiteHealth, "anchorPresent" | "recheck">
   readonly document: Document
-  readonly items: Pick<WwwItems, "track" | "readPointed" | "recognise">
+  readonly items: Pick<WwwItems, "track" | "readPointed" | "recognise" | "linkedVideo">
   readonly page: Pick<PageLink, "watch" | "onState">
   readonly actions: TabActions
   readonly feedback: { use(owner: Scope): Feedback | null }
@@ -65,18 +65,12 @@ function supported(pointed: WwwPointed, shorts: boolean): WwwItemTarget | null {
 function sameItem(a: WwwItemTarget, b: WwwItemTarget): boolean {
   return a.element === b.element && a.identity.videoId === b.identity.videoId && a.identity.signature === b.identity.signature
 }
-function thumbnailOf(target: WwwItemTarget): HTMLElement | null {
+function thumbnailOf(items: Pick<WwwItems, "linkedVideo">, target: WwwItemTarget): HTMLElement | null {
   const realm = target.element.ownerDocument.defaultView
   if (!realm) return null
   for (const link of target.element.querySelectorAll(thumbnails)) {
     if (link.closest(players) || !(link instanceof realm.HTMLElement)) continue
-    const href = link.getAttribute("href")
-    if (href === null) continue
-    try {
-      const url = new URL(href, "https://www.youtube.com/")
-      const id = url.pathname === "/watch" ? url.searchParams.get("v") : url.pathname.startsWith("/shorts/") ? url.pathname.slice(8) : null
-      if (id === target.identity.videoId) return link
-    } catch { continue }
+    if (items.linkedVideo(link)?.videoId === target.identity.videoId) return link
   }
   return null
 }
@@ -160,7 +154,7 @@ function start(context: FeatureContext<"www", QuickSaveServices>): void {
   }
   function show(target: WwwItemTarget) {
     conceal()
-    const link = thumbnailOf(target)
+    const link = thumbnailOf(items, target)
     if (!link) return
     shown = { target, link, title: target.element.querySelector(titles)?.textContent?.trim() || undefined }
     lease.place({ kind: "thumbnail", link, corner: "top-left" })

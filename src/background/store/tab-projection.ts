@@ -19,7 +19,7 @@ import {
 } from "../../shared/model"
 import { isJsonValue } from "../../shared/contracts/json"
 import type { Privacy } from "../../shared/contracts/vocabulary"
-import { objectShape } from "../../shared/contracts/object-shape"
+import { bool, natural, objectShape, oneOf } from "../../shared/contracts/object-shape"
 import { readSettingsView, type SettingsView, type Snapshot } from "../../shared/model/settings-view"
 import { readAccountSetup, type AccountSetupRead } from "./setup-edit"
 import type { SessionMemory, SessionUnavailableReason, Skip } from "./session-memory"
@@ -65,11 +65,11 @@ export type LastAccountRead =
   | TabProjectionInvalid
 
 export function isTabProjectionRequest(value: unknown): value is TabProjectionRequest {
-  const account = (v: unknown) => objectShape(v, { kind: x => x === "signed-in", acct: isAccountKey }) || objectShape(v, { kind: x => x === "signed-out" || x === "unknown" })
-  return objectShape(value, { private: v => typeof v === "boolean", account })
+  const account = (v: unknown) => objectShape(v, { kind: x => x === "signed-in", acct: isAccountKey }) || objectShape(v, { kind: oneOf("signed-out", "unknown") })
+  return objectShape(value, { private: bool, account })
 }
 export function isNormalWindowRouting(value: unknown): value is NormalWindowRouting {
-  return objectShape(value, { kind: v => v === "normal-window", incognito: v => v === false, windowId: v => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 })
+  return objectShape(value, { kind: v => v === "normal-window", incognito: v => v === false, windowId: natural })
 }
 
 export function readProjectionDevice(

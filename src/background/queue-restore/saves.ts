@@ -1,5 +1,5 @@
 import { isQueueCopy, sameCopy, type QueueCopy, type QueueChange } from "../../shared/contracts/queue-copy"
-import { objectShape } from "../../shared/contracts/object-shape"
+import { bool, natural as time, objectShape, oneOf } from "../../shared/contracts/object-shape"
 import type { JsonObject } from "../../shared/contracts/json"
 import { isAccountKey, type AccountKey } from "../../shared/model/validation"
 import { isQueueSource, type QueueSource } from "./lifecycle"
@@ -40,7 +40,6 @@ const uuid = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{8}
 const account = (v: unknown) => v === "signed-out" || isAccountKey(v)
 const reference = (v: unknown): v is string => uuid(v) || (typeof v === "string" && /^[a-zA-Z0-9+/]{36}$/.test(v))
 const container = (v: unknown) => typeof v === "string" && /^(default|firefox-default|firefox-container-[0-9]+)$/.test(v)
-const time = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0
 const activity = (v: unknown) => v === null || time(v)
 function isSaved(v: unknown): v is SavedQueue {
   return (
@@ -52,7 +51,7 @@ function isSaved(v: unknown): v is SavedQueue {
       viewed: activity,
       edited: activity,
       saved: time,
-      status: s => s === "current" || s === "stale" || s === "manual" || s === "opening" || s === "building",
+      status: oneOf("current", "stale", "manual", "opening", "building"),
       copy: c => c === null || isQueueCopy(c)
     }) &&
     (v.viewed !== null || v.edited !== null) &&
@@ -62,7 +61,7 @@ function isSaved(v: unknown): v is SavedQueue {
 function isBook(v: unknown): v is Book & JsonObject {
   return objectShape(
     v,
-    { salt: uuid, grant: uuid, signedOut: b => typeof b === "boolean", queues: qs => Array.isArray(qs) && qs.every(isSaved) && new Set(qs.map(q => q.ref)).size === qs.length },
+    { salt: uuid, grant: uuid, signedOut: bool, queues: qs => Array.isArray(qs) && qs.every(isSaved) && new Set(qs.map(q => q.ref)).size === qs.length },
     { removed: ids => Array.isArray(ids) && ids.every(reference) }
   )
 }
@@ -249,11 +248,7 @@ export function createQueueSaves(ports: QueueStorage) {
           return active() ? close(ref, scope, reason) : Promise.resolve()
         },
         capture(change: QueueChange) {
-          if (
-            !active() ||
-            !objectShape(change, { kind: v => v === "view" || v === "edit" || v === "position", copy: v => v === null || isQueueCopy(v) }) ||
-            (change.kind === "view" && change.copy?.current === null)
-          )
+          if (!active() || !objectShape(change, { kind: oneOf("view", "edit", "position"), copy: v => v === null || isQueueCopy(v) }) || (change.kind === "view" && change.copy?.current === null))
             return Promise.resolve("blocked")
           if (change.kind === "position" && !touched) return Promise.resolve("ignored")
           touched = true
@@ -331,6 +326,11 @@ export function createQueueSaves(ports: QueueStorage) {
       })
     },
     removeAccount: (acct: AccountKey, source?: "notification") => removeMatching(acct, source),
+    // A verified paused restore continues the saved queue without extending its lifetime.
+    rebind: (row: SavedQueue, source: QueueSource, signal: AbortSignal) =>
+      withBook(book => {
+        if (!signal.aborted && verified(row) && isQueueSource(source) && book?.queues.some(q => q.ref === row.ref && q.revision === row.revision)) return bind(row.ref, source)
+      }),
     track,
     reconcile,
     forget(context: QueueContext, ref: string) {

@@ -1,5 +1,5 @@
 import { isBreakageSignal, type BreakageSignal, type DiagnosticVocabulary, type WatchId } from "../../shared/contracts/diagnostics"
-import { objectShape } from "../../shared/contracts/object-shape"
+import { bool, objectShape, oneOf } from "../../shared/contracts/object-shape"
 import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import { isSite, isJobId, isFeatureId, type Site, type JobId, type FeatureId } from "../../shared/contracts/vocabulary"
 import { anchors, type AnchorId } from "../../shared/features/registry"
@@ -52,15 +52,15 @@ export type MonitorJournal = {
   readonly passed: readonly Passed[]
 }
 export const emptyMonitorJournal: MonitorJournal = { signals: [], counters: [], seen: {}, passed: [] }
-const destination = (value: unknown): value is GatherDestination => value === "player" || value === "queue" || value === "playlist"
+const destination = oneOf("player", "queue", "playlist")
 const anchor = (value: unknown): value is AnchorId => typeof value === "string" && Object.hasOwn(anchors, value)
 export function isSignalEvidence(value: unknown): value is SignalEvidence {
   return (
-    objectShape(value, { kind: v => v === "job", online: v => typeof v === "boolean", otherRequestsAnswer: v => typeof v === "boolean" }) ||
+    objectShape(value, { kind: v => v === "job", online: bool, otherRequestsAnswer: bool }) ||
     objectShape(value, { kind: v => v === "anchor", anchor }) ||
     objectShape(value, { kind: v => v === "gather", destination }) ||
     objectShape(value, { kind: v => v === "checks" }, { pickerBlocked: v => v === true }) ||
-    objectShape(value, { kind: v => v === "playback" || v === "diagnostic" })
+    objectShape(value, { kind: oneOf("playback", "diagnostic") })
   )
 }
 export function isMonitorOperation(value: unknown, vocabulary: DiagnosticVocabulary): value is MonitorOperation {
@@ -78,7 +78,7 @@ export function isMonitorOperation(value: unknown, vocabulary: DiagnosticVocabul
     objectShape(value, { ...common, kind: v => v === "success", job: isJobId }, { at: isNatural }) ||
     objectShape(value, { ...common, kind: v => v === "interrupted", job: isJobId }) ||
     objectShape(value, { ...common, kind: v => v === "measured" }) ||
-    objectShape(value, { ...common, kind: v => v === "reload-passed" || v === "item-read", at: isNatural }) ||
+    objectShape(value, { ...common, kind: oneOf("reload-passed", "item-read"), at: isNatural }) ||
     objectShape(value, { ...common, kind: v => v === "anchor-present", anchor, at: isNatural }) ||
     objectShape(value, { ...common, kind: v => v === "command-present", watchId: v => vocabulary.watchIds.some(id => v === id), at: isNatural })
   )
@@ -105,7 +105,7 @@ export function parseMonitorJournal(value: unknown, vocabulary: DiagnosticVocabu
         tabId: isNatural,
         signal: v => isBreakageSignal(v, vocabulary),
         evidence: isSignalEvidence,
-        active: v => typeof v === "boolean"
+        active: bool
       },
       { cleared: v => v === true }
     )
