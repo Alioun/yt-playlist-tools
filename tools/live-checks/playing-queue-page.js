@@ -1,11 +1,16 @@
 import { createLiveWwwReads } from "../../src/page/adapters/live-www-reads"
 import { createLiveWwwJobs } from "../../src/page/adapters/live-www-jobs"
+import { sameCopy } from "../../src/shared/contracts/queue-copy"
 
-window.checkQueue = async (browser, repeat) => {
+function queueJobs(browser) {
   if (location.origin !== "https://www.youtube.com" || window.ytcfg?.get("LOGGED_IN") !== false) throw Error("Expected a signed-out watch page")
   const { gateway: reads } = createLiveWwwReads({ window, document, browser, bindings: { navigation: { read: () => window.lastNavigation } } })
   const jobs = createLiveWwwJobs({ window, document, reads })
-  const run = operation => jobs.run({ kind: "playingQueue", operation })
+  return operation => jobs.run({ kind: "playingQueue", operation })
+}
+
+window.checkQueue = async (browser, repeat, stopPaused = false) => {
+  const run = queueJobs(browser)
   const before = await run({ kind: "inspect" })
   const watch = before.data?.standalone
   if (!watch) throw Error("No eligible signed-out watch player")
@@ -42,10 +47,22 @@ window.checkQueue = async (browser, repeat) => {
     events.join() !== "pause"
   )
     throw Error("Paused checkpoint changed")
+  if (stopPaused) return copy
   player.nextVideo()
   window.nextInQueue = async () => {
     const next = await inspect()
     return next?.playing && next.listId === paused.listId && next.videoId === videoId && next.checkpoint?.current?.index === 1
   }
   return { elapsed, advanced }
+}
+
+window.readRestoredQueue = async saved => {
+  const queue = (await queueJobs("chrome")({ kind: "inspect", checkpoint: true })).data?.queue
+  const copy = queue?.checkpoint
+  return {
+    count: copy?.order.length,
+    index: copy?.current?.index,
+    seconds: copy?.current?.seconds,
+    matches: !!copy && !queue.playing && sameCopy(copy, saved)
+  }
 }
