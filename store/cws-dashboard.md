@@ -1,26 +1,26 @@
 # Chrome Web Store dashboard answers
 
-Paste these into the item's Privacy tab in the Chrome Web Store Developer Dashboard (REL-STORE-20). Patch releases may not change this file: the `hotfix-freeze` gate, REL-CI-38, compares it with the previous release.
+Use these answers in the Chrome Web Store Developer Dashboard. The patch release check compares this file with the previous release.
 
-Under REL-STORE-19, a change to data handling updates this file, the privacy policy in `site/privacy/` and the consent version in the same minor release.
+When data handling changes, update these answers, the [privacy policy](../site/privacy/index.html) and the consent version in the same minor release.
 
 ## Single purpose
 
-> Perchling files what the user watches and listens to on YouTube and YouTube Music into their own playlists, queue and likes. It does this automatically after a video is watched (optionally filtered by channel), with keyboard shortcuts, with one-click buttons for YouTube's and YouTube Music's own save, queue and like actions, or by gathering the YouTube videos open in a window into one list or playlist.
+> Perchling helps people organize videos and songs on YouTube and YouTube Music. They can save, queue or like items with a button or shortcut, save videos after watching a chosen percentage or gather open videos into a list, queue or playlist.
 
 ## Permission justifications
 
 `storage`
 
-> Keeps the user's settings in the browser: which features are on, the playlists each feature uses for each YouTube account, shortcut keys and labels, channel filters, a cached list of the user's playlists, and auto-add's watch progress, which is deleted after 30 days.
+> Stores settings, account labels, playlist choices and caches, shortcuts, channel filters and watch progress in the browser. Watch progress expires 30 days after the last playback. Session storage keeps recent saves and information needed to undo a gather. Optional Chrome Sync copies settings and account setups across browsers.
 
 `scripting`
 
-> Adds each feature's script to YouTube pages only while that feature is switched on, and reads data from an open YouTube tab when the popup or settings need it.
+> Registers scripts for enabled features and loads them into open YouTube tabs. The popup and Settings use scripts to check the current tab and read account and playlist data on demand.
 
 `https://www.youtube.com/*`
 
-> The extension's features run on YouTube. They read which video is playing and how much of it has been played (auto-add), catch the user's shortcut keys, draw the buttons the user switched on, and send YouTube's own playlist requests from the user's YouTube tab, as the signed-in user. For Gather tabs, they read the addresses and titles of the YouTube tabs open in a window, to collect their videos and close those tabs when the user asks.
+> Perchling reads the current video and playback progress for Auto-add. It listens for configured shortcuts, displays the selected buttons and sends playlist requests through the user's YouTube tab. Gather tabs reads YouTube tab addresses and titles in a window to collect videos manually or automatically. Perchling closes tabs only when the user chooses that option.
 
 `https://music.youtube.com/*` (optional)
 
@@ -32,27 +32,27 @@ Under REL-STORE-19, a change to data handling updates this file, the privacy pol
 
 ## Remote code
 
-Choose "No, I am not using remote code." Everything ships in the package. The extension sends YouTube's own requests and hands YouTube's command objects back to YouTube's page code. It fetches and evaluates nothing.
+Choose "No, I am not using remote code." Everything ships in the package. The extension sends YouTube's own requests and hands YouTube's command objects back to YouTube's page code. It never downloads code to run.
 
 ## Data usage
 
-These follow the privacy policy rather than the lightest precedent.
+Check these categories against the candidate and the published policy.
 
 | Category | Tick | Because |
 |---|---|---|
-| Personally identifiable information | Yes | The account's display name and @handle are stored, and synced if sync is on |
+| Personally identifiable information | Yes | The browser stores account identifiers, display names, handles and picture links. Optional sync includes them |
 | Health information | No | Not handled |
 | Financial and payment information | No | Not handled |
 | Authentication information | Yes | The page reads YouTube's sign-in cookie to sign requests |
 | Personal communications | No | Not handled |
 | Location | No | Not handled |
-| Web history | Yes | Which videos were watched, kept as watch progress for up to 30 days, and the YouTube videos open in a window, read when the user gathers them |
+| Web history | Yes | Which videos were watched, kept as watch progress for up to 30 days, and the YouTube videos open in a window, read during manual or automatic gathering |
 | User activity | Yes | Playback progress, the shortcut keys pressed, and clicks on the extension's controls |
 | Website content | Yes | Playlist names and thumbnails, and video and channel titles |
 
-<!-- PROVISIONAL on ticket 25 (R48): untick Authentication information if no shipped route reads the session cookie. -->
+<!-- PROVISIONAL: untick Authentication information only if the signed-in route checks confirm no shipped route reads the session cookie. -->
 
-Tick all three certifications: the item doesn't sell user data to third parties, doesn't use it for purposes unrelated to its single purpose, and doesn't use it to determine creditworthiness or for lending.
+Confirm all three certifications before checking them. Perchling does not sell user data, use it for unrelated purposes or use it for credit or lending decisions.
 
 ## Privacy policy URL
 
@@ -60,10 +60,12 @@ https://alioun.github.io/yt-playlist-tools/privacy/
 
 ## Test instructions
 
-Optional on Chrome, so they're short.
-
-> Sign in to youtube.com with any Google account that has a YouTube channel. On the first-run page, tick Auto-add and Playlist shortcuts, then click Agree. Pick a playlist, set the required percentage to 0 % (Settings › YouTube › Auto-add), play any video for a few seconds, and press Alt+W to save it to Watch later. Add to queue on thumbnails and the YouTube Music queue actions work without signing in.
+> Sign in to YouTube with a test account that has a channel and a playlist. Keep that tab open. On Perchling's first-run page, select Auto-add and Playlist shortcuts. Continue, review the disclosure and agree. Choose a playlist. In Settings under YouTube, set Auto-add's default percentage to 0%. Play a video outside that playlist and check the result in the popup. Try the Watch later shortcut shown in Settings on a different video. In Settings under YouTube Music, enable Quick actions and grant site access. Try Play next on a song.
 
 ## Distribution
 
-All regions. Visibility is Unlisted during the beta and Public at launch (08-release §8.1).
+Use the intended item in the verified publisher account. Create it only if it does not exist. Select all regions and **Public** visibility. Choose manual publication after approval and verify the hold before requesting review. Keep `PUBLISH_CWS=false` during launch and Firefox patches.
+
+Wait for approval of the matching Chrome package and [seven stable days](../.scratch/feature-health/issues/16-launch-checks.md#seven-stable-days) after the verified public Firefox update. If Firefox needs a fix, cancel the older Chrome review or staged publication. Submit the matching higher version on the same item and restart the count after the public Firefox replacement passes verification.
+
+Repeat the [publication checks](../.scratch/feature-health/issues/16-launch-checks.md#before-chrome-publication) before publishing manually. Verify the live item ID, version, fresh install and links before advertising Chrome.
