@@ -22,7 +22,7 @@ async function configure(mode) {
   }
   await api.storage.local.set({ "doc:settings": { v: 1, gen: "seed", by: "fixture", at: 1, data } })
   const selected = mode === "disabled" ? ["queue-button"] : ["watch-button", "shortcuts", "music-actions", "music-keys"]
-  const change = { kind: "first-run-agree", displayedVersion: 1, selected, syncOn: false, attempt: 1 }
+  const change = { kind: "first-run-agree", displayedVersion: 2, selected, syncOn: false, attempt: 1 }
   const build = api.runtime.getManifest().version + "-production"
   const answer = await api.runtime.sendMessage({ v: 1, build, id: crypto.randomUUID(), kind: "ui.change", payload: { change } })
   if (answer?.result?.outcome?.kind !== "agreed") throw Error("Agreement failed")
