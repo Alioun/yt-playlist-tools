@@ -1,5 +1,8 @@
 import { afterEach, expect, test } from "bun:test"
 import { isTabView, type TabView } from "../../shared/contracts/tab-view"
+import { queueRequests, queueTargets, type QueueRequests, type QueueTargets } from "../../shared/contracts/queue-routing"
+import { defineRaw, installRawPlayer } from "../../page/live-read.specimens"
+import { rawNavigation, rawPlayer, syntheticVideo, syntheticNextVideo } from "../../page/gateway.specimens"
 import { tabHelloMessages, tabMessages, type TabHelloMessages, type TabMessages } from "../../shared/contracts/tabs"
 import { tabActionContract, tabAskContract, type TabActionMessages, type TabAskMessages } from "../../shared/contracts/tab-actions"
 import { tabHealthContract, type TabHealthMessages, type TabNoticeClaim } from "../../shared/contracts/tab-health"
@@ -113,7 +116,7 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
   const asks = createRpcCaller<TabAskMessages>(background, { build, deadline, contract: tabAskContract })
   cleanups.push(() => asks.dispose())
   return {
-    core, stack, asks, sent: () => sent, hellos: () => hellos, needs: () => needs, injections: () => injections, here,
+    core, stack, asks, background, deadline, sent: () => sent, hellos: () => hellos, needs: () => needs, injections: () => injections, here,
     async publish(next: TabView) { current = next; await push.call("bg.view", next); await settle() },
     button() {
       const found = document.querySelector("pp-overlay")?.shadowRoot?.querySelector("[data-slot=queue] button")
@@ -132,6 +135,58 @@ test("queue saving can start and stop without the kit or the queue button", asyn
   expect(core.playingQueue?.watch).toBeUndefined()
   await publish(off)
   expect(core.playingQueue).toBeUndefined()
+})
+
+test("the queue client reports a paused native edit only for the queue the worker can still verify", async () => {
+  const { background, deadline } = await startTab({ ...queueView({ on: false }), queueGrant: crypto.randomUUID() })
+  const previous = location.href
+  cleanups.push(() => history.replaceState(null, "", previous))
+  history.replaceState(null, "", "/watch?v=" + syntheticVideo + "&list=TLPQtest")
+  const { root, video } = installRawPlayer(document, "movie_player", rawPlayer(syntheticVideo, { video: { paused: true, seeking: false, currentTime: 15, duration: 120, playbackRate: 1 } }))
+  defineRaw(video, "remote", { state: "disconnected" })
+  defineRaw(root, "getPlayerState", () => 2)
+  const panel = document.createElement("ytd-playlist-panel-renderer")
+  panel.setAttribute("playlist-type", "TLPQ")
+  const entry = (videoId: string, playlistSetVideoId: string) => ({ playlistPanelVideoRenderer: { videoId, playlistSetVideoId } })
+  const data = { playlistId: "TLPQtest", currentIndex: 0, totalVideos: 1, contents: [entry(syntheticVideo, "one")] }
+  defineRaw(panel, "data", data)
+  document.body.append(panel)
+  document.dispatchEvent(new CustomEvent("yt-navigate-finish", { detail: rawNavigation() }))
+  const caller = createRpcCaller<QueueTargets>(background, { build, deadline, contract: queueTargets })
+  const activity = createRpc<Pick<QueueRequests, "tab.queueActivity">, Sender>(background, { build, deadline, contract: { "tab.queueActivity": queueRequests["tab.queueActivity"] } })
+  cleanups.push(() => caller.dispose(), () => activity.dispose())
+  const received: unknown[] = []
+  activity.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: {
+    async "tab.queueActivity"({ kind }) {
+      if (kind === "edit" && data.totalVideos === 3) document.dispatchEvent(new Event("yt-navigate-start"))
+      const answer = await caller.call("bg.queueProbe", { source: null, checkpoint: true })
+      if (answer.kind === "answered") received.push([kind, answer.result?.view.queue?.checkpoint])
+      return true
+    }
+  } })
+  queueClientEntry.main()
+  await settle()
+  const { thumbnail } = card(syntheticNextVideo)
+  const button = document.createElement("button")
+  button.setAttribute("data-tooltip-target-id", "add-to-queue")
+  button.addEventListener("click", event => event.preventDefault())
+  thumbnail.append(button)
+  for (const id of ["two", "three"]) {
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true })
+    Object.defineProperty(click, "isTrusted", { value: true })
+    button.dispatchEvent(click)
+    await settle()
+    data.contents.push(entry(syntheticNextVideo, id))
+    data.totalVideos++
+    document.dispatchEvent(new Event("yt-playlist-data-updated"))
+    await settle()
+  }
+  const current = { index: 0, seconds: 15 }
+  expect(received).toEqual([
+    ["position", { order: [syntheticVideo], current }],
+    ["edit", { order: [syntheticVideo, syntheticNextVideo], current }],
+    ["edit", undefined]
+  ])
 })
 
 test("the optional queue script attaches one client to a live YouTube document", async () => {

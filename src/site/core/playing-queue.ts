@@ -1,11 +1,11 @@
-import { queueCheckpoints } from "./queue-checkpoints"
+import { queueCheckpoints, type EditCheck } from "./queue-checkpoints"
 import type { TabView } from "../../shared/contracts/tab-view"
 import type { ExtLink } from "./extlink"
 import type { BuildId, JobOf } from "../../shared/contracts"
 import { queueRequestContract, queueTargetContract, type QueueRequests, type QueueTargets, type QueueRequest, type QueueResult } from "../../shared/contracts/queue-routing"
 import type { VideoId } from "../../shared/model"
 import type { Deadline } from "../../shared/rpc/rpc"
-import { createRpc, createRpcCaller, queue } from "$core"
+import { coreFor, createRpc, createRpcCaller, queue } from "$core"
 import type { ExtLinkRuntime } from "./extlink"
 import type { PageLink } from "./page-link"
 import type { Scope } from "./scope"
@@ -34,20 +34,23 @@ export function createQueueClient<S>(
   const caller = createRpcCaller<QueueRequests>(runtime.transport, { build, deadline, contract: queueRequestContract(queue) })
   type Change = QueueRequests["tab.queueActivity"]["payload"]
   let sending = false,
-    pending: Change | undefined
+    pending: { change: Change; check?: EditCheck } | undefined,
+    checking: EditCheck | undefined
   async function flush() {
     sending = true
     try {
       while (pending) {
-        const change = pending
+        const { change, check } = pending
         pending = undefined
+        checking = check
         if (capture?.link.view?.queueGrant === change.grant) await caller.call("tab.queueActivity", change)
       }
     } finally {
+      checking = undefined
       sending = false
     }
   }
-  function activity(kind: Change["kind"]) {
+  function activity(kind: Change["kind"], check?: EditCheck) {
     const grant = capture?.link.view?.queueGrant
     if (!grant) return
     // The document can unload before a pending checkpoint returns.
@@ -55,28 +58,35 @@ export function createQueueClient<S>(
       void caller.call("tab.queueActivity", { document, grant, kind })
       return
     }
-    if (pending?.grant === grant && kind === "position") return
-    pending = { document, grant, kind }
+    if (pending?.change.grant === grant && kind === "position") return
+    pending = { change: { document, grant, kind }, check }
     if (!sending) void flush()
   }
-  if (capture) root.add(queueCheckpoints(capture.doc, capture.link, activity))
+  async function probe({ source, checkpoint }: QueueTargets["bg.queueProbe"]["payload"]) {
+    const grant = capture?.link.view?.queueGrant
+    const valid = () =>
+      checkpoint
+        ? !!grant && capture?.link.view?.queueGrant === grant && page.state.kind === "ready" && capture.link.view.acct === page.state.snapshot.acct && source === null
+        : enabled() && (source === null || sources.get(source)?.() === true)
+    if (!valid() || page.state.kind !== "ready") return null
+    const acct = page.state.snapshot.acct
+    const answer = await page.run<JobOf<"playingQueue">>({ job: { kind: "playingQueue", operation: { kind: "inspect", ...(checkpoint ? { checkpoint } : {}) } } })
+    if (!valid() || page.state.kind !== "ready" || page.state.snapshot.acct !== acct || !answer.ok || answer.data.kind !== "view") return null
+    return { document, acct, view: answer.data, ...(checkpoint ? { grant } : {}) }
+  }
+  const items = coreFor("www")?.items
+  if (capture) root.add(queueCheckpoints(capture.doc, capture.link, activity, items && { items, inspect: () => probe({ source: null, checkpoint: true }) }))
   const stop = rpc.handle({
     authenticate({ sender }) {
       const id = runtime.identity()
       return id !== undefined && runtime.senderId(sender) === id ? { kind: "accepted", context: null } : { kind: "rejected" }
     },
     handlers: {
-      async "bg.queueProbe"({ source, checkpoint }) {
-        const grant = capture?.link.view?.queueGrant
-        const valid = () =>
-          checkpoint
-            ? !!grant && capture?.link.view?.queueGrant === grant && page.state.kind === "ready" && capture.link.view.acct === page.state.snapshot.acct && source === null
-            : enabled() && (source === null || sources.get(source)?.() === true)
-        if (!valid() || page.state.kind !== "ready") return null
-        const acct = page.state.snapshot.acct
-        const answer = await page.run<JobOf<"playingQueue">>({ job: { kind: "playingQueue", operation: { kind: "inspect", ...(checkpoint ? { checkpoint } : {}) } } })
-        if (!valid() || page.state.kind !== "ready" || page.state.snapshot.acct !== acct || !answer.ok || answer.data.kind !== "view") return null
-        return { document, acct, view: answer.data, ...(checkpoint ? { grant } : {}) }
+      async "bg.queueProbe"(request) {
+        const check = request.checkpoint && checking
+        const result = await probe(request)
+        // The worker can wake after navigation or a second queue change.
+        return check && result && !check(result) ? null : result
       },
       async "bg.queueEdit"(request) {
         if (request.document !== document || !enabled() || page.state.kind !== "ready") return { kind: "changed" }
