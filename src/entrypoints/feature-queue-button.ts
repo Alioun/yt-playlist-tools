@@ -1,7 +1,6 @@
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script"
-import { definePageFeature } from "../site/feature"
+import { definePageFeature, pageGlobal } from "$core"
 import { queueButton } from "../site/features/queue-button"
-import { pageGlobal } from "$core"
 import { loadPopovers } from "$kit"
 
 // oxfmt-ignore

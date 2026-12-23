@@ -1,6 +1,6 @@
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script"
 import { autoAddText } from "../shared/copy"
-import { definePageFeature } from "../site/feature"
+import { definePageFeature } from "$core"
 import { autoAdd } from "../site/features/auto-add"
 
 // oxfmt-ignore

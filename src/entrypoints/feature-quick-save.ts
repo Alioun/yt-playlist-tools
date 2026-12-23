@@ -1,8 +1,7 @@
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script"
-import { osOf } from "../shared/keys/policy"
-import { definePageFeature } from "../site/feature"
+import { definePageFeature } from "$core"
 import { quickSave } from "../site/features/quick-save/feature"
-import { loadPopovers } from "$kit"
+import { loadPopovers, osOf } from "$kit"
 
 // oxfmt-ignore
 export default defineUnlistedScript(() => definePageFeature("feature-quick-save", "www", quickSave, (core, kit) => {

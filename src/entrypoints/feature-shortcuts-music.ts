@@ -1,5 +1,5 @@
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script"
-import { definePageFeature } from "../site/feature"
+import { definePageFeature } from "$core"
 import { shortcutsMusic } from "../site/features/shortcuts/music"
 
 export default defineUnlistedScript(() =>

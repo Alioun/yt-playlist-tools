@@ -1,8 +1,7 @@
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script"
-import { osOf } from "../shared/keys/policy"
-import { definePageFeature } from "../site/feature"
+import { definePageFeature } from "$core"
 import { watchButton } from "../site/features/watch-button/feature"
-import { loadPopovers } from "$kit"
+import { loadPopovers, osOf } from "$kit"
 
 // oxfmt-ignore
 export default defineUnlistedScript(() => definePageFeature("feature-watch-button", "www", watchButton, core => {
