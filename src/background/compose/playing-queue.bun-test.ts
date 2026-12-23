@@ -115,6 +115,9 @@ async function setup(standalone = false) {
     requests,
     access,
     background,
+    closeDestination() {
+      delete tabs[1]
+    },
     pause() {
       playing = false
     },
@@ -144,6 +147,42 @@ test("the signed-out watch request and observed queue survive both message contr
     expect(await world.start()).toEqual({ kind: "uncertain", present: true })
     expect(await world.undo()).toEqual({ kind: "changed" })
     expect(world.requests.filter(r => !r.endsWith("inspect"))).toEqual(["1:create"])
+  } finally {
+    world.dispose()
+  }
+})
+
+test("overlapping link clicks append once, then a new click discovers that the destination closed", async () => {
+  const world = await setup()
+  const click = () => world.background.link({ tabId: 2, incognito: false }, videoId)
+  try {
+    const added = { kind: "added", undo: true } as const
+    expect(await Promise.all([click(), click()])).toEqual([added, added])
+    world.closeDestination()
+    expect(await click()).toEqual({ kind: "none" })
+    expect(world.requests.filter(r => r.endsWith("append"))).toEqual(["1:append"])
+  } finally {
+    world.dispose()
+  }
+})
+
+test("a repeat link click keeps the pending choice and checks for duplicates after the choice succeeds", async () => {
+  const world = await setup()
+  const requester = { windowId: 3, activeTabId: 2, incognito: false }
+  const click = () => world.background.link({ tabId: 2, incognito: false }, videoId)
+  try {
+    world.pause()
+    expect(await click()).toMatchObject({ kind: "choose" })
+    const menu = await world.background.popup(requester, {})
+    if (!menu) throw Error("No menu")
+    expect(await click()).toEqual(menu.result)
+    const choose = (token: string) => world.background.popup(requester, { answer: { token, action: 0 } })
+    expect((await choose(menu.token))?.result).toEqual({ kind: "added", undo: true })
+    expect(await click()).toMatchObject({ kind: "choose" })
+    const next = await world.background.popup(requester, {})
+    if (!next) throw Error("No menu")
+    expect((await choose(next.token))?.result).toEqual({ kind: "confirm", risk: "duplicate" })
+    expect(world.requests.filter(r => r.endsWith("append"))).toEqual(["1:append"])
   } finally {
     world.dispose()
   }
