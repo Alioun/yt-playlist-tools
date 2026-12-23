@@ -233,7 +233,7 @@ test("the picker and playlist key recorders both wait for current settings when 
   await Promise.resolve()
   c.pending[1]!({
     schema: 1,
-    device: { id: "device", consent: { v: 1, at: 1 }, syncOn: false },
+    device: { id: "device", consent: { v: 2, at: 1 }, syncOn: false },
     "doc:settings": { v: 1, gen: "new", at: 1, by: "device", data: { shortcuts: { on: true } } }
   })
   expect(await picker).toMatchObject({ kind: "value", settings: { shortcuts: { on: true } } })
