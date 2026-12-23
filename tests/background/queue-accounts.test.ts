@@ -25,14 +25,16 @@ test("a verified signed-in tab can save queues without a playlist setup", async 
   expect(await worker.hello(1)).toMatchObject({ result: { acct, setup: { kind: "none" }, queueGrant: expect.any(String) } })
 })
 
-for (const interruption of ["none", "setup", "queue"]) {
+for (const interruption of ["none", "setup", "queue", "readback", "tabs", "retirement"]) {
   test(`account removal erases saves and revokes capture before retirement (interruption: ${interruption})`, async () => {
-    if (!isAccountKey(acct)) throw Error()
+    const other = "BBBBBBBBBBBBBBBB"
+    if (!isAccountKey(acct) || !isAccountKey(other)) throw Error()
     const world = browser({})
     await world.seed()
     world.tabs.open(1, "https://www.youtube.com/", { active: true })
     const context = { acct, container: "default", private: false }
-    const mount = mountQueueRestoration({ context: () => context, inspect: async () => ({ kind: "waiting" }) })
+    const sibling = { ...context, acct: other, container: "firefox-container-2" }
+    const mount = mountQueueRestoration({ context: id => (id === sibling.container ? sibling : context), inspect: async () => ({ kind: "waiting" }) })
     async function start() {
       const worker = world.worker(mount)
       background = worker.background
@@ -49,26 +51,38 @@ for (const interruption of ["none", "setup", "queue"]) {
     const copy = { order: ["queueVideoA"], current: null }
     if (!isQueueCopy(copy)) throw Error()
     expect(await observer.capture({ kind: "edit", copy })).toBe("saved")
+    const kept = (await queues.track(sibling, crypto.randomUUID()))!
+    const otherCopy = { order: ["queueVideoB"], current: null }
+    if (!isQueueCopy(otherCopy)) throw Error()
+    expect(await kept.capture({ kind: "edit", copy: otherCopy })).toBe("saved")
     const prepared = await worker.settings.call("ui.removeSetup", { action: "prepare", acct })
     if (prepared.kind !== "answered" || prepared.result.kind !== "confirm") throw Error("Account removal unavailable")
-    const local = fakeBrowser.storage.local
+    const { local, session } = fakeBrowser.storage
+    const pending = "pending:account-removal"
     const remove = local.remove.bind(local)
     const set = local.set.bind(local)
+    const setSession = session.set.bind(session)
     try {
       local.remove = async keys => {
         if (interruption === "setup" && Array.isArray(keys) && keys.some(key => key === `doc:setup:${acct}`)) throw Error("Interrupted setup deletion")
+        if (interruption === "retirement" && Array.isArray(keys) && keys.some(key => key === pending)) throw Error("Interrupted retirement")
         await remove(keys)
       }
       local.set = async items => {
         if (interruption === "queue" && "queueRestore.v1" in items) throw Error("Interrupted queue deletion")
+        if (interruption === "readback" && "queueRestore.v1" in items) return
         await set(items)
+      }
+      session.set = async items => {
+        if (interruption === "tabs" && "queueRestore.tabs" in items) return
+        await setSession(items)
       }
       const result = await worker.settings.call("ui.removeSetup", { action: "confirm", token: prepared.result.token })
       expect(result).toMatchObject({ result: { kind: interruption === "none" ? "removed" : "refused" } })
     } finally {
       Object.assign(local, { remove, set })
+      session.set = setSession
     }
-    const pending = "pending:account-removal"
     if (interruption !== "none") {
       expect(await local.get(pending)).toHaveProperty(pending)
       await worker.background.dispose()
@@ -78,6 +92,8 @@ for (const interruption of ["none", "setup", "queue"]) {
     expect(JSON.stringify(await local.get(null))).not.toContain("queueVideoA")
     expect(JSON.stringify(await fakeBrowser.storage.session.get("queueRestore.tabs"))).not.toContain(ref)
     const fresh = worker.background.queues!
+    expect(await fresh.list(sibling)).toMatchObject([{ copy: otherCopy }])
+    expect(await fresh.preferences(other)).toMatchObject({ grant: expect.any(String) })
     expect(await fresh.track(context, ref, false, grant)).toBeUndefined()
     const hello = await worker.hello(1)
     expect(hello).toMatchObject({ result: { acct, setup: { kind: "none" } } })

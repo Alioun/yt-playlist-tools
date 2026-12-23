@@ -15,10 +15,8 @@ async function setup() {
     return
   }
   let activity = false
-  let acct
   const positions = new Set()
   api.runtime.onMessage.addListener((message, sender) => {
-    if (message.kind === "tab.hello") acct = message.payload.acct
     if (message.kind === "tab.queueActivity") {
       activity = true
       if (message.payload.kind === "position") positions.add(sender.tab.id)
@@ -58,9 +56,6 @@ async function setup() {
     if (activity) return marker("activity")
     if (initial !== "off") return marker(initial)
     await step("off")
-    const change = { kind: "setup-destination", acct, destination: { kind: "gather" }, expected: { setup: "none" }, playlist: "WL" }
-    const result = await call("ui.change", { change })
-    if (result?.outcome?.kind !== "confirmed") return marker("account-setup-failed")
     if (activity) return marker("activity")
     const enabled = await call("ui.queueRecovery", { action: "enable", value: true })
     if (!enabled?.enabled) return marker("enable-failed")

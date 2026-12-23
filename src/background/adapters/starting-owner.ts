@@ -1,7 +1,7 @@
 import { nativeSharedSettingsAccess } from "./shared-settings"
 import { createBackgroundWriter, type BackgroundWriter } from "../store/owner-start"
 import { createStartingLocalFilterWriter } from "../store/local-filter-writer"
-import { nativeAccountRemovalHost } from "../store/account-removal-execution"
+import { nativeAccountRemovalHost, type RemoveQueues } from "../store/account-removal-execution"
 import { nativeSettingsImportHost } from "../store/settings-import-execution"
 import { nativeSyncJoinHost } from "../store/sync-join-execution"
 import { acquireLocalFilterWriterArea } from "./starting-owner-area"
@@ -19,6 +19,7 @@ export type BrowserStartingOwnerOptions = Pick<StartingDependencies, "local" | "
   Pick<StartingDependencies, "resetReceive"> &
   Partial<Pick<StartingDependencies, "now" | "generation" | "syncClock" | "syncMutationPace" | "featureAccess" | "allocateShortcut">> &
   NativeHosts & {
+    readonly removeQueues?: RemoveQueues
     /** Firefox can only declare contextMenus as required, so the owner never gives it back there. */
     readonly browserMenu?: "optional" | "required"
   }
@@ -87,6 +88,10 @@ function bindBrowserOwner<T extends BackgroundWriter>(native: OwnerBrowser, opti
       },
       removal: nativeAccountRemovalHost({
         session,
+        async removeQueues(acct) {
+          assertOpen()
+          return options.removeQueues?.(acct)
+        },
         removeLocal(names) {
           assertOpen()
           return native.storage.local.remove([...names])

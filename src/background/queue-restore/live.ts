@@ -7,16 +7,8 @@ import { createRpcCaller } from "../../shared/rpc/rpc"
 import { tabTarget, timerDeadline } from "../adapters/runtime"
 import type { Requester } from "../tabs/ports"
 import { mountQueueRestoration, type QueueMount } from "./compose"
-import type { QueueContext } from "./saves"
+import { localReference, type QueueContext } from "./saves"
 import { tabClosures } from "./lifecycle"
-
-// Keep the same local reference across documents without storing YouTube's list ID.
-async function queueReference(salt: string, context: QueueContext, list: string) {
-  const identity = JSON.stringify([salt, context.acct, context.container, list])
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity))
-  // 27 bytes encode to the same 36 characters as a UUID.
-  return btoa(String.fromCharCode(...new Uint8Array(digest, 0, 27)))
-}
 
 export const mountLiveQueues: QueueMount = (native, platform, consented) => {
   const identities = new Map<string, QueueContext>()
@@ -50,7 +42,7 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
       if (acct === null ? !view.session : view.session !== null) return
       const context: QueueContext = { acct: acct ?? "signed-out", container: before.scope, private: false }
       const list = view.queue?.listId ?? view.ending?.listId
-      const ref: string | undefined = list && (await queueReference(prefs.salt, context, list))
+      const ref: string | undefined = list && (await localReference(prefs.salt, context.acct, context.container, list))
       const after = await current(id)
       if (!after || after.scope !== before.scope || after.tab.windowId !== before.tab.windowId || after.tab.url !== before.tab.url || !(await allowed())) return
       identities.set(after.scope, context)

@@ -66,7 +66,9 @@ export type RemovalLocalKey =
   | { readonly kind: "cache"; readonly acct: AccountKey }
   | { readonly kind: "progress"; readonly acct: AccountKey; readonly shard: ProgressShard }
   | { readonly kind: "continuation" }
+export type RemoveQueues = (acct: AccountKey) => Promise<{ book: JsonObject; tabs?: JsonValue[] } | undefined>
 type RemovalPorts = {
+  readonly removeQueues?: RemoveQueues
   removeLocal(keys: readonly RemovalLocalKey[]): Promise<void>
   readonly session: {
     get(): Promise<Readonly<Record<string, unknown>>>
@@ -76,8 +78,12 @@ type RemovalPorts = {
 }
 // Only nativeAccountRemovalHost builds "native"; native configuration refuses caller-supplied fixtures.
 export type AccountRemovalHost = { readonly kind: "unavailable" } | ({ readonly kind: "fixture" } & RemovalPorts) | ({ readonly kind: "native" } & RemovalPorts)
-export function nativeAccountRemovalHost(ports: { removeLocal(names: readonly string[]): Promise<void>; readonly session: RemovalPorts["session"] }): AccountRemovalHost {
-  return { kind: "native", removeLocal: keys => ports.removeLocal(keys.map(removalLocalName)), session: ports.session }
+export function nativeAccountRemovalHost(ports: {
+  removeLocal(names: readonly string[]): Promise<void>
+  readonly session: RemovalPorts["session"]
+  readonly removeQueues?: RemoveQueues
+}): AccountRemovalHost {
+  return { kind: "native", removeLocal: keys => ports.removeLocal(keys.map(removalLocalName)), session: ports.session, removeQueues: ports.removeQueues }
 }
 
 export type RemovalCapture = {
@@ -436,6 +442,17 @@ async function complete(
     return effect(next, session, { kind: "local-remove", key })
   }
   async function retire(): Promise<RemovalResult> {
+    if (local["queueRestore.v1"] != null) {
+      if (!terminal) stage = "local-cleanup"
+      if (deps.isStopped()) return unavailable("disposed")
+      if (!host.removeQueues) return unavailable("removal-host")
+      const erased = await host.removeQueues(record.acct)
+      if (!erased) return unavailable("pending-removal")
+      local = { ...local, "queueRestore.v1": erased.book }
+      if (erased.tabs !== undefined) session = { ...session, "queueRestore.tabs": erased.tabs }
+      const issue = await inspect(local, session, { kind: "resolved" })
+      if (issue) return issue
+    }
     stage = "retire"
     const retiring = removalRetirementLedger(local, raw, "retiring", deps.recoveryPermit)
     if (!retiring) return unavailable("consent-held")

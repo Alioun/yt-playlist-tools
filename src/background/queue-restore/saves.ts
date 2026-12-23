@@ -1,5 +1,6 @@
 import { isQueueCopy, sameCopy, type QueueCopy, type QueueChange } from "../../shared/contracts/queue-copy"
 import { objectShape } from "../../shared/contracts/object-shape"
+import type { JsonObject } from "../../shared/contracts/json"
 import { isAccountKey, type AccountKey } from "../../shared/model/validation"
 import { isQueueSource, type QueueSource } from "./lifecycle"
 
@@ -14,7 +15,7 @@ export type SavedQueue = Scope & {
   status: "current" | "stale" | "manual" | "opening" | "building"
   copy: QueueCopy | null
 }
-type Book = { salt: string; grant: string; signedOut: boolean; queues: SavedQueue[] }
+type Book = { salt: string; grant: string; signedOut: boolean; queues: SavedQueue[]; removed?: string[] }
 export type QueueArea = {
   get(key: string): Promise<Record<string, unknown>>
   set(items: Record<string, unknown>): Promise<void>
@@ -58,8 +59,17 @@ function isSaved(v: unknown): v is SavedQueue {
     (v.copy !== null || v.status === "stale")
   )
 }
-function isBook(v: unknown): v is Book {
-  return objectShape(v, { salt: uuid, grant: uuid, signedOut: b => typeof b === "boolean", queues: qs => Array.isArray(qs) && qs.every(isSaved) && new Set(qs.map(q => q.ref)).size === qs.length })
+function isBook(v: unknown): v is Book & JsonObject {
+  return objectShape(
+    v,
+    { salt: uuid, grant: uuid, signedOut: b => typeof b === "boolean", queues: qs => Array.isArray(qs) && qs.every(isSaved) && new Set(qs.map(q => q.ref)).size === qs.length },
+    { removed: ids => Array.isArray(ids) && ids.every(reference) }
+  )
+}
+// Keep local references stable without retaining removed account keys or YouTube list IDs.
+export async function localReference(...parts: string[]) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(parts)))
+  return btoa(String.fromCharCode(...new Uint8Array(digest, 0, 27)))
 }
 const sameScope = (a: Scope, b: Scope) => a.acct === b.acct && a.container === b.container
 const latest = (q: SavedQueue) => Math.max(q.viewed ?? 0, q.edited ?? 0)
@@ -99,7 +109,9 @@ export function createQueueSaves(ports: QueueStorage) {
     if (!refs.length) return
     const all = await bindings()
     const kept = all.filter(b => !refs.includes(b.ref))
-    if (kept.length !== all.length) await session.set({ [sourceKey]: kept })
+    if (kept.length === all.length) return
+    await session.set({ [sourceKey]: kept })
+    return kept
   }
   async function bind(ref: string, source: QueueSource) {
     const all = await bindings()
@@ -107,10 +119,15 @@ export function createQueueSaves(ports: QueueStorage) {
     if (prior?.tab === source.tab && prior.window === source.window && prior.document === source.document) return
     await session.set({ [sourceKey]: [...all.filter(b => b.ref !== ref), { ref, source }] })
   }
-  async function read(retired: readonly string[] = []): Promise<Book | undefined> {
+  async function stored() {
     const raw = (await local.get(key))[key]
     if (raw === undefined || raw === null) return
     if (!isBook(raw)) throw Error("Invalid queue save")
+    return raw
+  }
+  async function read(retired: readonly string[] = []): Promise<Book | undefined> {
+    const raw = await stored()
+    if (!raw) return
     const queues = raw.queues.filter(q => fresh(q) && (raw.signedOut || q.acct !== "signed-out") && !retired.includes(q.ref))
     if (queues.length !== raw.queues.length) {
       await write({ ...raw, queues })
@@ -132,16 +149,31 @@ export function createQueueSaves(ports: QueueStorage) {
     if (!Array.isArray(refs) || !refs.every(reference)) throw Error("Invalid forgotten queue references")
     return refs
   }
-  function removeMatching(match: (q: Scope) => boolean, disableSignedOut = false) {
+  function removeMatching(acct: Scope["acct"], source?: "notification") {
     generation++
     cancel()
-    for (const [ref, o] of observers) if (match(o.scope)) observers.delete(ref)
+    for (const [ref, o] of observers) if (o.scope.acct === acct) observers.delete(ref)
     return serial(async () => {
-      const book = await read()
-      if (!book) return
-      const queues = book.queues.filter(q => !match(q))
-      if (!disableSignedOut || book.signedOut || queues.length !== book.queues.length) await write({ ...book, grant: crypto.randomUUID(), signedOut: book.signedOut && !disableSignedOut, queues })
-      await unbind(book.queues.filter(match).map(q => q.ref))
+      const current = await stored()
+      if (!current) return
+      const book: Book & JsonObject = { ...current }
+      const refs = current.queues.filter(q => q.acct === acct).map(q => q.ref)
+      if (acct === "signed-out") {
+        if (!book.signedOut && !refs.length) return
+        book.signedOut = false
+      } else {
+        const id = await localReference(book.salt, acct)
+        const removed = current.removed ?? []
+        if (!removed.includes(id)) book.removed = [...removed, id]
+        else if (source === "notification" && !refs.length) return
+      }
+      // Keep the references available for a retry until their tab bindings are gone.
+      const tabs = await unbind(refs)
+      if (tabs && (await bindings()).some(b => refs.includes(b.ref))) throw Error("Queue tab removal unconfirmed")
+      book.queues = book.queues.filter(q => q.acct !== acct)
+      book.grant = crypto.randomUUID()
+      await write(book)
+      return { book, tabs }
     })
   }
   async function retire(book: Book, ref: string, reason: CloseReason) {
@@ -277,9 +309,10 @@ export function createQueueSaves(ports: QueueStorage) {
     })
   }
   return {
-    preferences: () =>
+    preferences: (withoutSetup?: AccountKey) =>
       serial(async () => {
         const book = await read()
+        if (withoutSetup && book?.removed?.includes(await localReference(book.salt, withoutSetup))) return null
         return book ? { salt: book.salt, grant: book.grant, signedOut: book.signedOut } : null
       }),
     enable: () =>
@@ -290,7 +323,7 @@ export function createQueueSaves(ports: QueueStorage) {
         return true
       }),
     signedOut(on: boolean) {
-      if (!on) return removeMatching(q => q.acct === "signed-out", true)
+      if (!on) return removeMatching("signed-out")
       return serial(async () => {
         const book = await read()
         if (book && ports.allowed() && !book.signedOut) await write({ ...book, grant: crypto.randomUUID(), signedOut: true })
@@ -303,7 +336,7 @@ export function createQueueSaves(ports: QueueStorage) {
         await session.remove([suppressed, sourceKey])
       })
     },
-    removeAccount: (acct: AccountKey) => removeMatching(q => q.acct === acct),
+    removeAccount: (acct: AccountKey, source?: "notification") => removeMatching(acct, source),
     track,
     reconcile,
     forget(context: QueueContext, ref: string) {

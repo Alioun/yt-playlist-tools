@@ -299,8 +299,8 @@ export function composeServices(deps: {
       const answer = await remembered.produce(context)
       if (answer.kind !== "view" || !deps.queues) return answer
       const { view } = answer
-      if (view.site !== "www" || view.private || view.paused || (view.signedIn && view.setup.kind !== "live")) return answer
-      const preferences = await deps.queues.preferences().catch(() => null)
+      if (view.site !== "www" || view.private || view.paused) return answer
+      const preferences = await deps.queues.preferences(view.signedIn && view.setup.kind === "none" ? view.acct : undefined).catch(() => null)
       if (!preferences || (!view.signedIn && !preferences.signedOut)) return answer
       return { ...answer, view: { ...view, queueGrant: preferences.grant } }
     }

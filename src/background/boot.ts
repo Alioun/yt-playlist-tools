@@ -68,7 +68,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
   let services: Services | undefined
   // While consent is held only the UI routes run, on the held owner, and every feature service stays stopped (R167).
   let held: { dispose(): void } | undefined
-  const lifecycle = composeStore(native, platform, () =>
+  const teardown = () =>
     createClearAllTeardown({
       registrar: current.registrar,
       extLinks: [],
@@ -93,7 +93,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       },
       releaseBrowserMenu: () => releaseBrowserMenu(native)
     })
-  )
+  const lifecycle = composeStore(native, platform, async acct => queues?.removeAccount(acct), teardown)
   const owner = registrarOwner(lifecycle, mountQueues ? async (): Promise<boolean> => !!(await queues?.preferences()) : undefined)
   let current = composeRegistrar(native, platform.build, owner.port)
   const consented = () => {
@@ -141,9 +141,10 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
     }
     const stops = [
       state.owner.subscribeView(event => {
+        // Sync and imports can also publish removals outside the local removal record.
         if (event.kind === "account-removed")
           void queues
-            ?.removeAccount(event.acct)
+            ?.removeAccount(event.acct, "notification")
             .then(() => services?.refreshQueueGrants())
             .catch(() => queues.stop())
         refresh()
