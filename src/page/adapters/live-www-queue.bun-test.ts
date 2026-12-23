@@ -9,6 +9,29 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
+test("the watch token follows one loaded media source and excludes the miniplayer", () => {
+  const queue = createLiveWwwQueue({ window, document, resolver: createWwwResolver(window) })
+  const manager = document.createElement("yt-playlist-manager")
+  Reflect.set(manager, "getPlaylistData", () => null)
+  const player = document.createElement("div")
+  player.id = "movie_player"
+  const media = document.createElement("video")
+  let src = "first"
+  Object.defineProperties(media, { currentSrc: { get: () => src }, readyState: { value: 4 } })
+  player.append(media)
+  document.body.append(manager, player)
+  const first = queue.watchToken?.()
+  expect(first).toBeString()
+  expect(queue.watchToken?.()).toBe(first)
+  src = "second"
+  expect(queue.watchToken?.()).not.toBe(first)
+  player.classList.add("ytp-player-minimized")
+  expect(queue.watchToken?.()).toBeUndefined()
+  player.classList.remove("ytp-player-minimized")
+  manager.remove()
+  expect(queue.watchToken?.()).toBeUndefined()
+})
+
 test("the queue is read from YouTube's playlist manager where no panel holds it, as on a search page", () => {
   const queued = { playlistId: "TLPQsynthetic", contents: [{ playlistPanelVideoRenderer: { videoId: "queueVideoA", playlistSetVideoId: "entry-1" } }] }
   const manager = document.createElement("yt-playlist-manager")

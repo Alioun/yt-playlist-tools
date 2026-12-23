@@ -59,7 +59,7 @@ export function callable(receiver: unknown, name: string): boolean {
   return typeof field(receiver, name) === "function"
 }
 
-export function createLiveReadPort(options: { site: LiveSite; window: Window; document: Document; bindings?: LiveReadBindings }): LiveReadPort {
+export function createLiveReadPort(options: { site: LiveSite; window: Window; document: Document; bindings?: LiveReadBindings; browser?: "chrome" | "firefox" }): LiveReadPort {
   const { window: win, document: doc } = options
   const bindings = options.bindings ?? {}
   const sinks: Record<PageEvent, Set<Sink>> = {
@@ -223,7 +223,12 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
     const root = doc.getElementById(id)
     if (!root) return undefined
     const video = root.querySelector("video")
-    const local = () => !root.classList.contains("remote-connected") && !root.classList.contains("ytp-cast-connected") && video?.remote?.state === "disconnected"
+    const local = () => {
+      if (!video || root.classList.contains("remote-connected") || root.classList.contains("ytp-cast-connected")) return false
+      // Firefox has no Remote Playback API. Require a local stream and YouTube's presenting player check.
+      if (options.browser === "firefox" && !Reflect.has(video, "remote")) return video.readyState >= 2 && video.currentSrc.startsWith("blob:https://www.youtube.com/")
+      return video.remote?.state === "disconnected"
+    }
     return {
       adShowing: root.classList.contains("ad-showing"),
       adActive: roots.get(id)?.node === root && roots.get(id)?.ad === true,

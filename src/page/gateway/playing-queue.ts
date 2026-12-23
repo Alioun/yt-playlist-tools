@@ -1,7 +1,7 @@
-import type { QueueEnding, QueueView } from "../../shared/contracts/playing-queue"
+import type { QueueEnding, QueueView, Standalone } from "../../shared/contracts/playing-queue"
 import type { PageReads } from "../read-gateway"
 import { field, parsePlayer } from "../read-parsers"
-import { readQueueCopy } from "../parsers/queue-copy"
+import { countsDisplayRow, readQueueCopy } from "../parsers/queue-copy"
 import { parseQueuePanel } from "../parsers/www-queue"
 
 function readLocalPlayer(reads: PageReads, ended = false) {
@@ -13,6 +13,21 @@ function readLocalPlayer(reads: PageReads, ended = false) {
     if (current.playing || current.isLive || field(raw, "localEnded") !== true || field(raw, "playerState") !== 0) return null
   } else if (field(raw, "localPlayback") !== true || field(raw, "playerState") !== (current.playing ? 1 : 2)) return null
   return { current, raw }
+}
+
+export function standaloneWatch(reads: PageReads, candidates: unknown, player: string | undefined): Standalone | undefined {
+  // The last read is the playlist manager. Only null means no playlist. The unused panels hold empty objects.
+  if (!player || reads.account?.signedIn !== false || !Array.isArray(candidates) || candidates.at(-1) !== null) return
+  if (candidates.some(data => data != null && (typeof data !== "object" || Array.isArray(data) || Object.keys(data).length !== 0))) return
+  const location = reads.page.read("location")
+  const params = new URLSearchParams(String(field(location, "search")))
+  if (field(location, "pathname") !== "/watch" || params.has("list") || params.has("index") || params.getAll("v").length !== 1) return
+  const snapshot = readLocalPlayer(reads)
+  if (!snapshot) return
+  const { current, raw } = snapshot
+  if (!current.playing || current.content !== "video" || current.isLive || current.isLiveContent || current.isPostLiveDvr || !current.len || current.pos <= 0 || current.pos >= current.len) return
+  const title = field(raw, "response", "videoDetails", "title")
+  return { player, listId: null, playing: true, videoId: current.videoId, title: typeof title === "string" ? title.slice(0, 256) : "" }
 }
 
 /** A temporary list in a hidden panel can belong to a previous player. Require agreement with the playing row. */
@@ -41,9 +56,11 @@ export function playingQueueView(reads: PageReads, candidates: unknown, reread?:
   const contents = field(data, "contents")
   const at = field(data, "currentIndex")
   if (!Array.isArray(contents) || typeof at !== "number" || field(contents[at], "playlistPanelVideoRenderer", "videoId") !== current.videoId) return null
-  if (contents.some((item, index) => index !== at && field(item, "playlistPanelVideoRenderer", "selected") === true)) return null
+  const display = panel.current === null && countsDisplayRow(data, panel.entries.length)
+  if (contents.some((item, index) => index !== at && !(display && index === 1) && field(item, "playlistPanelVideoRenderer", "selected") === true)) return null
   const total = field(data, "totalVideos")
-  const complete = total === panel.entries.length && contents.every(item => field(item, "playlistPanelVideoRenderer") !== undefined) && !field(data, "continuations") && !field(data, "isInfinite")
+  const complete =
+    (display || total === panel.entries.length) && contents.every(item => field(item, "playlistPanelVideoRenderer") !== undefined) && !field(data, "continuations") && !field(data, "isInfinite")
   const checkpoint =
     reread && complete
       ? readQueueCopy(

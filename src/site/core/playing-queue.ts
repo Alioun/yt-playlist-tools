@@ -90,14 +90,14 @@ export function createQueueClient<S>(
       async "bg.queueEdit"(request) {
         if (request.document !== document || !enabled() || page.state.kind !== "ready") return { kind: "changed" }
         const edit = request.edit
-        const key = JSON.stringify([edit.listId, edit.videoId])
-        if (edit.kind === "append") {
+        const key = JSON.stringify([edit.kind === "create" ? edit.player : edit.listId, edit.videoId])
+        if (edit.kind !== "undo") {
           if (unconfirmed.has(key) && !request.retry && !edit.allow) return { kind: "uncertain" }
           unconfirmed.add(key)
         }
         const answer = await page.run<JobOf<"playingQueue">>({ job: { kind: "playingQueue", operation: edit } })
-        if (edit.kind === "append" && (answer.ok || answer.reason !== "unconfirmed")) unconfirmed.delete(key)
-        if (answer.ok && (answer.data.kind === "added" || answer.data.kind === "removed")) activity("edit")
+        if (edit.kind !== "undo" && (answer.ok || answer.reason !== "unconfirmed")) unconfirmed.delete(key)
+        if (answer.ok && (answer.data.kind === "added" || answer.data.kind === "removed" || answer.data.kind === "observed")) activity("edit")
         if (answer.ok) return answer.data.kind === "view" ? { kind: "uncertain" } : answer.data
         return { kind: answer.reason === "unconfirmed" ? "uncertain" : answer.reason === "failed" ? "refused" : "changed" }
       }

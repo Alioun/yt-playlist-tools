@@ -9,7 +9,20 @@ const buttonGaps = ["addSpacing", "avoidOuterEdge"]
 
 export function createLiveWwwQueue(options: { window: Window; document: Document; resolver: WwwResolver }): WwwQueuePort {
   const { window: win, document: doc, resolver } = options
+  const watches = new WeakMap<HTMLVideoElement, { src: string; token: string }>()
   return {
+    watchToken() {
+      const manager = doc.querySelector("yt-playlist-manager")
+      const players = doc.querySelectorAll<HTMLVideoElement>("#movie_player video")
+      const media = players[0]
+      if (typeof field(manager, "getPlaylistData") !== "function" || players.length !== 1 || !media?.currentSrc || media.readyState < 2) return
+      if (media.closest("ytd-miniplayer, .ytp-player-minimized")) return
+      const previous = watches.get(media)
+      if (previous?.src === media.currentSrc) return previous.token
+      const token = crypto.randomUUID()
+      watches.set(media, { src: media.currentSrc, token })
+      return token
+    },
     has: () => win.location.origin === youtube && resolver.find() !== undefined,
     resolve(endpoint, context) {
       if (win.location.origin !== youtube) return { kind: "not-sent", cause: "missing" }

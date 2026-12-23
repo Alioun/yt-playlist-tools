@@ -1,4 +1,4 @@
-import { queueRisk, type QueueEdit, type QueueView } from "../../shared/contracts/playing-queue"
+import { queueRisk, type QueueEdit, type QueueView, type Standalone } from "../../shared/contracts/playing-queue"
 import type { BreakageKind, JobFailure, JobOf, QueueListId, SetVideoId } from "../../shared/contracts"
 import type { PageJobResult } from "../../shared/contracts/page"
 import type { VideoId } from "../../shared/model/validation"
@@ -11,6 +11,7 @@ import { queueAddEdit, queueList, queueMoveAfter, queueRefresh, queueRemoveEdit 
 import type { QueueCommand } from "./requests"
 
 export interface WwwQueuePort {
+  watchToken?(): string | undefined
   has(): boolean
   resolve(endpoint: Record<string, unknown>, context: AttemptContext): Dispatch | Promise<Dispatch>
   /** Every place YouTube keeps queue data: each playlist panel's, then its playlist manager's. */
@@ -48,6 +49,7 @@ export function createWwwQueue(options: {
   clock: GatewayClock
   routes: QueueRoutes
   playing(): QueueView | null
+  standalone(): Standalone | undefined
   card(target: Element): unknown
   check(): JobFailure | null
   /** The gateway's rule for which refusals count as breakage, so queue edits and playlist requests share it. */
@@ -355,6 +357,33 @@ export function createWwwQueue(options: {
   }
 
   async function edit(job: QueueEdit, route: RequestRoute, scope: JobScope): Promise<PageJobResult<JobOf<"playingQueue">>> {
+    if (job.kind === "create") {
+      const watch = options.standalone()
+      if (!watch || watch.player !== job.player || watch.videoId !== job.current) return unavailable
+      if (job.current === job.videoId && !job.allow) return { ok: true, data: { kind: "confirm", risk: "now" }, route: route.id }
+      const sent = await send(queueList([job.videoId], "watch"), scope, route)
+      if (sent.kind !== "sent") return notSent(sent, route) ?? unavailable
+      try {
+        // The create command has no entry receipt. Only report what this player now shows.
+        const observed = () => {
+          const now = options.playing()
+          return now?.playing &&
+            now.complete &&
+            now.videoId === job.current &&
+            now.entries.length === 2 &&
+            now.entries[0]?.setVideoId === now.current &&
+            now.entries[1]?.videoId === job.videoId &&
+            port.watchToken?.() === job.player
+            ? now.listId
+            : undefined
+        }
+        await observe(scope, addChecks, addWindow, () => !!observed(), sent.settled)
+        const listId = observed()
+        return scope.active && listId ? { ok: true, data: { kind: "observed", listId }, route: route.id } : unconfirmed
+      } finally {
+        sent.stop()
+      }
+    }
     const before = options.playing()
     if (!before || before.listId !== job.listId) return unavailable
     const { listId, videoId } = job
@@ -581,7 +610,7 @@ export function createWwwQueue(options: {
     const known = new Set(before?.entries.map(entry => entry.setVideoId))
     const wanted = new Map<VideoId, number>()
     for (const id of job.videoIds) wanted.set(id, (wanted.get(id) ?? 0) + 1)
-    const sent = await send(queueList(job.videoIds, before !== undefined), scope, route)
+    const sent = await send(queueList(job.videoIds, before ? "existing" : "miniplayer"), scope, route)
     try {
       const blocked = notSent(sent, route)
       if (blocked || sent.kind !== "sent") return blocked ?? unavailable

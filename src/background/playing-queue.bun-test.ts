@@ -45,6 +45,78 @@ function setup() {
   return { tabs, writes, state, run, controller }
 }
 
+function standalone(id: string): QueueProbe {
+  return {
+    document: id,
+    acct: null,
+    view: { kind: "view", queue: null, session: "a".repeat(64), standalone: { listId: null, player: id, videoId: current, playing: true, title: id } }
+  }
+}
+function signedOut() {
+  const world = setup()
+  world.tabs.set(0, { document: "source", acct: null, view: { kind: "view", session: "a".repeat(64), queue: null } })
+  world.tabs.set(1, standalone("one"))
+  return world
+}
+test("create once on a lone watch player and recheck only the observed queue without offering Undo", async () => {
+  const { tabs, run, writes, state } = signedOut()
+  state.write = async () => {
+    const queued = player("one")
+    queued.acct = null
+    queued.view.session = "a".repeat(64)
+    queued.view.queue?.entries.push({ videoId: video, setVideoId: "entry" as SetVideoId })
+    tabs.set(1, queued)
+    return { kind: "observed", listId }
+  }
+  const result = { kind: "uncertain", present: true } as const
+  expect(await Promise.all([run(), run()])).toEqual([result, result])
+  expect(await run("check")).toEqual(result)
+  const queue = tabs.get(1)?.view.queue
+  if (!queue) throw Error()
+  queue.listId = "TLPQchanged" as QueueListId
+  expect(await run("check")).toEqual({ kind: "uncertain", present: false })
+  expect(await run("undo")).toEqual({ kind: "changed" })
+  expect(writes).toEqual([[1, { kind: "create", current, player: "one", videoId: video, allow: null }]])
+})
+test("playing queues win and paused queues require a choice beside playing videos", async () => {
+  for (const playing of [true, false]) {
+    const { tabs, run, writes } = signedOut()
+    const queued = player("two", playing)
+    queued.acct = null
+    queued.view.session = "a".repeat(64)
+    tabs.set(2, queued)
+    const answer = await run()
+    if (playing) expect(writes[0]?.[0]).toBe(2)
+    else {
+      expect(answer).toMatchObject({ kind: "choose", choices: [{ title: "one" }, { title: "two" }] })
+      expect(writes).toHaveLength(0)
+    }
+  }
+})
+test("a choice binds to the same media and video even in the same document", async () => {
+  for (const key of ["videoId", "player"] as const) {
+    const { tabs, run, writes } = signedOut()
+    tabs.set(2, standalone("two"))
+    expect(await run()).toMatchObject({ kind: "choose" })
+    const watch = tabs.get(1)?.view.standalone
+    if (!watch) throw Error()
+    watch[key] = video
+    expect(await run(0)).toEqual({ kind: "changed" })
+    expect(writes).toHaveLength(0)
+  }
+})
+test("a repeat of the standalone video needs explicit confirmation and a lost reply never resends", async () => {
+  const { run, writes, state } = signedOut()
+  state.write = async () => {
+    throw Error("lost")
+  }
+  expect(await run("start", current)).toEqual({ kind: "confirm", risk: "now" })
+  expect(writes).toHaveLength(0)
+  expect(await run("again", current)).toEqual({ kind: "uncertain", present: false })
+  await run("check", current)
+  expect(writes).toEqual([[1, { kind: "create", current, player: "one", videoId: current, allow: "now" }]])
+})
+
 test("prefer the only playing queue across windows and combine rapid presses", async () => {
   const { tabs, writes, run } = setup()
   tabs.set(2, player("paused", false))

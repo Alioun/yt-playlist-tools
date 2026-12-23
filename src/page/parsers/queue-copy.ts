@@ -9,6 +9,19 @@ export type QueueSource = {
   player(): { videoId: string; seconds: number } | null | undefined
 }
 
+function outsideVideo(row: unknown) {
+  const display = field(row, "playlistPanelVideoRenderer")
+  const id = field(display, "videoId")
+  if (isVideoId(id) && field(display, "indexText") !== undefined && field(display, "playlistSetVideoId") === undefined && field(display, "navigationEndpoint") === undefined) return id
+}
+
+/** On a watch page YouTube can count the outside video and mark the first queued row selected. */
+export function countsDisplayRow(data: unknown, entries: number) {
+  const rows = field(data, "contents")
+  if (!Array.isArray(rows) || rows.length !== entries + 1 || field(data, "currentIndex") !== 0 || field(data, "totalVideos") !== rows.length) return false
+  return !!outsideVideo(rows[0]) && field(rows[0], "playlistPanelVideoRenderer", "selected") !== true && field(rows[1], "playlistPanelVideoRenderer", "selected") === true
+}
+
 function completePanel(candidates: unknown, listId: string) {
   if (!Array.isArray(candidates)) return
   let first
@@ -22,17 +35,15 @@ function completePanel(candidates: unknown, listId: string) {
       !Array.isArray(rows) ||
       field(data, "continuations") ||
       field(data, "isInfinite") === true ||
-      field(data, "totalVideos") !== panel.entries.length ||
+      (field(data, "totalVideos") !== panel.entries.length && !countsDisplayRow(data, panel.entries.length)) ||
       !panel.entries.length
     )
       return
     const local = field(data, "localCurrentIndex")
     if (local !== undefined && local !== field(data, "currentIndex")) return
-    const display = field(rows[0], "playlistPanelVideoRenderer")
-    const outside = field(display, "videoId")
-    const hasDisplay = isVideoId(outside) && field(display, "indexText") !== undefined && field(display, "playlistSetVideoId") === undefined && field(display, "navigationEndpoint") === undefined
-    if (rows.length !== panel.entries.length + (hasDisplay ? 1 : 0)) return
-    const result = { entries: panel.entries, current: panel.current, outside: hasDisplay ? outside : undefined }
+    const outside = outsideVideo(rows[0])
+    if (rows.length !== panel.entries.length + (outside ? 1 : 0)) return
+    const result = { entries: panel.entries, current: panel.current, outside }
     if (first && JSON.stringify(first) !== JSON.stringify(result)) return
     first = result
   }

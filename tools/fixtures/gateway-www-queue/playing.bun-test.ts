@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import { rawPlayer, syntheticVideo } from "../../../src/page/gateway.specimens"
+import { rawPlayer, rawResponse, syntheticVideo } from "../../../src/page/gateway.specimens"
+import { isVideoId } from "../../../src/shared/model/validation"
 import { added, answer, entry, listA, listB, panelData, pending, queueWorld, settle, succeeded, videoA } from "./specimens"
 
 function player(signedIn = true) {
@@ -18,6 +19,78 @@ function player(signedIn = true) {
   const undo = (id: string) => w.gateway.run({ kind: "playingQueue", operation: { kind: "undo", listId: listA, setVideoId: entry(id), videoId: videoA } })
   return { w, append, undo, started: () => started() }
 }
+
+function watch(signedIn = false) {
+  const w = queueWorld({ signedIn })
+  const current = String(syntheticVideo)
+  if (!isVideoId(current)) throw Error()
+  w.page.values.watchPlayer = rawPlayer(current, { localPlayback: true, playerState: 1 })
+  w.port.watchToken = () => "media"
+  w.port.panel = () => (w.state.listId ? [{ ...panelData(w.state.listId, w.state.entries), currentIndex: 0, totalVideos: w.state.entries.length }] : [{}, {}, undefined, null])
+  const inspect = () => w.gateway.run({ kind: "playingQueue", operation: { kind: "inspect" } })
+  const create = (videoId = videoA) => w.gateway.run({ kind: "playingQueue", operation: { kind: "create", current, videoId, player: "media", allow: null } })
+  return { w, inspect, create, current }
+}
+
+test("a standalone watch creates one queue without opening the miniplayer, and the panel alone gives no add receipt", async () => {
+  const { w, inspect, create, current } = watch()
+  expect(await inspect()).toMatchObject({ ok: true, data: { queue: null, standalone: { player: "media", videoId: current } } })
+  expect(await create(current)).toMatchObject({ ok: true, data: { kind: "confirm", risk: "now" } })
+  w.scripts.push(
+    pending(world => {
+      world.add(current)
+      world.add(videoA)
+      return answer(succeeded)
+    })
+  )
+  expect(await create()).toMatchObject({ ok: true, data: { kind: "observed", listId: listA } })
+  expect(w.calls[0]?.endpoint).toMatchObject({
+    signalServiceEndpoint: { actions: [{ addToPlaylistCommand: { openMiniplayer: false, videoIds: [videoA], listType: "PLAYLIST_EDIT_LIST_TYPE_QUEUE" } }] }
+  })
+  expect(await create()).toMatchObject({ ok: false, reason: "unavailable" })
+  expect(w.calls).toHaveLength(1)
+  w.gateway.dispose()
+})
+
+test("creation stops when a watch changes, has an uncertain panel or falls outside the tested player type", async () => {
+  for (const reason of ["signed-in", "unknown", "playlist", "live", "paused", "ad", "media", "session", "partial", "list", "casting"]) {
+    const { w, inspect, create, current } = watch(reason === "signed-in")
+    await inspect()
+    if (reason === "unknown") w.port.panel = () => [{}, undefined]
+    if (reason === "partial") w.port.panel = () => [{ contents: [] }, null]
+    if (reason === "playlist") w.port.panel = () => [{ playlistId: "PLother" }, null]
+    if (reason === "list") w.page.values.location = { pathname: "/watch", search: "?v=" + current + "&list=RDabc" }
+    if (reason === "session") w.page.config.DATASYNC_ID = "Vother||"
+    if (reason === "media") w.port.watchToken = () => "replacement"
+    w.page.values.watchPlayer = rawPlayer(current, {
+      localPlayback: reason !== "casting",
+      playerState: reason === "paused" ? 2 : 1,
+      adActive: reason === "ad",
+      response: rawResponse(current, { isLive: reason === "live" }),
+      video: { paused: reason === "paused", seeking: false, playbackRate: 1 }
+    })
+    expect(await create()).toMatchObject({ ok: false })
+    expect(w.calls).toHaveLength(0)
+    w.gateway.dispose()
+  }
+})
+
+test("a paused watch outside the queue keeps the display row separate from the selected next entry", async () => {
+  const { w } = player()
+  w.page.values.watchPlayer = rawPlayer(syntheticVideo, { localPlayback: true, playerState: 2, video: { paused: true, seeking: false, playbackRate: 1 }, currentTime: 42.25 })
+  const contents = [{ playlistPanelVideoRenderer: { videoId: syntheticVideo, indexText: {} } }, { playlistPanelVideoRenderer: { videoId: videoA, playlistSetVideoId: "next", selected: true } }]
+  let totalVideos = 2
+  w.port.panel = () => [{ playlistId: listA, currentIndex: 0, totalVideos, contents }]
+  const inspect = () => w.gateway.run({ kind: "playingQueue", operation: { kind: "inspect", checkpoint: true } })
+  expect(await inspect()).toMatchObject({
+    ok: true,
+    data: { queue: { playing: false, current: null, complete: true, checkpoint: { order: [videoA], current: { outside: syntheticVideo, seconds: 42.25 } } } }
+  })
+  totalVideos = 3
+  expect(await inspect()).toMatchObject({ ok: true, data: { queue: null } })
+  expect(w.calls).toHaveLength(0)
+  w.gateway.dispose()
+})
 
 test("a repeat needs confirmation, and Undo removes only the proven new entry in this list", async () => {
   const { w, append, undo } = player()

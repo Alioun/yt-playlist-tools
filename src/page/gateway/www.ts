@@ -7,7 +7,7 @@ import { wwwRoutes } from "../routes/www"
 import type { PageUiRoute, RequestRoute } from "./port"
 import { readOwnedPlaylists } from "./owned"
 import { needsAccount } from "./requests"
-import { playingQueueView, queueEnding, queueIdentity } from "./playing-queue"
+import { playingQueueView, queueEnding, queueIdentity, standaloneWatch } from "./playing-queue"
 import { createWwwQueue } from "./www-queue"
 import type { WwwQueuePort } from "./www-queue"
 
@@ -36,10 +36,12 @@ export function wwwGateway(port?: WwwQueuePort): SiteGateway {
     jobs({ reads, clock, lanes, guard, rejects, signal }) {
       const routes = queueRoutes()
       const identity = queueIdentity(reads)
+      const standalone = () => (identity.valid() ? standaloneWatch(reads, port?.panel(), port?.watchToken?.()) : undefined)
       const queue =
         port && routes
           ? createWwwQueue({
               port,
+              standalone,
               playing: () => (identity.valid() ? playingQueueView(reads, port.panel()) : null),
               clock,
               routes,
@@ -67,8 +69,9 @@ export function wwwGateway(port?: WwwQueuePort): SiteGateway {
               const reread = () => port?.panel()
               const view = playingQueueView(reads, panels, operation.checkpoint ? reread : undefined)
               const ending = operation.checkpoint && !view ? queueEnding(reads, panels, reread) : undefined
+              const watch = !operation.checkpoint && !view && session ? standalone() : undefined
               if (!identity.valid()) return { ok: false, reason: "unavailable" }
-              return { ok: true, data: { kind: "view", queue: view, session, ...(ending ? { ending } : {}) }, route: route.id }
+              return { ok: true, data: { kind: "view", queue: view, session, ...(ending ? { ending } : {}), ...(watch ? { standalone: watch } : {}) }, route: route.id }
             }
             // Cross-tab requests already waited in the background. Never park a stale source check behind a local edit.
             if (lanes.busy("app-state")) return { ok: false, reason: "unavailable" }

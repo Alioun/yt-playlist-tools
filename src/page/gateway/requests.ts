@@ -75,7 +75,7 @@ export function queueMoveAfter(listId: QueueListId, setVideoId: SetVideoId, pred
 export function queueRefresh(listId: QueueListId): QueueCommand {
   return { endpoint: { refreshPlaylistCommand: { listId } } }
 }
-export function queueList(videoIds: readonly VideoId[], open: boolean): QueueCommand {
+export function queueList(videoIds: readonly VideoId[], destination: "existing" | "watch" | "miniplayer"): QueueCommand {
   return {
     endpoint: {
       signalServiceEndpoint: {
@@ -85,7 +85,9 @@ export function queueList(videoIds: readonly VideoId[], open: boolean): QueueCom
             addToPlaylistCommand: {
               videoIds: [...videoIds],
               listType: "PLAYLIST_EDIT_LIST_TYPE_QUEUE",
-              ...(!open ? { openMiniplayer: true, onCreateListCommand: { createPlaylistServiceEndpoint: { videoIds: [...videoIds], params: "CAQ%3D" } } } : {})
+              ...(destination === "existing"
+                ? {}
+                : { openMiniplayer: destination === "miniplayer", onCreateListCommand: { createPlaylistServiceEndpoint: { videoIds: [...videoIds], params: "CAQ%3D" } } })
             }
           }
         ]

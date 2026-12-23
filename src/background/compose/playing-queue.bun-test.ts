@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { build, harness, route } from "../../../tools/fixtures/page-link/support"
+import { build, harness, route, snapshot } from "../../../tools/fixtures/page-link/support"
 import type { CallbackListener } from "../../shared/rpc/callback"
 import type { Receive } from "../../shared/rpc/transport"
 import type { VideoId } from "../../shared/model"
@@ -13,7 +13,7 @@ const videoId = "synthetic02" as VideoId
 const extension = "synthetic-extension"
 const site = "https://www.youtube.com/"
 
-async function setup() {
+async function setup(standalone = false) {
   const tabs = [0, 1, 2].map(id => ({ id, windowId: id + 1, index: id, url: id === 2 ? undefined : site, incognito: false }))
   const settings = defaultSettings()
   settings.queueButton.on = true
@@ -57,14 +57,20 @@ async function setup() {
   const entries: { videoId: VideoId; setVideoId: string }[] = []
   async function connect(id: number) {
     const page = harness({
+      pageSnapshot: standalone ? () => snapshot(null) : undefined,
       async run(job) {
         if (job.kind !== "playingQueue") throw Error("Unexpected page job")
         const op = job.operation
         requests.push(id + ":" + op.kind)
         if (op.kind === "inspect") {
+          if (standalone) {
+            const watch = { player: "watch", playing: true, title: "Video", listId: null, videoId: "synthetic01" }
+            return { ok: true, route, data: { kind: "view", session: "a".repeat(64), queue: null, ...(id === 1 ? { standalone: watch } : {}) } }
+          }
           const queue = id === 0 ? null : { listId: "TLPQfirst", videoId: "synthetic01", title: "Test", current: null, complete: true, entries, playing }
           return { ok: true, route, data: { kind: "view", queue, session: null } }
         }
+        if (op.kind === "create") return { ok: true, route, data: { kind: "observed", listId: "TLPQfirst" } }
         if (op.kind === "append") {
           entries.push({ videoId: op.videoId, setVideoId: "first" })
           return { ok: true, route, data: { kind: "added", undo: true, setVideoId: "first" } }
@@ -127,6 +133,17 @@ test("a real tab request passes both message contracts, appends once in another 
     expect(await world.start()).toEqual({ kind: "added", undo: true })
     expect(await world.undo()).toEqual({ kind: "removed" })
     expect(world.requests.filter(r => !r.endsWith("inspect"))).toEqual(["1:append", "1:undo"])
+  } finally {
+    world.dispose()
+  }
+})
+
+test("the signed-out watch request and observed queue survive both message contracts", async () => {
+  const world = await setup(true)
+  try {
+    expect(await world.start()).toEqual({ kind: "uncertain", present: true })
+    expect(await world.undo()).toEqual({ kind: "changed" })
+    expect(world.requests.filter(r => !r.endsWith("inspect"))).toEqual(["1:create"])
   } finally {
     world.dispose()
   }

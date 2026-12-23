@@ -106,6 +106,37 @@ test("waiting for an unloaded tab never opens a second tab or steals focus", asy
   expect(state.opened).toHaveLength(0)
   expect(state.sent).toHaveLength(1)
 })
+test("native recovery accepts the exact paused occurrence without a playback capability", async () => {
+  for (const change of ["none", "time", "order", "occurrence", "playing"]) {
+    const { b, state } = await setup("none")
+    const saved = watched.copy
+    state.probe = {
+      ...target,
+      kind: "existing",
+      paused: change !== "playing",
+      copy: {
+        order: change === "order" ? [saved.order[1]!, saved.order[0]!, saved.order[2]!] : saved.order,
+        current: { index: change === "occurrence" ? 0 : 2, seconds: change === "time" ? 0 : 30 }
+      }
+    }
+    expect(await b.startup()).toBe(change === "none" ? "restored" : "unconfirmed")
+    expect(state.opened).toHaveLength(0)
+    expect(state.sent).toHaveLength(0)
+  }
+})
+test("a matching paused queue arriving just before opening or rebuilding cancels the write", async () => {
+  for (const opening of [true, false]) {
+    const { b, state } = await setup()
+    if (opening) state.probe = { kind: "absent", private: false, container: "default" }
+    state.afterRead = () => {
+      if (state.reads === 2) state.probe = { ...target, kind: "existing", paused: true, copy: watched.copy }
+    }
+    expect(await b.startup()).toBe("restored")
+    expect(state.opened).toHaveLength(0)
+    expect(state.sent).toHaveLength(0)
+    expect(await b.list(context)).toMatchObject([{ status: "current", copy: watched.copy, viewed: 1 }])
+  }
+})
 test("only a proved browser and player can open a neutral tab or change playback", async () => {
   for (const proof of ["none", "firefox", "chrome"] as const) {
     const { b, state } = await setup(proof)

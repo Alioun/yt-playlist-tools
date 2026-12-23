@@ -1,4 +1,4 @@
-import { queueRisk, type QueueEdit, type QueueRisk, type QueueView } from "../shared/contracts/playing-queue"
+import { queueRisk, type QueueEdit, type QueueRisk, type QueueView, type Standalone } from "../shared/contracts/playing-queue"
 import type { QueueAction, QueueProbe, QueueReply, QueueRequest, QueueResult } from "../shared/contracts/queue-routing"
 import type { VideoId } from "../shared/model"
 
@@ -11,7 +11,7 @@ export interface QueuePorts {
   after(ms: number, expire: () => void): () => void
 }
 
-type Destination = QueueTab & { document: string; listId: QueueView["listId"]; playing: boolean; title: string }
+type Destination = QueueTab & { document: string; playing: boolean; title: string } & (Standalone | { listId: QueueView["listId"] })
 type Origin = QueueSource & { token: string; videoId: VideoId; proof: QueueProbe }
 type Group = { origin: Origin; targets: Destination[] }
 type Pending =
@@ -43,34 +43,41 @@ export function createPlayingQueue(ports: QueuePorts) {
     return result
   }
 
-  async function fresh(origin: Origin, target: Destination): Promise<QueueView | null> {
+  async function fresh(origin: Origin, target: Destination): Promise<QueueView | Standalone | null> {
     const [source, player] = await Promise.all([origin.external ? origin.proof : ports.probe(origin, origin.tabId, origin.token), ports.probe(origin, target.tabId, null)])
     if (disposed || !source || source.document !== origin.proof.document || !sameViewer(source, origin.proof)) return null
     if (!player || player.document !== target.document || !sameViewer(player, source)) return null
+    if (target.listId === null) {
+      const watch = player.view.standalone
+      return watch?.player === target.player && watch.videoId === target.videoId ? watch : null
+    }
     return player.view.queue?.listId === target.listId ? player.view.queue : null
   }
 
   async function apply(origin: Origin, target: Destination, action: QueueRisk | "check" | "retry" | Extract<QueueEdit, { kind: "undo" }> | null): Promise<QueueResult> {
     const { videoId } = origin
     const queue = await fresh(origin, target)
-    const listId = target.listId
-    const key = JSON.stringify([origin.incognito, target.document, listId, videoId])
+    const key = JSON.stringify([origin.incognito, target.document, target.listId ?? target.player, videoId])
     if (typeof action === "object" && action) {
-      if (!queue?.complete || queue.current === action.setVideoId || !queue.entries.some(e => e.setVideoId === action.setVideoId && e.videoId === videoId)) return { kind: "undo-failed" }
+      if (!queue?.listId || !queue.complete || queue.current === action.setVideoId || !queue.entries.some(e => e.setVideoId === action.setVideoId && e.videoId === videoId))
+        return { kind: "undo-failed" }
       const result = await ports.edit(origin, target.tabId, target.document, action)
       return result.kind === "removed" ? result : { kind: "undo-failed" }
     }
-    function check(view: QueueView | null) {
-      const present = !!view?.entries.some(e => e.videoId === videoId)
+    function check(view: QueueView | Standalone | null) {
+      const present = !!view?.listId && view.entries.some(e => e.videoId === videoId)
       return hold(origin, { kind: "check", target }, { kind: "uncertain", present })
     }
     if (action === "check") return check(queue)
     if (!queue || target.playing !== queue.playing) return changed
     const prompt = (risk: QueueRisk) => hold(origin, { kind: "confirm", target, risk }, { kind: "confirm", risk })
-    const risk = queueRisk(queue, videoId)
+    const risk = queue.listId === null ? (queue.videoId === videoId ? "now" : null) : queueRisk(queue, videoId)
     if (risk && risk !== action) return prompt(risk)
     if (unresolved.has(key) && action === null) return check(queue)
-    const edit: QueueEdit = { kind: "append", listId, playing: queue.playing, videoId, allow: action === "retry" ? null : action }
+    const edit: QueueEdit =
+      queue.listId === null
+        ? { kind: "create", player: queue.player, current: queue.videoId, videoId, allow: action === "now" ? action : null }
+        : { kind: "append", listId: queue.listId, playing: queue.playing, videoId, allow: action === "retry" ? null : action }
     const reply = await ports.edit(origin, target.tabId, target.document, edit, action === "retry").catch(() => uncertain)
     unresolved.get(key)?.()
     if (reply.kind === "uncertain" && !disposed) {
@@ -82,15 +89,20 @@ export function createPlayingQueue(ports: QueuePorts) {
     }
     unresolved.delete(key)
     if (reply.kind === "confirm") return prompt(reply.risk)
+    if (reply.kind === "observed" && queue.listId === null) {
+      const created = { ...target, listId: reply.listId }
+      return hold(origin, { kind: "check", target: created }, { kind: "uncertain", present: true })
+    }
+    if (queue.listId === null) return reply.kind === "refused" || reply.kind === "changed" ? { kind: reply.kind } : uncertain
     if (reply.kind !== "added") return reply.kind === "refused" ? { kind: "refused" } : changed
     const result = { kind: "added", undo: reply.undo } as const
     if (!reply.undo) return result
-    const entry = { kind: "undo", listId, videoId, setVideoId: reply.setVideoId } as const
+    const entry = { kind: "undo", listId: queue.listId, videoId, setVideoId: reply.setVideoId } as const
     return hold(origin, { kind: "undo", target, entry }, result)
   }
 
   function send(origin: Origin, target: Destination, action: Parameters<typeof apply>[2]) {
-    const key = JSON.stringify([origin.incognito, target.listId])
+    const key = JSON.stringify([origin.incognito, target.listId ?? target.player])
     const work = (edits.get(key) ?? Promise.resolve()).catch(() => {}).then(() => apply(origin, target, action))
     edits.set(key, work)
     return work.finally(() => {
@@ -112,16 +124,18 @@ export function createPlayingQueue(ports: QueuePorts) {
     const silent = answers.some(a => !a.player)
     const groups: Group[] = []
     for (const { tab, player } of answers) {
-      if (!player?.view.queue || !sameViewer(proof ?? player, player)) continue
+      if (!player || !sameViewer(proof ?? player, player)) continue
+      const destination = player.view.queue ?? player.view.standalone
+      if (!destination) continue
       const viewer = proof ?? player
       let group = groups.find(g => sameViewer(g.origin.proof, viewer))
       if (!group) {
-        const origin: Origin = { ...source, proof: { ...viewer, view: { ...viewer.view, queue: null } }, videoId: request.videoId, token: request.token }
+        const origin: Origin = { ...source, proof: { ...viewer, view: { kind: "view", session: viewer.view.session, queue: null } }, videoId: request.videoId, token: request.token }
         group = { origin, targets: [] }
         groups.push(group)
       }
-      const { listId, playing, title, videoId } = player.view.queue
-      group.targets.push({ ...tab, document: player.document, listId, playing, title: title || videoId })
+      const { listId, playing, title, videoId } = destination
+      group.targets.push({ ...tab, document: player.document, ...(listId === null ? destination : { listId, playing }), title: title || videoId })
     }
     const first = groups[0]
     if (!first) return { kind: silent ? "silent" : "none" }
@@ -130,10 +144,10 @@ export function createPlayingQueue(ports: QueuePorts) {
   }
 
   async function select({ origin, targets: eligible }: Group, silent: boolean, readOnly = false): Promise<QueueResult> {
-    const playing = eligible.filter(t => t.playing)
+    const playing = eligible.filter(t => t.listId !== null && t.playing)
     const targets = playing.length ? playing : eligible
     if (!targets.length) return { kind: silent ? "silent" : "none" }
-    if (!readOnly && !silent && playing.length === 1 && playing[0]) return send(origin, playing[0], null)
+    if (!readOnly && !silent && targets.length === 1 && targets[0]?.playing) return send(origin, targets[0], null)
     const choices = targets.map(({ windowId, tab, playing, title }) => ({ windowId, tab, playing, title }))
     return hold(origin, { kind: "choose", targets }, { kind: "choose", silent, choices })
   }
