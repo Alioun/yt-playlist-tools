@@ -154,7 +154,7 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
       const outcome = await capture(live, "edit", prefs.grant, true)
       result.status = outcome === "saved" ? "saved" : outcome === "stale" ? "partial" : "unavailable"
     } else if (request.action === "forget" || request.action === "check" || request.action === "check-older") {
-      const saved = (await queues.list(context)).find(q => q.ref === request.ref && q.revision === request.revision)
+      const saved = (await queues.list(context)).find(q => q.ref === request.ref && (request.action === "forget" || q.revision === request.revision))
       if (!saved) return null
       if (request.action === "forget") await queues.forget(context, saved.ref)
       else {

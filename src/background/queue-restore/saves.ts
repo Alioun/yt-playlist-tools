@@ -216,7 +216,7 @@ export function createQueueSaves(ports: QueueStorage) {
       const active = () => observers.get(ref)?.token === token && verified(scope)
       return {
         close(reason: CloseReason) {
-          return (!source || touched) && active() ? close(ref, scope, reason) : Promise.resolve()
+          return active() ? close(ref, scope, reason) : Promise.resolve()
         },
         capture(change: QueueChange) {
           if (

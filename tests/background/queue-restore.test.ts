@@ -324,7 +324,29 @@ async function liveQueue() {
   return { world, worker, state, queue, send, queues, tab, ref, read: () => worker.popup.call("ui.queueRecovery", { action: "read" }) }
 }
 
+test("Forget applies to the selected queue even when a checkpoint advanced it while the popup was open", async () => {
+  const { worker, queue, send, read, ref } = await liveQueue()
+  expect(await read()).toMatchObject({ result: { rows: [{ ref, revision: 1 }] } })
+  queue.checkpoint = { ...copy, current: { index: 0, seconds: 29 } }
+  await send()
+  expect(await worker.popup.call("ui.queueRecovery", { action: "check", ref, revision: 1 })).toMatchObject({ result: null })
+  expect(await read()).toMatchObject({ result: { rows: [{ ref, revision: 2 }] } })
+  expect(await worker.popup.call("ui.queueRecovery", { action: "forget", ref, revision: 1 })).toMatchObject({ result: { rows: [] } })
+  expect(await send()).toMatchObject({ result: false })
+})
+
 for (const ending of ["finished", "cleared"] as const) {
+  test("a verified " + ending + " queue is deleted after browser session bindings expire", async () => {
+    const { state, send, read, ref } = await liveQueue()
+    await fakeBrowser.storage.session.clear()
+    state.document = "reopened"
+    state.ending = ending
+    expect(await send("position", "live")).toMatchObject({ result: false })
+    expect(await read()).toMatchObject({ result: { rows: [{ ref }] } })
+    expect(await send("position", "reopened")).toMatchObject({ result: true })
+    expect(await read()).toMatchObject({ result: { rows: [] } })
+  })
+
   test("a verified " + ending + " queue stays deleted across delayed events", async () => {
     const { state, queue, send, read, ref } = await liveQueue()
     state.ending = "missing"
