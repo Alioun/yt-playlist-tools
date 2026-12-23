@@ -1,5 +1,10 @@
-import { readFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { readFileSync, readdirSync } from "node:fs"
+import { join } from "node:path"
+import { parseArgs } from "node:util"
+import { version } from "../package.json"
 import { exactKeys, isJsonObject, parseJsonText } from "../src/shared/contracts/json"
+import { matchesCandidate } from "./check-live-record"
 
 const forced = [
   "healthy-return",
@@ -88,7 +93,7 @@ function resultOf(value: unknown, timed: boolean) {
   return failed ? "fail" : complete ? "pass" : "hold"
 }
 
-export function evaluate(value: unknown) {
+export function evaluate(value: unknown, expectedBuild?: ReturnType<typeof schedule>) {
   const version = (v: unknown) => typeof v === "string" && /^\d+(?:\.\d+){0,3}$/.test(v)
   if (
     !isJsonObject(value) ||
@@ -99,8 +104,11 @@ export function evaluate(value: unknown) {
   )
     return invalid()
   if (typeof value.commit !== "string" || !/^[a-f0-9]{40}$/.test(value.commit) || !version(value.windows)) return invalid()
-  for (const build of Object.values(value.builds)) {
+  if (expectedBuild && value.commit !== expectedBuild.commit) return invalid()
+  for (const browser of ["firefox", "chromium"] as const) {
+    const build = value.builds[browser]
     if (!isJsonObject(build) || !exactKeys(build, ["version", "sha256"]) || !version(build.version) || typeof build.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(build.sha256)) return invalid()
+    if (expectedBuild && build.sha256 !== expectedBuild.builds[browser].sha256) return invalid()
   }
   const expected = new Map(schedule().cases.map(row => [row.id, row.timing !== null]))
   const pending = new Set(expected.keys())
@@ -115,16 +123,42 @@ export function evaluate(value: unknown) {
   return { status: pending.size ? "hold" : "pass", pending: [...pending] }
 }
 
+function candidate(directory: string) {
+  const files = readdirSync(directory)
+  const sums = readFileSync(join(directory, "SHA256SUMS"), "utf8").split(/\r?\n/)
+  function checked(name: string) {
+    const data = readFileSync(join(directory, name))
+    const hash = createHash("sha256").update(data).digest("hex")
+    if (!sums.includes(hash + "  " + name)) return invalid()
+    return { data, hash }
+  }
+  function archive(browser: string) {
+    const names = files.filter(name => name.endsWith(`-${browser}.zip`))
+    if (names.length !== 1) return invalid()
+    return checked(names[0]!).hash
+  }
+  const [commit, release, extra] = checked("candidate.txt").data.toString("utf8").trim().split(" ")
+  if (!commit || !/^[a-f0-9]{40}$/.test(commit) || release !== version || extra !== undefined || !matchesCandidate(commit, version)) return invalid()
+  const record = schedule()
+  record.commit = commit
+  record.builds.firefox.sha256 = archive("firefox")
+  record.builds.chromium.sha256 = archive("chrome")
+  return record
+}
+
 if (import.meta.main) {
-  if (process.argv[2] === "--template") console.log(JSON.stringify(schedule(), null, 2))
-  else
-    try {
+  try {
+    const { values } = parseArgs({ options: { template: { type: "boolean" }, candidate: { type: "string" } } })
+    const expected = values.candidate === undefined ? undefined : candidate(values.candidate)
+    if (values.template) console.log(JSON.stringify(expected ?? schedule(), null, 2))
+    else {
       const parsed = parseJsonText(readFileSync(0, "utf8"))
-      const result = evaluate(parsed.ok ? parsed.value : null)
+      const result = evaluate(parsed.ok ? parsed.value : null, expected)
       console.log(JSON.stringify(result))
       if (result.status !== "pass") process.exitCode = 1
-    } catch {
-      console.error("Invalid recovery record. Use --template and keep personal information out.")
-      process.exitCode = 1
     }
+  } catch {
+    console.error("Check the recovery record, candidate commit and package hashes. Use --template and keep personal information out.")
+    process.exitCode = 1
+  }
 }

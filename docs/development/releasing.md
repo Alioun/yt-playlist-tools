@@ -27,11 +27,11 @@ Each check maps its name to `"pass"` or `"fail"`. List the full set with `bun -e
 
 ## Local Windows record
 
-Create a blank record outside the repository with `bun scripts/check-recovery.ts --template > recovery.json`. Use a new file for each candidate. Enter the tested commit, numeric Windows and browser versions, and both package SHA-256 values. The [recovery schedule](../../.scratch/feature-health/issues/13-windows-verification.md) defines each observation. Keep its supporting evidence locally, separate from the signed-in record.
+Extract the build-only rehearsal artifact into an empty directory such as `dist`. On the candidate checkout, run `bun scripts/check-recovery.ts --candidate dist --template > ../recovery.json`. Use a new file outside the repository for each candidate. The command checks the commit and version, verifies both store ZIPs against `SHA256SUMS` and fills in the commit and hashes. Enter the numeric Windows and browser versions. Keep supporting evidence for each [scheduled observation](../../.scratch/feature-health/issues/13-windows-verification.md) locally, separate from the signed-in record.
 
 For each native cycle, set `ready` only when the independent readiness signal is clear. Enter elapsed milliseconds for the button and key and the number of responses to each fresh input. Record whether rescue was necessary and whether any unsafe effect occurred. The forced popup case starts at popup opening. The planned opening itself counts as no rescue. Use `null` for unknown observations.
 
-Record `pass`, `fail`, `inconclusive` or `not run`. Append a repeat under the same case ID. Never replace a failed result. Run `bun scripts/check-recovery.ts < recovery.json` in the repository with the path to the local file. A hold lists the missing cases. A failure requires a replacement build. This command checks the record only. It cannot observe Windows or prove that a browser test ran.
+Record `pass`, `fail`, `inconclusive` or `not run`. Append a repeat under the same case ID. Never replace a failed result. Before submission, run `bun scripts/check-recovery.ts --candidate dist < ../recovery.json` against the same artifact. A hold lists the missing cases. A failure requires a replacement build. Omitting `--candidate` checks only the record. Neither command observes Windows or proves a browser test ran.
 
 ## The site and existing updates
 
