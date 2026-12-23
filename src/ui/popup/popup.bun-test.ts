@@ -85,6 +85,8 @@ test("before consent it shows the waiting banner, reads no account, and switchin
     }
   )
   expect(await screen.findByText("Waiting for your OK")).toBeTruthy()
+  expect(screen.getByRole("heading", { level: 1, name: "Perchling" })).toBeTruthy()
+  expect(within(screen.getByRole("main")).getByRole("switch", { name: "Queue button on thumbnails" })).toBeTruthy()
   await userEvent.click(screen.getByRole("button", { name: "Review" }))
   expect(opened).toEqual(["first-run"])
   await userEvent.click(screen.getByRole("switch", { name: "Queue button on thumbnails" }))

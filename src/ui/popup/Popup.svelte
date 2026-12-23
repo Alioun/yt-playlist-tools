@@ -220,7 +220,7 @@
 <div class="bg-background text-foreground relative flex max-h-[600px] min-h-[420px] w-[360px] flex-col" data-popup>
   <header class="header-line relative flex h-[58px] shrink-0 items-center gap-2.5 px-3">
     <Mark src={markSrc} size={28} />
-    <span class="text-[15px] font-semibold tracking-[-0.01em]">{i18n.message("extShortName")}</span>
+    <h1 class="text-[15px] font-semibold tracking-[-0.01em]">{i18n.message("extShortName")}</h1>
     <span class="min-w-0 flex-1">
       {#if pageState.agreed}
         {#if pageState.account === null || pageState.labelReading}
@@ -285,7 +285,7 @@
     </div>
   {/if}
 
-  <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+  <main class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
     {#if pageState.view?.kind === "unavailable"}
       <p class="text-muted-foreground text-sm">{i18n.message("shell_unavailable")}</p>
     {:else if view}
@@ -347,7 +347,7 @@
         </div>
       {/if}
     {/if}
-  </div>
+  </main>
 
   {#if menuOpen && menuable}
     {#await styled(import("./AccountMenu.svelte")) then { default: Menu }}
