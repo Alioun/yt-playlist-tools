@@ -7,7 +7,7 @@ import { wwwRoutes } from "../routes/www"
 import type { PageUiRoute, RequestRoute } from "./port"
 import { readOwnedPlaylists } from "./owned"
 import { needsAccount } from "./requests"
-import { playingQueueView, queueIdentity } from "./playing-queue"
+import { playingQueueView, queueEnding, queueIdentity } from "./playing-queue"
 import { createWwwQueue } from "./www-queue"
 import type { WwwQueuePort } from "./www-queue"
 
@@ -63,9 +63,12 @@ export function wwwGateway(port?: WwwQueuePort): SiteGateway {
             if (operation.kind === "inspect") {
               const session = await identity.session()
               if (!identity.valid()) return { ok: false, reason: "unavailable" }
-              const view = playingQueueView(reads, port?.panel(), operation.checkpoint ? () => port?.panel() : undefined)
+              const panels = port?.panel()
+              const reread = () => port?.panel()
+              const view = playingQueueView(reads, panels, operation.checkpoint ? reread : undefined)
+              const ending = operation.checkpoint && !view ? queueEnding(reads, panels, reread) : undefined
               if (!identity.valid()) return { ok: false, reason: "unavailable" }
-              return { ok: true, data: { kind: "view", queue: view, session }, route: route.id }
+              return { ok: true, data: { kind: "view", queue: view, session, ...(ending ? { ending } : {}) }, route: route.id }
             }
             // Cross-tab requests already waited in the background. Never park a stale source check behind a local edit.
             if (lanes.busy("app-state")) return { ok: false, reason: "unavailable" }

@@ -1,6 +1,7 @@
 import { isQueueCopy, sameCopy, type QueueCopy, type QueueChange } from "../../shared/contracts/queue-copy"
 import { objectShape } from "../../shared/contracts/object-shape"
 import { isAccountKey, type AccountKey } from "../../shared/model/validation"
+import { isQueueSource, type QueueSource } from "./lifecycle"
 
 type Scope = { acct: AccountKey | "signed-out"; container: string }
 export type QueueContext = Scope & { private: boolean }
@@ -30,6 +31,9 @@ export type QueueStorage = {
 }
 const key = "queueRestore.v1"
 const suppressed = "queueRestore.forgotten"
+const sourceKey = "queueRestore.tabs"
+type Binding = { ref: string; source: QueueSource }
+type CloseReason = "forget" | "finished" | "cleared" | "tab-closed" | "uncertain"
 const week = 7 * 86_400_000
 const reference = (v: unknown): v is string => typeof v === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v)
 const account = (v: unknown) => v === "signed-out" || isAccountKey(v)
@@ -84,12 +88,33 @@ export function createQueueSaves(ports: QueueStorage) {
   }
   const fresh = (q: SavedQueue) => ports.now() - latest(q) < week
   const write = (book: Book) => local.set({ [key]: book })
-  async function read(): Promise<Book | undefined> {
+  async function bindings(): Promise<Binding[]> {
+    const raw = (await session.get(sourceKey))[sourceKey]
+    if (raw === undefined) return []
+    if (!Array.isArray(raw) || !raw.every((b): b is Binding => objectShape(b, { ref: reference, source: isQueueSource }))) throw Error("Invalid queue tab references")
+    return raw
+  }
+  async function unbind(refs: string[]) {
+    if (!refs.length) return
+    const all = await bindings()
+    const kept = all.filter(b => !refs.includes(b.ref))
+    if (kept.length !== all.length) await session.set({ [sourceKey]: kept })
+  }
+  async function bind(ref: string, source: QueueSource) {
+    const all = await bindings()
+    const prior = all.find(b => b.ref === ref)?.source
+    if (prior?.tab === source.tab && prior.window === source.window && prior.document === source.document) return
+    await session.set({ [sourceKey]: [...all.filter(b => b.ref !== ref), { ref, source }] })
+  }
+  async function read(retired: readonly string[] = []): Promise<Book | undefined> {
     const raw = (await local.get(key))[key]
     if (raw === undefined || raw === null) return
     if (!isBook(raw)) throw Error("Invalid queue save")
-    const queues = raw.queues.filter(q => fresh(q) && (raw.signedOut || q.acct !== "signed-out"))
-    if (queues.length !== raw.queues.length) await write({ ...raw, queues })
+    const queues = raw.queues.filter(q => fresh(q) && (raw.signedOut || q.acct !== "signed-out") && !retired.includes(q.ref))
+    if (queues.length !== raw.queues.length) {
+      await write({ ...raw, queues })
+      await unbind(raw.queues.filter(q => !queues.includes(q)).map(q => q.ref))
+    }
     return { ...raw, queues }
   }
   function verified(scope: Scope) {
@@ -115,35 +140,65 @@ export function createQueueSaves(ports: QueueStorage) {
       if (!book) return
       const queues = book.queues.filter(q => !match(q))
       if (!disableSignedOut || book.signedOut || queues.length !== book.queues.length) await write({ grant: crypto.randomUUID(), signedOut: book.signedOut && !disableSignedOut, queues })
+      await unbind(book.queues.filter(match).map(q => q.ref))
     })
   }
-  function close(ref: string, scope: Scope, reason: "forget" | "finished" | "cleared" | "tab-closed" | "uncertain") {
+  async function retire(book: Book, ref: string, reason: CloseReason) {
+    const q = book.queues.find(q => q.ref === ref)
+    if (reason === "uncertain") {
+      if (q && q.status !== "manual" && q.status !== "stale") {
+        q.status = "manual"
+        q.revision++
+        await write(book)
+      }
+    } else {
+      const refs = await forgotten()
+      if (!refs.includes(ref)) await session.set({ [suppressed]: [...refs, ref] })
+      if (q) {
+        book.queues.splice(book.queues.indexOf(q), 1)
+        await write(book)
+      }
+    }
+    await unbind([ref])
+  }
+  function close(ref: string, scope: Scope, reason: CloseReason) {
     generation++
     cancel()
     observers.delete(ref)
     return serial(async () => {
       const book = await read()
-      if (!book) return
-      const q = book.queues.find(q => q.ref === ref && sameScope(scope, q))
-      if (!q && reason !== "forget") return
-      if (q && reason === "uncertain") {
-        if (q.status === "current") q.status = "manual"
-        q.revision++
-      } else if (q) book.queues.splice(book.queues.indexOf(q), 1)
-      if (q) await write(book)
-      if (reason === "forget") {
-        const refs = await forgotten()
-        if (!refs.includes(ref)) await session.set({ [suppressed]: [...refs, ref] })
+      if (!admitted(book, scope)) return
+      if (book.queues.some(q => q.ref === ref && !sameScope(scope, q))) return
+      await retire(book, ref, reason)
+    })
+  }
+  function reconcile(lookup: () => Promise<(source: QueueSource) => "tab-closed" | "uncertain" | undefined>) {
+    const started = generation
+    return serial(async () => {
+      if (!ports.allowed()) return
+      const book = await read()
+      if (!book || !ports.allowed()) return
+      const sources = await bindings()
+      if (!sources.length) return
+      const classify = await lookup()
+      for (const { ref, source } of sources) {
+        if (generation !== started || !ports.allowed()) return
+        const reason = classify(source)
+        const row = book.queues.find(q => q.ref === ref)
+        if (!reason || !row || (ports.context(row.container) && !verified(row))) continue
+        cancel()
+        observers.delete(ref)
+        await retire(book, ref, reason)
       }
     })
   }
-  function track(context: QueueContext, ref: string, resume = false, grant?: string) {
+  function track(context: QueueContext, ref: string, resume = false, grant?: string, source?: QueueSource) {
     const started = generation
     const scope = { acct: context.acct, container: context.container }
     return serial(async () => {
-      if (context.private !== false || !reference(ref) || !verified(scope)) return
-      const book = await read()
+      if (context.private !== false || !reference(ref) || !verified(scope) || (source && !isQueueSource(source))) return
       const refs = await forgotten()
+      const book = await read(refs)
       if (started !== generation || !admitted(book, scope) || (grant !== undefined && grant !== book.grant) || book.queues.some(q => q.ref === ref && !sameScope(q, scope))) return
       if (refs.includes(ref)) {
         if (!resume) return
@@ -156,7 +211,7 @@ export function createQueueSaves(ports: QueueStorage) {
       observers.set(ref, { scope, token })
       const active = () => observers.get(ref)?.token === token && verified(scope)
       return {
-        close(reason: Parameters<typeof close>[2]) {
+        close(reason: CloseReason) {
           return active() ? close(ref, scope, reason) : Promise.resolve()
         },
         capture(change: QueueChange) {
@@ -208,6 +263,7 @@ export function createQueueSaves(ports: QueueStorage) {
               if (!active()) return "blocked"
               await write({ ...book, queues })
             }
+            if (source && active()) await bind(ref, source)
             return row.status === "current" ? "saved" : "stale"
           })
           pending = { batch, result }
@@ -240,11 +296,12 @@ export function createQueueSaves(ports: QueueStorage) {
       stop()
       return serial(async () => {
         await local.remove([key]).catch(() => local.set({ [key]: null }))
-        await session.remove([suppressed])
+        await session.remove([suppressed, sourceKey])
       })
     },
     removeAccount: (acct: AccountKey) => removeMatching(q => q.acct === acct),
     track,
+    reconcile,
     forget(context: QueueContext, ref: string) {
       if (context.private !== false || !verified(context) || !reference(ref)) return Promise.resolve()
       return close(ref, context, "forget")
@@ -252,7 +309,7 @@ export function createQueueSaves(ports: QueueStorage) {
     list: (context: QueueContext) =>
       serial(async () => {
         if (context.private !== false || !verified(context)) return []
-        const book = await read()
+        const book = await read(await forgotten())
         return admitted(book, context) ? book.queues.filter(q => sameScope(q, context)) : []
       }),
     stop,
@@ -262,7 +319,7 @@ export function createQueueSaves(ports: QueueStorage) {
     fresh,
     select: (ref?: string) =>
       serial(async () => {
-        const book = await read()
+        const book = await read(await forgotten())
         if (!book || !ports.allowed()) return
         if (ref !== undefined) return book.queues.find(q => q.ref === ref)
         const watched = book.queues.filter(q => q.viewed !== null).sort((a, b) => b.viewed! - a.viewed!)

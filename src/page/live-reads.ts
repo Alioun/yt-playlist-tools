@@ -223,6 +223,7 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
     const root = doc.getElementById(id)
     if (!root) return undefined
     const video = root.querySelector("video")
+    const local = () => !root.classList.contains("remote-connected") && !root.classList.contains("ytp-cast-connected") && video?.remote?.state === "disconnected"
     return {
       adShowing: root.classList.contains("ad-showing"),
       adActive: roots.get(id)?.node === root && roots.get(id)?.ad === true,
@@ -230,7 +231,10 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
         return invoke(root, "getPlayerState")
       },
       get localPlayback() {
-        return !!video && !video.ended && !root.classList.contains("remote-connected") && !root.classList.contains("ytp-cast-connected") && video.remote?.state === "disconnected"
+        return !!video && !video.ended && local()
+      },
+      get localEnded() {
+        return !!video && video.ended && !video.loop && local()
       },
       get presentingPlayerType() {
         return invoke(root, "getPresentingPlayerType")

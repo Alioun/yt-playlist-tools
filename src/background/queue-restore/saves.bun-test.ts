@@ -45,10 +45,10 @@ function setup() {
           return session
         },
         async set(items) {
-          session = items
+          session = { ...session, ...structuredClone(items) }
         },
-        async remove() {
-          session = {}
+        async remove(keys) {
+          for (const key of keys) delete session[key]
         }
       },
       now: () => now,
@@ -59,6 +59,7 @@ function setup() {
     create,
     book: create(),
     raw: () => JSON.stringify(storage),
+    session: () => JSON.stringify(session),
     writes: () => writes,
     pause: (p: Promise<void>) => {
       wait = p
@@ -173,4 +174,62 @@ test("account removal cancels a first save still waiting for its page response",
   await book.removeAccount(context.acct)
   expect(await book.track(context, first, false, grant)).toBeUndefined()
   expect(await book.list(context)).toEqual([])
+})
+
+const source = { tab: 1, window: 2, document: "test-document" }
+test("position changes and ambiguous closes never renew the last edit or viewing time", async () => {
+  const w = setup()
+  await w.book.enable()
+  const grant = (await w.book.preferences())!.grant
+  const q = (await w.book.track(context, first, false, grant, source))!
+  await q.capture(watched)
+  w.tick(86_400_000)
+  await q.capture({ kind: "edit", copy })
+  w.tick(7 * 86_400_000 - 1)
+  await q.capture({ kind: "position", copy: { ...watched.copy, current: { index: 2, seconds: 42 } } })
+  const otherQueue = (await w.book.track(context, second, false, grant, source))!
+  await otherQueue.capture(watched)
+  await otherQueue.close("uncertain")
+  expect(w.session()).toContain(first)
+  expect(w.session()).not.toContain(second)
+  expect(await w.book.list(context)).toHaveLength(2)
+  w.tick()
+  expect(await w.create().list(context)).toMatchObject([{ ref: second, status: "manual" }])
+  expect(w.session()).not.toContain(first)
+  expect(await q.capture({ kind: "position", copy })).toBe("ignored")
+  expect(w.raw()).not.toContain(first)
+})
+
+test("a tab close respects a switched account and cannot revive the old queue on a delayed edit", async () => {
+  const w = setup()
+  await w.book.enable()
+  const grant = (await w.book.preferences())!.grant
+  const q = (await w.book.track(context, first, false, grant, source))!
+  await q.capture(watched)
+  const closed = () => w.book.reconcile(async () => () => "tab-closed")
+  w.switch({ ...context, acct: other })
+  await closed()
+  w.switch(context)
+  expect(await w.book.list(context)).toMatchObject([{ ref: first }])
+  await closed()
+  expect(await w.create().track(context, first, false, grant, source)).toBeUndefined()
+  expect(await q.capture({ kind: "edit", copy })).toBe("blocked")
+  expect(await w.book.list(context)).toEqual([])
+  expect(w.session()).not.toContain(source.document)
+})
+
+test("an interrupted Forget finishes erasing the save before another worker offers it", async () => {
+  const w = setup()
+  await w.book.enable()
+  const grant = (await w.book.preferences())!.grant
+  const q = (await w.book.track(context, first, false, grant, source))!
+  await q.capture(watched)
+  w.fail()
+  await expect(w.book.forget(context, first)).rejects.toThrow("disk full")
+  const next = w.create()
+  expect(await next.select()).toBeUndefined()
+  expect(await next.list(context)).toEqual([])
+  expect(await next.track(context, first, false, grant, source)).toBeUndefined()
+  expect(w.raw()).not.toContain(first)
+  expect(w.session()).not.toContain(source.document)
 })

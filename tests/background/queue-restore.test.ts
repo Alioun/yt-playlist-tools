@@ -5,6 +5,7 @@ import type { Background } from "../../src/background/boot"
 import type { QueueContext } from "../../src/background/queue-restore/saves"
 import { readQueueCopy } from "../../src/page/parsers/queue-copy"
 import { isQueueCopy } from "../../src/shared/contracts/queue-copy"
+import { isAccountKey } from "../../src/shared/model/validation"
 import { mountLiveQueues } from "../../src/background/queue-restore/live"
 import { acct, build, extension, browser, eventually, started } from "./world"
 
@@ -254,4 +255,98 @@ test("the live worker grants capture only after opt-in and forget suppresses the
   await w.settings.call("ui.queueRecovery", { action: "signed-out", value: false })
   expect(JSON.stringify(await fakeBrowser.storage.local.get("queueRestore.v1"))).not.toContain("queueVideoA")
   expect(world.tabs.urls()).toEqual([tab.url])
+})
+
+async function liveQueue() {
+  const world = browser({})
+  await world.seed()
+  const tab = world.tabs.open(1, "https://www.youtube.com/watch?v=queueVideoA&list=TLPQlive", { active: true })
+  const worker = world.worker(mountLiveQueues)
+  running.push(worker.background)
+  await started(worker)
+  const queues = worker.background.queues!
+  await queues.ready
+  await worker.settings.call("ui.queueRecovery", { action: "enable", value: true })
+  const grant = (await queues.preferences())!.grant
+  const ref = crypto.randomUUID()
+  const queue = {
+    listId: "TLPQlive",
+    playing: true,
+    videoId: "queueVideoA",
+    current: "entry-1",
+    title: "",
+    entries: [{ setVideoId: "entry-1", videoId: "queueVideoA" }],
+    complete: true,
+    checkpoint: copy
+  }
+  const state = { ending: undefined as "finished" | "cleared" | "missing" | undefined, ref, acct }
+  const receive = world.site.receive
+  world.site.receive = message => {
+    const { kind, id } = message as { kind: string; id: string }
+    if (kind !== "bg.queueProbe") return receive(message)
+    const ending = state.ending && state.ending !== "missing" ? { kind: state.ending, listId: queue.listId } : undefined
+    const view = { kind: "view", queue: state.ending ? null : queue, session: null, ...(ending ? { ending } : {}) }
+    return { v: 1, build, id, kind, result: { document: "live", grant, ref: state.ref, acct: state.acct, view } }
+  }
+  const send = (kind = "view", document = "live") =>
+    worker.send(
+      { v: 1, build, id: crypto.randomUUID(), kind: "tab.queueActivity", payload: { document, grant, kind } },
+      { id: extension, url: tab.url, frameId: 0, tab: { id: tab.id, windowId: tab.windowId, incognito: false } }
+    )
+  expect(await send()).toMatchObject({ result: true })
+  return { world, worker, state, send, queues, tab, ref, read: () => worker.popup.call("ui.queueRecovery", { action: "read" }) }
+}
+
+for (const ending of ["finished", "cleared"] as const) {
+  test("a verified " + ending + " queue stays deleted across delayed events", async () => {
+    const { state, send, read, ref } = await liveQueue()
+    state.ending = "missing"
+    await send("position")
+    expect(await read()).toMatchObject({ result: { rows: [{ ref }] } })
+    state.ending = ending
+    await send("position", "old-document")
+    expect(await read()).toMatchObject({ result: { rows: [{ ref }] } })
+    expect(await send("position")).toMatchObject({ result: true })
+    state.ending = undefined
+    expect(await send()).toMatchObject({ result: false })
+    expect(await read()).toMatchObject({ result: { rows: [] } })
+    state.ref = crypto.randomUUID()
+    expect(await send()).toMatchObject({ result: true })
+    expect(await read()).toMatchObject({ result: { rows: [{ ref: state.ref }] } })
+  })
+}
+
+test("a page exit only deletes the save when its own tab disappears and the window survives", async () => {
+  const { world, tab, send, read, ref } = await liveQueue()
+  await send("exit")
+  expect(await read()).toMatchObject({ result: { rows: [{ ref }] } })
+  world.tabs.open(12, "https://www.youtube.com/", { active: true })
+  world.tabs.tabs.delete(tab.id)
+  await send("exit", "other-document")
+  expect(JSON.stringify(await fakeBrowser.storage.local.get("queueRestore.v1"))).toContain(ref)
+  await send("exit")
+  expect(JSON.stringify(await fakeBrowser.storage.local.get("queueRestore.v1"))).not.toContain(ref)
+  expect(JSON.stringify(await fakeBrowser.storage.session.get("queueRestore.tabs"))).not.toContain(ref)
+})
+
+test("a missing window leaves the save for manual recovery and blocks automatic startup", async () => {
+  const { world, tab, queues, send, ref } = await liveQueue()
+  world.tabs.tabs.delete(tab.id)
+  await send("exit")
+  expect(await queues.startup()).toBe("choice")
+  if (!isAccountKey(acct)) throw Error()
+  expect(await queues.list({ ...context, acct })).toMatchObject([{ ref, status: "manual", copy }])
+})
+
+test("the popup checks a missed individual close after a worker wake", async () => {
+  const { world, tab, worker, ref } = await liveQueue()
+  await worker.background.dispose()
+  running.pop()
+  world.tabs.open(12, "https://www.youtube.com/", { active: true })
+  world.tabs.tabs.delete(tab.id)
+  const fresh = world.worker(mountLiveQueues)
+  running.push(fresh.background)
+  await started(fresh)
+  await fresh.popup.call("ui.queueRecovery", { action: "read" })
+  expect(JSON.stringify(await fakeBrowser.storage.local.get("queueRestore.v1"))).not.toContain(ref)
 })

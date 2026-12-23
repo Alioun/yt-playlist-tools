@@ -15,7 +15,7 @@ export type QueueAction = "start" | "scan" | "again" | "check" | "undo" | "cance
 export type QueueRequest = { token: string; videoId: VideoId; action: QueueAction }
 export type QueueProbe = { grant?: string; ref?: string; document: string; acct: AccountKey | null; view: Extract<QueueReceipt, { kind: "view" }> }
 export type QueueReply = Exclude<QueueReceipt, { kind: "view" }> | { kind: "changed" | "refused" | "uncertain" }
-export type QueueActivity = { document: string; grant: string; kind: "view" | "position" | "edit" }
+export type QueueActivity = { document: string; grant: string; kind: "view" | "position" | "edit" | "exit" }
 export type QueueRequests = { "tab.queueActivity": { payload: QueueActivity; result: boolean }; "tab.playingQueue": { payload: QueueRequest; result: QueueResult } }
 export type QueueTargets = {
   "bg.queueProbe": { payload: { source: string | null; checkpoint?: true }; result: QueueProbe | null }
@@ -31,7 +31,7 @@ const oneOf =
     typeof v === "string" && values.includes(v)
 export const queueRequests: RpcContract<QueueRequests> = {
   "tab.queueActivity": {
-    payload: (v): v is QueueActivity => objectShape(v, { document: token, grant: token, kind: oneOf("view", "edit", "position") }),
+    payload: (v): v is QueueActivity => objectShape(v, { document: token, grant: token, kind: oneOf("view", "edit", "position", "exit") }),
     result: (v): v is boolean => typeof v === "boolean",
     timeoutMs: 6000
   },

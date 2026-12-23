@@ -140,3 +140,42 @@ test("a player change between the panel readings cannot become a saved checkpoin
   expect(w.calls).toHaveLength(0)
   w.gateway.dispose()
 })
+
+test("only two complete empty readings of the same queue confirm a clear", async () => {
+  const { w } = player()
+  const inspect = () => w.gateway.run({ kind: "playingQueue", operation: { kind: "inspect", checkpoint: true } })
+  const empty = { playlistId: listA, contents: [], totalVideos: 0 }
+  for (const panels of [[], [{ ...empty, totalVideos: 1 }], [{ ...empty, continuations: [{}] }], [empty, { ...empty, playlistId: listB }]]) {
+    w.port.panel = () => panels
+    expect(await inspect()).toMatchObject({ ok: true, data: { queue: null } })
+    expect(await inspect()).not.toHaveProperty("data.ending")
+  }
+  let reads = 0
+  w.port.panel = () => [++reads === 1 ? empty : { ...empty, playlistId: listB }]
+  expect(await inspect()).not.toHaveProperty("data.ending")
+  w.port.panel = () => [empty]
+  expect(await inspect()).toMatchObject({ ok: true, data: { queue: null, ending: { kind: "cleared", listId: listA } } })
+  expect(await w.gateway.run({ kind: "playingQueue", operation: { kind: "inspect" } })).not.toHaveProperty("data.ending")
+  w.gateway.dispose()
+})
+
+test("an ended video must be the final occurrence of a complete local queue", async () => {
+  const { w } = player()
+  w.add(videoA)
+  w.add(syntheticVideo)
+  const ended = { localEnded: true, playerState: 0, currentTime: 120, video: { paused: true, seeking: false, playbackRate: 1 } }
+  w.page.values.watchPlayer = rawPlayer(syntheticVideo, ended)
+  const inspect = () => w.gateway.run({ kind: "playingQueue", operation: { kind: "inspect", checkpoint: true } })
+  const full = { ...panelData(listA, w.state.entries), totalVideos: 3, currentIndex: 2 }
+  for (const patch of [{ currentIndex: 0 }, { totalVideos: 4 }, { isLooping: true }, { isShuffled: true }]) {
+    w.port.panel = () => [{ ...full, ...patch }]
+    expect(await inspect()).not.toHaveProperty("data.ending")
+  }
+  w.port.panel = () => [full]
+  expect(await inspect()).toMatchObject({ ok: true, data: { queue: null, ending: { kind: "finished", listId: listA } } })
+  for (const patch of [{ localEnded: false }, { playerState: 2 }, { adActive: true }]) {
+    w.page.values.watchPlayer = rawPlayer(syntheticVideo, { ...ended, ...patch })
+    expect(await inspect()).not.toHaveProperty("data.ending")
+  }
+  w.gateway.dispose()
+})

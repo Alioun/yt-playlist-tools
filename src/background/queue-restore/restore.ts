@@ -138,6 +138,7 @@ export function createQueueRestoration(ports: QueuePorts) {
   const { enable, signedOut, track, forget, list, disable, removeAccount, stop, drain } = saves
   return {
     preferences: saves.preferences,
+    reconcile: saves.reconcile,
     enable,
     signedOut,
     track,

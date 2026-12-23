@@ -186,11 +186,13 @@ test("the queue client requires a current grant and ties repeated probes to one 
   })
   const grant = crypto.randomUUID()
   let listId = "TLPQfirst"
+  let cleared = false
   let requests = 0
   const page = harness({
     async run(job) {
       if (job.kind !== "playingQueue" || job.operation.kind !== "inspect" || !job.operation.checkpoint) throw Error()
       requests++
+      if (cleared) return { ok: true, route, data: { kind: "view", queue: null, ending: { kind: "cleared", listId }, session: null } }
       const item = { videoId, setVideoId: "first" }
       const queue = { listId, videoId, playing: false, current: item.setVideoId, title: "", complete: true, entries: [item], checkpoint: { order: [videoId], current: { index: 0, seconds: 30 } } }
       return { ok: true, route, data: { kind: "view", queue, session: null } }
@@ -235,9 +237,14 @@ test("the queue client requires a current grant and ties repeated probes to one 
     const another = (await probe()).result
     expect(another?.ref).not.toBe(first?.ref)
     expect(another?.document).toBe(first?.document)
+    cleared = true
+    listId = "TLPQfirst"
+    expect((await probe()).result?.ref).toBe(first?.ref)
+    listId = "TLPQunknown"
+    expect((await probe()).result?.ref).toBeUndefined()
     view.queueGrant = undefined
     expect((await probe()).result).toBeNull()
-    expect(requests).toBe(3)
+    expect(requests).toBe(5)
   } finally {
     root.dispose()
     page.dispose()

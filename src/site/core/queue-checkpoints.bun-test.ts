@@ -43,6 +43,10 @@ test("the queue observer stays quiet before consent, on standalone videos and af
     video.dispatchEvent(new Event("seeked"))
     document.dispatchEvent(new Event("yt-playlist-data-updated"))
     window.dispatchEvent(new Event("pagehide"))
+    video.dispatchEvent(new Event("ended"))
+    panel.remove()
+    document.dispatchEvent(new Event("yt-playlist-data-updated"))
+    document.dispatchEvent(new Event("yt-playlist-data-updated"))
     publish(null)
     seconds = 52
     paused = false
@@ -54,6 +58,8 @@ test("the queue observer stays quiet before consent, on standalone videos and af
       ["view", 21],
       ["position", 26],
       ["position", 30.125],
+      ["position", 30.125],
+      ["exit", 30.125],
       ["position", 30.125],
       ["position", 30.125]
     ])

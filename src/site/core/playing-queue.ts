@@ -49,6 +49,11 @@ export function createQueueClient<S>(
   function activity(kind: Change["kind"]) {
     const grant = capture?.link.view?.queueGrant
     if (!grant) return
+    // The document can unload before a pending checkpoint returns.
+    if (kind === "exit") {
+      void caller.call("tab.queueActivity", { document, grant, kind })
+      return
+    }
     if (pending?.grant === grant && kind === "position") return
     pending = { document, grant, kind }
     if (!sending) void flush()
@@ -70,6 +75,10 @@ export function createQueueClient<S>(
         const acct = page.state.snapshot.acct
         const answer = await page.run<JobOf<"playingQueue">>({ job: { kind: "playingQueue", operation: { kind: "inspect", ...(checkpoint ? { checkpoint } : {}) } } })
         if (!valid() || page.state.kind !== "ready" || page.state.snapshot.acct !== acct || !answer.ok || answer.data.kind !== "view") return null
+        if (checkpoint && answer.data.ending) {
+          const ref = references.get(JSON.stringify([acct, answer.data.ending.listId]))
+          return { document, acct, view: answer.data, ...(ref ? { ref } : {}), grant }
+        }
         if (checkpoint && answer.data.queue) {
           const key = JSON.stringify([acct, answer.data.queue.listId])
           const ref = references.get(key) ?? crypto.randomUUID()

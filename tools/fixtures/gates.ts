@@ -69,7 +69,7 @@ export const fixtureGates: readonly FixtureGate[] = [
 
   consumer("gateway-music", { variants: adapters, expected: "expected-output.jsonl" }),
 
-  suite("gateway-www-queue", ["consumer.bun-test.ts", "gateway.bun-test.ts"], { testTimeoutMs: 15_000 }),
+  suite("gateway-www-queue", ["consumer.bun-test.ts", "gateway.bun-test.ts", "playing.bun-test.ts"], { testTimeoutMs: 15_000 }),
   { kind: "library", fixture: "gateway-www-queue", file: "run.ts", importedBy: "tools/fixtures/gateway-www-queue/consumer.bun-test.ts" },
 
   suite("gather-controller", ["gather.bun-test.ts", "manual-completion.bun-test.ts"]),

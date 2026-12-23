@@ -8,6 +8,7 @@ import { tabTarget, timerDeadline } from "../adapters/runtime"
 import type { Requester } from "../tabs/ports"
 import { mountQueueRestoration, type QueueMount } from "./compose"
 import type { QueueContext } from "./saves"
+import { tabClosures } from "./lifecycle"
 
 export const mountLiveQueues: QueueMount = (native, platform, consented) => {
   const identities = new Map<string, QueueContext>()
@@ -43,7 +44,7 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
       if (!after || after.scope !== before.scope || after.tab.windowId !== before.tab.windowId || after.tab.url !== before.tab.url || !(await allowed())) return
       const context: QueueContext = { acct: acct ?? "signed-out", container: after.scope, private: false }
       identities.set(after.scope, context)
-      return { context, document, ref, queue: view.queue, tab: after.tab }
+      return { context, document, ref, queue: view.queue, ending: view.ending, tab: after.tab }
     } finally {
       caller.dispose()
     }
@@ -92,21 +93,31 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
 
   type Reading = NonNullable<Awaited<ReturnType<typeof probe>>>
   async function capture(live: Reading, kind: QueueActivity["kind"], grant: string, explicit = false) {
-    const { queue, ref, context } = live
-    if (!queue || !ref || queue.checkpoint === undefined || (kind === "view" && !queue.playing)) return "blocked"
-    const observer = await queues.track(context, ref, explicit, grant)
+    const { queue, ref, context, tab, document, ending } = live
+    if (!ref || tab.id === undefined || (!queue && !ending)) return "blocked"
+    const observer = await queues.track(context, ref, explicit, grant, { tab: tab.id, window: tab.windowId, document })
     if (!observer) return "blocked"
-    return observer.capture({ kind, copy: queue.complete ? queue.checkpoint : null })
+    if (ending) {
+      await observer.close(ending.kind)
+      return "closed"
+    }
+    if (!queue || queue.checkpoint === undefined || (kind === "view" && !queue.playing)) return "blocked"
+    return observer.capture({ kind: kind === "exit" ? "position" : kind, copy: queue.complete ? queue.checkpoint : null })
   }
   async function activity(id: number, event: QueueActivity) {
     try {
       await queues.ready
       const preferences = await queues.preferences()
       if (!preferences || event.grant !== preferences.grant) return false
-      const live = await probe(id)
-      if (!live || live.document !== event.document) return false
-      if (event.kind === "position" && live.queue && !live.queue.playing) await queues.nativeReady()
-      return (await capture(live, event.kind, event.grant)) === "saved"
+      try {
+        const live = await probe(id)
+        if (!live || live.document !== event.document) return false
+        if (event.kind === "position" && live.queue && !live.queue.playing) await queues.nativeReady()
+        const outcome = await capture(live, event.kind, event.grant)
+        return outcome === "saved" || outcome === "closed"
+      } finally {
+        if (event.kind === "exit") await queues.reconcile(() => tabClosures(native, { tab: id, document: event.document }))
+      }
     } catch {
       return false
     }
@@ -130,6 +141,7 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
     if (settings || !prefs || req.activeTabId === null) return result
     const tabId = req.activeTabId
     const live = await probe(tabId).catch(() => undefined)
+    await queues.reconcile(() => tabClosures(native))
     if (!live || !live.tab.active || live.tab.windowId !== req.windowId || (live.context.acct === "signed-out" && !prefs.signedOut)) return result
     const { context } = live
     if (request.action === "save") {
@@ -162,5 +174,10 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
     result.rows = rows.sort((a, b) => b.saved - a.saved).map(({ ref, revision, saved, copy, status }) => ({ ref, revision, saved, copy, stale: status === "stale" }))
     return result
   }
-  return { ...queues, activity, ui }
+  async function nativeReady() {
+    await queues.ready
+    await queues.reconcile(() => tabClosures(native)).catch(() => {})
+    return queues.nativeReady()
+  }
+  return { ...queues, activity, ui, nativeReady }
 }

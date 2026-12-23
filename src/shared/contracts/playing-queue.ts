@@ -23,8 +23,9 @@ export type QueueEdit =
   | { kind: "append"; listId: QueueListId; playing: boolean; videoId: VideoId; allow: QueueRisk | null }
   | { kind: "undo"; listId: QueueListId; videoId: VideoId; setVideoId: SetVideoId }
 export type QueueOperation = { kind: "inspect"; checkpoint?: true } | QueueEdit
+export type QueueEnding = { kind: "finished" | "cleared"; listId: QueueListId }
 export type QueueReceipt =
-  | { kind: "view"; queue: QueueView | null; session: string | null }
+  | { kind: "view"; queue: QueueView | null; session: string | null; ending?: QueueEnding }
   | { kind: "added"; setVideoId: SetVideoId; undo: boolean }
   | { kind: "removed" }
   | { kind: "confirm"; risk: QueueRisk }
@@ -69,7 +70,12 @@ function isQueueView(v: unknown): v is QueueView {
 }
 export function isQueueReceipt(v: unknown): v is QueueReceipt {
   return (
-    objectShape(v, { kind: k => k === "view", queue: q => q === null || isQueueView(q), session: s => s === null || (typeof s === "string" && /^[a-f0-9]{64}$/.test(s)) }) ||
+    (objectShape(
+      v,
+      { kind: k => k === "view", queue: q => q === null || isQueueView(q), session: s => s === null || (typeof s === "string" && /^[a-f0-9]{64}$/.test(s)) },
+      { ending: e => objectShape(e, { kind: k => k === "finished" || k === "cleared", listId }) }
+    ) &&
+      (!v.ending || v.queue === null)) ||
     objectShape(v, { kind: k => k === "added", setVideoId: isSetVideoId, undo: bool }) ||
     objectShape(v, { kind: k => k === "removed" }) ||
     objectShape(v, { kind: k => k === "confirm", risk: isRisk })
