@@ -51,7 +51,9 @@ Read each site's reported feature status alongside **Check now** and the session
 
 ## CI
 
-[`ci.yml`](../../.github/workflows/ci.yml) runs on pushes to `dev` and `main` and on every PR. It lints, checks formatting, typechecks, runs the fixture gates, runs `test:bun` as eight parallel jobs, builds both targets, checks that every built text file is valid UTF-8, checks the manifests with [`check-manifest.ts`](../../scripts/check-manifest.ts) (each built manifest must equal the 2.0 table exactly, with the beta `update_url` only in the Firefox beta build), uploads both builds as artifacts and runs the [release decision](releasing.md) cases in [`release-meta.test.sh`](../../scripts/release-meta.test.sh). The tests under `tests/release/` cover the AMO metadata and the Pages site builds. [Dependabot](../../.github/dependabot.yml) groups packages that must update together.
+[`ci.yml`](../../.github/workflows/ci.yml) runs on pushes to `dev` and `main` and on every PR. It lints, checks formatting, typechecks, runs the fixture gates and runs `test:bun` as eight parallel jobs. It builds both targets, checks UTF-8, uploads both builds and runs the [release decision](releasing.md) cases in [`release-meta.test.sh`](../../scripts/release-meta.test.sh).
+
+[`check-manifest.ts`](../../scripts/check-manifest.ts) compares every manifest field with the expected value for that build. The 2.0 series excludes the optional notification permission used by the queue follow-up. Only the Firefox beta build carries a custom update URL. The tests under `tests/release/` cover the AMO metadata and the Pages site builds. [Dependabot](../../.github/dependabot.yml) groups packages that must update together.
 
 ## Installing a dev build
 

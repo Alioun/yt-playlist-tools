@@ -4,6 +4,7 @@ The release checklist (spec 08-release §18, REL-CHK-18). [docs/development/rele
 
 ## Before the first candidate
 
+- [ ] Build both launch packages from `release/2.0`. Verify that neither manifest requests the follow-up's optional notification permission.
 - [ ] Verify the [direct release workflow](docs/development/releasing.md) on `main` at 1.5.0 with submissions disabled. Check branch protection, environments and independent Pages deployment.
 - [ ] Verify the signed development add-on has its own ID, storage and consent. Rehearse upgrades of existing public and earlier development installations before bumping the version.
 - [ ] Restore and test the original policy link and any required update feed. Follow the [rename order](.scratch/feature-health/issues/14-rename.md#order-of-changes) before building the final candidate. Keep both addresses if necessary.

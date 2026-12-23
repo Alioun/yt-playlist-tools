@@ -8,6 +8,8 @@ const betaUpdateUrl = "https://alioun.github.io/yt-playlist-tools/beta/updates.j
 /** The exact manifest each build must ship (ARC-MAN-01, Q-CI-3, G21), written out independently of build/manifest.ts. */
 export function expectedManifest(build: ManifestBuild, version: string): Record<string, unknown> {
   const firefox = build.browser === "firefox"
+  const optional = firefox ? [] : ["contextMenus"]
+  if (!version.startsWith("2.0.")) optional.push("notifications")
   return {
     manifest_version: 3,
     default_locale: "en",
@@ -21,7 +23,7 @@ export function expectedManifest(build: ManifestBuild, version: string): Record<
     permissions: firefox ? ["storage", "scripting", "contextMenus"] : ["storage", "scripting"],
     host_permissions: ["https://www.youtube.com/*"],
     optional_host_permissions: ["https://music.youtube.com/*"],
-    optional_permissions: firefox ? ["notifications"] : ["contextMenus", "notifications"],
+    ...(optional.length > 0 && { optional_permissions: optional }),
     background: firefox ? { scripts: ["background.js"] } : { service_worker: "background.js" },
     action: {
       default_title: "__MSG_actionTitle__",

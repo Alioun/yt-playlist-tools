@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { perchlingManifest } from "../../build/manifest"
 import { buildOf, checkManifests, expectedManifest } from "../../scripts/check-manifest"
 
-const version = "2.0.0"
+const version = "2.1.0"
 const wxtAdds = (browser: "chrome" | "firefox") => ({
   manifest_version: 3,
   version,
@@ -19,6 +19,17 @@ function check(directory: string, manifest: unknown) {
 }
 
 describe("check:manifest", () => {
+  test.each(["chrome", "firefox"] as const)("keeps the queue notification permission out of %s 2.0 releases", browser => {
+    const directory = ".output/" + browser + "-mv3"
+    for (const launch of ["2.0.0", "2.0.1"]) {
+      const withQueues = { ...built(browser), version: launch }
+      const differences = checkManifests([directory], launch, () => JSON.stringify(withQueues))
+      expect(differences).toEqual([expect.stringContaining("optional_permissions")])
+      const original = { ...withQueues, optional_permissions: browser === "chrome" ? ["contextMenus"] : undefined }
+      expect(checkManifests([directory], launch, () => JSON.stringify(original))).toEqual([])
+    }
+  })
+
   test("the builder's manifests, with WXT's own keys, pass for Chrome, Firefox and the Firefox beta", () => {
     expect(check(".output/chrome-mv3", built("chrome"))).toEqual([])
     expect(check(".output/firefox-mv3", built("firefox"))).toEqual([])

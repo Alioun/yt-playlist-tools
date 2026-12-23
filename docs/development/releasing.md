@@ -6,7 +6,7 @@ Use the [release checklist](../../RELEASING.md) to prepare a candidate. The [dir
 
 ## Releasing a version
 
-1. Integrate on `dev`. Before the first bump, verify development signing under its own ID and check the effective workflows on `main` with submission disabled.
+1. Prepare Firefox 2.0 and the matching Chrome package on `release/2.0`. Apply launch fixes there and bring them back to `dev`. Keep the [YouTube queue changes](add-to-queue.md) on `dev` for the follow-up. Before the first bump, verify development signing under its own ID and check the effective workflows on `main` with submission disabled.
 2. Set the stable version in `package.json` and write `store/release-notes/{version}.md`. For a patch, add the reviewer summary in `store/notes/hotfix/{version}.md`. Run the build-only rehearsal on this commit. Check the source rebuild and strict metadata, including private reviewer access.
 3. Verify both packages and record the results. Only the redacted signed-in record belongs in the release tree. Hold the merge for every missing or failed [launch check](../../.scratch/feature-health/issues/16-launch-checks.md).
 4. Confirm the store and draft state. Set `PUBLISH_AMO=true` and `PUBLISH_CWS=false` for submission. Merge into `main` with a merge commit. The first public version must be 2.0.0. Later releases require a new version above the highest verified stable tag.
