@@ -38,14 +38,17 @@ export function validateRecord(value: unknown, version: string, kind: string, no
   return commit
 }
 
+export function matchesCandidate(commit: string, version: string): boolean {
+  const git = (...args: string[]) => spawnSync("git", args, { stdio: "ignore" }).status === 0
+  return git("merge-base", "--is-ancestor", commit, "HEAD") && git("diff", "--quiet", commit, "HEAD", "--", ":/", `:(top,exclude)store/live-checks/${version}.json`)
+}
+
 function checkRelease(version: string, kind: string): boolean {
   if (!/^\d+\.\d+\.\d+$/.test(version) || !["major", "minor", "patch"].includes(kind)) return false
   const path = `store/live-checks/${version}.json`
   const parsed = parseJsonText(readFileSync(path, "utf8"))
   const commit = parsed.ok && validateRecord(parsed.value, version, kind, Date.now())
-  if (!commit) return false
-  const git = (...args: string[]) => spawnSync("git", args, { stdio: "ignore" }).status === 0
-  return git("merge-base", "--is-ancestor", commit, "HEAD") && git("diff", "--quiet", commit, "HEAD", "--", ".", `:(exclude)${path}`)
+  return !!commit && matchesCandidate(commit, version)
 }
 
 if (import.meta.main) {

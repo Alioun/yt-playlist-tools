@@ -1,4 +1,10 @@
 import { expect, test } from "bun:test"
+import { execFileSync, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { version } from "../../package.json"
 import { schedule, evaluate } from "../../scripts/check-recovery"
 
 function complete() {
@@ -58,4 +64,51 @@ test("only conclusive replacements count and unknown fields cannot carry page or
   expect(evaluate(record).status).toBe("pass")
   expect(() => evaluate({ ...record, account: "private" })).toThrow()
   expect(() => evaluate({ ...record, cases: [{ ...repeat, url: "private" }] })).toThrow()
+})
+
+test("the Windows record belongs to the rehearsed commit and both tested store ZIPs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "recovery-"))
+  try {
+    const record = complete()
+    const command = [resolve("scripts/check-recovery.ts"), "--candidate", dir]
+    const cwd = join(dir, "store")
+    mkdirSync(cwd)
+    const check = () => spawnSync(process.execPath, command, { cwd, input: JSON.stringify(record), encoding: "utf8" })
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=Tester", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" }).trim()
+    git("init", "-q")
+    git("commit", "-qm", "candidate", "--allow-empty")
+    const head = git("rev-parse", "HEAD")
+    const files = { "candidate.txt": head + " " + version + "\n", "build-firefox.zip": "firefox", "build-chrome.zip": "chrome" }
+    const hash = (data: string) => createHash("sha256").update(data).digest("hex")
+    for (const [name, data] of Object.entries(files)) writeFileSync(join(dir, name), data)
+    writeFileSync(
+      join(dir, "SHA256SUMS"),
+      Object.entries(files)
+        .map(([name, data]) => hash(data) + "  " + name)
+        .join("\n") + "\n"
+    )
+    const template = JSON.parse(execFileSync(process.execPath, [...command, "--template"], { cwd: dir, encoding: "utf8" }))
+    expect(template.commit).toBe(head)
+    expect(template.builds.firefox.sha256).toBe(hash("firefox"))
+    expect(template.builds.chromium.sha256).toBe(hash("chrome"))
+    expect(template.cases).toEqual(schedule().cases)
+    record.builds.firefox.sha256 = hash("firefox")
+    record.builds.chromium.sha256 = hash("chrome")
+    expect(check().status).toBe(1)
+    record.commit = head
+    expect(check().status).toBe(0)
+    record.builds.chromium.sha256 = hash("firefox")
+    expect(check().status).toBe(1)
+    writeFileSync(join(dir, "build-chrome.zip"), "firefox")
+    expect(check().status).toBe(1)
+    writeFileSync(join(dir, "build-chrome.zip"), "chrome")
+    record.builds.chromium.sha256 = hash("chrome")
+    writeFileSync(join(dir, "source"), "changed")
+    git("add", "source")
+    git("commit", "-qm", "replacement")
+    expect(check().status).toBe(1)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

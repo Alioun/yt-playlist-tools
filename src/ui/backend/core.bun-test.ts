@@ -225,6 +225,21 @@ test("watch ignores sync, session and unrelated local keys and removes one liste
   fake.dispose()
   expect(fake.listening()).toBe(0)
 })
+test("the picker and playlist key recorders both wait for current settings when mounted together", async () => {
+  const c = controlled()
+  const picker = c.backend.keys.load()
+  const playlist = c.backend.keys.load()
+  c.pending[0]!(seed)
+  await Promise.resolve()
+  c.pending[1]!({
+    schema: 1,
+    device: { id: "device", consent: { v: 1, at: 1 }, syncOn: false },
+    "doc:settings": { v: 1, gen: "new", at: 1, by: "device", data: { shortcuts: { on: true } } }
+  })
+  expect(await picker).toMatchObject({ kind: "value", settings: { shortcuts: { on: true } } })
+  expect(await playlist).toEqual(await picker)
+  c.backend.dispose()
+})
 test("an older load resolves to the newer observed view instead of reverting it", async () => {
   const c = controlled(),
     events: UiEvent[] = []
