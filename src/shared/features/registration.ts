@@ -29,6 +29,7 @@ export const siteBundles = {
   music: { match: "https://music.youtube.com/*", page: "page-music", jobs: "page-jobs-music", core: "core-music", kit: "kit-music" }
 } as const satisfies Record<Site, { match: string; page: string; jobs: string; core: string; kit: string }>
 export const queueBundle = "queue-client"
+const seekBundle = "queue-seek"
 export const popoversBundle = "popovers"
 const sites: readonly Site[] = ["www", "music"]
 
@@ -43,7 +44,7 @@ export type RegisteredScript = {
 }
 
 export function pageLinkEntries(registry: readonly RegistrationFeature[]): EntryOwnership {
-  const entries: Record<string, PageBundle> = { [popoversBundle]: { kind: "page" }, [queueBundle]: { kind: "feature", site: "www" } }
+  const entries: Record<string, PageBundle> = { [popoversBundle]: { kind: "page" }, [queueBundle]: { kind: "feature", site: "www" }, [seekBundle]: { kind: "feature", site: "www" } }
   for (const site of sites) {
     const names = siteBundles[site]
     entries[names.page] = { kind: "page" }
@@ -58,7 +59,7 @@ export function pageLinkEntries(registry: readonly RegistrationFeature[]): Entry
     for (const site of sites) {
       const page = feature.pages[site]
       if (!page) continue
-      if (page.file === queueBundle || (site !== "www" && page.needs.includes("queue"))) throw Error("Invalid queue dependency")
+      if (page.file === queueBundle || page.file === seekBundle || (site !== "www" && page.needs.includes("queue"))) throw Error("Invalid queue dependency")
       const prefix = siteBundles[site].match.slice(0, -1)
       if (page.matches && (!page.matches.length || page.matches.some(match => !match.startsWith(prefix) || /[\s#]/.test(match)))) {
         throw Error(`Off-site or invalid registration matches for ${feature.id} on ${site}`)
@@ -89,7 +90,7 @@ export function desired(
   const result: RegisteredScript[] = []
   for (const site of sites) {
     if (!access[site] || (site === "music" && !settings.musicSection)) continue
-    const selected: RegistrationPage[] = watchQueues && site === "www" ? [{ needs: ["queue"] }] : []
+    const selected: RegistrationPage[] = watchQueues && site === "www" ? [{ file: seekBundle, needs: ["queue"] }] : []
     for (const feature of registry) {
       if (feature.setting === "device.syncOn" || !settings[feature.setting].on) continue
       const page = feature.pages[site]

@@ -99,12 +99,14 @@ export function createQueueSaves(ports: QueueStorage) {
   }
   const fresh = (q: SavedQueue) => ports.now() - latest(q) < week
   const write = (book: Book) => local.set({ [key]: book })
-  async function bindings(): Promise<Binding[]> {
-    const raw = (await session.get(sourceKey))[sourceKey]
+  async function records<T>(name: string, valid: (entry: unknown) => entry is T): Promise<T[]> {
+    const raw = (await session.get(name))[name]
     if (raw === undefined) return []
-    if (!Array.isArray(raw) || !raw.every((b): b is Binding => objectShape(b, { ref: reference, source: isQueueSource }))) throw Error("Invalid queue tab references")
+    if (!Array.isArray(raw) || !raw.every(valid)) throw Error("Invalid queue save")
     return raw
   }
+  const bindings = () => records(sourceKey, (b): b is Binding => objectShape(b, { ref: reference, source: isQueueSource }))
+  const forgotten = () => records(suppressed, reference)
   async function unbind(refs: string[]) {
     if (!refs.length) return
     const all = await bindings()
@@ -135,6 +137,9 @@ export function createQueueSaves(ports: QueueStorage) {
     }
     return { ...raw, queues }
   }
+  function withBook<T>(run: (book: Book | undefined, write: (book: Book) => Promise<void>) => T | Promise<T>) {
+    return serial(async () => run(await read(), write))
+  }
   function verified(scope: Scope) {
     if (!ports.allowed() || !account(scope.acct) || !container(scope.container)) return false
     const live = ports.context(scope.container)
@@ -142,12 +147,6 @@ export function createQueueSaves(ports: QueueStorage) {
   }
   function admitted(book: Book | undefined, scope: Scope): book is Book {
     return !!book && (scope.acct !== "signed-out" || book.signedOut) && verified(scope)
-  }
-  async function forgotten() {
-    const refs = (await session.get(suppressed))[suppressed]
-    if (refs === undefined) return []
-    if (!Array.isArray(refs) || !refs.every(reference)) throw Error("Invalid forgotten queue references")
-    return refs
   }
   function removeMatching(acct: Scope["acct"], source?: "notification") {
     generation++
@@ -198,8 +197,7 @@ export function createQueueSaves(ports: QueueStorage) {
     generation++
     cancel()
     observers.delete(ref)
-    return serial(async () => {
-      const book = await read()
+    return withBook(async book => {
       if (!admitted(book, scope)) return
       if (book.queues.some(q => q.ref === ref && !sameScope(scope, q))) return
       await retire(book, ref, reason)
@@ -275,9 +273,8 @@ export function createQueueSaves(ports: QueueStorage) {
             const book = await read()
             if (!active() || !admitted(book, scope) || (grant !== undefined && grant !== book.grant)) return "blocked"
             const prior = book.queues.find(q => q.ref === ref)
-            if (!prior && kind === "position") return "ignored"
+            if (kind === "position" && (prior?.status !== "current" || sameCopy(copy, prior.copy))) return "ignored"
             if (prior && prior.saved === now && sameCopy(prior.copy, copy) && ((kind === "view" && prior.viewed === now) || (kind === "edit" && prior.edited === now))) return "ignored"
-            if (prior && kind === "position" && (prior.status !== "current" || sameCopy(copy, prior.copy))) return "ignored"
             const row: SavedQueue = {
               ...scope,
               ref,
@@ -310,22 +307,19 @@ export function createQueueSaves(ports: QueueStorage) {
   }
   return {
     preferences: (withoutSetup?: AccountKey) =>
-      serial(async () => {
-        const book = await read()
+      withBook(async book => {
         if (withoutSetup && book?.removed?.includes(await localReference(book.salt, withoutSetup))) return null
         return book ? { salt: book.salt, grant: book.grant, signedOut: book.signedOut } : null
       }),
     enable: () =>
-      serial(async () => {
-        const book = await read()
+      withBook(async book => {
         if (!ports.allowed()) return false
         if (!book) await write({ salt: crypto.randomUUID(), grant: crypto.randomUUID(), signedOut: false, queues: [] })
         return true
       }),
     signedOut(on: boolean) {
       if (!on) return removeMatching("signed-out")
-      return serial(async () => {
-        const book = await read()
+      return withBook(async book => {
         if (book && ports.allowed() && !book.signedOut) await write({ ...book, grant: crypto.randomUUID(), signedOut: true })
       })
     },
@@ -360,19 +354,9 @@ export function createQueueSaves(ports: QueueStorage) {
         if (!book || !ports.allowed()) return
         if (ref !== undefined) return book.queues.find(q => q.ref === ref)
         const watched = book.queues.filter(q => q.viewed !== null).sort((a, b) => b.viewed! - a.viewed!)
-        if (watched[0]?.viewed !== watched[1]?.viewed) return watched[0]
-        return undefined
+        return watched[0]?.viewed !== watched[1]?.viewed ? watched[0] : undefined
       }),
-    mark: (expected: SavedQueue, status: SavedQueue["status"], signal: AbortSignal) =>
-      serial(async () => {
-        const book = await read()
-        const row = book?.queues.find(q => q.ref === expected.ref)
-        if (!book || !row || signal.aborted || row.revision !== expected.revision || !sameScope(row, expected) || !ports.allowed()) return
-        row.status = status
-        row.revision++
-        await write(book)
-        return row
-      })
+    withBook
   }
 }
 export type QueueSaves = ReturnType<typeof createQueueSaves>

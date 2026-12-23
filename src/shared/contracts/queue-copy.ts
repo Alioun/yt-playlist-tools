@@ -17,14 +17,16 @@ export function isQueueCopy(value: unknown): value is QueueCopy {
   )
 }
 
-export function sameCopy(left: QueueCopy | null, right: QueueCopy | null): boolean {
+export function sameCopy(left: QueueCopy | null, right: QueueCopy | null, allowZero = false): boolean {
   if (!left || !right) return left === right
   const a = left.current,
     b = right.current
   return (
     left.order.length === right.order.length &&
     left.order.every((v, i) => v === right.order[i]) &&
-    (a === null || b === null ? a === b : a.seconds === b.seconds && ("index" in a ? "index" in b && a.index === b.index : "outside" in b && a.outside === b.outside))
+    (a === null || b === null
+      ? a === b
+      : (a.seconds === b.seconds || (allowZero && a.seconds === 0)) && ("index" in a ? "index" in b && a.index === b.index : "outside" in b && a.outside === b.outside))
   )
 }
 

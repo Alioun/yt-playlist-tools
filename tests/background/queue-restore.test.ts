@@ -304,14 +304,26 @@ async function liveQueue() {
     complete: true,
     checkpoint: copy
   }
-  const state = { document: "live", ending: undefined as "finished" | "cleared" | "missing" | undefined, acct }
+  const state = {
+    document: "live",
+    ending: undefined as "finished" | "cleared" | "missing" | undefined,
+    acct,
+    seek: undefined as ((seconds: number | null) => boolean) | undefined,
+    prepare: () => {}
+  }
   const receive = world.site.receive
   world.site.receive = message => {
-    const { kind, id } = message as { kind: string; id: string }
+    const { kind, id, payload } = message as { kind: string; id: string; payload: { prepare?: true; ticket?: string; seconds: number | null } }
+    if (kind === "bg.queueSeek") {
+      expect(payload.ticket).toBe("once")
+      return { v: 1, build, id, kind, result: state.seek?.(payload.seconds) ?? false }
+    }
     if (kind !== "bg.queueProbe") return receive(message)
+    if (payload.prepare) state.prepare()
     const ending = state.ending && state.ending !== "missing" ? { kind: state.ending, listId: queue.listId } : undefined
     const view = { kind: "view", queue: state.ending ? null : queue, session: null, ...(ending ? { ending } : {}) }
-    return { v: 1, build, id, kind, result: { document: state.document, grant, acct: state.acct, view } }
+    const offer = payload.prepare && state.seek ? { ticket: "once" } : {}
+    return structuredClone({ v: 1, build, id, kind, result: { document: state.document, grant, acct: state.acct, view, ...offer } })
   }
   const send = (kind = "view", document = "live") =>
     worker.send(
@@ -333,6 +345,117 @@ test("Forget applies to the selected queue even when a checkpoint advanced it wh
   expect(await read()).toMatchObject({ result: { rows: [{ ref, revision: 2 }] } })
   expect(await worker.popup.call("ui.queueRecovery", { action: "forget", ref, revision: 1 })).toMatchObject({ result: { rows: [] } })
   expect(await send()).toMatchObject({ result: false })
+})
+
+async function reopened() {
+  const w = await liveQueue()
+  w.state.document = "reopened"
+  w.queue.playing = false
+  Object.assign(w.queue, { vod: true, checkpoint: { ...copy, current: { index: 0, seconds: 0 } } })
+  const seeks: (number | null)[] = []
+  w.state.seek = seconds => {
+    seeks.push(seconds)
+    if (seconds !== null) w.queue.checkpoint.current.seconds = seconds
+    return seconds !== null
+  }
+  return { ...w, seeks }
+}
+
+test("startup seeks a late native queue once and preserves the save across the first paused checkpoint", async () => {
+  const { seeks, queues, tab, send, ref, queue, read } = await reopened()
+  Reflect.set(tab, "discarded", true)
+  expect(await queues.startup()).toBe("waiting")
+  Reflect.set(tab, "discarded", false)
+  await send("position", "reopened")
+  expect(seeks).toEqual([18.25])
+  expect(queue.checkpoint).toEqual(copy)
+  expect(await read()).toMatchObject({ result: { rows: [{ ref, revision: 1, copy }] } })
+  expect(await queues.startup()).toBe("skipped")
+  expect(await queues.nativeReady()).toBe("skipped")
+})
+
+test("only an unchanged, paused, zero-position VOD at startup can receive a seek", async () => {
+  const { worker, ref, queues, queue, seeks, state } = await reopened()
+  expect(await worker.popup.call("ui.queueRecovery", { action: "check", ref, revision: 1 })).toMatchObject({ result: { status: "unsupported" } })
+  expect(seeks).toEqual([])
+  state.prepare = () => {
+    queue.checkpoint.current.seconds = 5
+  }
+  expect(await queues.startup()).toBe("stopped")
+  expect(queue.checkpoint.current.seconds).toBe(5)
+  expect(seeks).toEqual([])
+})
+
+for (const reason of ["permission", "document", "identity", "media", "playing", "moved", "entry", "partial"]) {
+  test("startup refuses a changed native target before seeking: " + reason, async () => {
+    const { queues, state, queue, seeks } = await reopened()
+    if (reason === "media") Reflect.deleteProperty(queue, "vod")
+    if (reason === "playing") queue.playing = true
+    if (reason === "moved") queue.checkpoint.current.seconds = 3
+    if (reason === "partial") Object.assign(queue, { complete: false, checkpoint: null })
+    state.prepare = () => {
+      if (reason === "permission") queues.stop()
+      if (reason === "document") state.document = "replacement"
+      if (reason === "identity") state.acct = "B".repeat(16)
+      if (reason === "entry") queue.current = queue.entries[0]!.setVideoId = "different"
+    }
+    expect(await queues.startup()).not.toBe("restored")
+    expect(seeks).toEqual([])
+  })
+}
+
+for (const change of ["none", "occurrence", "order"]) {
+  test("a paused restart must match the saved duplicate occurrence and order with " + change + " changed", async () => {
+    const { queues, state, queue, send, seeks } = await reopened()
+    const order = ["queueVideoA", "queueVideoB", "queueVideoA"]
+    const select = (index: number, seconds: number) => {
+      queue.entries = order.map((videoId, i) => ({ videoId, setVideoId: "entry-" + i }))
+      queue.current = queue.entries[index]!.setVideoId
+      queue.checkpoint = { order, current: { index, seconds } }
+    }
+    queue.playing = true
+    select(2, 30.125)
+    expect(await send("view", state.document)).toMatchObject({ result: true })
+    state.document = "native"
+    queue.playing = false
+    if (change === "order") order.splice(0, 2, "queueVideoB", "queueVideoA")
+    select(change === "occurrence" ? 0 : 2, 0)
+    expect(await queues.startup()).toBe(change === "none" ? "restored" : "stopped")
+    expect(seeks).toEqual(change === "none" ? [30.125] : [])
+  })
+}
+
+test("a manual check waiting for a tab never turns into an automatic seek", async () => {
+  const { queues, tab, ref, seeks } = await reopened()
+  if (!isAccountKey(acct)) throw Error()
+  Reflect.set(tab, "discarded", true)
+  expect(await queues.manual({ ...context, acct }, ref, 1)).toBe("waiting")
+  Reflect.set(tab, "discarded", false)
+  expect(await queues.nativeReady()).toBe("stopped")
+  expect(seeks).toEqual([])
+})
+
+test("a successful seek reply needs exact paused readback before reporting recovery", async () => {
+  const { queues, state, queue } = await reopened()
+  state.seek = () => {
+    queue.checkpoint.current.seconds = 18
+    return true
+  }
+  expect(await queues.startup()).toBe("unconfirmed")
+  expect(await queues.nativeReady()).toBe("skipped")
+})
+
+test("withdrawal cancels a pending seek and a late reply cannot restore the save", async () => {
+  const { queues, state } = await reopened()
+  const calls: (number | null)[] = []
+  state.seek = seconds => {
+    calls.push(seconds)
+    if (seconds !== null) void queues.disable()
+    return true
+  }
+  expect(await queues.startup()).toBe("stopped")
+  expect(calls).toEqual([18.25, null])
+  expect(await queues.preferences()).toBeNull()
 })
 
 for (const ending of ["finished", "cleared"] as const) {

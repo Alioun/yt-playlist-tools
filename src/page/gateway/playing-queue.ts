@@ -12,7 +12,9 @@ function readLocalPlayer(reads: PageReads, ended = false) {
   if (ended) {
     if (current.playing || current.isLive || field(raw, "localEnded") !== true || field(raw, "playerState") !== 0) return null
   } else if (field(raw, "localPlayback") !== true || field(raw, "playerState") !== (current.playing ? 1 : 2)) return null
-  return { current, raw }
+  const vod = current.content === "video" && !current.isLive && !current.isLiveContent && !current.isPostLiveDvr && !!current.len && current.pos < current.len
+  const title = field(raw, "response", "videoDetails", "title")
+  return { current, vod, title: typeof title === "string" ? title.slice(0, 256) : "" }
 }
 
 export function standaloneWatch(reads: PageReads, candidates: unknown, player: string | undefined): Standalone | undefined {
@@ -24,30 +26,22 @@ export function standaloneWatch(reads: PageReads, candidates: unknown, player: s
   if (field(location, "pathname") !== "/watch" || params.has("list") || params.has("index") || params.getAll("v").length !== 1) return
   const snapshot = readLocalPlayer(reads)
   if (!snapshot) return
-  const { current, raw } = snapshot
-  if (!current.playing || current.content !== "video" || current.isLive || current.isLiveContent || current.isPostLiveDvr || !current.len || current.pos <= 0 || current.pos >= current.len) return
-  const title = field(raw, "response", "videoDetails", "title")
-  return { player, listId: null, playing: true, videoId: current.videoId, title: typeof title === "string" ? title.slice(0, 256) : "" }
+  const { current, vod, title } = snapshot
+  if (!current.playing || !vod || current.pos <= 0) return
+  return { player, listId: null, playing: true, videoId: current.videoId, title }
 }
 
 /** A temporary list in a hidden panel can belong to a previous player. Require agreement with the playing row. */
 export function playingQueueView(reads: PageReads, candidates: unknown, reread?: () => unknown, ended = false): QueueView | null {
   const snapshot = readLocalPlayer(reads, ended)
   if (!snapshot || !Array.isArray(candidates)) return null
-  const { current, raw } = snapshot
+  const { current } = snapshot
   const panels = candidates.filter(data => field(data, "playlistId") !== undefined)
-  const panel = parseQueuePanel(panels)
-  if (!panel || panel.current === undefined || panels.some(data => field(data, "playlistId") !== panel.listId)) return null
+  const panel = parseQueuePanel([panels[0]])
+  if (!panel || panel.current === undefined) return null
   for (const other of panels.slice(1)) {
     if (other === panels[0]) continue
-    const copy = parseQueuePanel([other])
-    if (
-      !copy ||
-      copy.current !== panel.current ||
-      copy.entries.length !== panel.entries.length ||
-      copy.entries.some((entry, index) => entry.videoId !== panel.entries[index]?.videoId || entry.setVideoId !== panel.entries[index]?.setVideoId)
-    )
-      return null
+    if (JSON.stringify(parseQueuePanel([other])) !== JSON.stringify(panel)) return null
   }
   const location = reads.page.read("location")
   const list = new URLSearchParams(String(field(location, "search"))).get("list")
@@ -61,6 +55,7 @@ export function playingQueueView(reads: PageReads, candidates: unknown, reread?:
   const total = field(data, "totalVideos")
   const complete =
     (display || total === panel.entries.length) && contents.every(item => field(item, "playlistPanelVideoRenderer") !== undefined) && !field(data, "continuations") && !field(data, "isInfinite")
+  let pausedVod = !current.playing && snapshot.vod
   const checkpoint =
     reread && complete
       ? readQueueCopy(
@@ -70,15 +65,15 @@ export function playingQueueView(reads: PageReads, candidates: unknown, reread?:
               return JSON.stringify(parseQueuePanel(rows)) === JSON.stringify(panel) ? rows : undefined
             },
             player: () => {
-              const next = readLocalPlayer(reads, ended)?.current
-              if (!next || next.videoId !== current.videoId || next.playing !== current.playing) return
-              return { videoId: next.videoId, seconds: next.pos }
+              const next = readLocalPlayer(reads, ended)
+              if (!next || next.current.videoId !== current.videoId || next.current.playing !== current.playing) return
+              pausedVod &&= next.vod && next.current.pos === current.pos
+              return { videoId: current.videoId, seconds: next.current.pos }
             }
           },
           panel.listId
         )
       : undefined
-  const title = field(raw, "response", "videoDetails", "title")
   return {
     listId: panel.listId,
     entries: panel.entries,
@@ -87,7 +82,8 @@ export function playingQueueView(reads: PageReads, candidates: unknown, reread?:
     videoId: current.videoId,
     playing: current.playing,
     ...(reread ? { checkpoint: checkpoint ?? null } : {}),
-    title: !reread && typeof title === "string" ? title.slice(0, 256) : ""
+    ...(checkpoint && pausedVod ? { vod: true } : {}),
+    title: reread ? "" : snapshot.title
   }
 }
 

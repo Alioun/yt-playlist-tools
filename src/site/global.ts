@@ -11,6 +11,7 @@ import type { Popovers } from "./popovers/types"
 export type PageGlobal = {
   core?: AnySiteCore
   queueActions?: typeof import("./features/queue-button/playing").playingActions
+  queueSeek?: ReturnType<typeof import("./core/queue-seek").pausedQueueSeek>
   kit?: Kit
   svelte?: unknown
   /** Installed by `popovers.js` (ARC-MOD-16, ARC-MOD-17). */

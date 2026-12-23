@@ -21,6 +21,7 @@ import { hitStack } from "../../../tools/fixtures/pointer-keys/harness"
 import { card, queueView } from "../../../tools/fixtures/site-queue-button/harness"
 import cardMenuEntry from "../../entrypoints/feature-card-menu"
 import queueClientEntry from "../../entrypoints/queue-client"
+import queueSeekEntry from "../../entrypoints/queue-seek"
 import queueButtonEntry from "../../entrypoints/feature-queue-button"
 import autoAddEntry from "../../entrypoints/feature-auto-add"
 import { pageGlobal } from "../global"
@@ -135,6 +136,49 @@ test("queue saving can start and stop without the kit or the queue button", asyn
   expect(core.playingQueue?.watch).toBeUndefined()
   await publish(off)
   expect(core.playingQueue).toBeUndefined()
+})
+
+test("the isolated queue client permits one seek only for its checked document and duplicate occurrence", async () => {
+  const { background, deadline } = await startTab({ ...queueView({ on: false }), queueGrant: crypto.randomUUID() })
+  const previous = location.href
+  cleanups.push(() => history.replaceState(null, "", previous))
+  history.replaceState(null, "", "/watch?v=" + syntheticVideo + "&list=TLPQtest")
+  const { root, video } = installRawPlayer(document, "movie_player", rawPlayer(syntheticVideo, { currentTime: 0, video: { paused: true, seeking: false, currentTime: 0, duration: 120, playbackRate: 1 } }))
+  defineRaw(root, "getPlayerState", () => 2)
+  video.className = "html5-main-video"
+  defineRaw(video, "remote", { state: "disconnected" })
+  defineRaw(video, "readyState", 4)
+  defineRaw(video, "played", { length: 0 })
+  defineRaw(video, "currentSrc", "blob:https://www.youtube.com/local")
+  defineRaw(video, "seekable", { length: 1, start: () => 0, end: () => 120 })
+  const seeks: number[] = []
+  Object.defineProperty(video, "currentTime", {
+    get: () => seeks.at(-1) ?? 0,
+    set: (seconds: number) => {
+      seeks.push(seconds)
+      queueMicrotask(() => video.dispatchEvent(new Event("seeked")))
+    }
+  })
+  const panel = document.createElement("ytd-playlist-panel-renderer")
+  panel.setAttribute("playlist-type", "TLPQ")
+  const contents = [syntheticVideo, syntheticNextVideo, syntheticVideo].map((videoId, i) => ({ playlistPanelVideoRenderer: { videoId, playlistSetVideoId: "row" + i } }))
+  defineRaw(panel, "data", { playlistId: "TLPQtest", currentIndex: 2, totalVideos: 3, contents })
+  document.body.append(panel)
+  document.dispatchEvent(new CustomEvent("yt-navigate-finish", { detail: rawNavigation() }))
+  const caller = createRpcCaller<QueueTargets>(background, { build, deadline, contract: queueTargets })
+  cleanups.push(() => caller.dispose())
+  queueClientEntry.main()
+  queueSeekEntry.main()
+  await settle()
+  const response = await caller.call("bg.queueProbe", { source: null, checkpoint: true, prepare: true })
+  if (response.kind !== "answered" || !response.result?.ticket) throw Error("No ticket for a paused duplicate")
+  expect(response.result.view.queue?.checkpoint?.current).toEqual({ index: 2, seconds: 0 })
+  const seek = (ticket: string) => caller.call("bg.queueSeek", { ticket, seconds: 30.125 })
+  expect(await seek("other")).toMatchObject({ result: false })
+  expect(seeks).toEqual([])
+  expect(await seek(response.result.ticket)).toMatchObject({ result: true })
+  expect(await seek(response.result.ticket)).toMatchObject({ result: false })
+  expect(seeks).toEqual([30.125])
 })
 
 test("the queue client reports a paused native edit only for the queue the worker can still verify", async () => {

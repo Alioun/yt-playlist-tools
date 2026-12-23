@@ -201,6 +201,25 @@ test("a checkpoint reads the duplicate occurrence and media time only for a comp
   w.gateway.dispose()
 })
 
+test("only paused regular videos qualify for position recovery", async () => {
+  const { w } = player()
+  for (const flags of [{}, { isLive: true }, { isPostLiveDvr: true }, { isLiveContent: true }, { isUpcoming: true }]) {
+    w.page.values.watchPlayer = rawPlayer(syntheticVideo, {
+      localPlayback: true,
+      playerState: 2,
+      currentTime: 0,
+      response: rawResponse(syntheticVideo, flags),
+      video: { paused: true, seeking: false, playbackRate: 1 }
+    })
+    const result = await w.gateway.run({ kind: "playingQueue", operation: { kind: "inspect", checkpoint: true } })
+    if (!Object.keys(flags).length) expect(result).toMatchObject({ ok: true, data: { queue: { vod: true } } })
+    else if ("isUpcoming" in flags) expect(result).toMatchObject({ ok: true, data: { queue: null } })
+    else expect(result).not.toHaveProperty("data.queue.vod")
+  }
+  expect(w.calls).toHaveLength(0)
+  w.gateway.dispose()
+})
+
 test("a player change between the panel readings cannot become a saved checkpoint", async () => {
   const { w } = player()
   let count = 0

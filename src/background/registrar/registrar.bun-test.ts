@@ -48,7 +48,7 @@ describe("Registrar public behavior", () => {
       await registration.entered
       registration.release()
       await registrar.reconcile()
-      expect([...fake.scripts.values()].map(script => script.js)).toEqual([["page-www.js"], ["core-www.js", "queue-client.js"]])
+      expect([...fake.scripts.values()].map(script => script.js)).toEqual([["page-www.js"], ["core-www.js", "queue-client.js", "queue-seek.js"]])
     } finally {
       registrar.dispose()
     }

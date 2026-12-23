@@ -12,6 +12,7 @@ export type QueueView = {
   entries: { videoId: VideoId; setVideoId: SetVideoId }[]
   complete: boolean
   checkpoint?: QueueCopy | null
+  vod?: true
 }
 export type QueueRisk = "now" | "duplicate" | "partial"
 export function queueRisk(queue: QueueView, video: VideoId): QueueRisk | null {
@@ -57,7 +58,7 @@ function isQueueView(v: unknown): v is QueueView {
         current: id => id === null || isSetVideoId(id),
         entries: items => Array.isArray(items) && items.length <= 1000 && items.every(e => objectShape(e, { videoId: isVideoId, setVideoId: isSetVideoId }))
       },
-      { checkpoint: v => v === null || isQueueCopy(v) }
+      { checkpoint: v => v === null || isQueueCopy(v), vod: v => v === true }
     )
   )
     return false

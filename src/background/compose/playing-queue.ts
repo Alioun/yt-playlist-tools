@@ -1,5 +1,5 @@
 import { queueContainer } from "../adapters/queue-container"
-import { queueRequests, queueTargets, type QueueRequest, type QueueRequests, type QueueTargets, type QueuePopup, type QueuePopupRequest } from "../../shared/contracts/queue-routing"
+import { queueRequests, queueReplies, type QueueRequest, type QueueRequests, type QueueTargets, type QueuePopup, type QueuePopupRequest } from "../../shared/contracts/queue-routing"
 import type { VideoId } from "../../shared/model"
 import type { Requester } from "../tabs/ports"
 import type { BuildId } from "../../shared/contracts"
@@ -59,7 +59,7 @@ export function composePlayingQueue(
   async function ask<K extends keyof QueueTargets>(source: QueueSource, id: number, kind: K, payload: QueueTargets[K]["payload"]) {
     const [from, to] = await Promise.all([checked(source), current(id)])
     if (disposed || !from || !to || !sameQueueContext(browser, from, to)) return null
-    const caller = createRpcCaller<QueueTargets>(tabTarget(native.tabs, id), { build, contract: queueTargets, deadline: timerDeadline })
+    const caller = createRpcCaller<QueueTargets>(tabTarget(native.tabs, id), { build, contract: queueReplies, deadline: timerDeadline })
     try {
       return await caller.call(kind, payload)
     } finally {

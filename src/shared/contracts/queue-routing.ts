@@ -1,5 +1,5 @@
 import { isAccountKey, isVideoId, type AccountKey, type VideoId } from "../model/validation"
-import type { RpcContract } from "../rpc/rpc"
+import type { RpcContract, RpcReplies } from "../rpc/rpc"
 import { bool, natural as index, oneOf, objectShape } from "./object-shape"
 import { isQueueOperation, isQueueReceipt, isRisk, type QueueEdit, type QueueReceipt, type QueueRisk } from "./playing-queue"
 
@@ -13,12 +13,13 @@ export type QueueResult =
   | { kind: "none" | "silent" | "changed" | "refused" | "removed" | "undo-failed" }
 export type QueueAction = "start" | "scan" | "again" | "check" | "undo" | "cancel" | number
 export type QueueRequest = { token: string; videoId: VideoId; action: QueueAction }
-export type QueueProbe = { grant?: string; document: string; acct: AccountKey | null; view: Extract<QueueReceipt, { kind: "view" }> }
+export type QueueProbe = { grant?: string; document: string; acct: AccountKey | null; view: Extract<QueueReceipt, { kind: "view" }>; ticket?: string }
 export type QueueReply = Exclude<QueueReceipt, { kind: "view" }> | { kind: "changed" | "refused" | "uncertain" }
 export type QueueActivity = { document: string; grant: string; kind: "view" | "position" | "edit" | "exit" }
 export type QueueRequests = { "tab.queueActivity": { payload: QueueActivity; result: boolean }; "tab.playingQueue": { payload: QueueRequest; result: QueueResult } }
 export type QueueTargets = {
-  "bg.queueProbe": { payload: { source: string | null; checkpoint?: true }; result: QueueProbe | null }
+  "bg.queueProbe": { payload: { source: string | null; checkpoint?: true; prepare?: true }; result: QueueProbe | null }
+  "bg.queueSeek": { payload: { ticket: string; seconds: number | null }; result: boolean }
   "bg.queueEdit": { payload: { document: string; edit: QueueEdit; retry: boolean }; result: QueueReply }
 }
 
@@ -48,10 +49,9 @@ export function queueRequestContract({ objectShape, isAccountKey, isVideoId, isR
     }
   }
 }
-export function queueTargetContract({ objectShape, isAccountKey, isQueueOperation, isQueueReceipt }: typeof queueGuards): RpcContract<QueueTargets> {
+function targetReplies({ objectShape, isAccountKey, isQueueReceipt }: Pick<typeof queueGuards, "objectShape" | "isAccountKey" | "isQueueReceipt">): RpcReplies<QueueTargets> {
   return {
     "bg.queueProbe": {
-      payload: (v): v is QueueTargets["bg.queueProbe"]["payload"] => objectShape(v, { source: s => s === null || token(s) }, { checkpoint: v => v === true }),
       result: (v): v is QueueProbe | null =>
         v === null ||
         objectShape(
@@ -61,17 +61,39 @@ export function queueTargetContract({ objectShape, isAccountKey, isQueueOperatio
             acct: a => a === null || isAccountKey(a),
             view: q => isQueueReceipt(q) && q.kind === "view"
           },
-          { grant: token }
+          { grant: token, ticket: token }
         ),
       timeoutMs: 3_000
     },
+    "bg.queueSeek": {
+      result: (v): v is boolean => typeof v === "boolean",
+      timeoutMs: 6000
+    },
     "bg.queueEdit": {
-      payload: (v): v is QueueTargets["bg.queueEdit"]["payload"] => objectShape(v, { document: token, retry: bool, edit: e => isQueueOperation(e) && e.kind !== "inspect" }),
       result: (v): v is QueueReply => (isQueueReceipt(v) && v.kind !== "view") || objectShape(v, { kind: oneOf("changed", "refused", "uncertain") }),
       timeoutMs: 12_000
     }
   }
 }
+export function queueTargetContract(guards: typeof queueGuards): RpcContract<QueueTargets> {
+  const { objectShape, isQueueOperation } = guards
+  const replies = targetReplies(guards)
+  return {
+    "bg.queueProbe": {
+      ...replies["bg.queueProbe"],
+      payload: (v): v is QueueTargets["bg.queueProbe"]["payload"] => objectShape(v, { source: s => s === null || token(s) }, { checkpoint: v => v === true, prepare: v => v === true })
+    },
+    "bg.queueSeek": {
+      ...replies["bg.queueSeek"],
+      payload: (v): v is QueueTargets["bg.queueSeek"]["payload"] => objectShape(v, { ticket: token, seconds: s => s === null || (typeof s === "number" && Number.isFinite(s) && s > 0) })
+    },
+    "bg.queueEdit": {
+      ...replies["bg.queueEdit"],
+      payload: (v): v is QueueTargets["bg.queueEdit"]["payload"] => objectShape(v, { document: token, retry: bool, edit: e => isQueueOperation(e) && e.kind !== "inspect" })
+    }
+  }
+}
+export const queueReplies = /* @__PURE__ */ targetReplies({ objectShape, isAccountKey, isQueueReceipt })
 export const queueRequests = /* @__PURE__ */ queueRequestContract({ objectShape, isAccountKey, isVideoId, isRisk })
 export const queueTargets = /* @__PURE__ */ queueTargetContract(queueGuards)
 

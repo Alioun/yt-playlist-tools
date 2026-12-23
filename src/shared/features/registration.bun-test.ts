@@ -189,7 +189,7 @@ describe("pure registration projection", () => {
 
 test("queue saving alone registers the YouTube bridge and queue client when consent and access are current", () => {
   const scripts = (consent = true, www = true) => desired(registry, defaultSettings(), consent, { www, music: true }, true, true)
-  expect(scripts().map(row => row.js)).toEqual([["page-www.js"], ["core-www.js", "queue-client.js"]])
+  expect(scripts().map(row => row.js)).toEqual([["page-www.js"], ["core-www.js", "queue-client.js", "queue-seek.js"]])
   expect(scripts(false)).toEqual([])
   expect(scripts(true, false)).toEqual([])
 })

@@ -5,7 +5,7 @@ import type { BuildId, JobOf, JobResult } from "../../shared/contracts"
 import { queueRequestContract, queueTargetContract, type QueueRequests, type QueueTargets, type QueueRequest, type QueueResult } from "../../shared/contracts/queue-routing"
 import type { VideoId } from "../../shared/model"
 import type { Deadline } from "../../shared/rpc/rpc"
-import { coreFor, createRpc, createRpcCaller, queue } from "$core"
+import { coreFor, createRpc, createRpcCaller, queue, pageGlobal } from "$core"
 import type { ExtLinkRuntime } from "./extlink"
 import type { PageLink } from "./page-link"
 import type { Scope } from "./scope"
@@ -77,6 +77,7 @@ export function createQueueClient<S>(
   }
   const items = coreFor("www")?.items
   const inspect = () => probe({ source: null, checkpoint: true })
+  const global = pageGlobal()
   if (capture) root.add(queueCheckpoints(capture.doc, capture.link, activity, items && { items, inspect }))
   const stop = rpc.handle({
     authenticate({ sender }) {
@@ -88,10 +89,15 @@ export function createQueueClient<S>(
         const check = request.checkpoint && checking
         const result = await probe(request)
         // The worker can wake after navigation or a second queue change.
-        return check && result && !check(result) ? null : result
+        if (check && result && !check(result)) return null
+        return result && request.prepare && global.queueSeek && !pending && !checking ? global.queueSeek.prepare(result) : result
+      },
+      "bg.queueSeek"(request) {
+        return global.queueSeek?.seek(request, inspect) ?? false
       },
       async "bg.queueEdit"(request) {
         if (request.document !== document || !enabled() || page.state.kind !== "ready") return { kind: "changed" }
+        global.queueSeek?.stop()
         const edit = request.edit
         const key = JSON.stringify([edit.kind === "create" ? edit.player : edit.listId, edit.videoId])
         if (edit.kind !== "undo") {

@@ -32,6 +32,8 @@ export type Rpc<M extends RpcMap, Sender> = {
   dispose(): void
 }
 export type RpcCaller<M extends RpcMap> = Pick<Rpc<M, never>, "call" | "dispose">
+export type RpcReplies<M extends RpcMap> = { readonly [K in keyof M]: Pick<RpcContract<M>[K], "result" | "timeoutMs"> }
+type CallerOptions<M extends RpcMap> = Omit<RpcOptions<M>, "contract"> & { contract: RpcReplies<M> }
 export type RpcOptions<M extends RpcMap> = {
   readonly build: BuildId
   readonly contract: RpcContract<M>
@@ -42,7 +44,9 @@ function failed(failure: RpcFailure): { readonly kind: "failed"; readonly failur
   return { kind: "failed", failure }
 }
 
-export function createRpcCaller<M extends RpcMap>(transport: Pick<Transport<never>, "send">, options: RpcOptions<M>): RpcCaller<M> {
+export function createRpcCaller<M extends RpcMap>(transport: Pick<Transport<never>, "send">, options: RpcOptions<M>): RpcCaller<M>
+export function createRpcCaller<M extends RpcMap>(transport: Pick<Transport<never>, "send">, options: CallerOptions<M>): RpcCaller<M>
+export function createRpcCaller<M extends RpcMap>(transport: Pick<Transport<never>, "send">, options: CallerOptions<M>): RpcCaller<M> {
   const { build, contract, deadline } = options
   const pending = new Set<(failure: RpcFailure) => void>()
   let sequence = 0
