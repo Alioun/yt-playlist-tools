@@ -6686,6 +6686,9 @@
   "queueRecovery_check": {
     "message": "Check paused queue"
   },
+  "queueRecovery_checkOlder": {
+    "message": "Check against older copy"
+  },
   "queueRecovery_forget": {
     "message": "Forget"
   },

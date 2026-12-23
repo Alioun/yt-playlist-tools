@@ -108,8 +108,10 @@
           {:else}<p>{i18n.message("queueRecovery_missing")}</p>{/if}
           {#if row.stale && row.copy}<p class="text-warning">{i18n.message("queueRecovery_partial")}</p>{/if}
           <div class="flex flex-wrap gap-3">
-            {#if row.copy && !row.stale}
-              <Button size="sm" variant="outline" {pending} onclick={() => act({ action: "check", ref: row.ref, revision: row.revision })}>{i18n.message("queueRecovery_check")}</Button>
+            {#if row.copy}
+              <Button size="sm" variant="outline" {pending} onclick={() => act({ action: row.stale ? "check-older" : "check", ref: row.ref, revision: row.revision })}>
+                {i18n.message(row.stale ? "queueRecovery_checkOlder" : "queueRecovery_check")}
+              </Button>
             {/if}
             <Button size="sm" variant="ghost" {pending} aria-label={i18n.message("queueRecovery_forgetLabel",{date})}
               onclick={() => act({ action: "forget", ref: row.ref, revision: row.revision })}>{i18n.message("queueRecovery_forget")}</Button>

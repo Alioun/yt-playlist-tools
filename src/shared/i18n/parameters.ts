@@ -1290,6 +1290,7 @@ export type MessageParameters = {
   "queueRecovery_heading": readonly []
   "queueRecovery_save": readonly []
   "queueRecovery_check": readonly []
+  "queueRecovery_checkOlder": readonly []
   "queueRecovery_forget": readonly []
   "queueRecovery_forgetLabel": readonly ["date"]
   "queueRecovery_empty": readonly []

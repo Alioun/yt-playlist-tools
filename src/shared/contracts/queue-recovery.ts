@@ -6,7 +6,7 @@ export type RecoveryRequest = { windowId?: number } & (
   | { action: "read" }
   | { action: "save"; ref: string }
   | { action: "enable" | "signed-out"; value: boolean }
-  | { action: "forget" | "check"; ref: string; revision: number }
+  | { action: "forget" | "check" | "check-older"; ref: string; revision: number }
 )
 export type RecoveryRow = { ref: string; revision: number; saved: number; copy: QueueCopy | null; stale: boolean }
 export type RecoveryView = {
@@ -29,7 +29,7 @@ export const recoveryContract: RpcContract<RecoveryMessages> = {
       objectShape(v, { action: a => a === "read" }, windowId) ||
       objectShape(v, { action: a => a === "save", ref }, windowId) ||
       objectShape(v, { action: a => a === "enable" || a === "signed-out", value: bool }, windowId) ||
-      objectShape(v, { action: a => a === "forget" || a === "check", ref, revision: index }, windowId),
+      objectShape(v, { action: a => a === "forget" || a === "check" || a === "check-older", ref, revision: index }, windowId),
     result: (v): v is RecoveryView | null =>
       v === null ||
       objectShape(v, {

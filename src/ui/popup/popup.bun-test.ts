@@ -1022,6 +1022,31 @@ test("saved queues show the duplicate occurrence and explain why a check cannot 
   expect(opened).toEqual([])
 })
 
+test("only an explicit check can compare an older complete queue after a missed edit", async () => {
+  const ref = crypto.randomUUID()
+  const calls: unknown[] = []
+  const { opened } = popup(agreed, {
+    "ui.queueRecovery": request => {
+      calls.push(request)
+      return {
+        enabled: true,
+        signedOut: false,
+        verified: true,
+        saveRef: null,
+        status: request.action === "check-older" ? "restored" : "ready",
+        rows: [{ ref, revision: 2, saved: 12345, copy: { order: ["queueVideoA"] as never, current: { index: 0, seconds: 30 } }, stale: true }]
+      }
+    }
+  })
+  await userEvent.click(await screen.findByText("Saved queues"))
+  expect(await screen.findByText(/Some changes are missing/)).toBeTruthy()
+  expect(calls).toHaveLength(1)
+  await userEvent.click(screen.getByRole("button", { name: "Check against older copy" }))
+  expect(await screen.findByText(/The paused queue matches/)).toBeTruthy()
+  expect(calls[1]).toMatchObject({ action: "check-older", ref, revision: 2 })
+  expect(opened).toEqual([])
+})
+
 test("the popup hides the saved order if the active account changes during a save", async () => {
   const ref = crypto.randomUUID()
   const { opened } = popup(agreed, {

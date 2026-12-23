@@ -229,6 +229,12 @@ test("the live worker grants capture only after opt-in and forget suppresses the
   complete = false
   await activity("test", "position")
   expect(await read()).toMatchObject({ result: { rows: [{ ref, copy, stale: true, revision: 2 }] } })
+  complete = true
+  expect(await w.popup.call("ui.queueRecovery", { action: "check", ref, revision: 2 })).toMatchObject({ result: { status: "partial" } })
+  expect(await w.popup.call("ui.queueRecovery", { action: "check-older", ref, revision: 1 })).toMatchObject({ result: null })
+  expect(await w.popup.call("ui.queueRecovery", { action: "check-older", ref, revision: 2 })).toMatchObject({
+    result: { status: "restored", rows: [{ ref, copy, stale: true, revision: 2 }] }
+  })
   expect(await w.popup.call("ui.queueRecovery", { action: "forget", ref, revision: 2 })).toMatchObject({ result: { rows: [] } })
   await w.background.dispose()
   running.pop()
