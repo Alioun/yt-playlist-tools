@@ -1,0 +1,86 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  body {
+    margin: 70px;
+  }
+  ytd-menu-renderer,
+  #top-level-buttons-computed {
+    display: flex;
+    width: 650px;
+    height: 55px;
+  }
+</style>
+<div id="movie_player"><video class="html5-main-video" muted></video></div>
+<ytd-watch-metadata
+  ><ytd-menu-renderer><div id="top-level-buttons-computed"></div></ytd-menu-renderer
+></ytd-watch-metadata>
+<ytd-playlist-panel-renderer playlist-type="TLPQ"></ytd-playlist-panel-renderer>
+<script>
+  const params = new URLSearchParams(location.search)
+  const videoId = params.get("v")
+  const playlistId = params.get("list")
+  const title = videoId === "synthetic01" ? "First track" : "Second track"
+  const response = { videoDetails: { videoId, title, lengthSeconds: "120" } }
+  window.ytcfg = { get: key => ({ LOGGED_IN: true, DATASYNC_ID: "synthetic-account" })[key] }
+
+  const media = document.querySelector("video")
+  const player = document.querySelector("#movie_player")
+  const playback = []
+  Object.assign(player, {
+    getPlayerResponse: () => response,
+    getVideoData: () => ({ video_id: videoId }),
+    getPlayerState: () => 1,
+    getPresentingPlayerType: () => 1,
+    getDuration: () => 120,
+    getCurrentTime: () => media.currentTime
+  })
+  for (const name of ["playVideo", "pauseVideo", "stopVideo", "nextVideo", "previousVideo", "playVideoAt", "loadVideoById", "seekTo"]) player[name] = () => playback.push(name)
+  Object.defineProperties(media, {
+    duration: { value: 120 },
+    paused: { value: false },
+    currentTime: { get: () => 15, set: () => playback.push("seek") },
+    readyState: { value: 4 },
+    currentSrc: { value: "blob:https://www.youtube.com/" + videoId },
+    play: {
+      value: async () => {
+        playback.push("play")
+      }
+    },
+    pause: { value: () => playback.push("pause") }
+  })
+
+  const panel = document.querySelector("ytd-playlist-panel-renderer")
+  const entry = (videoId, playlistSetVideoId) => ({ playlistPanelVideoRenderer: { videoId, playlistSetVideoId } })
+  panel.data = { playlistId, currentIndex: 0, totalVideos: 1, contents: [entry(videoId, "entry-1")] }
+  const commands = []
+  function resolveCommand(endpoint, { commandController }) {
+    const edit = endpoint.playlistEditEndpoint
+    commands.push(edit ? { playlistId: edit.playlistId, actions: edit.actions } : endpoint)
+    const action = edit?.actions?.[0]
+    if (edit?.playlistId !== playlistId || action?.action !== "ACTION_ADD_VIDEO") return commandController.onServerError({ code: 400 })
+    const added = { videoId: action.addedVideoId, setVideoId: "entry-2" }
+    panel.data.contents.push(entry(added.videoId, added.setVideoId))
+    panel.data.totalVideos++
+    document.dispatchEvent(new Event("yt-playlist-data-updated"))
+    commandController.onSuccess(endpoint, { status: "STATUS_SUCCEEDED", playlistEditResults: [{ playlistEditVideoAddedResultData: added }] })
+  }
+  window.default_kevlar_base = { fixture: { instance: { resolveCommand } } }
+  document.addEventListener("ppt:req", event => {
+    const request = JSON.parse(event.detail)
+    if (request.kind !== "watch") return
+    if (request.stream === "nav") {
+      const detail = { pageType: "WATCH", endpoint: { watchEndpoint: { videoId, playlistId } }, playerResponse: response }
+      setTimeout(() => document.dispatchEvent(new CustomEvent("yt-navigate-finish", { detail })), 0)
+    }
+    if (request.stream === "nowPlaying") setTimeout(() => media.dispatchEvent(new Event("timeupdate")), 0)
+  })
+  window.snapshot = () => ({
+    commands,
+    playback,
+    order: panel.data.contents.map(row => row.playlistPanelVideoRenderer.videoId),
+    index: panel.data.currentIndex,
+    time: media.currentTime,
+    paused: media.paused
+  })
+</script>
