@@ -16,6 +16,10 @@ const sites = {
 // Runs in the installed extension's onboarding tab. Only the disposable profile sees these settings.
 async function configure(mode) {
   const api = globalThis.browser ?? chrome
+  // The onboarding page can open while the store is still initializing a fresh profile.
+  const build = api.runtime.getManifest().version + "-production"
+  const ready = await api.runtime.sendMessage({ v: 1, build, id: crypto.randomUUID(), kind: "ui.heldAgree", payload: { action: "read" } })
+  if (ready?.result?.kind !== "not-held") throw Error("Profile not ready")
   const picker = { code: "KeyP", char: "p", ctrl: false, alt: true, shift: false, meta: false }
   const data = {
     shortcuts: { preset: true, music: true, picker },
@@ -25,7 +29,6 @@ async function configure(mode) {
   await api.storage.local.set({ "doc:settings": { v: 1, gen: "seed", by: "fixture", at: 1, data } })
   const selected = mode === "disabled" ? ["queue-button"] : ["watch-button", ...(mode === "accessibility" ? ["queue-button"] : []), "shortcuts", "music-actions", "music-keys"]
   const change = { kind: "first-run-agree", displayedVersion: 2, selected, syncOn: false, attempt: 1 }
-  const build = api.runtime.getManifest().version + "-production"
   const answer = await api.runtime.sendMessage({ v: 1, build, id: crypto.randomUUID(), kind: "ui.change", payload: { change } })
   if (answer?.result?.outcome?.kind !== "agreed") throw Error("Agreement failed")
   const expected = mode === "disabled" || mode === "www" ? 2 : 4
@@ -63,8 +66,7 @@ async function configure(mode) {
 async function exercise(page, site, stage, cycle, { select = false, started = performance.now() } = {}) {
   const button = page.locator(sites[site].host).locator("button")
   await button.waitFor()
-  const ready = Math.round(performance.now() - started)
-  assert.ok(ready <= 5000, "button took more than five seconds to appear")
+  const ready = {}
   const picker = page.locator("pp-picker")
   const row = picker.getByText("Fixture list", { exact: true })
   const counts = () => page.evaluate(() => window.fixture.counts)
@@ -85,6 +87,9 @@ async function exercise(page, site, stage, cycle, { select = false, started = pe
       await page.keyboard.press("Alt+p")
     }
     await row.waitFor()
+    const elapsed = performance.now() - started
+    ready[input] = Math.round(elapsed)
+    assert.ok(elapsed <= 5000, stage + " " + input + " took more than five seconds to show the playlist")
     if (select && input === "key") {
       await row.click()
       await page.waitForFunction(() => window.fixture.counts.writes || window.fixture.counts.wrongItem)
@@ -99,7 +104,7 @@ async function exercise(page, site, stage, cycle, { select = false, started = pe
     expected.membership++
     assert.deepEqual(await counts(), expected, stage + " " + input)
   }
-  console.log(site, stage, { buttonReadyMs: ready, clicks: 1, keys: 1, pickers: 2, simulatedAdds: expected.writes })
+  console.log(site, stage, { buttonReadyMs: ready.button, keyReadyMs: ready.key, clicks: 1, keys: 1, pickers: 2, simulatedAdds: expected.writes })
 }
 
 function messages(marker) {
@@ -191,21 +196,24 @@ async function check(context, site, marker, mode) {
     await page.waitForTimeout(3300)
     assert.equal(await page.evaluate(() => window.fixture.hellos.length), 2)
     assert.equal(await page.locator(sites[site].host).count(), 0)
+    const refocused = performance.now()
     await page.evaluate(() => window.dispatchEvent(new Event("focus")))
-    await exercise(page, site, "fresh return after two lost replies", 0)
+    await exercise(page, site, "fresh return after two lost replies", 0, { started: refocused })
     assert.deepEqual(messages(marker), { starts: 1, recoveries: 2, loads: 0 })
-    const before = await page.evaluate(() => ({ ...window.fixture.counts, requests: window.fixture.requests }))
-    await page.evaluate(() => {
+    const before = await page.evaluate(() => {
       window.ytcfg.get = key => ({ LOGGED_IN: true, DATASYNC_ID: "another-fixture" })[key]
+      return { ...window.fixture.counts, requests: window.fixture.requests }
     })
     await page.keyboard.press("Alt+p")
     await page.locator(sites[site].host).waitFor({ state: "detached" })
-    // The first membership job detects the switch. Its loading shell must close before a list is served.
+    // A previous picker can still be refreshing its list when the shortcut asks for membership.
     await page.locator("pp-picker").waitFor({ state: "detached" })
     const blocked = await page.evaluate(() => ({ ...window.fixture.counts, requests: window.fixture.requests }))
-    assert.equal(await page.evaluate(() => window.fixture.blocked), 1)
+    const rejected = await page.evaluate(() => window.fixture.blocked)
+    assert.equal(rejected.length, 1)
+    assert.ok(rejected[0] === "membership" || (site === "www" && rejected[0] === "playlists"))
     assert.ok(blocked.pickers === before.pickers || blocked.pickers === before.pickers + 1)
-    assert.deepEqual(blocked, { ...before, pickers: blocked.pickers, membership: before.membership + 1 })
+    assert.deepEqual(blocked, { ...before, pickers: blocked.pickers, membership: before.membership + Number(rejected[0] === "membership") })
     await page.evaluate(() => window.dispatchEvent(new Event("focus")))
     await page.keyboard.press("Alt+p")
     await page.waitForTimeout(1200)
@@ -213,7 +221,8 @@ async function check(context, site, marker, mode) {
     assert.deepEqual(await page.evaluate(() => ({ ...window.fixture.counts, requests: window.fixture.requests })), blocked)
     assert.equal(await page.locator("pp-picker").count(), 0)
     assert.equal(documents, 3)
-    console.log(site, "account change disarmed controls")
+    assert.deepEqual(await page.evaluate(() => window.fixture.blocked), rejected)
+    console.log(site, "account change disarmed controls on", rejected[0])
     if (context.browser().browserType() === chromium) {
       const setup = context.pages().find(p => p.url().endsWith("/onboarding.html"))
       await setup.evaluate(site => chrome.scripting.unregisterContentScripts({ ids: ["pp-" + site, "pp-" + site + "-page"] }), site)
@@ -275,7 +284,7 @@ async function run(engine, mode) {
       await writeFile(
         join(path, "fixture.js"),
         `(${configure.toString()})(${JSON.stringify(mode)}).catch(error => {
-        const step = {"Agreement failed": "agreement", "Registration failed": "registration", "Missing file setup failed": "files"}[error.message]
+        const step = {"Profile not ready": "profile", "Agreement failed": "agreement", "Registration failed": "registration", "Missing file setup failed": "files"}[error.message]
         return browser.tabs.create({url: "https://setup.invalid/" + (step || "failed")})
       })`
       )
