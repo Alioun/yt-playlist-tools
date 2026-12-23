@@ -1,4 +1,4 @@
-# Check cross-tab queue selection in installed builds
+# Check cross-tab queue selection and saving in installed builds
 
 Run this command at the repository root with Node 24 and Bun on the build host.
 
@@ -7,12 +7,16 @@ timeout -k 10 540 remote-job -- bash -ec '
   bunx --no-install playwright install --with-deps --no-shell chromium firefox
   bun run build
   bun run build:firefox
-  node tools/fixtures/installed-queue/check-browser.mjs
+  TMPDIR=/tmp node tools/fixtures/installed-queue/check-browser.mjs
 '
 ```
 
-Expect a pass for each browser. The runner installs temporary copies in new headless profiles. It replaces the onboarding and settings pages in each copy to send the version 2 consent request and read the queue saving preference. It leaves the manifest, background and content scripts unchanged.
+Expect two passes per browser. The short temporary path keeps the Chromium socket within the Linux path limit. The runner installs temporary copies in new headless profiles. It replaces the onboarding and settings pages to send version 2 consent and settings requests. It leaves the manifest, background and content scripts unchanged.
 
 Playwright serves two local watch pages at the YouTube origin and blocks other page requests. Both pages report a playing video in a separate queue for the same synthetic account. The players record playback calls without playing media. A local command handler updates the destination panel and returns an add receipt.
 
 The runner clicks **Add to playing queue** in the first tab and chooses **Second track**. It checks the confirmation, the exact add action, both queue orders and playback. It also checks that saving stays off, the extension sends no checkpoint activity and local storage holds no saved queue.
+
+The runner then configures the synthetic account and turns on queue saving. After another add, it checks the saved order and the middle track's position at 15 seconds. It pauses at 29 seconds and seeks to 63.25 seconds while paused. Each step must update the saved position without changing the order or current track.
+
+The runner checks that the local record is gone when Settings confirms that saving is off. It seeks again, resumes playback and adds another video. The test fails if the record returns, even briefly. It reports any further checkpoint messages separately.

@@ -27,10 +27,12 @@
   const media = document.querySelector("video")
   const player = document.querySelector("#movie_player")
   const playback = []
+  let time = 15
+  let paused = false
   Object.assign(player, {
     getPlayerResponse: () => response,
     getVideoData: () => ({ video_id: videoId }),
-    getPlayerState: () => 1,
+    getPlayerState: () => (paused ? 2 : 1),
     getPresentingPlayerType: () => 1,
     getDuration: () => 120,
     getCurrentTime: () => media.currentTime
@@ -38,8 +40,8 @@
   for (const name of ["playVideo", "pauseVideo", "stopVideo", "nextVideo", "previousVideo", "playVideoAt", "loadVideoById", "seekTo"]) player[name] = () => playback.push(name)
   Object.defineProperties(media, {
     duration: { value: 120 },
-    paused: { value: false },
-    currentTime: { get: () => 15, set: () => playback.push("seek") },
+    paused: { get: () => paused },
+    currentTime: { get: () => time, set: () => playback.push("seek") },
     readyState: { value: 4 },
     currentSrc: { value: "blob:https://www.youtube.com/" + videoId },
     play: {
@@ -53,6 +55,18 @@
   const panel = document.querySelector("ytd-playlist-panel-renderer")
   const entry = (videoId, playlistSetVideoId) => ({ playlistPanelVideoRenderer: { videoId, playlistSetVideoId } })
   panel.data = { playlistId, currentIndex: 0, totalVideos: 1, contents: [entry(videoId, "entry-1")] }
+  window.prepareQueue = () => {
+    panel.data.contents = [entry("synthetic03", "entry-3"), entry(videoId, "entry-1")]
+    panel.data.currentIndex = 1
+    panel.data.totalVideos = 2
+    document.dispatchEvent(new Event("yt-playlist-data-updated"))
+  }
+  window.mediaEvent = (name, seconds) => {
+    if (name === "pause") paused = true
+    if (name === "timeupdate") paused = false
+    time = seconds
+    media.dispatchEvent(new Event(name))
+  }
   const commands = []
   function resolveCommand(endpoint, { commandController }) {
     const edit = endpoint.playlistEditEndpoint

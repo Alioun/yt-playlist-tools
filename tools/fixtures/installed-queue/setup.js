@@ -15,25 +15,76 @@ async function setup() {
     return
   }
   let activity = false
+  let acct
   api.runtime.onMessage.addListener(message => {
+    if (message.kind === "tab.hello") acct = message.payload.acct
     if (message.kind === "tab.queueActivity") activity = true
   })
   async function savingOff() {
-    const view = await call("ui.queueRecovery", { action: "read" })
     const stored = await api.storage.local.get("queueRestore.v1")
+    const view = await call("ui.queueRecovery", { action: "read" })
     if (!view) return "no-view"
-    if (activity) return "activity"
     return view.enabled === false && stored["queueRestore.v1"] === undefined ? "off" : "unexpected-save"
+  }
+  async function step(name) {
+    const tab = await marker(name)
+    await new Promise(resolve => {
+      function closed(id) {
+        if (id !== tab.id) return
+        api.tabs.onRemoved.removeListener(closed)
+        resolve()
+      }
+      api.tabs.onRemoved.addListener(closed)
+    })
+  }
+  async function savedAt(seconds) {
+    const order = ["synthetic03", "synthetic02", "synthetic01"]
+    for (let i = 0; i < 100; i++) {
+      const stored = await api.storage.local.get("queueRestore.v1")
+      const queues = stored["queueRestore.v1"]?.queues
+      const copy = queues?.[0]?.copy
+      if (queues?.length === 1 && copy?.current?.seconds === seconds && copy.current.index === 1 && JSON.stringify(copy.order) === JSON.stringify(order)) return true
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    return false
+  }
+  async function exerciseSaving() {
+    await step("ready")
+    const initial = await savingOff()
+    if (activity) return marker("activity")
+    if (initial !== "off") return marker(initial)
+    await step("off")
+    const change = { kind: "setup-destination", acct, destination: { kind: "gather" }, expected: { setup: "none" }, playlist: "WL" }
+    const result = await call("ui.change", { change })
+    if (result?.outcome?.kind !== "confirmed") return marker("account-setup-failed")
+    const enabled = await call("ui.queueRecovery", { action: "enable", value: true })
+    if (!enabled?.enabled) return marker("enable-failed")
+    await step("enabled")
+    if (!(await savedAt(15))) return marker(activity ? "save-failed" : "no-activity")
+    await step("saved")
+    if (!(await savedAt(29))) return marker("pause-failed")
+    await step("paused")
+    if (!(await savedAt(63.25))) return marker("seek-failed")
+    const disabled = await call("ui.queueRecovery", { action: "enable", value: false })
+    if (disabled?.enabled !== false) return marker("disable-failed")
+    let recreated = false
+    api.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes["queueRestore.v1"]?.newValue !== undefined) recreated = true
+    })
+    if ((await savingOff()) !== "off") return marker("erase-failed")
+    // The settings reply precedes the updated tab views.
+    await new Promise(resolve => setTimeout(resolve, 1000))
+    activity = false
+    await step("disabled")
+    await new Promise(resolve => setTimeout(resolve, 1000))
+    if ((await savingOff()) !== "off" || recreated) return marker("recreated")
+    return marker(activity ? "erased-with-activity" : "erased")
   }
   if ((await api.storage.local.get("queueRestore.v1"))["queueRestore.v1"] !== undefined) return marker("unexpected-default")
   for (let i = 0; i < 100; i++) {
     const scripts = await api.scripting.getRegisteredContentScripts()
     if (scripts.some(s => s.id === "pp-www" && s.js.some(file => file.endsWith("queue-client.js"))) && scripts.some(s => s.id === "pp-www-page")) {
-      const ready = await marker("ready")
-      api.tabs.onRemoved.addListener(async id => {
-        if (id === ready.id) await marker(await savingOff())
-      })
-      return
+      return exerciseSaving()
     }
     await new Promise(resolve => setTimeout(resolve, 30))
   }

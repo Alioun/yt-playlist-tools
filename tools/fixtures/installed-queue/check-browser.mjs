@@ -36,6 +36,10 @@ async function status(context, name) {
   while (!deadline.aborted) {
     const page = context.pages().find(p => p.url().startsWith(setup))
     if (page) {
+      if (name === "erased" && page.url() === setup + "erased-with-activity") {
+        console.warn("Queue activity reached the extension after disable, storage stayed empty")
+        return page
+      }
       assert.equal(page.url(), setup + name)
       return page
     }
@@ -44,19 +48,25 @@ async function status(context, name) {
   throw Error("Missing extension status " + name)
 }
 
+async function addToSecond(source) {
+  await source.bringToFront()
+  const confirmation = source.getByText("Added to queue", { exact: true })
+  await confirmation.waitFor({ state: "hidden" })
+  await source.locator("pp-watch-button button").click()
+  const menu = source.locator("pp-watch-menu")
+  await menu.getByRole("menuitem", { name: "Add to playing queue", exact: true }).click()
+  await menu.getByRole("menuitem", { name: /First track · Playing/ }).waitFor()
+  await menu.getByRole("menuitem", { name: /Second track · Playing/ }).click()
+  await confirmation.waitFor()
+}
+
 async function exercise(context, marker) {
   const source = await context.newPage()
   const destination = await context.newPage()
   await source.goto(first)
   await destination.goto(second)
   await destination.locator("pp-watch-button button").waitFor()
-  await source.bringToFront()
-  await source.locator("pp-watch-button button").click()
-  const menu = source.locator("pp-watch-menu")
-  await menu.getByRole("menuitem", { name: "Add to playing queue", exact: true }).click()
-  await menu.getByRole("menuitem", { name: /First track · Playing/ }).waitFor()
-  await menu.getByRole("menuitem", { name: /Second track · Playing/ }).click()
-  await source.getByText("Added to queue", { exact: true }).waitFor()
+  await addToSecond(source)
   const unchanged = { playback: [], index: 0, time: 15, paused: false }
   assert.equal(source.url(), first)
   assert.equal(destination.url(), second)
@@ -67,7 +77,34 @@ async function exercise(context, marker) {
     order: ["synthetic02", "synthetic01"]
   })
   await marker.close()
-  await status(context, "off")
+  const off = await status(context, "off")
+  console.log("PASS: chose second queue, appended once, playback unchanged, saving off")
+  await off.close()
+  const enabled = await status(context, "enabled")
+  await destination.goto(second)
+  await destination.locator("pp-watch-button button").waitFor()
+  await destination.evaluate(() => window.prepareQueue())
+  await addToSecond(source)
+  await enabled.close()
+  const saved = await status(context, "saved")
+  await destination.evaluate(() => window.mediaEvent("pause", 29))
+  await saved.close()
+  const paused = await status(context, "paused")
+  await destination.evaluate(() => window.mediaEvent("seeked", 63.25))
+  await paused.close()
+  const disabled = await status(context, "disabled")
+  const snapshot = await destination.evaluate(() => window.snapshot())
+  assert.equal(snapshot.paused, true)
+  assert.deepEqual(snapshot.playback, [])
+
+  await destination.evaluate(() => {
+    window.mediaEvent("seeked", 71)
+    window.mediaEvent("timeupdate", 78)
+    window.prepareQueue()
+  })
+  await addToSecond(source)
+  await disabled.close()
+  await status(context, "erased")
 }
 
 async function run(engine) {
@@ -103,7 +140,7 @@ async function run(engine) {
     if (engine === firefox) await installFirefox(profile, path)
     const marker = await status(context, "ready")
     await exercise(context, marker)
-    console.log("PASS: chose second queue, appended once, playback unchanged, saving off")
+    console.log("PASS: opted in, saved exact queue and paused seek, disabled and stayed erased")
   } finally {
     await context?.close()
     await rm(temp, { recursive: true, force: true })
