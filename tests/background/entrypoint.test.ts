@@ -120,7 +120,13 @@ test("after consent, the queue button and card menu files are registered on yout
   await eventually(() => native.scripts().length === 2)
   expect(native.scripts().map(({ id, matches, js, world, runAt }) => ({ id, matches, js, world, runAt }))).toEqual([
     { id: "pp-www-page", matches: ["https://www.youtube.com/*"], js: ["page-www.js"], world: "MAIN", runAt: "document_start" },
-    { id: "pp-www", matches: ["https://www.youtube.com/*"], js: ["core-www.js", "kit-www.js", "feature-queue-button.js", "feature-card-menu.js"], world: "ISOLATED", runAt: "document_idle" }
+    {
+      id: "pp-www",
+      matches: ["https://www.youtube.com/*"],
+      js: ["core-www.js", "kit-www.js", "queue-client.js", "feature-queue-button.js", "feature-card-menu.js"],
+      world: "ISOLATED",
+      runAt: "document_idle"
+    }
   ])
 })
 

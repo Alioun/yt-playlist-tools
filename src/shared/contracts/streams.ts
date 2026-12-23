@@ -6,8 +6,7 @@ import type { VideoInfo, NowPlaying } from "./media"
 import { isVideoInfo, isNowPlaying } from "./media"
 import type { Site, Stream } from "./vocabulary"
 import { isStream } from "./vocabulary"
-import { isJsonValue } from "./json"
-import type { JsonObject } from "./json"
+import { objectShape as shape } from "./object-shape"
 
 export type PlayerData =
   | { ad: true; at: number; player: "watch" | "shorts" }
@@ -43,20 +42,6 @@ const nonnegative: Check = value => typeof value === "number" && Number.isFinite
 const positive: Check = value => typeof value === "number" && Number.isFinite(value) && value > 0
 const duration: Check = value => value === null || positive(value)
 const player: Check = value => value === "watch" || value === "shorts"
-function shape(value: unknown, fields: Record<string, Check>): value is JsonObject {
-  try {
-    return (
-      value !== null &&
-      typeof value === "object" &&
-      isJsonValue(value) &&
-      !Array.isArray(value) &&
-      Object.keys(value).length === Object.keys(fields).length &&
-      Object.keys(fields).every(key => Object.hasOwn(value, key) && fields[key]?.(value[key]))
-    )
-  } catch {
-    return false
-  }
-}
 function playerData(value: unknown): boolean {
   return (
     shape(value, { ad: v => v === true, at: nonnegative, player }) ||

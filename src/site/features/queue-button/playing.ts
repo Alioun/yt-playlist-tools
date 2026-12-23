@@ -99,6 +99,16 @@ export function playingActions(scope: Scope, services: PlayingServices, feedback
   }
   return {
     start,
+    watch(document: Document, working: () => boolean, add: (video: VideoId) => Promise<void>) {
+      client.watch = (video, here, anchor) => {
+        const valid = () => !scope.disposed && working() && document.location.pathname === "/watch" &&
+          new URLSearchParams(document.location.search).get("v") === video
+        const local = () => { if (valid()) void add(video) }
+        if (here) local()
+        else start({ video, anchor, valid, local })
+      }
+      scope.add(() => { delete client.watch })
+    },
     busy: (video: VideoId) => active.has(video),
     open(selection: Selection) {
       void menu(selection, i18n.message("playingQueue_choose"), [

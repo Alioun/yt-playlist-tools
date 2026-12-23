@@ -1,3 +1,5 @@
+import { queueButtonText } from "../../../shared/copy"
+import { glyph } from "./glyphs"
 import type { Dispose } from "../../core/scope"
 import { Scope } from "$core"
 import { thumbnailCorners, type ThumbnailCorner } from "../../../shared/model/validation"
@@ -155,6 +157,8 @@ export function createOverlayKit(options: OverlayKitOptions) {
   owner.add(() => { leases.clear(); stop() })
 
   return {
+    glyph,
+    queueButtonText,
     use(consumer: Scope, name: OverlaySlot): OverlayLease | null {
       if (owner.disposed || consumer.disposed || leases.has(name)) return null
       const current = live ?? (live = start())

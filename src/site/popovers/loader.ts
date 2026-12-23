@@ -1,6 +1,7 @@
-import { pageGlobal } from "../global"
+import { pageGlobal } from "$core"
 import type { Popovers } from "./types"
 
+const defaultTimer = (ms: number, done: () => void) => { const id = setTimeout(done, ms); return () => clearTimeout(id) }
 export const popoversTimeoutMs = 5_000
 function waiters(): Set<(popovers: Popovers) => void> {
   const global = pageGlobal()
@@ -17,7 +18,7 @@ export function announcePopovers(popovers: Popovers): void {
  * Loads `popovers.js` through the background (ARC-MAN-16) and waits for it at most 5 s (ARC-MOD-17).
  * Null means it didn't load: an explicit open shows the failure toast, a hover preload only logs.
  */
-export function loadPopovers(need: () => Promise<boolean>, timer: (ms: number, done: () => void) => () => void): Promise<Popovers | null> {
+export function loadPopovers(need: () => Promise<boolean>, timer = defaultTimer): Promise<Popovers | null> {
   const present = pageGlobal().popovers
   if (present) return Promise.resolve(present)
   return new Promise(resolve => {

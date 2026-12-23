@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte"
   import type { Site } from "../../../shared/contracts"
-  import { closePath, errorPath, outlineErrorPath } from "../../core/notice/skin"
+  import { closePath, errorPath, outlineErrorPath } from "$core"
   import type { Toaster } from "./model"
   import type { ToastView } from "./types"
 

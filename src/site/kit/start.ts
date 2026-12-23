@@ -1,5 +1,5 @@
 import type { Site } from "../../shared/contracts"
-import { pageGlobal } from "../global"
+import { pageGlobal } from "$core"
 import { installKit, type KitParts } from "./install"
 
 /** Installs the kit once per page, after its site's core (ARC-MAN-09), with the linked Svelte namespaces. */

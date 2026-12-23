@@ -10,7 +10,7 @@ import { isQueueInsertEndpoint, isLikeEndpoint, isLibraryEndpoint, isNavigationE
 import type { VideoInfo, NowPlaying, ItemInfo } from "./media"
 import { isVideoInfo, isNowPlaying, isItemInfo } from "./media"
 import { isJsonValue } from "./json"
-import type { JsonObject } from "./json"
+import { objectShape as shape } from "./object-shape"
 import type { JobFailure } from "./results"
 import { isJobFailure } from "./results"
 import type { MusicAdFailure } from "./music-playback"
@@ -118,64 +118,79 @@ const boolean: Check = value => typeof value === "boolean"
 const integer: Check = value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const noData: Check = value => value === null
 const finite: Check = value => typeof value === "number" && Number.isFinite(value)
-function shape(value: unknown, required: Fields, optional: Fields = {}): value is JsonObject {
-  try {
-    if (value === null || typeof value !== "object" || !isJsonValue(value) || Array.isArray(value)) return false
-    for (const key of Object.keys(required)) {
-      if (!Object.hasOwn(value, key) || !required[key]?.(value[key])) return false
-    }
-    return Object.keys(value).every(key => Object.hasOwn(required, key) || (Object.hasOwn(optional, key) && optional[key]?.(value[key])))
-  } catch {
-    return false
-  }
-}
 function list(value: unknown, check: Check, min = 0, max = Infinity): value is unknown[] {
   return Array.isArray(value) && isJsonValue(value) && value.length >= min && value.length <= max && value.every(check)
 }
 function queueIds(value: unknown, min = 0): boolean {
   return list(value, isQueueItemId, min) && new Set(value).size === value.length
 }
-const inputFields = {
-  account: {},
-  accountLabel: {},
-  membership: { videoId: isVideoId },
-  playlists: {},
-  ownedPlaylists: {},
-  add: { playlistId: isPlaylistId, videoId: isVideoId },
-  remove: { playlistId: isPlaylistId, setVideoId: isSetVideoId },
-  addBatch: { playlistId: isPlaylistId, videoIds: v => list(v, isVideoId, 1, 50) },
-  removeBatch: { playlistId: isPlaylistId, setVideoIds: v => list(v, isSetVideoId, 1, 50) },
-  save: { playlistId: isPlaylistId, videoId: isVideoId },
-  unsave: { playlistId: isPlaylistId, setVideoId: isSetVideoId },
-  create: { title: text, privacy: isPrivacy },
-  channelOf: { videoId: isVideoId },
-  resolveChannel: { input: text },
-  videoInfo: {},
-  queueAdd: { videoId: isVideoId },
-  playingQueue: { operation: isQueueOperation },
-  queueUndo: { listId: isQueueListId, setVideoId: isSetVideoId },
-  queuePlayNext: { videoId: isVideoId },
-  queueAddList: { videoIds: v => list(v, isVideoId, 1, 199) },
-  openCardMenu: { videoId: isVideoId, at: v => shape(v, { x: finite, y: finite }) },
-  itemInfo: {},
-  queueInsert: { endpoint: isQueueInsertEndpoint, position: v => v === "next" || v === "end" },
-  queueRemove: { id: isQueueItemId },
-  queueRemoveIds: { ids: v => list(v, isQueueItemId) },
-  queueMove: { id: isQueueItemId, to: v => v === "next" || v === "end" || integer(v) },
-  queueReinsert: { videoId: isVideoId, index: integer },
-  like: { endpoint: isLikeEndpoint },
-  library: { endpoint: isLibraryEndpoint },
-  navigate: { endpoint: isNavigationEndpoint },
-  nowPlaying: {},
-  castState: {}
-} satisfies Record<JobId, Fields>
+// Single-site bundles reject jobs for the other site before inspecting their fields.
+// Tests and the background handle both sites. Extension pages only check playlist outcomes.
+declare const __PP_JOB_SITE__: Site | "ui" | "all"
+const allSites = typeof __PP_JOB_SITE__ === "undefined" || __PP_JOB_SITE__ === "all"
+export const includesWwwJobs = allSites || __PP_JOB_SITE__ === "www"
+const music = allSites || __PP_JOB_SITE__ === "music"
+type JobsFor<S extends Site> = { [K in JobId]: (typeof jobSites)[K] extends S[] ? K : never }[JobId]
+type UiWwwJob = "playlists" | "resolveChannel"
+type SharedJob = Exclude<JobId, JobsFor<"www"> | JobsFor<"music">>
+type DataGuard = (value: unknown, job: Job) => boolean
+
+const inputFields: Partial<Record<JobId, Fields>> = {
+  ...({
+    account: {},
+    accountLabel: {},
+    membership: { videoId: isVideoId },
+    create: { title: text, privacy: isPrivacy }
+  } satisfies Record<SharedJob, Fields>),
+  ...(includesWwwJobs || __PP_JOB_SITE__ === "ui"
+    ? ({
+        playlists: {},
+        resolveChannel: { input: text }
+      } satisfies Record<UiWwwJob, Fields>)
+    : {}),
+  ...(includesWwwJobs
+    ? ({
+        ownedPlaylists: {},
+        add: { playlistId: isPlaylistId, videoId: isVideoId },
+        remove: { playlistId: isPlaylistId, setVideoId: isSetVideoId },
+        addBatch: { playlistId: isPlaylistId, videoIds: v => list(v, isVideoId, 1, 50) },
+        removeBatch: { playlistId: isPlaylistId, setVideoIds: v => list(v, isSetVideoId, 1, 50) },
+        channelOf: { videoId: isVideoId },
+        videoInfo: {},
+        queueAdd: { videoId: isVideoId },
+        playingQueue: { operation: isQueueOperation },
+        queueUndo: { listId: isQueueListId, setVideoId: isSetVideoId },
+        queuePlayNext: { videoId: isVideoId },
+        queueAddList: { videoIds: v => list(v, isVideoId, 1, 199) },
+        openCardMenu: { videoId: isVideoId, at: v => shape(v, { x: finite, y: finite }) }
+      } satisfies Record<Exclude<JobsFor<"www">, UiWwwJob>, Fields>)
+    : {}),
+  ...(music
+    ? ({
+        save: { playlistId: isPlaylistId, videoId: isVideoId },
+        unsave: { playlistId: isPlaylistId, setVideoId: isSetVideoId },
+        itemInfo: {},
+        queueInsert: { endpoint: isQueueInsertEndpoint, position: v => v === "next" || v === "end" },
+        queueRemove: { id: isQueueItemId },
+        queueRemoveIds: { ids: v => list(v, isQueueItemId) },
+        queueMove: { id: isQueueItemId, to: v => v === "next" || v === "end" || integer(v) },
+        queueReinsert: { videoId: isVideoId, index: integer },
+        like: { endpoint: isLikeEndpoint },
+        library: { endpoint: isLibraryEndpoint },
+        navigate: { endpoint: isNavigationEndpoint },
+        nowPlaying: {},
+        castState: {}
+      } satisfies Record<JobsFor<"music">, Fields>)
+    : {})
+}
 export function isJob(value: unknown): value is Job {
   try {
     if (value === null || typeof value !== "object" || !isJsonValue(value) || Array.isArray(value) || !Object.hasOwn(value, "kind") || !isJobId(value.kind)) return false
+    if (!inputFields[value.kind]) return false
     if (value.kind === "remove" || value.kind === "unsave")
       return shape(value, { kind: isJobId, playlistId: isPlaylistId, setVideoId: isSetVideoId }) || shape(value, { kind: isJobId, playlistId: isPlaylistId, videoId: isVideoId })
     if (!shape(value, { kind: isJobId, ...inputFields[value.kind] }, value.kind === "create" ? { videoId: isVideoId } : {})) return false
-    if (value.kind !== "queueInsert") return true
+    if (!music || value.kind !== "queueInsert") return true
     const endpoint = value.endpoint
     if (!isQueueInsertEndpoint(endpoint)) return false
     const body = endpoint.queueAddEndpoint
@@ -197,54 +212,69 @@ const addedIdentity: Check = value => value === null || isSetVideoId(value)
 function removed(value: unknown, maximum: number): boolean {
   return shape(value, { removed: integer }) && typeof value.removed === "number" && value.removed <= maximum
 }
-const dataGuards = {
-  account: v => shape(v, { signedIn: x => x === true, acct: isAccountKey }) || shape(v, { signedIn: x => x === false, acct: noData }),
-  accountLabel: v => shape(v, { name: text }, { handle: text, avatar: nonempty }),
-  membership: v => list(v, isMembershipRow),
-  playlists: v => list(v, playlistRow),
-  ownedPlaylists: v => list(v, isPlaylistId, 1) && new Set(v).size === v.length && v.includes("WL"),
-  add: v => shape(v, { setVideoId: addedIdentity }),
-  remove: noData,
-  addBatch: (v, job) =>
-    job.kind === "addBatch" &&
-    shape(v, { results: x => list(x, batchEntry) }) &&
-    Array.isArray(v.results) &&
-    v.results.length === job.videoIds.length &&
-    v.results.every((entry, index) => entry !== null && typeof entry === "object" && !Array.isArray(entry) && entry.videoId === job.videoIds[index]),
-  removeBatch: (v, job) => job.kind === "removeBatch" && removed(v, job.setVideoIds.length),
-  save: v => shape(v, { setVideoId: addedIdentity }),
-  unsave: noData,
-  create: v => shape(v, { playlistId: isPlaylistId }),
-  channelOf: v => shape(v, { channelId: noData }) || shape(v, { channelId: isChannelId }, { title: text, handle: text }),
-  resolveChannel: v => shape(v, { channelId: isChannelId, title: text }, { handle: text }),
-  videoInfo: isVideoInfo,
-  queueAdd: v =>
-    shape(v, { confirmed: x => x === false, quiet: boolean }) || shape(v, { confirmed: x => x === true, quiet: boolean }, { undo: x => shape(x, { listId: isQueueListId, setVideoId: isSetVideoId }) }),
-  playingQueue: isQueueReceipt,
-  queueUndo: noData,
-  queuePlayNext: v => shape(v, { played: x => x === true }),
-  queueAddList: (v, job) =>
-    job.kind === "queueAddList" &&
-    shape(v, { confirmed: boolean, count: integer }) &&
-    typeof v.count === "number" &&
-    v.count <= job.videoIds.length &&
-    (!v.confirmed || v.count === job.videoIds.length),
-  openCardMenu: noData,
-  itemInfo: isItemInfo,
-  queueInsert: v => shape(v, { ids: x => queueIds(x, 1) }),
-  queueRemove: v => shape(v, { index: integer }),
-  queueRemoveIds: (v, job) => job.kind === "queueRemoveIds" && removed(v, job.ids.length),
-  queueMove: v => shape(v, { from: integer, moved: boolean }),
-  queueReinsert: v => shape(v, { id: isQueueItemId }),
-  like: noData,
-  library: v => shape(v, { inLibrary: boolean }),
-  navigate: v => shape(v, { navigated: x => x === true }),
-  nowPlaying: v => v === null || isNowPlaying(v),
-  castState: v => shape(v, { casting: boolean })
-} satisfies Record<JobId, (value: unknown, job: Job) => boolean>
+const dataGuards: Partial<Record<JobId, DataGuard>> = {
+  ...({
+    account: v => shape(v, { signedIn: x => x === true, acct: isAccountKey }) || shape(v, { signedIn: x => x === false, acct: noData }),
+    accountLabel: v => shape(v, { name: text }, { handle: text, avatar: nonempty }),
+    membership: v => list(v, isMembershipRow),
+    create: v => shape(v, { playlistId: isPlaylistId })
+  } satisfies Record<SharedJob, DataGuard>),
+  ...(includesWwwJobs || __PP_JOB_SITE__ === "ui"
+    ? ({
+        playlists: v => list(v, playlistRow),
+        resolveChannel: v => shape(v, { channelId: isChannelId, title: text }, { handle: text })
+      } satisfies Record<UiWwwJob, DataGuard>)
+    : {}),
+  ...(includesWwwJobs
+    ? ({
+        ownedPlaylists: v => list(v, isPlaylistId, 1) && new Set(v).size === v.length && v.includes("WL"),
+        add: v => shape(v, { setVideoId: addedIdentity }),
+        remove: noData,
+        addBatch: (v, job) =>
+          job.kind === "addBatch" &&
+          shape(v, { results: x => list(x, batchEntry) }) &&
+          Array.isArray(v.results) &&
+          v.results.length === job.videoIds.length &&
+          v.results.every((entry, index) => entry !== null && typeof entry === "object" && !Array.isArray(entry) && entry.videoId === job.videoIds[index]),
+        removeBatch: (v, job) => job.kind === "removeBatch" && removed(v, job.setVideoIds.length),
+        channelOf: v => shape(v, { channelId: noData }) || shape(v, { channelId: isChannelId }, { title: text, handle: text }),
+        videoInfo: isVideoInfo,
+        queueAdd: v =>
+          shape(v, { confirmed: x => x === false, quiet: boolean }) ||
+          shape(v, { confirmed: x => x === true, quiet: boolean }, { undo: x => shape(x, { listId: isQueueListId, setVideoId: isSetVideoId }) }),
+        playingQueue: isQueueReceipt,
+        queueUndo: noData,
+        queuePlayNext: v => shape(v, { played: x => x === true }),
+        queueAddList: (v, job) =>
+          job.kind === "queueAddList" &&
+          shape(v, { confirmed: boolean, count: integer }) &&
+          typeof v.count === "number" &&
+          v.count <= job.videoIds.length &&
+          (!v.confirmed || v.count === job.videoIds.length),
+        openCardMenu: noData
+      } satisfies Record<Exclude<JobsFor<"www">, UiWwwJob>, DataGuard>)
+    : {}),
+  ...(music
+    ? ({
+        save: v => shape(v, { setVideoId: addedIdentity }),
+        unsave: noData,
+        itemInfo: isItemInfo,
+        queueInsert: v => shape(v, { ids: x => queueIds(x, 1) }),
+        queueRemove: v => shape(v, { index: integer }),
+        queueRemoveIds: (v, job) => job.kind === "queueRemoveIds" && removed(v, job.ids.length),
+        queueMove: v => shape(v, { from: integer, moved: boolean }),
+        queueReinsert: v => shape(v, { id: isQueueItemId }),
+        like: noData,
+        library: v => shape(v, { inLibrary: boolean }),
+        navigate: v => shape(v, { navigated: x => x === true }),
+        nowPlaying: v => v === null || isNowPlaying(v),
+        castState: v => shape(v, { casting: boolean })
+      } satisfies Record<JobsFor<"music">, DataGuard>)
+    : {})
+}
 export function isJobDataFor<J extends Job>(job: J, value: unknown): value is JobData<J> {
   try {
-    return isJob(job) && dataGuards[job.kind](value, job)
+    return isJob(job) && dataGuards[job.kind]?.(value, job) === true
   } catch {
     return false
   }
@@ -266,7 +296,7 @@ export function isJobResultFor<J extends Job>(job: J, value: unknown): value is 
 }
 export function isJobFailureFor<J extends Job>(job: J, value: unknown): value is JobFailureFor<J> {
   try {
-    return isJob(job) && (isJobFailure(value) || (job.kind === "nowPlaying" && isMusicAdFailure(value)))
+    return isJob(job) && (isJobFailure(value) || (music && job.kind === "nowPlaying" && isMusicAdFailure(value)))
   } catch {
     return false
   }
@@ -329,5 +359,6 @@ const jobSites = {
   castState: ["music"]
 } satisfies Record<JobId, readonly Site[]>
 export function supportsJob(site: Site, job: JobId): boolean {
+  if (!allSites && __PP_JOB_SITE__ !== "ui") return site === __PP_JOB_SITE__ && Object.hasOwn(inputFields, job)
   return jobSites[job].some(supported => supported === site)
 }

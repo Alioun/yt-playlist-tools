@@ -27,9 +27,8 @@ export function tabAsks(options: {
   readonly i18n: I18n
   readonly feedback: () => Feedback | null
 }): TabAsks {
-  const timer = (ms: number, done: () => void) => { const id = setTimeout(done, ms); return () => clearTimeout(id) }
   async function picker(payload: TabAskMessages["bg.picker"]["payload"]): Promise<"opened" | "failed"> {
-    const popovers = await loadPopovers(options.actions.need, timer)
+    const popovers = await loadPopovers(options.actions.need)
     if (!popovers) {
       options.feedback()?.toaster.show({ text: options.i18n.message("picker_loadFailed"), tone: "failure", auto: false, action: null })
       return "failed"

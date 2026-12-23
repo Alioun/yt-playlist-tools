@@ -1,5 +1,11 @@
-// The `$core` library that the kit links to at `globalThis.__pp.core.lib` (ARC-MOD-11, ARC-MOD-12).
-// It names the core's own code that the kit calls too, so `kit-*.js` links to it instead of bundling a second copy.
-// The core hands the kit these values as `SiteCore.lib`, whose type is this module, so the two can't drift apart.
+import { includesWwwJobs } from "../../shared/contracts/jobs"
+import { queueGuards } from "../../shared/contracts/queue-routing"
+
+// The kit and registered features link to the current document's core via `$core`.
+export { pageGlobal, coreFor } from "../global"
+export { siteFeedbackText } from "../../shared/copy"
+export { errorPath, closePath, outlineErrorPath } from "./notice/skin"
 export { Scope } from "./scope"
 export { createNoticeLayer } from "./notice/host"
+export { createRpc, createRpcCaller } from "../../shared/rpc/rpc"
+export const queue = includesWwwJobs ? queueGuards : undefined

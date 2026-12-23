@@ -22,6 +22,11 @@ type PageLoadAccount = { kind: "known"; data: PageAccountData } | { kind: "unava
 
 /** What the read half lends the jobs half: the live port, the pinned identity, the guarded reads, and the signal sinks. */
 export interface PageReads {
+  readonly pageShapeOutline: typeof pageShapeOutline
+  readonly isJob: typeof isJob
+  readonly isJobFailureFor: typeof isJobFailureFor
+  readonly isPageJobResultFor: typeof isPageJobResultFor
+  readonly supportsJob: typeof supportsJob
   readonly site: Site
   readonly page: PageReadPort
   /** The identity pinned when the read half was made, or null when the page config didn't name one. */
@@ -325,6 +330,11 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
     return stop
   }
   return {
+    pageShapeOutline,
+    isJob,
+    isJobFailureFor,
+    isPageJobResultFor,
+    supportsJob,
     site,
     page,
     get disposed() {

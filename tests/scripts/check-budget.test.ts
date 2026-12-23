@@ -51,6 +51,7 @@ async function build(browser: "chrome" | "firefox", overrides: Overrides = {}) {
   const files: Record<string, string> = {
     "manifest.json": JSON.stringify(overrides.manifest ?? { manifest_version: 3 }),
     "background.js": weighing(1),
+    "queue-client.js": weighing(1),
     "popovers.js": weighing(2),
     "page-jobs-www.js": weighing(3),
     "page-jobs-music.js": weighing(2.5),
@@ -84,6 +85,7 @@ async function build(browser: "chrome" | "firefox", overrides: Overrides = {}) {
         .flat()
         .map(piece => piece.file.replace(/\.js$/, "")),
       "popovers",
+      "queue-client",
       "page-jobs-www",
       "page-jobs-music"
     ])
@@ -104,6 +106,22 @@ describe("check:budget", () => {
     expect(row(result, "www/card-menu")?.kb).toBeCloseTo(0.5, 2)
     expect([row(result, "page-jobs-www")?.kind, row(result, "page-jobs-music")?.kb]).toEqual(["lazy", expect.closeTo(2.5, 1)])
     expect(row(result, "popup/lazy/MusicTab")?.kb).toBeCloseTo(row(result, "popup/music/js")!.kb - row(result, "popup/www/js")!.kb, 5)
+  })
+
+  test("keeps the queue client out of both site cores", async () => {
+    const module = "/repo/src/site/core/playing-queue.ts"
+    const directory = await build("chrome", { evidence: { "core-www": [module], "core-music": [module], "queue-client": [module] } })
+    expect(checkBudget([directory], budget).failures).toEqual(["core-music", "core-www"].map(label => `chrome: ${label}.js carries the optional queue client (${module})`))
+  })
+
+  test("charges the optional queue client once to the button and the full YouTube registration", async () => {
+    const result = checkBudget([await build("chrome")], budget)
+    expect(row(result, "www/queue-button alone")?.kb).toBeCloseTo(3, 1)
+    expect(row(result, "www everything on")?.kb).toBeCloseTo(5.5, 1)
+    expect(row(result, "music everything on")?.kb).toBeCloseTo(3, 1)
+    const tight = { ...budget, sites: { ...budget.sites, www: { ...budget.sites.www, page: 0.6, core: 0.6, kit: 0.6 } } }
+    const over = checkBudget([await build("chrome")], { ...tight, totals: { ...budget.totals, www: 13.55 } })
+    expect(over.failures.some(f => f.includes("www/queue-button alone"))).toBe(true)
   })
 
   test("counts the popup's first view by its scripts, modulepreloads and their static imports, once each", async () => {

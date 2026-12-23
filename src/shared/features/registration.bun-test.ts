@@ -14,7 +14,7 @@ const registry: readonly RegistrationFeature[] = [
     }
   },
   { id: "quick-save", setting: "quickSave", pages: { www: { file: "feature-quick-save", needs: ["kit"], lazy: "popovers" } } },
-  { id: "queue-button", setting: "queueButton", pages: { www: { file: "feature-queue-button", needs: ["kit"] } } },
+  { id: "queue-button", setting: "queueButton", pages: { www: { file: "feature-queue-button", needs: ["kit", "queue"] } } },
   { id: "watch-button", setting: "watchButton", pages: { www: { file: "feature-watch-button", needs: ["kit"], lazy: "popovers" } } },
   { id: "card-menu", setting: "cardMenu", pages: { www: { file: "feature-card-menu", needs: [] } } },
   { id: "browser-menu", setting: "browserMenu", pages: {} },
@@ -83,7 +83,7 @@ describe("pure registration projection", () => {
           { id: `pp-${site}-page`, js: [`page-${site}.js`], matches, world: "MAIN", runAt: "document_start", allFrames: false, persistAcrossSessions: true },
           {
             id: `pp-${site}`,
-            js: [`core-${site}.js`, ...(page.needs.includes("kit") ? [`kit-${site}.js`] : []), ...(page.file ? [`${page.file}.js`] : [])],
+            js: [`core-${site}.js`, ...(page.needs.includes("kit") ? [`kit-${site}.js`] : []), ...(page.needs.includes("queue") ? ["queue-client.js"] : []), ...(page.file ? [`${page.file}.js`] : [])],
             matches,
             world: "ISOLATED",
             runAt: "document_idle",
@@ -125,6 +125,7 @@ describe("pure registration projection", () => {
     expect(actual[1]?.js).toEqual([
       "core-www.js",
       "kit-www.js",
+      "queue-client.js",
       "feature-auto-add.js",
       "feature-shortcuts-www.js",
       "feature-quick-save.js",
@@ -138,6 +139,7 @@ describe("pure registration projection", () => {
     expect(plan(all(), reversed)[1]?.js).toEqual([
       "core-www.js",
       "kit-www.js",
+      "queue-client.js",
       "feature-card-menu.js",
       "feature-watch-button.js",
       "feature-queue-button.js",
@@ -170,9 +172,10 @@ describe("pure registration projection", () => {
       expect(() => pageLinkEntries(input)).toThrow("matches")
       expect(() => plan(defaultSettings(), input)).toThrow("matches")
     }
-    for (const file of ["../feature", "feature.js", "", "kit-www", "popovers"]) {
+    for (const file of ["../feature", "feature.js", "", "kit-www", "popovers", "queue-client"]) {
       expect(() => pageLinkEntries([{ id: "auto-add", setting: "autoAdd", pages: { www: { file, needs: [] } } }])).toThrow()
     }
+    expect(() => pageLinkEntries([{ id: "music-actions", setting: "musicActions", pages: { music: { needs: ["queue"] } } }])).toThrow("queue")
     expect(() => pageLinkEntries([registry[0]!, registry[0]!])).toThrow("Duplicate")
     expect(() =>
       pageLinkEntries([
@@ -184,9 +187,9 @@ describe("pure registration projection", () => {
   })
 })
 
-test("queue saving alone registers only the YouTube bridge when consent and access are current", () => {
+test("queue saving alone registers the YouTube bridge and queue client when consent and access are current", () => {
   const scripts = (consent = true, www = true) => desired(registry, defaultSettings(), consent, { www, music: true }, true, true)
-  expect(scripts().map(row => row.js)).toEqual([["page-www.js"], ["core-www.js"]])
+  expect(scripts().map(row => row.js)).toEqual([["page-www.js"], ["core-www.js", "queue-client.js"]])
   expect(scripts(false)).toEqual([])
   expect(scripts(true, false)).toEqual([])
 })

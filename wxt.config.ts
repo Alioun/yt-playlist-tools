@@ -45,6 +45,11 @@ export default defineConfig({
     "vite:build:extendConfig": (entries, config) => {
       link.hooks["vite:build:extendConfig"](entries, config)
       firstViewChunk(entries, config)
+      const [entry] = entries
+      if (entry && entries.length === 1) {
+        const site = entry.inputPath.endsWith(".html") ? "ui" : /^(?:core|page)-(www|music)$/.exec(entry.name)?.[1]
+        config.define = { ...config.define, __PP_JOB_SITE__: JSON.stringify(site ?? "all") }
+      }
       dropAutoImports(config)
       mangleOwnerProperties(entries, config)
     },

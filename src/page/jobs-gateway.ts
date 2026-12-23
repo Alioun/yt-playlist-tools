@@ -1,6 +1,4 @@
-import { isJob, isJobFailureFor, pageShapeOutline, supportsJob } from "../shared/contracts"
 import type { BreakageSignal, DiagnosticVocabulary, Job, JobFailure, JobId, JobOf, ProbeReport, Site, WatchId } from "../shared/contracts"
-import { isPageJobResultFor } from "../shared/contracts/page"
 import type { PageJobResult } from "../shared/contracts/page"
 import { readRoutes, readVocabulary } from "./read-port"
 import type { PageReads } from "./read-gateway"
@@ -57,7 +55,7 @@ export type SiteGateway = {
  */
 export function createJobsGateway(options: { site: SiteGateway; reads: PageReads; requests?: GatewayRequestPort; accountMenu?: () => unknown; clock?: GatewayClock; now?: () => number }): Jobs {
   const { reads } = options
-  const { page } = reads
+  const { page, pageShapeOutline, isJob, isJobFailureFor, isPageJobResultFor, supportsJob } = reads
   const { id: site, table } = options.site
   const now = options.now ?? Date.now
   const clock = options.clock ?? { ...systemClock, now }

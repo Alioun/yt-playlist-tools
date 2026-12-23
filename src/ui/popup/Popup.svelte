@@ -289,9 +289,14 @@
     {#if pageState.view?.kind === "unavailable"}
       <p class="text-muted-foreground text-sm">{i18n.message("shell_unavailable")}</p>
     {:else if view}
-      {#if pageState.agreed && settings?.queueButton.on && settings.queueButton.links && access.browserMenu}
-        {#await styled(import("./QueueLink.svelte")) then { default: QueueLink }}
-          <QueueLink {pageState} />
+      {#if pageState.agreed && settings?.queueButton.on && settings.queueButton.links && pageState.access?.browserMenu}
+        {#await page.backend.call("ui.playingQueue", {}) then link}
+          {#if link.kind === "answered" && link.result}
+            {@const initial = link.result}
+            {#await styled(import("./QueueLink.svelte")) then { default: QueueLink }}
+              <QueueLink {pageState} {initial} />
+            {/await}
+          {/if}
         {/await}
       {/if}
       {#if banner}
@@ -310,8 +315,13 @@
             {/if}
             {#if pageState.agreed && !pageState.private && openedOn === "www"}
               {#key pageState.tabAccount}
-                {#await styled(import("../components/QueueRecovery.svelte")) then { default: QueueRecovery }}
-                  <QueueRecovery {pageState} />
+                {#await page.backend.call("ui.queueRecovery", { action: "read" }) then recovery}
+                  {#if recovery.kind === "answered" && recovery.result?.enabled}
+                    {@const initial = recovery.result}
+                    {#await styled(import("../components/QueueRecovery.svelte")) then { default: QueueRecovery }}
+                      <QueueRecovery {pageState} {initial} />
+                    {/await}
+                  {/if}
                 {/await}
               {/key}
             {/if}

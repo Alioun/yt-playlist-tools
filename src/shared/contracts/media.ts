@@ -4,8 +4,7 @@ import type { QueueItemId, MusicType, PageType } from "./identifiers"
 import { isQueueItemId, isMusicType, isPageType } from "./identifiers"
 import type { QueueInsertEndpoint, LikeEndpoint, LibraryEndpoint, NavigationEndpoint, AddToPlaylistEndpoint, RemoveFromQueueEndpoint } from "./endpoints"
 import { isQueueInsertEndpoint, isLikeEndpoint, isLibraryEndpoint, isNavigationEndpoint, isAddToPlaylistEndpoint, isRemoveFromQueueEndpoint } from "./endpoints"
-import { isJsonValue } from "./json"
-import type { JsonObject } from "./json"
+import { objectShape as shape } from "./object-shape"
 
 export type VideoInfo = { videoId: VideoId; title: string; length: number | null; kind: "video" | "short" }
 export type NowPlaying = {
@@ -52,17 +51,6 @@ const boolean: Check = value => typeof value === "boolean"
 const position: Check = value => typeof value === "number" && Number.isFinite(value) && value >= 0
 const duration: Check = value => value === null || (typeof value === "number" && Number.isFinite(value) && value > 0)
 const count: Check = value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
-function shape(value: unknown, required: Record<string, Check>, optional: Record<string, Check> = {}): value is JsonObject {
-  try {
-    if (value === null || typeof value !== "object" || !isJsonValue(value) || Array.isArray(value)) return false
-    for (const key of Object.keys(required)) {
-      if (!Object.hasOwn(value, key) || !required[key]?.(value[key])) return false
-    }
-    return Object.keys(value).every(key => Object.hasOwn(required, key) || (Object.hasOwn(optional, key) && optional[key]?.(value[key])))
-  } catch {
-    return false
-  }
-}
 export function isVideoInfo(value: unknown): value is VideoInfo {
   return shape(value, { videoId: isVideoId, title: text, length: duration, kind: v => v === "video" || v === "short" })
 }

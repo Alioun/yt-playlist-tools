@@ -17,6 +17,7 @@ import { build, rawIdentity } from "../../../tools/fixtures/page-link/support"
 import { hitStack } from "../../../tools/fixtures/pointer-keys/harness"
 import { card, queueView } from "../../../tools/fixtures/site-queue-button/harness"
 import cardMenuEntry from "../../entrypoints/feature-card-menu"
+import queueClientEntry from "../../entrypoints/queue-client"
 import queueButtonEntry from "../../entrypoints/feature-queue-button"
 import autoAddEntry from "../../entrypoints/feature-auto-add"
 import { pageGlobal } from "../global"
@@ -120,6 +121,40 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
     }
   }
 }
+
+test("queue saving can start and stop without the kit or the queue button", async () => {
+  const off = queueView({ on: false })
+  const { core, publish } = await startTab(off)
+  queueClientEntry.main()
+  expect(core.playingQueue).toBeUndefined()
+  await publish({ ...off, queueGrant: crypto.randomUUID() })
+  expect(core.playingQueue).toBeDefined()
+  expect(core.playingQueue?.watch).toBeUndefined()
+  await publish(off)
+  expect(core.playingQueue).toBeUndefined()
+})
+
+test("the optional queue script attaches one client to a live YouTube document", async () => {
+  const { core, publish } = await startTab(queueView())
+  expect(core.playingQueue).toBeUndefined()
+  queueClientEntry.main()
+  const client = core.playingQueue
+  expect(client).toBeDefined()
+  queueClientEntry.main()
+  expect(core.playingQueue).toBe(client)
+  expect(pageGlobal().loaded.get("queue-client")).toBe(build)
+  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
+  queueButtonEntry.main()
+  expect(client?.watch).toBeFunction()
+  await publish(queueView({ on: false }))
+  expect(core.playingQueue).toBeUndefined()
+  expect(client?.watch).toBeUndefined()
+  await publish(queueView())
+  expect(core.playingQueue?.watch).toBeFunction()
+  expect(core.playingQueue).toBe(client)
+  core.dispose()
+  expect(client?.watch).toBeUndefined()
+})
 
 test("the assembled core runs the real queue-button and card-menu files once the tab view switches them on", async () => {
   const tab = await startTab(withCardMenu(queueView()))

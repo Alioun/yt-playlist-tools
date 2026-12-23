@@ -29,50 +29,57 @@ const oneOf =
   (...values: string[]) =>
   (v: unknown) =>
     typeof v === "string" && values.includes(v)
-export const queueRequests: RpcContract<QueueRequests> = {
-  "tab.queueActivity": {
-    payload: (v): v is QueueActivity => objectShape(v, { document: token, grant: token, kind: oneOf("view", "edit", "position", "exit") }),
-    result: (v): v is boolean => typeof v === "boolean",
-    timeoutMs: 6000
-  },
-  "tab.playingQueue": {
-    payload: (v): v is QueueRequest => objectShape(v, { token, videoId: isVideoId, action: a => index(a) || oneOf("start", "scan", "again", "check", "undo", "cancel")(a) }),
-    result: (v): v is QueueResult =>
-      objectShape(v, { kind: oneOf("none", "silent", "changed", "refused", "removed", "undo-failed") }) ||
-      objectShape(v, { kind: oneOf("accounts"), accounts: a => Array.isArray(a) && a.every(x => x === null || isAccountKey(x)) }) ||
-      objectShape(v, {
-        kind: oneOf("choose"),
-        silent: bool,
-        choices: c => Array.isArray(c) && c.every(x => objectShape(x, { title: t => typeof t === "string" && t.length <= 256, playing: bool, windowId: index, tab: index }))
-      }) ||
-      objectShape(v, { kind: oneOf("confirm"), risk: isRisk }) ||
-      objectShape(v, { kind: oneOf("added"), undo: bool }) ||
-      objectShape(v, { kind: oneOf("uncertain"), present: bool }),
-    timeoutMs: 30_000
+export const queueGuards = { objectShape, isAccountKey, isVideoId, isRisk, isQueueOperation, isQueueReceipt }
+export function queueRequestContract({ objectShape, isAccountKey, isVideoId, isRisk }: Pick<typeof queueGuards, "objectShape" | "isAccountKey" | "isVideoId" | "isRisk">): RpcContract<QueueRequests> {
+  return {
+    "tab.queueActivity": {
+      payload: (v): v is QueueActivity => objectShape(v, { document: token, grant: token, kind: oneOf("view", "edit", "position", "exit") }),
+      result: (v): v is boolean => typeof v === "boolean",
+      timeoutMs: 6000
+    },
+    "tab.playingQueue": {
+      payload: (v): v is QueueRequest => objectShape(v, { token, videoId: isVideoId, action: a => index(a) || oneOf("start", "scan", "again", "check", "undo", "cancel")(a) }),
+      result: (v): v is QueueResult =>
+        objectShape(v, { kind: oneOf("none", "silent", "changed", "refused", "removed", "undo-failed") }) ||
+        objectShape(v, { kind: oneOf("accounts"), accounts: a => Array.isArray(a) && a.every(x => x === null || isAccountKey(x)) }) ||
+        objectShape(v, {
+          kind: oneOf("choose"),
+          silent: bool,
+          choices: c => Array.isArray(c) && c.every(x => objectShape(x, { title: t => typeof t === "string" && t.length <= 256, playing: bool, windowId: index, tab: index }))
+        }) ||
+        objectShape(v, { kind: oneOf("confirm"), risk: isRisk }) ||
+        objectShape(v, { kind: oneOf("added"), undo: bool }) ||
+        objectShape(v, { kind: oneOf("uncertain"), present: bool }),
+      timeoutMs: 30_000
+    }
   }
 }
-export const queueTargets: RpcContract<QueueTargets> = {
-  "bg.queueProbe": {
-    payload: (v): v is QueueTargets["bg.queueProbe"]["payload"] => objectShape(v, { source: s => s === null || token(s) }, { checkpoint: v => v === true }),
-    result: (v): v is QueueProbe | null =>
-      v === null ||
-      objectShape(
-        v,
-        {
-          document: token,
-          acct: a => a === null || isAccountKey(a),
-          view: q => isQueueReceipt(q) && q.kind === "view"
-        },
-        { ref: token, grant: token }
-      ),
-    timeoutMs: 3_000
-  },
-  "bg.queueEdit": {
-    payload: (v): v is QueueTargets["bg.queueEdit"]["payload"] => objectShape(v, { document: token, retry: bool, edit: e => isQueueOperation(e) && e.kind !== "inspect" }),
-    result: (v): v is QueueReply => (isQueueReceipt(v) && v.kind !== "view") || objectShape(v, { kind: oneOf("changed", "refused", "uncertain") }),
-    timeoutMs: 12_000
+export function queueTargetContract({ objectShape, isAccountKey, isQueueOperation, isQueueReceipt }: typeof queueGuards): RpcContract<QueueTargets> {
+  return {
+    "bg.queueProbe": {
+      payload: (v): v is QueueTargets["bg.queueProbe"]["payload"] => objectShape(v, { source: s => s === null || token(s) }, { checkpoint: v => v === true }),
+      result: (v): v is QueueProbe | null =>
+        v === null ||
+        objectShape(
+          v,
+          {
+            document: token,
+            acct: a => a === null || isAccountKey(a),
+            view: q => isQueueReceipt(q) && q.kind === "view"
+          },
+          { ref: token, grant: token }
+        ),
+      timeoutMs: 3_000
+    },
+    "bg.queueEdit": {
+      payload: (v): v is QueueTargets["bg.queueEdit"]["payload"] => objectShape(v, { document: token, retry: bool, edit: e => isQueueOperation(e) && e.kind !== "inspect" }),
+      result: (v): v is QueueReply => (isQueueReceipt(v) && v.kind !== "view") || objectShape(v, { kind: oneOf("changed", "refused", "uncertain") }),
+      timeoutMs: 12_000
+    }
   }
 }
+export const queueRequests = /* @__PURE__ */ queueRequestContract({ objectShape, isAccountKey, isVideoId, isRisk })
+export const queueTargets = /* @__PURE__ */ queueTargetContract(queueGuards)
 
 export type QueuePopup = { token: string; result: QueueResult }
 export type QueuePopupRequest = { windowId?: number; answer?: { token: string; action: Exclude<QueueAction, "start"> } }

@@ -1,3 +1,4 @@
+import { playingActions } from "./playing"
 import { englishI18n } from "../../../../tools/fixtures/localization/scripted"
 import { afterEach, expect, spyOn, test } from "bun:test"
 import { card, entryA, listId, queueFixture, queueView, recycle, settle, videoA, videoB, type QueueFixture } from "../../../../tools/fixtures/site-queue-button/harness"
@@ -681,6 +682,7 @@ test("the playing queue stays beside the native control, combines presses and st
   const menus: import("../../popovers/watch-menu").WatchMenuRequest[] = []
   const sources = new Map<string, () => boolean>()
   const f = await setup({ view: queueView({ corner: "top-right" }), playing: {
+    actions: playingActions,
     i18n: englishI18n(),
     client: {
       source(token, valid) { sources.set(token, valid); return () => { sources.delete(token) } },

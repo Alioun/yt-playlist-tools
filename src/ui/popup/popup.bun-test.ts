@@ -929,6 +929,27 @@ test("a reset another browser sent shows once, until OK (UI-POP-10 row 2, DATA-4
   expect(screen.queryByText("Reset from another browser")).toBeNull()
 })
 
+test("the Music popup skips queue recovery and a link menu without permission", async () => {
+  const calls: string[] = []
+  popup(
+    { ...agreed, "doc:settings": stamped({ queueButton: { on: true, links: true } }) },
+    {
+      "ui.status": () => status({ tab: { kind: "site", site: "music", tabId: 4, signedIn: true, acct: acct as never } }),
+      "ui.playingQueue": () => {
+        calls.push("link")
+        return null
+      },
+      "ui.queueRecovery": () => {
+        calls.push("recovery")
+        return null
+      }
+    },
+    { www: true, music: true, browserMenu: false }
+  )
+  await screen.findByRole("tab", { name: "YouTube Music", selected: true })
+  expect(calls).toEqual([])
+})
+
 test("the source popup chooses a paused queue and offers the confirmed entry's Undo", async () => {
   const actions: unknown[] = []
   popup(
@@ -951,8 +972,10 @@ test("the source popup chooses a paused queue and offers the confirmed entry's U
 test("saved queues show the duplicate occurrence and explain why a check cannot safely rebuild", async () => {
   const ref = crypto.randomUUID()
   let forgotten = false
+  let reads = 0
   const { opened } = popup(agreed, {
     "ui.queueRecovery": request => {
+      if (request.action === "read") reads++
       if (request.action === "forget" && request.ref === ref && request.revision === 1) forgotten = true
       return {
         enabled: true,
@@ -973,6 +996,7 @@ test("saved queues show the duplicate occurrence and explain why a check cannot 
   await userEvent.click(screen.getByRole("button", { name: /Forget the queue saved/ }))
   await waitFor(() => expect(screen.queryByText("queueVideoB")).toBeNull())
   expect(forgotten).toBe(true)
+  expect(reads).toBe(1)
   expect(opened).toEqual([])
 })
 

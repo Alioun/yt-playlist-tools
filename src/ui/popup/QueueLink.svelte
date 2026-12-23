@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte"
+  import { untrack } from "svelte"
   import type { QueueAction, QueuePopup } from "../../shared/contracts/queue-routing"
   import type { PageState } from "../lib/page-state.svelte"
   import Button from "../components/Button.svelte"
 
-  let { pageState }: { pageState: PageState } = $props()
+  let { pageState, initial }: { pageState: PageState; initial: QueuePopup } = $props()
   const { i18n, backend } = untrack(() => pageState.page)
-  let current = $state.raw<QueuePopup | null>(null)
+  let current = $state.raw<QueuePopup | null>(untrack(() => initial))
   let pending = $state(false)
   const result = $derived(current?.result)
   const messages = {
@@ -14,14 +14,13 @@
     "undo-failed": "playingQueue_undoFailed", added: "queueButton_added", accounts: "playingQueue_accounts"
   } as const
   const risks = { now: "playingQueue_now", duplicate: "playingQueue_duplicate", partial: "playingQueue_partial" } as const
-  async function act(action?: Exclude<QueueAction, "start">) {
-    if (pending) return
+  async function act(action: Exclude<QueueAction, "start">) {
+    if (pending || !current) return
     pending = true
-    const response = await backend.call("ui.playingQueue", current && action !== undefined ? { answer: { token: current.token, action } } : {})
+    const response = await backend.call("ui.playingQueue", { answer: { token: current.token, action } })
     current = response.kind === "answered" ? response.result : null
     pending = false
   }
-  onMount(() => { void act() })
 </script>
 
 {#if result && result.kind !== "removed"}

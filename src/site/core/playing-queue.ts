@@ -2,9 +2,10 @@ import { queueCheckpoints } from "./queue-checkpoints"
 import type { TabView } from "../../shared/contracts/tab-view"
 import type { ExtLink } from "./extlink"
 import type { BuildId, JobOf } from "../../shared/contracts"
-import { queueRequests, queueTargets, type QueueRequests, type QueueTargets, type QueueRequest, type QueueResult } from "../../shared/contracts/queue-routing"
+import { queueRequestContract, queueTargetContract, type QueueRequests, type QueueTargets, type QueueRequest, type QueueResult } from "../../shared/contracts/queue-routing"
 import type { VideoId } from "../../shared/model"
-import { createRpc, createRpcCaller, type Deadline } from "../../shared/rpc/rpc"
+import type { Deadline } from "../../shared/rpc/rpc"
+import { createRpc, createRpcCaller, queue } from "$core"
 import type { ExtLinkRuntime } from "./extlink"
 import type { PageLink } from "./page-link"
 import type { Scope } from "./scope"
@@ -24,12 +25,13 @@ export function createQueueClient<S>(
   enabled: () => boolean,
   capture?: { doc: Document; link: ExtLink<TabView> }
 ): QueueClient {
+  if (!queue) throw Error("The queue client requires YouTube")
   const document = crypto.randomUUID()
   // The worker can stop between a lost reply and another click. Keep the guard with this document.
   const unconfirmed = new Set<string>()
   const sources = new Map<string, () => boolean>()
-  const rpc = createRpc<QueueTargets, S>(runtime.transport, { build, deadline, contract: queueTargets })
-  const caller = createRpcCaller<QueueRequests>(runtime.transport, { build, deadline, contract: queueRequests })
+  const rpc = createRpc<QueueTargets, S>(runtime.transport, { build, deadline, contract: queueTargetContract(queue) })
+  const caller = createRpcCaller<QueueRequests>(runtime.transport, { build, deadline, contract: queueRequestContract(queue) })
   const references = new Map<string, string>()
   type Change = QueueRequests["tab.queueActivity"]["payload"]
   let sending = false,

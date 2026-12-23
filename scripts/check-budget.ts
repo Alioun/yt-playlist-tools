@@ -3,7 +3,7 @@ import { basename, join } from "node:path"
 import { gzipSync } from "node:zlib"
 import { parseAst } from "vite"
 import type { Site } from "../src/shared/contracts/vocabulary"
-import { popoversBundle, siteBundles } from "../src/shared/features/registration"
+import { popoversBundle, queueBundle, siteBundles } from "../src/shared/features/registration"
 import { features } from "../src/shared/features/registry"
 
 type Kb = number
@@ -38,17 +38,17 @@ const kbOf = (bytes: number) => bytes / 1024
 const round = (kb: Kb) => Math.round(kb * 100) / 100
 
 /** Each site's pieces and their files, from the feature registry (ARC-REG-01): the page half, core, kit, then each feature file. */
-export function sitePieces(): Record<Site, { id: string; file: string; kit: boolean }[]> {
+export function sitePieces(): Record<Site, { id: string; file: string; kit: boolean; queue: boolean }[]> {
   return Object.fromEntries(
     sites.map(site => {
       const names = siteBundles[site]
       const featureRows = features.flatMap(feature => {
         const page = feature.pages[site]
-        return page?.file ? [{ id: feature.id, file: `${page.file}.js`, kit: page.needs.includes("kit") }] : []
+        return page?.file ? [{ id: feature.id, file: `${page.file}.js`, kit: page.needs.includes("kit"), queue: page.needs.includes("queue") }] : []
       })
-      return [site, [...libraries.map(library => ({ id: library, file: `${names[library]}.js`, kit: false })), ...featureRows]]
+      return [site, [...libraries.map(library => ({ id: library, file: `${names[library]}.js`, kit: false, queue: false })), ...featureRows]]
     })
-  ) as Record<Site, { id: string; file: string; kit: boolean }[]>
+  ) as Record<Site, { id: string; file: string; kit: boolean; queue: boolean }[]>
 }
 
 /** What's wrong with the file itself: pieces that differ from the registry's, totals that aren't their rows' sum, bad exceptions. */
@@ -182,12 +182,15 @@ function provenanceProblems(directory: string, browser: Browser): string[] {
   const problems: string[] = []
   const kits = new Set<string>(sites.map(site => siteBundles[site].kit))
   const featureFiles = new Set(features.flatMap(feature => Object.values(feature.pages).flatMap(page => (page?.file ? [page.file] : []))))
+  featureFiles.add(queueBundle)
   for (const name of readdirSync(evidenceDir)
     .filter(entry => entry.endsWith(".json"))
     .sort()) {
     const label = name.replace(/\.json$/, "")
     const evidence = JSON.parse(readFileSync(join(evidenceDir, name), "utf8")) as Evidence
     for (const module of evidence.chunks.flatMap(chunk => chunk.modules)) {
+      if (label !== queueBundle && /\/src\/site\/(?:core\/(?:queue-checkpoints|playing-queue)|features\/queue-button\/playing)\.ts$/.test(module))
+        problems.push(`${browser}: ${label}.js carries the optional queue client (${module})`)
       if (module.includes("/node_modules/svelte/") && !kits.has(label) && label !== popoversBundle) problems.push(`${browser}: ${label}.js carries Svelte's runtime (${module})`)
       if (module.includes("/node_modules/bits-ui/") && label !== popoversBundle) problems.push(`${browser}: ${label}.js carries Bits UI (${module})`)
       if (featureFiles.has(label) && module.includes("/src/site/kit/")) problems.push(`${browser}: ${label}.js carries kit code instead of linking it (${module})`)
@@ -227,14 +230,16 @@ export function checkBuild(directory: string, budget: PerfBudget): BuildReport {
 
   const pieces = sitePieces()
   for (const site of sites) {
+    const queue = site === "www" ? size(`${queueBundle}.js`) : 0
+    if (queue) rows.push({ id: queueBundle, kind: "reported", kb: queue })
     const pieceRows = new Map(pieces[site].map(piece => [piece.id, gated(`${site}/${piece.id}`, "piece", budget.sites[site][piece.id] ?? 0, size(piece.file))]))
     const sum = (ids: readonly string[], key: "budget" | "limit" | "kb") => ids.reduce((total, id) => total + (pieceRows.get(id)?.[key] ?? 0), 0)
     for (const piece of pieces[site].slice(libraries.length)) {
       const ids = ["page", "core", ...(piece.kit ? ["kit"] : []), piece.id]
-      rows.push({ id: `${site}/${piece.id} alone`, kind: "alone", budget: sum(ids, "budget"), limit: sum(ids, "limit"), kb: sum(ids, "kb") })
+      rows.push({ id: `${site}/${piece.id} alone`, kind: "alone", budget: sum(ids, "budget"), limit: sum(ids, "limit"), kb: sum(ids, "kb") + (piece.queue ? queue : 0) })
     }
     const all = pieces[site].map(piece => piece.id)
-    rows.push({ id: `${site} everything on`, kind: "site", budget: budget.totals[site], limit: sum(all, "limit"), kb: sum(all, "kb") })
+    rows.push({ id: `${site} everything on`, kind: "site", budget: budget.totals[site], limit: sum(all, "limit"), kb: sum(all, "kb") + queue })
   }
   for (const file of lazyFiles) gated(file, "lazy", budget.lazy[file], size(`${file}.js`))
 

@@ -1,4 +1,4 @@
-import { createQueueClient, type QueueClient } from "./playing-queue"
+import type { createQueueClient, QueueClient } from "./playing-queue"
 import type { BuildId, DiagnosticVocabulary, JobOf, Site } from "../../shared/contracts"
 import { isMembershipRow } from "../../shared/contracts/jobs"
 import { confirmsGatherJob } from "./gather-confirmation"
@@ -17,8 +17,7 @@ import { createFeatureHost, type FeatureDefinition, type SiteFeatureId } from ".
 import type { MusicItems, MusicItemsOptions } from "./items-music"
 import type { WwwItems, WwwItemsOptions } from "./items-www"
 import { Keys, type KeyBlockers } from "./keys"
-import type * as lib from "./lib"
-import { createNoticeLayer } from "./notice/host"
+import * as lib from "./lib"
 import { createNoticeOwner, type NoticePresenter } from "./notice"
 import { plainNoticePresenter } from "./notice/plain"
 import { createPageLink, type PageLink } from "./page-link"
@@ -39,7 +38,6 @@ export type CoreServices<S extends Site> = {
   readonly keys: Keys
   readonly i18n: I18n
   /** User actions through the background: adds, removals, Undo, the playlist list and the popovers (06 §6.8.2). */
-  readonly playingQueue?: QueueClient
   readonly actions: TabActions
   /** A feature that isn't working calls this when it would act; the Monitor decides whether this tab shows its notice (YT-BRK-02). */
   readonly notices: { wouldAct(feature: SiteFeatureId<S>): void }
@@ -52,6 +50,8 @@ export type SiteCore<S extends Site> = CoreServices<S> & {
   readonly site: S
   readonly build: BuildId
   readonly root: Scope
+  readonly playingQueue: QueueClient | undefined
+  attachQueue(create: typeof createQueueClient): void
   readonly pointer: Pointer
   readonly link: ExtLink<TabView>
   readonly disposed: boolean
@@ -215,10 +215,9 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     const found = answer.ok && answer.data.channelId !== null ? answer.data : null
     return { ...view, channel: found?.channelId ? { id: found.channelId, title: found.title ?? "", handle: found.handle ?? null } : null }
   }
+  let queue: (() => QueueClient | undefined) | undefined
   const services: CoreServices<S> = {
     document, page, items, keys, i18n, actions, health, thisVideo,
-    ...(site === "www" ? { playingQueue: createQueueClient(options.runtime, build, page, root, options.deadline ?? timerDeadline,
-      () => link.view?.features.some(f => f.id === "queue-button") === true && !link.view.statuses.some(s => s.feature === "queue-button" && s.state === "not-working"),{doc:document,link}) } : {}),
     notices: { wouldAct(feature) {
       if (!wanted.has(feature)) { wanted.add(feature); actions.wouldAct(feature) }
       void deliver()
@@ -339,7 +338,21 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   for (const event of ["visibilitychange", "fullscreenchange"] as const) root.on(document, event, () => void deliver())
   return {
     ...services, site, build, root, pointer, link,
-    lib: { Scope, createNoticeLayer },
+    lib,
+    get playingQueue() { return queue?.() },
+    attachQueue(create) {
+      if (!lib.queue || site !== "www" || disposed || queue) return
+      let client: QueueClient | undefined
+      // Preserve the document's unconfirmed edits when a setting switches off and back on.
+      queue = () => {
+        const view = link.view
+        if (!view?.queueGrant && !view?.features.some(f => f.id === "queue-button")) return undefined
+        return client ??= create(options.runtime, build, page, root, options.deadline ?? timerDeadline,
+          () => !root.disposed && link.view?.features.some(f => f.id === "queue-button") === true && !link.view.statuses.some(s => s.feature === "queue-button" && s.state === "not-working"),
+          { doc: document, link })
+      }
+      root.add(link.onView(queue))
+    },
     get disposed() { return disposed },
     recover(until = Date.now() + 2000) {
       const first = injected

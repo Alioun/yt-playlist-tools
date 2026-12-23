@@ -12,7 +12,6 @@ import type { OverlayKit } from "../../kit/overlay"
 import type { Popovers } from "../../popovers/types"
 import type { ExplicitContext } from "../../explicit"
 import { display, explicitAdd, explicitContent } from "$kit"
-import { glyph as stateGlyph } from "../queue-button/glyphs"
 
 export type QuickSaveServices = {
   readonly health?: Pick<SiteHealth, "anchorPresent" | "recheck">
@@ -21,7 +20,7 @@ export type QuickSaveServices = {
   readonly page: Pick<PageLink, "watch" | "onState">
   readonly actions: TabActions
   readonly feedback: { use(owner: Scope): Feedback | null }
-  readonly overlay: Pick<OverlayKit, "use">
+  readonly overlay: Pick<OverlayKit, "use" | "glyph">
   readonly i18n: I18n
   readonly notices: { wouldAct(feature: "quick-save"): void }
   /** Loads `popovers.js`. A hover preload ignores a failure (UI-PICK-17). */
@@ -154,8 +153,8 @@ function start(context: FeatureContext<"www", QuickSaveServices>): void {
     more.hidden = options.playlist === null
     main.setAttribute("aria-label", options.playlist === null ? i18n.message("quickSave_more") : label(state, options.playlist))
     main.setAttribute("aria-disabled", String(state === "busy"))
-    main.replaceChildren(state === "busy" ? stateGlyph(document, "spinner") : state === "done" ? stateGlyph(document, "check")
-      : state === "failed" ? stateGlyph(document, "error") : svg(document, state === "saved" ? filled : bookmark))
+    main.replaceChildren(state === "busy" ? overlay.glyph(document, "spinner") : state === "done" ? overlay.glyph(document, "check")
+      : state === "failed" ? overlay.glyph(document, "error") : svg(document, state === "saved" ? filled : bookmark))
     more.setAttribute("aria-label", moreLabel())
     more.replaceChildren(svg(document, caret))
   }

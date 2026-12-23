@@ -1,5 +1,4 @@
 import { sameCopy } from "../../shared/contracts/queue-copy"
-import type { Browser } from "wxt/browser"
 import { queueTargets, type QueueActivity, type QueueTargets } from "../../shared/contracts/queue-routing"
 import type { RecoveryRequest, RecoveryView } from "../../shared/contracts/queue-recovery"
 import { siteBundles } from "../../shared/features/registration"
@@ -14,7 +13,7 @@ export const mountLiveQueues: QueueMount = (native, platform, consented) => {
   const identities = new Map<string, QueueContext>()
   const www = siteBundles.www.match
   const allowed = async () => consented() && (await native.permissions.contains({ origins: [www] }))
-  function container(tab: Browser.tabs.Tab) {
+  function container(tab: { incognito: boolean; url?: string }) {
     if (tab.incognito !== false || !tab.url?.startsWith("https://www.youtube.com/")) return
     if (platform.browser === "chrome") return "default"
     const id = "cookieStoreId" in tab ? tab.cookieStoreId : undefined

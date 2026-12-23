@@ -83,6 +83,10 @@
     "feature-music-keys": {
       "kind": "feature",
       "site": "music"
+    },
+    "queue-client": {
+      "kind": "feature",
+      "site": "www"
     }
   },
   "catalogue": [
@@ -640,6 +644,7 @@
           "js": [
             "core-www.js",
             "kit-www.js",
+            "queue-client.js",
             "feature-queue-button.js"
           ],
           "world": "ISOLATED",
@@ -653,6 +658,7 @@
           "page-www.js",
           "core-www.js",
           "kit-www.js",
+          "queue-client.js",
           "feature-queue-button.js"
         ],
         "music": []
@@ -912,6 +918,7 @@
           "js": [
             "core-www.js",
             "kit-www.js",
+            "queue-client.js",
             "feature-auto-add.js",
             "feature-shortcuts-www.js",
             "feature-quick-save.js",
@@ -960,6 +967,7 @@
           "page-www.js",
           "core-www.js",
           "kit-www.js",
+          "queue-client.js",
           "feature-auto-add.js",
           "feature-shortcuts-www.js",
           "feature-quick-save.js",
@@ -1001,6 +1009,7 @@
           "js": [
             "core-www.js",
             "kit-www.js",
+            "queue-client.js",
             "feature-auto-add.js",
             "feature-shortcuts-www.js",
             "feature-quick-save.js",
@@ -1019,6 +1028,7 @@
           "page-www.js",
           "core-www.js",
           "kit-www.js",
+          "queue-client.js",
           "feature-auto-add.js",
           "feature-shortcuts-www.js",
           "feature-quick-save.js",
@@ -1053,6 +1063,7 @@
           "js": [
             "core-www.js",
             "kit-www.js",
+            "queue-client.js",
             "feature-auto-add.js",
             "feature-shortcuts-www.js",
             "feature-quick-save.js",
@@ -1100,6 +1111,7 @@
           "page-www.js",
           "core-www.js",
           "kit-www.js",
+          "queue-client.js",
           "feature-auto-add.js",
           "feature-shortcuts-www.js",
           "feature-quick-save.js",
@@ -1182,6 +1194,7 @@
           "js": [
             "core-www.js",
             "kit-www.js",
+            "queue-client.js",
             "feature-auto-add.js",
             "feature-quick-save.js",
             "feature-queue-button.js",
@@ -1228,6 +1241,7 @@
           "page-www.js",
           "core-www.js",
           "kit-www.js",
+          "queue-client.js",
           "feature-auto-add.js",
           "feature-quick-save.js",
           "feature-queue-button.js",
@@ -1435,6 +1449,7 @@
           "page-www.js",
           "core-www.js",
           "kit-www.js",
+          "queue-client.js",
           "feature-auto-add.js",
           "feature-shortcuts-www.js",
           "feature-quick-save.js",
@@ -1460,6 +1475,7 @@
           "page-www.js",
           "core-www.js",
           "kit-www.js",
+          "queue-client.js",
           "feature-auto-add.js",
           "feature-shortcuts-www.js",
           "feature-quick-save.js",
@@ -1501,6 +1517,7 @@
           "js": [
             "core-www.js",
             "kit-www.js",
+            "queue-client.js",
             "feature-auto-add.js",
             "feature-shortcuts-www.js",
             "feature-quick-save.js",
@@ -1519,6 +1536,7 @@
           "page-www.js",
           "core-www.js",
           "kit-www.js",
+          "queue-client.js",
           "feature-auto-add.js",
           "feature-shortcuts-www.js",
           "feature-quick-save.js",
@@ -1575,6 +1593,7 @@
           "page-www.js",
           "core-www.js",
           "kit-www.js",
+          "queue-client.js",
           "feature-auto-add.js",
           "feature-shortcuts-www.js",
           "feature-quick-save.js",
@@ -1600,6 +1619,7 @@
           "page-www.js",
           "core-www.js",
           "kit-www.js",
+          "queue-client.js",
           "feature-auto-add.js",
           "feature-shortcuts-www.js",
           "feature-quick-save.js",

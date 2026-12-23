@@ -1,7 +1,7 @@
 import type { Site } from "../shared/contracts"
 import type { CoreServices } from "./core/core"
 import type { FeatureDefinition } from "./core/feature-host"
-import { coreFor, pageGlobal } from "./global"
+import { coreFor, pageGlobal } from "$core"
 import type { Kit } from "./kit/install"
 
 /**

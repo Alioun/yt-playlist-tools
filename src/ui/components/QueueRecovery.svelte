@@ -5,10 +5,10 @@
   import Switch from "./Switch.svelte"
   import Button from "./Button.svelte"
 
-  let { pageState, settings = false }: { pageState: PageState; settings?: boolean } = $props()
+  let { pageState, settings = false, initial = null }: { pageState: PageState; settings?: boolean; initial?: RecoveryView | null } = $props()
   const { backend, i18n } = untrack(() => pageState.page)
   const uid = $props.id()
-  let view = $state.raw<RecoveryView | null>(null)
+  let view = $state.raw<RecoveryView | null>(untrack(() => initial))
   let pending = $state(false)
   let error = $state(false)
   let message = $state("")
@@ -44,7 +44,10 @@
       pending = false
     }
   }
-  onMount(() => { void act({ action: "read" }) })
+  onMount(() => {
+    if (!view) void act({ action: "read" })
+    else if (view.status !== "ready") message = i18n.message(status[view.status])
+  })
   function time(seconds: number) {
     return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0")
   }

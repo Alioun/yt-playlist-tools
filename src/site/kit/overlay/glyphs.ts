@@ -1,5 +1,5 @@
-import { errorPath } from "../../core/notice/skin"
-import type { QueueGlyph } from "./model"
+import { errorPath } from "$core"
+import type { QueueGlyph } from "../../features/queue-button/model"
 
 // UI-YT-04 requires YouTube's own queue glyph. No live capture exists, so these paths stay unmeasured against the site.
 const paths = {
