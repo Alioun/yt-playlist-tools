@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { startVm, wait } from "./vm.mjs"
 
 const [disk, out, ...cds] = process.argv.slice(2)
-const vm = await startVm({ disk, out, cds, gpu: "virtio", memory: "10G" })
+const vm = await startVm({ disk, out, cds, memory: "10G" })
 const started = Date.now()
 // The Windows disc asks for a key before it boots. Later boots start from the disk.
 for (let i = 0; i < 30; i++) {

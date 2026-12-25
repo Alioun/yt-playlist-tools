@@ -1,5 +1,5 @@
 // Runs lock and sleep cycles for one browser, site and tab position in a Windows VM.
-// Usage: node cycles.mjs '{"browser":"firefox","site":"www","position":"foreground","gpu":"qxl","locks":5,"sleeps":2}' <disk> <files> <out>
+// Usage: node cycles.mjs '{"browser":"firefox","site":"www","position":"foreground","locks":5,"sleeps":2}' <disk> <files> <out>
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { launch, prepareBrowser, serve } from "./guest.mjs"
@@ -13,7 +13,7 @@ const limit = 5000
 const awayMs = 40000
 mkdirSync(out, { recursive: true })
 const guest = serve(out, files)
-const vm = await startVm({ disk, out, gpu: plan.gpu })
+const vm = await startVm({ disk, out })
 const result = { plan, windows: null, browser: null, displays: null, sleepStates: null, baseline: null, cycles: [], error: null }
 const save = () => {
   writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, qmp: vm.log }, null, 2))
@@ -270,8 +270,33 @@ async function cycle(event, number) {
   }
 }
 
+/** Shows on the guest's own screen why its agents are silent. */
+async function diagnose() {
+  await vm.press("meta_l", "r")
+  await wait(2000)
+  await vm.type("powershell")
+  await vm.press("ret")
+  await wait(6000)
+  for (const line of [
+    "Get-ScheduledTask vm-* | Get-ScheduledTaskInfo | ft TaskName,LastRunTime,LastTaskResult",
+    'Get-WinEvent -MaxEvents 6 "Microsoft-Windows-Windows Defender/Operational" | fl Id,Message',
+    "dir c:\\vm; Get-NetIPAddress -AddressFamily IPv4 | ft IPAddress,InterfaceAlias",
+    '(New-Object Net.WebClient).DownloadString("http://10.0.2.2:8080/agent/user").Length',
+    "powershell -ep bypass -file c:\\vm\\boot.ps1 user"
+  ]) {
+    await vm.type("cls; " + line)
+    await vm.press("ret")
+    await wait(6000)
+    await vm.shot("diagnosis")
+  }
+}
+
 try {
-  await until(() => ["user", "system"].every(role => guest.seen.has(role)) && unlocked(lastWatch()), 240000, "guest agents")
+  await until(() => ["user", "system"].every(role => guest.seen.has(role)) && unlocked(lastWatch()), 150000, "guest agents").catch(async error => {
+    console.log("agents seen", [...guest.seen], watch.length)
+    await diagnose()
+    throw error
+  })
   await vm.shot("desktop")
   console.log("agents ready")
   result.windows = await guest.run("system", `$v = Get-ItemProperty "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"; "10.0.$($v.CurrentBuild).$($v.UBR) $($v.DisplayVersion) $($v.EditionID)"`)

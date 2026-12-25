@@ -1,6 +1,1 @@
-[
-  { "browser": "firefox", "site": "www", "position": "foreground", "gpu": "virtio", "locks": 1, "sleeps": 1 },
-  { "browser": "chrome", "site": "music", "position": "background", "gpu": "virtio", "locks": 1, "sleeps": 1 },
-  { "browser": "firefox", "site": "music", "position": "background", "gpu": "qxl", "locks": 1, "sleeps": 1 },
-  { "browser": "chrome", "site": "www", "position": "foreground", "gpu": "qxl", "locks": 1, "sleeps": 1 }
-]
+[{ "browser": "firefox", "site": "www", "position": "foreground", "locks": 1, "sleeps": 1 }]

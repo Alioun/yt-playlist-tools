@@ -1,6 +1,6 @@
 // Serves the synthetic sites and the guest agents, and starts a browser with the prepared extension.
 import { execFileSync } from "node:child_process"
-import { createReadStream, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { createReadStream, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { createServer as createSecureServer } from "node:https"
 import { basename, join } from "node:path"
@@ -13,7 +13,7 @@ const text = async request => {
   return body
 }
 
-export function serve(out, files) {
+export function serve(out, files, ports = [8080, 18443]) {
   const page = readFileSync(new URL("../installed-recovery/site.html", here), "utf8") + "<script>" + readFileSync(new URL("recorder.js", here), "utf8") + "</script>"
   const reports = []
   const setup = []
@@ -47,7 +47,7 @@ export function serve(out, files) {
     }
     response.statusCode = 404
     response.end()
-  }).listen(8080)
+  }).listen(ports[0])
 
   execFileSync(
     "bash",
@@ -81,7 +81,7 @@ export function serve(out, files) {
     }
     response.statusCode = 404
     response.end()
-  }).listen(443)
+  }).listen(ports[1])
 
   let serial = 0
   async function run(role, script, ms = 60000) {

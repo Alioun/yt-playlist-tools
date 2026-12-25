@@ -16,7 +16,7 @@ export async function until(check, ms, what, every = 50) {
   }
 }
 
-export async function startVm({ disk, gpu, out, cds = [], cores = 4, memory = "8G" }) {
+export async function startVm({ disk, out, cds = [], cores = 4, memory = "8G" }) {
   mkdirSync(out, { recursive: true })
   const vars = join(out, "vars.fd")
   // The installer writes the Windows boot entry here, so the image keeps its own copy.
@@ -30,7 +30,8 @@ export async function startVm({ disk, gpu, out, cds = [], cores = 4, memory = "8
     ...["-drive", `if=none,id=disk,format=qcow2,cache=unsafe,discard=unmap,detect-zeroes=unmap,file=${disk}`, "-device", "ide-hd,drive=disk,bus=ide.0,rotation_rate=1,bootindex=1"],
     ...cds.flatMap((file, i) => ["-drive", `if=none,id=cd${i},media=cdrom,readonly=on,file=${file}`, "-device", `ide-cd,drive=cd${i},bus=ide.${i + 1},bootindex=${i + 2}`]),
     ...["-netdev", "user,id=net", "-device", "e1000e,netdev=net", "-device", "qemu-xhci", "-device", "usb-tablet", "-vga", "none"],
-    ...["-device", gpu === "qxl" ? "qxl-vga,vgamem_mb=64" : "virtio-vga,xres=1280,yres=800"],
+    "-device",
+    "virtio-vga,xres=1280,yres=800",
     ...["-display", "none", "-serial", "file:" + join(out, "serial.log"), "-qmp", `unix:${socket},server=on,wait=off`]
   ]
   const child = spawn("qemu-system-x86_64", args, { stdio: "inherit" })
@@ -38,6 +39,9 @@ export async function startVm({ disk, gpu, out, cds = [], cores = 4, memory = "8
   const log = []
   const exited = new Promise(done => child.once("exit", code => done(code)))
   await until(() => existsSync(socket) || child.exitCode !== null, 10000, "QMP socket")
+  if (child.exitCode !== null) throw Error("QEMU did not start")
+  // Every wait on the guest would hang after an unexpected exit.
+  void exited.then(code => code && console.log("QEMU exited with", code))
   const connection = connect(socket)
   const waiting = new Map()
   let buffer = ""
@@ -83,8 +87,35 @@ export async function startVm({ disk, gpu, out, cds = [], cores = 4, memory = "8
       await wait(15)
     }
   }
+  const symbols = { " ": "spc", "-": "minus", "=": "equal", "[": "bracket_left", "]": "bracket_right", "\\": "backslash", ";": "semicolon", "'": "apostrophe", ",": "comma", ".": "dot", "/": "slash" }
+  const shifted = {
+    "!": "1",
+    "@": "2",
+    "#": "3",
+    $: "4",
+    "%": "5",
+    "&": "7",
+    "*": "8",
+    "(": "9",
+    ")": "0",
+    _: "minus",
+    "+": "equal",
+    "{": "bracket_left",
+    "}": "bracket_right",
+    "|": "backslash",
+    ":": "semicolon",
+    '"': "apostrophe",
+    "<": "comma",
+    ">": "dot",
+    "?": "slash"
+  }
+  /** Types text on a US keyboard. */
   async function type(text) {
-    for (const letter of text) await press(letter)
+    for (const letter of text) {
+      if (shifted[letter]) await press("shift", shifted[letter])
+      else if (/[A-Z]/.test(letter)) await press("shift", letter.toLowerCase())
+      else await press(symbols[letter] ?? letter)
+    }
   }
   const move = (x, y) =>
     input([
