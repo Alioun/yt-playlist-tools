@@ -21,7 +21,7 @@ The lock machines have four processors. The sleep machines have one, with QEMU's
 - A sleep is the ACPI S3 state. The host waits for QEMU to report the suspended machine, then sends a wake event. A paused VM does not count.
 - Each absence lasts more than 40 seconds, because both browsers stop an idle extension background after 30 seconds.
 - `recorder.js` runs in the synthetic page and reports what the page sees. `extension.mjs` adds a probe that reads whether Alt+P is bound. Neither sends a message to the extension.
-- The clock starts at the page's first visible report with the site's own controls in place. The host then clicks once and presses Alt+P once. `buttonMs` and `keyMs` run until the picker shows the playlist.
+- The clock starts at the page's first visible report with the site's own controls in place. The host then clicks once and presses Alt+P once. `buttonMs` and `keyMs` run until the picker shows the playlist, with nothing clipping or covering its row.
 
 A cycle counts only if Windows recorded it. A lock needs Security events 4800 and 4801, the session's lock flag and a changed input desktop. A sleep needs System events 42 and 107 and QEMU's suspended state. Without this evidence the cycle is inconclusive.
 

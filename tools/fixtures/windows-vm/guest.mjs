@@ -13,8 +13,11 @@ const text = async request => {
   return body
 }
 
+// YouTube Music's player bar sits at the bottom of the window, and the picker opens above it.
+const bar = "<style>ytmusic-player-bar { position: fixed; inset: auto 0 0; width: auto }</style>"
+
 export function serve(out, files, ports = [8080, 18443]) {
-  const page = readFileSync(new URL("../installed-recovery/site.html", here), "utf8") + "<script>" + readFileSync(new URL("recorder.js", here), "utf8") + "</script>"
+  const page = readFileSync(new URL("../installed-recovery/site.html", here), "utf8") + bar + "<script>" + readFileSync(new URL("recorder.js", here), "utf8") + "</script>"
   const reports = []
   const setup = []
   const watch = []

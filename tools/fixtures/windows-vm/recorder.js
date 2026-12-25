@@ -34,6 +34,11 @@
     const box = node?.getBoundingClientRect()
     return box?.width && box.height && getComputedStyle(node).visibility === "visible" ? [box.x + box.width / 2, box.y + box.height / 2] : null
   }
+  // The row counts once nothing clips or covers its middle.
+  const uncovered = (root, node) => {
+    const at = shown(node)
+    return at && node.contains(root.elementFromPoint(...at)) ? at : null
+  }
   function look() {
     bound = false
     if (!document.hidden) document.dispatchEvent(new Event("fixture:sample"))
@@ -48,7 +53,7 @@
       bound,
       menu: shown(save),
       picker: !!picker,
-      row: row?.textContent.includes("Fixture list") ? shown(row) : null,
+      row: row?.textContent.includes("Fixture list") ? uncovered(picker.shadowRoot, row) : null,
       counts: { ...window.fixture.counts },
       hellos: window.fixture.hellos.length,
       requests: window.fixture.requests
