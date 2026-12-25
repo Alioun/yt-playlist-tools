@@ -1,122 +1,58 @@
 [
   {
-    "browser": "chrome",
-    "site": "two-a",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "cores": 2
-    }
+    "browser": "firefox",
+    "site": "www",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 1
+  },
+  {
+    "browser": "firefox",
+    "site": "www",
+    "position": "background",
+    "event": "sleep",
+    "count": 1
+  },
+  {
+    "browser": "firefox",
+    "site": "music",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 1
+  },
+  {
+    "browser": "firefox",
+    "site": "music",
+    "position": "background",
+    "event": "sleep",
+    "count": 1
   },
   {
     "browser": "chrome",
-    "site": "two-b",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "cores": 2
-    }
+    "site": "www",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 1
   },
   {
     "browser": "chrome",
-    "site": "two-c",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "cores": 2
-    }
+    "site": "www",
+    "position": "background",
+    "event": "sleep",
+    "count": 1
   },
   {
     "browser": "chrome",
-    "site": "two-d",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "cores": 2
-    }
+    "site": "music",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 1
   },
   {
     "browser": "chrome",
-    "site": "two-e",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "cores": 2
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "two-f",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "cores": 2
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "one-a",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "cores": 1
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "host-two-a",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "host",
-      "cores": 2
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "three-a",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "cores": 3
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "one-b",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "cores": 1
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "host-two-b",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "host",
-      "cores": 2
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "three-b",
-    "position": "probe",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "cores": 3
-    }
+    "site": "music",
+    "position": "background",
+    "event": "sleep",
+    "count": 1
   }
 ]

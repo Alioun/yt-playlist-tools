@@ -1,5 +1,5 @@
 // Runs lock and sleep cycles for one browser, site and tab position in a Windows VM.
-// Usage: node cycles.mjs '{"browser":"firefox","site":"www","position":"foreground","locks":5,"sleeps":2}' <disk> <files> <out>
+// Usage: node cycles.mjs '{"browser":"firefox","site":"www","position":"foreground","event":"lock","count":5}' <disk> <files> <out>
 import { mkdirSync, writeFileSync } from "node:fs"
 import { cpus } from "node:os"
 import { join } from "node:path"
@@ -14,9 +14,10 @@ const limit = 5000
 const awayMs = 40000
 mkdirSync(out, { recursive: true })
 const guest = serve(out, files)
-// With the plain firmware and the host's CPU model, Windows suspends but never comes back. With the SMM firmware it does.
-const machine = { machine: "q35,accel=kvm,smm=on", firmware: "OVMF_CODE_4M.secboot.fd", extra: ["-global", "driver=cfi.pflash01,property=secure,value=on"] }
-const vm = await startVm({ disk, out, ...machine, ...plan.machine })
+// Windows sometimes hangs while it wakes on several virtual processors. On one processor it woke 20 times out of 20.
+const smm = { machine: "q35,accel=kvm,smm=on", firmware: "OVMF_CODE_4M.secboot.fd", extra: ["-global", "driver=cfi.pflash01,property=secure,value=on"] }
+const machine = plan.event === "sleep" ? { ...smm, cores: 1, cpu: "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm" } : smm
+const vm = await startVm({ disk, out, ...machine })
 const result = { plan, host: cpus()[0].model, windows: null, browser: null, displays: null, sleepStates: null, baseline: null, cycles: [], error: null }
 const save = () => {
   writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, qmp: vm.log }, null, 2))
@@ -58,6 +59,8 @@ async function unlock() {
   const end = Date.now() + 90000
   const back = ms => until(() => watch.slice(from).find(unlocked), ms, "unlock", 10).catch(() => null)
   for (let attempt = 0; Date.now() < end;) {
+    const late = attempt && (await back(0))
+    if (late) return { at: late.at, attempt }
     const { state } = await vm.signIn()
     if (state === "field") {
       await vm.press("ctrl", "a")
@@ -316,13 +319,7 @@ async function startAgents(roles = ["user", "watch", "system"]) {
 }
 
 try {
-  await startAgents(plan.probe ? ["user", "watch"] : undefined)
-  if (plan.probe) {
-    const { probe } = await import("./probe.mjs")
-    console.log("PROBE host", result.host)
-    await probe({ plan, vm, guest, unlock })
-    throw Error("probe only")
-  }
+  await startAgents()
   await vm.shot("desktop")
   result.windows = await guest.run("system", `$v = Get-ItemProperty "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"; "10.0.$($v.CurrentBuild).$($v.UBR) $($v.DisplayVersion) $($v.EditionID)"`)
   result.security = await guest.run(
@@ -361,8 +358,7 @@ try {
   console.log("baseline", JSON.stringify(result.baseline))
   save()
   if (result.baseline.result !== "pass") throw Error("The baseline did not work")
-  for (let i = 1; i <= plan.locks; i++) await cycle("lock", i)
-  for (let i = 1; i <= plan.sleeps; i++) await cycle("sleep", i)
+  for (let i = 1; i <= plan.count; i++) await cycle(plan.event, i)
 } catch (error) {
   result.error = error.message
   console.log("::error::" + error.stack)

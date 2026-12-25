@@ -124,7 +124,7 @@ jobs:
       fail-fast: false
       matrix:
         plan: ${{ fromJSON(needs.build.outputs.plan) }}
-    name: ${{ matrix.plan.browser }} ${{ matrix.plan.site }} ${{ matrix.plan.position }}
+    name: ${{ matrix.plan.browser }} ${{ matrix.plan.site }} ${{ matrix.plan.position }} ${{ matrix.plan.event }}
     env:
       PLAN: ${{ toJSON(matrix.plan) }}
     steps:
@@ -171,7 +171,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: result-${{ matrix.plan.browser }}-${{ matrix.plan.site }}-${{ matrix.plan.position }}
+          name: result-${{ matrix.plan.browser }}-${{ matrix.plan.site }}-${{ matrix.plan.position }}-${{ matrix.plan.event }}
           path: |
             out/result.json
             out/*.jsonl
