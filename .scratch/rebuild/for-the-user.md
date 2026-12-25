@@ -10,8 +10,6 @@ None open. The last one, the 2.0 name, is settled: you chose **Perchling for You
 
 ## Actions only the user can take
 
-- **Have a professional trademark search run for "Perchling" before launch** ([R144](spec/resolutions.md#the-name-perchling-r141r144)), the EU above all. TMview and EUIPO were blocked in round 5, so no EU mark was checked for "Perchling", and neither were UKIPO, DPMA, IP Australia, Singapore or WIPO's Global Brand Database. It's best done before the beta, because beta testers and the Chrome item already show the name.
-
 - **Create three issue labels** on GitHub: `problem`, `youtube-change` and `idea`. The new issue forms in `.github/ISSUE_TEMPLATE/` set them, and GitHub drops a label that doesn't exist (R89).
 
 - **Fix the live AMO listing now (S4)** ([ticket 30](issues/30-market-and-users.md)): edit AMO's description so it links the new 1.4.5 setup guide (`docs/legacy/1.4.5-setup.md`, live once `main` is pushed) instead of "the github readme", and add "2.0, coming soon, needs no credentials". No new version is needed.

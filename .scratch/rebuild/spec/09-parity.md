@@ -345,7 +345,7 @@ These waited on the user's go-ahead. The user answered on 2026-10-20 ([R84–R99
 | PAR-NEW-45 | The Shuffled gather order, so GatherTube's shuffle survives without its player page. (R122) | APPROVED | 31 | 02 YT-GT-08, YT-GT-10 |
 
 **User decisions that shape approved items** (not new capabilities):
-- **The name:** Perchling for YouTube™, chosen on 2026-10-20 after five naming rounds (ticket 22; R141; 05 UI-BRAND-01). A professional trademark search is due before launch (R144). The mark is Perch (R140; 05 UI-BRAND-03).
+- **The name:** Perchling for YouTube™, chosen on 2026-10-20 after five naming rounds (ticket 22; R141; 05 UI-BRAND-01). The user waived the professional trademark search on 2026-12-25 (R144). The mark is Perch (R140; 05 UI-BRAND-03).
 - **Narrow Quick picks rows on YouTube Music:** every switched-on button stays (R94; 03 YM-NARROW-1; 05 UI-YM-10).
 - **A support e-mail beside GitHub issues:** none (R89; 04 HEALTH-22; 08 REL-STORE-35).
 - **The store listings and the upgrade note** (ticket 30): the listings lead with saving (R95), never-authorised upgraders default to 50 % (R96; PAR-CAP-73), the note reopens once if nobody saw it and asks to be pinned (R97), and its tab title names the old name (R98).
