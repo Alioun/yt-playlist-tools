@@ -16,7 +16,20 @@ export async function until(check, ms, what, every = 50) {
   }
 }
 
-export async function startVm({ disk, out, cds = [], cores = 4, memory = "8G" }) {
+const hyperv = "hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer"
+export async function startVm({
+  disk,
+  out,
+  cds = [],
+  cores = 4,
+  memory = "8G",
+  machine = "q35,accel=kvm",
+  cpu = "host," + hyperv,
+  firmware = "OVMF_CODE_4M.fd",
+  display = "virtio-vga,xres=1280,yres=800",
+  network = "e1000e",
+  extra = []
+}) {
   mkdirSync(out, { recursive: true })
   const vars = join(out, "vars.fd")
   // The installer writes the Windows boot entry here, so the image keeps its own copy.
@@ -24,15 +37,17 @@ export async function startVm({ disk, out, cds = [], cores = 4, memory = "8G" })
   const socket = resolve(out, "qmp.sock")
   rmSync(socket, { force: true })
   const args = [
-    ...["-machine", "q35,accel=kvm", "-cpu", "host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer", "-smp", `${cores},sockets=1,cores=${cores}`, "-m", memory],
+    ...["-machine", machine, "-cpu", cpu, "-smp", `${cores},sockets=1,cores=${cores}`, "-m", memory],
     ...["-global", "ICH9-LPC.disable_s3=0", "-global", "ICH9-LPC.disable_s4=1", "-rtc", "base=utc"],
-    ...["-drive", "if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd", "-drive", `if=pflash,format=raw,unit=1,file=${vars}`],
+    ...["-drive", "if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/" + firmware, "-drive", `if=pflash,format=raw,unit=1,file=${vars}`],
     ...["-drive", `if=none,id=disk,format=qcow2,cache=unsafe,discard=unmap,detect-zeroes=unmap,file=${disk}`, "-device", "ide-hd,drive=disk,bus=ide.0,rotation_rate=1,bootindex=1"],
     ...cds.flatMap((file, i) => ["-drive", `if=none,id=cd${i},media=cdrom,readonly=on,file=${file}`, "-device", `ide-cd,drive=cd${i},bus=ide.${i + 1},bootindex=${i + 2}`]),
-    ...["-netdev", "user,id=net", "-device", "e1000e,netdev=net", "-device", "qemu-xhci", "-device", "usb-tablet", "-vga", "none"],
+    ...["-netdev", "user,id=net", "-device", network + ",netdev=net", "-device", "qemu-xhci", "-device", "usb-tablet", "-vga", "none"],
     "-device",
-    "virtio-vga,xres=1280,yres=800",
-    ...["-display", "none", "-serial", "file:" + join(out, "serial.log"), "-qmp", `unix:${socket},server=on,wait=off`]
+    display,
+    ...["-display", "none", "-serial", "file:" + join(out, "serial.log"), "-qmp", `unix:${socket},server=on,wait=off`],
+    // The firmware's own log shows how far a wake gets.
+    ...["-chardev", "file,id=firmware,path=" + join(out, "firmware.log"), "-device", "isa-debugcon,iobase=0x402,chardev=firmware", ...extra]
   ]
   const child = spawn("qemu-system-x86_64", args, { stdio: "inherit" })
   const events = new EventEmitter()

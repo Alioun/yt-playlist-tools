@@ -145,7 +145,7 @@ jobs:
           # Something else can hold port 443 on a runner. The guest reaches the runner through its loopback.
           sudo iptables -t nat -A OUTPUT -p tcp -d 127.0.0.1 --dport 443 -j REDIRECT --to-ports 18443
           sudo apt-get update -qq
-          sudo apt-get install -qqy --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          sudo apt-get install -qqy --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf
           mkdir files unpacked
           (cd packages && sha256sum -c SHA256SUMS)
           browser=$(jq -r .browser <<< "$PLAN")
@@ -175,6 +175,7 @@ jobs:
           path: |
             out/result.json
             out/*.jsonl
+            out/firmware.log
             out/screens
           retention-days: 30
 

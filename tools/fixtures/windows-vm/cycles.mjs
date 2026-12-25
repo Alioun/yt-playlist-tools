@@ -13,7 +13,7 @@ const limit = 5000
 const awayMs = 40000
 mkdirSync(out, { recursive: true })
 const guest = serve(out, files)
-const vm = await startVm({ disk, out })
+const vm = await startVm({ disk, out, ...plan.machine })
 const result = { plan, windows: null, browser: null, displays: null, sleepStates: null, baseline: null, cycles: [], error: null }
 const save = () => {
   writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, qmp: vm.log }, null, 2))
@@ -67,8 +67,9 @@ async function unlock() {
 }
 
 async function lock() {
+  const from = watch.length
   await guest.run("user", `Add-Type -Namespace Win -Name Lock -MemberDefinition '[DllImport("user32.dll")] public static extern bool LockWorkStation();'; [Win.Lock]::LockWorkStation()`)
-  await until(() => lastWatch()?.flags === 0 && lastWatch().desktop !== "Default", 15000, "lock")
+  await until(() => watch.slice(from).some(row => row.flags === 0 && row.desktop !== "Default"), 15000, "lock")
   await wait(2000)
   await vm.shot("locked")
   await wait(awayMs)
@@ -271,9 +272,9 @@ async function cycle(event, number) {
 }
 
 /** Starts the guest agents from the Run dialog, as a person would. The elevated one needs the approval prompt. */
-async function startAgents() {
+async function startAgents(roles = ["user", "watch", "system"]) {
   await wait(30000)
-  for (const role of ["user", "watch", "system"]) {
+  for (const role of roles) {
     for (let attempt = 1; !(role === "watch" ? watch.length : guest.seen.has(role)); attempt++) {
       if (attempt > 8) throw Error("The guest agent did not start: " + role)
       await vm.press("esc")
@@ -293,7 +294,51 @@ async function startAgents() {
   await until(() => unlocked(lastWatch()), 10000, "unlocked desktop")
 }
 
+/** Sleeps once and records what the machine does after the wake event. */
+async function probeSleep() {
+  await startAgents(["user", "watch"])
+  await vm.shot("before")
+  const suspended = new Promise(done => vm.events.once("SUSPEND", () => done(true)))
+  void guest.run("user", `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState("Suspend", $false, $false)`, 120000).catch(() => {})
+  console.log("suspended", await Promise.race([suspended, wait(40000)]))
+  await wait(5000)
+  const from = watch.length
+  await vm.qmp("system_wakeup")
+  for (let i = 0; i < 8; i++) {
+    await wait(4000)
+    const cpus = await vm.qmp("human-monitor-command", { "command-line": "info registers -a" })
+    const disk = (await vm.qmp("query-blockstats"))[0].stats
+    const { status } = await vm.qmp("query-status")
+    console.log(
+      (i + 1) * 4,
+      "s",
+      status,
+      "reports",
+      watch.length - from,
+      "disk",
+      disk.rd_operations,
+      disk.wr_operations,
+      "at",
+      [...cpus.matchAll(/[RE]IP=(\S+)[^]*?HLT=(\d)/g)].map(m => m[1] + (m[2] === "1" ? "h" : "")).join(" ")
+    )
+    if (i % 2) await vm.shot("after")
+    if (i === 4) await vm.press("ctrl")
+  }
+  const back = watch.length > from
+  console.log("PROBE", plan.site, back ? "RESUMED" : "DEAD")
+  if (back) {
+    await unlock()
+    await startAgents(["system"])
+    console.log(JSON.stringify(await windowsEvents(watch[0].at)))
+    await vm.shot("unlocked")
+  }
+}
+
 try {
+  if (plan.probe) {
+    await probeSleep()
+    throw Error("probe only")
+  }
   await startAgents()
   await vm.shot("desktop")
   console.log(
