@@ -270,36 +270,38 @@ async function cycle(event, number) {
   }
 }
 
-/** Shows on the guest's own screen why its agents are silent. */
-async function diagnose() {
-  await vm.press("meta_l", "r")
-  await wait(2000)
-  await vm.type("powershell")
-  await vm.press("ret")
-  await wait(6000)
-  for (const line of [
-    "Get-ScheduledTask vm-* | Get-ScheduledTaskInfo | fl TaskName,LastRunTime,LastTaskResult",
-    "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe' or Name='conhost.exe'\" | fl ProcessId,SessionId,CommandLine",
-    'Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Defender/Operational";Id=1116,1117,1121,5001} | fl Id,Message',
-    "conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\\vm\\boot.ps1 conhost",
-    "powershell -ep bypass -file c:\\vm\\boot.ps1 typed"
-  ]) {
-    await vm.type("cls; " + line)
-    await vm.press("ret")
-    await wait(15000)
-    await vm.shot("diagnosis")
+/** Starts the guest agents from the Run dialog, as a person would. The elevated one needs the approval prompt. */
+async function startAgents() {
+  await wait(30000)
+  for (const role of ["user", "watch", "system"]) {
+    for (let attempt = 1; !(role === "watch" ? watch.length : guest.seen.has(role)); attempt++) {
+      if (attempt > 8) throw Error("The guest agent did not start: " + role)
+      await vm.press("esc")
+      await vm.press("meta_l", "r")
+      await wait(2500)
+      await vm.type("conhost --headless powershell -ep bypass -file c:\\vm\\boot.ps1 " + role)
+      if (role === "system") {
+        await vm.press("ctrl", "shift", "ret")
+        await wait(5000)
+        await vm.shot("approval")
+        await vm.press("alt", "y")
+      } else await vm.press("ret")
+      await until(() => (role === "watch" ? watch.length : guest.seen.has(role)), 15000, "agent").catch(() => vm.shot("no-" + role))
+    }
+    console.log("agent", role)
   }
-  console.log("requests", guest.log.join(" "))
+  await until(() => unlocked(lastWatch()), 10000, "unlocked desktop")
 }
 
 try {
-  await until(() => ["user", "system"].every(role => guest.seen.has(role)) && unlocked(lastWatch()), 150000, "guest agents").catch(async error => {
-    console.log("agents seen", [...guest.seen], watch.length)
-    await diagnose()
-    throw error
-  })
+  await startAgents()
   await vm.shot("desktop")
-  console.log("agents ready")
+  console.log(
+    await guest.run(
+      "system",
+      'Get-ScheduledTask vm-* | Get-ScheduledTaskInfo | Select TaskName,LastRunTime,LastTaskResult | Out-String; Get-WinEvent -MaxEvents 400 Microsoft-Windows-TaskScheduler/Operational -ErrorAction SilentlyContinue | Where-Object Message -match "vm-" | Select -First 6 | Format-List Id,Message | Out-String'
+    )
+  )
   result.windows = await guest.run("system", `$v = Get-ItemProperty "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"; "10.0.$($v.CurrentBuild).$($v.UBR) $($v.DisplayVersion) $($v.EditionID)"`)
   result.sleepStates = await guest.run("system", "powercfg /a")
   result.displays = await guest.run(

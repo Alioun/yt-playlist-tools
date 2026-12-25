@@ -1,5 +1,7 @@
 # Reports every change of the input desktop and of Windows' own session lock flag, from the signed-in session.
 param([string]$role)
+$only = New-Object Threading.Mutex $false, "Global\vm-watch"
+try { $only.WaitOne() | Out-Null } catch [Threading.AbandonedMutexException] {}
 Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @"
 using System; using System.Collections.Generic; using System.Net; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class Watch {

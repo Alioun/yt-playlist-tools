@@ -1,5 +1,8 @@
 # Runs the host's commands one at a time, as SYSTEM or in the signed-in desktop session.
 param([string]$role)
+# A second start waits behind the first.
+$only = New-Object Threading.Mutex $false, "Global\vm-$role"
+try { $only.WaitOne() | Out-Null } catch [Threading.AbandonedMutexException] {}
 $base = "http://10.0.2.2:8080"
 $last = ""
 $body = $null
