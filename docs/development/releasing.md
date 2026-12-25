@@ -25,6 +25,24 @@ Record the [signed-in checks](../../.scratch/rebuild/spec/07-quality.md#756-the-
 
 Each check maps its name to `"pass"` or `"fail"`. List the full set with `bun -e 'import {requiredChecks} from "./scripts/check-live-record.ts"; console.log(requiredChecks([]).join("\n"))'`. A scoped run uses the same function with the affected jobs. Every required check must pass in both browsers within seven days. Check the committed result with `bun scripts/check-live-record.ts 2.0.0 major`, substituting the candidate version and kind.
 
+### Run the signed-in check
+
+The live check is a separate extension that uses Perchling's own code for every YouTube job. A person runs it once in Chrome and once in Firefox with a test account. It creates private playlists whose names start with "Perchling live check" and deletes them at the end. It also changes the like and library state of one song and restores both. The watch history gains a few entries.
+
+1. Check out the candidate commit with the release version already in `package.json` and no uncommitted changes. Run `bun install --frozen-lockfile` and `bun run build:livecheck`.
+2. Load the build.
+   - Chrome: open `chrome://extensions`, switch on **Developer mode**, press **Load unpacked** and choose `.output/chrome-mv3-livecheck`.
+   - Firefox: open `about:debugging#/runtime/this-firefox`, press **Load Temporary Add-on** and choose `.output/firefox-mv3-livecheck/manifest.json`.
+3. Turn off Perchling and any other extension that changes YouTube. Sign in to the test account on both YouTube and YouTube Music, in a normal window.
+4. Press the **Perchling live check** toolbar button. Compare the version and commit on the page with the candidate.
+5. Press **Check YouTube**. The check opens its own window. Return to the page, read the account name and handle and press **This is my test account** only if they're the right ones. Keep the check's window visible and leave it alone until the page shows the results. An ad can hold a check for up to two minutes.
+6. Do the same with **Check YouTube Music**. Finish both sites in one browser before you start the other. Two runs at once can restore the song to the wrong state and still pass.
+7. Press **Export Chrome results** or **Export Firefox results**. The button works only after every check on both sites has passed.
+8. With both files, run `bun scripts/merge-live-record.ts <chrome file> <firefox file>` on the same checkout. It writes `store/live-checks/{version}.json`.
+9. Run `bun scripts/check-live-record.ts 2.0.0 major` with the candidate's version and kind. Commit the record on its own.
+
+If the cleanup fails, the page says what is left. Press **Finish cleanup** after fixing the cause, such as a changed account. Keep Firefox open until then, because closing it removes the temporary add-on and its list of leftovers. If that happens, delete every playlist whose name starts with "Perchling live check" by hand. Remove the live check from both browsers when the record is committed.
+
 ## Local Windows record
 
 Extract the build-only rehearsal artifact into an empty directory such as `dist`. On the candidate checkout, run `bun scripts/check-recovery.ts --candidate dist --template > ../recovery.json`. Use a new file outside the repository for each candidate. The command checks the commit and version, verifies both store ZIPs against `SHA256SUMS` and fills in the commit and hashes. Enter the numeric Windows and browser versions. Keep supporting evidence for each [scheduled observation](../../.scratch/feature-health/issues/13-windows-verification.md) locally, separate from the signed-in record.

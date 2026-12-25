@@ -95,6 +95,10 @@ jobs:
       - name: Assert Firefox archives exclude the pilot fixture
         run: node tools/fixtures/svelte-pilot/check-archives.mjs
 
+      # The live check only runs in a developer's browser (Q-WATCH-19).
+      - name: Assert store archives exclude the live check
+        run: bun run check:zip
+
       - name: Assert manifests are correct
         run: bun run check:manifest
 

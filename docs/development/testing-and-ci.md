@@ -26,13 +26,15 @@ Bun ignores `[test] timeout` in `bunfig.toml`, so both runners pass `--timeout` 
 
 ## Before pushing
 
-Run `bun run check:build`. It checks formatting, builds Chrome, packages Firefox and checks that the Firefox archives exclude the pilot fixture. It then checks both manifests, bundle sizes and UTF-8. It stops at the first failure. Run lint, type checks and tests separately.
+Run `bun run check:build`. It checks formatting, builds Chrome, packages Firefox and checks that the store archives exclude the pilot fixture and the signed-in live check. It then checks both manifests, bundle sizes and UTF-8. It stops at the first failure. Run lint, type checks and tests separately.
 
 ## Check installed builds
 
 The [accessibility checks](../../tools/fixtures/installed-accessibility/README.md) run axe-core and check reduced motion on extension pages and controls in both browsers.
 
 The [control recovery check](../../tools/fixtures/installed-recovery/README.md) runs Firefox and Chromium against local YouTube and Music pages. It counts picker openings and simulated playlist edits after a failure. The [Firefox upgrade rehearsal](../../tools/fixtures/firefox-upgrade/README.md) checks migration, rollback, repair and development build isolation in disposable profiles.
+
+The [live-check rehearsal](../../tools/fixtures/live-check/README.md) runs the build that produces the [signed-in evidence](releasing.md#signed-in-evidence) against a local YouTube in both browsers. It covers the account question, an account switch and the cleanup.
 
 ## Check Music controls
 

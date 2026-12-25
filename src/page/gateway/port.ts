@@ -6,7 +6,17 @@ export type Transport = "command" | "service" | "signed" | "plain" | "music"
 export type HttpAnswer = { http: number; body: unknown }
 export type Dispatch = { kind: "not-sent"; cause: "missing" | "preflight" } | { kind: "blocked"; failure: JobFailure } | { kind: "pending"; answer: Promise<HttpAnswer>; cancel(): void }
 export type RequestSpec = { path: RequestPath; body: Record<string, unknown>; endpoint: Record<string, unknown> }
-export type RequestPath = "account/account_menu" | "playlist/get_add_to_playlist" | "browse" | "browse/edit_playlist" | "playlist/create" | "next" | "reel/reel_item_watch" | "navigation/resolve_url"
+export type RequestPath =
+  | "account/account_menu"
+  | "playlist/get_add_to_playlist"
+  | "browse"
+  | "browse/edit_playlist"
+  | "playlist/create"
+  /** Only the live check sends this, to delete the playlists it created. */
+  | "playlist/delete"
+  | "next"
+  | "reel/reel_item_watch"
+  | "navigation/resolve_url"
 export type AttemptContext = {
   check(): JobFailure | null
   notice(kind: "missing" | "threw" | "resolver-ambiguous"): void

@@ -72,6 +72,7 @@ jobs:
       - run: scripts/check-signed-build.test.sh
       - run: bun run zip
       - run: bun run zip:firefox
+      - run: bun run check:zip
       - run: bun run check:budget
       - run: bun run check:utf8
       - name: Compare both store ZIPs with the builds and check the packaged manifests
