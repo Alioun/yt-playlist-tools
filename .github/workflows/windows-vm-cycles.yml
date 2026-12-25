@@ -1,0 +1,206 @@
+name: Windows VM cycles
+
+# Real lock and sleep cycles in a disposable Windows VM with synthetic pages. See tools/fixtures/windows-vm/README.md.
+on:
+  push:
+    branches: [ci/windows-vm-cycles]
+    paths: [tools/fixtures/windows-vm/**, .github/workflows/windows-vm-cycles.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-vm-cycles
+  cancel-in-progress: false
+
+env:
+  CANDIDATE: 953e9617311d79d6bba0a31e078378429f12db30
+  VM: tools/fixtures/windows-vm
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        run: echo "plan=$(jq -c . $VM/plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: candidate
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: candidate/package.json
+      - working-directory: candidate
+        run: |
+          bun install --frozen-lockfile
+          bun run zip
+          bun run zip:firefox
+          mkdir ../packages
+          cp .output/*-chrome.zip .output/*-firefox.zip ../packages/
+          (cd ../packages && sha256sum *.zip | tee SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: packages
+          retention-days: 30
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      WINDOWS_URL: https://go.microsoft.com/fwlink/?linkid=2382600&clcid=0x409&culture=en-us&country=us
+      WINDOWS_SHA256: bc3f24086ebadc94489066b5ad78089e2cf5c3491e90e790bb81a2b199c10e38
+      VIRTIO_URL: https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.302-1/virtio-win-0.1.302.iso
+    steps:
+      - uses: actions/checkout@v7
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: base
+          key: windows-vm-${{ hashFiles('tools/fixtures/windows-vm/image/**') }}
+          lookup-only: true
+      - name: Install tools and free the runner's disk
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/share/dotnet &
+          sudo apt-get update -qq
+          sudo apt-get install -qqy --no-install-recommends qemu-system-x86 qemu-utils ovmf genisoimage p7zip-full
+          wait
+          ls -l /dev/kvm; qemu-system-x86_64 --version; df -h / /mnt; free -g; nproc
+      - name: Download Windows from Microsoft and the display drivers
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p base media/drivers
+          curl -fsSL --retry 5 -o virtio.iso "$VIRTIO_URL" & drivers=$!
+          final=$(curl -fsSL --retry 3 --max-redirs 5 -o windows.iso -w '%{url_effective}' "$WINDOWS_URL")
+          echo "$final"
+          [[ $final == https://software-static.download.prss.microsoft.com/* ]]
+          sha256sum windows.iso
+          echo "$WINDOWS_SHA256  windows.iso" | sha256sum -c
+          wait $drivers
+          sha256sum virtio.iso
+          7z l virtio.iso | grep -iE '(viogpudo|qxldod).*(w11|w10).*amd64.*inf'
+          7z x -y -omedia/drivers virtio.iso 'viogpudo/w11/amd64/*' 'qxldod/w10/amd64/*' > /dev/null
+          cp $VM/image/* media/
+          genisoimage -quiet -J -r -V ANSWERS -o answers.iso media
+          qemu-img create -f qcow2 base/work.qcow2 64G
+      - name: Install Windows unattended
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: node $VM/install.mjs base/work.qcow2 install-log windows.iso answers.iso
+      - name: Compress the image
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          rm windows.iso virtio.iso
+          ls -lh base
+          qemu-img convert -c -m 4 -W -O qcow2 -o compression_type=zstd base/work.qcow2 base/windows.qcow2
+          mv base/work.qcow2.vars base/windows.qcow2.vars
+          rm base/work.qcow2
+          ls -lh base
+      # The cache stays inside this repository's workflows. An artifact would publish the Windows image.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: base
+          key: windows-vm-${{ hashFiles('tools/fixtures/windows-vm/image/**') }}
+      - if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: install-log
+          path: |
+            install-log/screens
+            install-log/serial.log
+          retention-days: 14
+
+  cycles:
+    needs: [build, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        plan: ${{ fromJSON(needs.build.outputs.plan) }}
+    name: ${{ matrix.plan.browser }} ${{ matrix.plan.site }} ${{ matrix.plan.position }}
+    env:
+      PLAN: ${{ toJSON(matrix.plan) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
+        with:
+          path: base
+          key: windows-vm-${{ hashFiles('tools/fixtures/windows-vm/image/**') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+      - name: Install QEMU and fetch the browser
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo sysctl -q net.ipv4.ip_unprivileged_port_start=80
+          sudo apt-get update -qq
+          sudo apt-get install -qqy --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          mkdir files unpacked
+          (cd packages && sha256sum -c SHA256SUMS)
+          browser=$(jq -r .browser <<< "$PLAN")
+          if [[ $browser == firefox ]]; then
+            version=$(curl -fsS https://product-details.mozilla.org/1.0/firefox_versions.json | jq -r .LATEST_FIREFOX_VERSION)
+            base=https://download-installer.cdn.mozilla.net/pub/firefox/releases/$version
+            curl -fsSL --retry 3 -o files/firefox.exe "$base/win64/en-US/Firefox%20Setup%20$version.exe"
+            sum=$(curl -fsS "$base/SHA256SUMS" | awk -v f="win64/en-US/Firefox Setup $version.exe" 'substr($0, 67) == f { print $1 }')
+            echo "$sum  files/firefox.exe" | sha256sum -c
+          else
+            curl -fsS https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json |
+              jq -r '.channels.Stable.downloads.chrome[] | select(.platform == "win64").url' | xargs curl -fsSL --retry 3 -o files/chrome.zip
+          fi
+          unzip -q packages/*-$browser.zip -d unpacked
+          site=$(jq -r .site <<< "$PLAN")
+          [[ $site == www ]] && url='https://www.youtube.com/watch?v=synthetic01' || url='https://music.youtube.com/watch?v=synthetic02'
+          node -e 'import(process.argv[1]).then(m => console.log("extension", m.prepare("unpacked", "prepared", process.argv[2])))' "$PWD/$VM/extension.mjs" "$url"
+          (cd prepared && zip -qr ../files/extension.zip .)
+          qemu-img create -q -f qcow2 -b "$PWD/base/windows.qcow2" -F qcow2 disk.qcow2
+          cp base/windows.qcow2.vars disk.qcow2.vars
+      - name: Run the cycles
+        run: node $VM/cycles.mjs "$PLAN" disk.qcow2 files out
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: result-${{ matrix.plan.browser }}-${{ matrix.plan.site }}-${{ matrix.plan.position }}
+          path: |
+            out/result.json
+            out/*.jsonl
+            out/screens
+          retention-days: 30
+
+  record:
+    needs: [build, cycles]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: result-*
+          path: results
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+      - run: |
+          bun $VM/collect.ts results packages "$CANDIDATE" > recovery.json 2> table.md
+          tee -a "$GITHUB_STEP_SUMMARY" < table.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: recovery-record
+          path: |
+            recovery.json
+            table.md
+          retention-days: 30

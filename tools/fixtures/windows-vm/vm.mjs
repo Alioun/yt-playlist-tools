@@ -1,0 +1,110 @@
+// Starts QEMU and drives the guest through QMP: hardware-level keys and pointer, screenshots, wake.
+import { spawn } from "node:child_process"
+import { EventEmitter } from "node:events"
+import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs"
+import { connect } from "node:net"
+import { join, resolve } from "node:path"
+
+export const wait = ms => new Promise(done => setTimeout(done, ms))
+export async function until(check, ms, what, every = 50) {
+  const end = Date.now() + ms
+  for (;;) {
+    const value = await check()
+    if (value) return value
+    if (Date.now() > end) throw Error("Timed out: " + what)
+    await wait(every)
+  }
+}
+
+export async function startVm({ disk, gpu, out, cds = [], cores = 4, memory = "8G" }) {
+  mkdirSync(out, { recursive: true })
+  const vars = join(out, "vars.fd")
+  // The installer writes the Windows boot entry here, so the image keeps its own copy.
+  if (!existsSync(vars)) copyFileSync(existsSync(disk + ".vars") ? disk + ".vars" : "/usr/share/OVMF/OVMF_VARS_4M.fd", vars)
+  const socket = resolve(out, "qmp.sock")
+  rmSync(socket, { force: true })
+  const args = [
+    ...["-machine", "q35,accel=kvm", "-cpu", "host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer", "-smp", `${cores},sockets=1,cores=${cores}`, "-m", memory],
+    ...["-global", "ICH9-LPC.disable_s3=0", "-global", "ICH9-LPC.disable_s4=1", "-rtc", "base=utc"],
+    ...["-drive", "if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd", "-drive", `if=pflash,format=raw,unit=1,file=${vars}`],
+    ...["-drive", `if=none,id=disk,format=qcow2,cache=unsafe,discard=unmap,detect-zeroes=unmap,file=${disk}`, "-device", "ide-hd,drive=disk,bus=ide.0,rotation_rate=1,bootindex=1"],
+    ...cds.flatMap((file, i) => ["-drive", `if=none,id=cd${i},media=cdrom,readonly=on,file=${file}`, "-device", `ide-cd,drive=cd${i},bus=ide.${i + 1},bootindex=${i + 2}`]),
+    ...["-netdev", "user,id=net", "-device", "e1000e,netdev=net", "-device", "qemu-xhci", "-device", "usb-tablet", "-vga", "none"],
+    ...["-device", gpu === "qxl" ? "qxl-vga,vgamem_mb=64" : "virtio-vga,xres=1280,yres=800"],
+    ...["-display", "none", "-serial", "file:" + join(out, "serial.log"), "-qmp", `unix:${socket},server=on,wait=off`]
+  ]
+  const child = spawn("qemu-system-x86_64", args, { stdio: "inherit" })
+  const events = new EventEmitter()
+  const log = []
+  const exited = new Promise(done => child.once("exit", code => done(code)))
+  await until(() => existsSync(socket) || child.exitCode !== null, 10000, "QMP socket")
+  const connection = connect(socket)
+  const waiting = new Map()
+  let buffer = ""
+  let serial = 0
+  connection.on("error", () => {})
+  connection.on("data", chunk => {
+    buffer += chunk
+    const lines = buffer.split("\n")
+    buffer = lines.pop()
+    for (const line of lines.filter(x => x.trim())) {
+      const message = JSON.parse(line)
+      if (message.event) {
+        log.push({ at: Date.now(), event: message.event })
+        events.emit(message.event)
+      } else if (waiting.has(message.id)) {
+        waiting.get(message.id)(message)
+        waiting.delete(message.id)
+      }
+    }
+  })
+  async function qmp(execute, params) {
+    const id = ++serial
+    const reply = new Promise(done => waiting.set(id, done))
+    connection.write(JSON.stringify({ execute, arguments: params, id }) + "\n")
+    const { error, return: value } = await reply
+    if (error) throw Error(execute + ": " + error.desc)
+    return value
+  }
+  await qmp("qmp_capabilities")
+
+  let screen = { width: 1280, height: 800 }
+  const input = events => qmp("input-send-event", { events })
+  const key = (name, down) => input([{ type: "key", data: { down, key: { type: "qcode", data: name } } }])
+  /** Presses a chord such as `press("alt", "p")` with a human-like hold. */
+  async function press(...names) {
+    for (const name of names) {
+      await key(name, true)
+      await wait(25)
+    }
+    await wait(40)
+    for (const name of names.toReversed()) {
+      await key(name, false)
+      await wait(15)
+    }
+  }
+  async function type(text) {
+    for (const letter of text) await press(letter)
+  }
+  const move = (x, y) =>
+    input([
+      { type: "abs", data: { axis: "x", value: Math.round((x * 32767) / (screen.width - 1)) } },
+      { type: "abs", data: { axis: "y", value: Math.round((y * 32767) / (screen.height - 1)) } }
+    ])
+  async function click(x, y) {
+    await move(x, y)
+    await wait(60)
+    for (const down of [true, false]) {
+      await input([{ type: "btn", data: { down, button: "left" } }])
+      await wait(50)
+    }
+  }
+  let shots = 0
+  async function shot(name) {
+    const file = `${String(++shots).padStart(3, "0")}-${name}.png`
+    mkdirSync(join(out, "screens"), { recursive: true })
+    await qmp("screendump", { filename: resolve(out, "screens", file), format: "png" }).catch(error => console.log("screenshot", error.message))
+    return file
+  }
+  return { qmp, press, type, move, click, shot, events, log, exited, setScreen: size => (screen = size), running: () => child.exitCode === null, kill: () => child.kill() }
+}
