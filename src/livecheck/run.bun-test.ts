@@ -192,6 +192,24 @@ test("the playing queue passes beside videos it already held, and only when ever
   }
 })
 
+test("the playing queue is checked once more when playback withdraws Undo", async () => {
+  const key = "www.playingQueue.command.playingQueue"
+  for (const [stalls, expected] of [
+    [{ append: 1, undo: 0 }, "pass"],
+    [{ append: 0, undo: 1 }, "pass"],
+    [{ append: 1, undo: 1 }, "fail"],
+    [{ append: 2, undo: 0 }, "fail"]
+  ] as const) {
+    const fake = Object.assign(fakeSite("www"), { stalls: { ...stalls } })
+    expect((await run("www", fake)).results[key]).toBe(expected)
+  }
+})
+
+test("the playing queue passes when YouTube shows the playing video outside it", async () => {
+  const fake = Object.assign(fakeSite("www"), { displayRow: true })
+  expect((await run("www", fake)).results["www.playingQueue.command.playingQueue"]).toBe("pass")
+})
+
 test("a refusal the product doesn't recognise fails the check that needs it", async () => {
   const fake = fakeSite("www", job => (job.kind === "add" && job.videoId === "XqZsoesa55w" ? { status: "STATUS_SOMETHING_NEW" } : undefined))
   const { results } = await run("www", fake)

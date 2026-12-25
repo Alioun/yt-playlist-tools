@@ -483,7 +483,7 @@ These go to the real-browser layer (§7.2.5), the watch (§7.5) or the live chec
 - **Q-WATCH-21.** The developer runs the signed-in live check in their own Chrome and Firefox: before every release, hotfixes for our own bugs included (R72), when a watch goes red, and on a user report. It takes a few minutes. It:
   - sends **every job through every shipped route**, forcing each route in turn, which fills the per-job route table (the routes stay **PROVISIONAL** until the first full run, see [06 §6.2.15](06-architecture.md#6215-live-checks-that-settle-the-provisional-rows));
   - checks **quietness:** it watches YouTube's own popup and toast containers during each call;
-  - does **real writes** on a private scratch playlist it creates once, using a fixed public video and a fixed public song; it restores likes and removes the queue items it added afterwards;
+  - does **real writes** on a private scratch playlist it creates once, using a fixed public video and a fixed public song; it restores likes and removes the queue items it added on YouTube Music afterwards, and on YouTube the next page load ends the queue;
   - **induces errors:** a duplicate, a made-for-kids video, a deleted playlist;
   - runs the player checks: every reading and marker in the watch list's "YouTube player" row, on the watch player, the miniplayer and the Shorts player;
   - once the recording adapter exists, **captures** every job's answers for the fixture import (§7.3.3). The 2.0 run records only pass or fail.

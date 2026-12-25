@@ -54,6 +54,10 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
     queued: [] as string[],
     /** What an edit of the play queue does wrong while it reports success. */
     queueFault: undefined as "append" | "undo" | "disturb" | undefined,
+    /** How many adds and how many undos playback still interrupts. */
+    stalls: { append: 0, undo: 0 },
+    /** Whether YouTube shows the playing video as a row outside the queue. */
+    displayRow: false,
     slowed: false,
     get journal() {
       return journal
@@ -148,7 +152,7 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
         return { ids: [...queue], current: 0 }
       case "startQueue":
         if (path !== "/watch") return false
-        if (!playQueue.length) enqueue(playing.videoId)
+        if (!playQueue.length && !fake.displayRow) enqueue(playing.videoId)
         enqueue(request.videoId)
         return true
       case "song":
@@ -167,8 +171,8 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
     if (operation.kind === "inspect") {
       const [first] = playQueue
       if (path !== "/watch" || !first) return { kind: "view", session: null, queue: null }
-      const checkpoint = { order: playQueue.map(entry => entry.videoId), current: { index: 0, seconds: next() } }
-      const view = { listId: playQueueId, playing: true, title: "Video", videoId: first.videoId, current: first.setVideoId, entries: playQueue, complete: true, checkpoint }
+      const checkpoint = { order: playQueue.map(entry => entry.videoId), current: { ...(fake.displayRow ? { outside: playing.videoId } : { index: 0 }), seconds: next() } }
+      const view = { listId: playQueueId, playing: true, title: "Video", videoId: playing.videoId, current: fake.displayRow ? null : first.setVideoId, entries: playQueue, complete: true, checkpoint }
       return { kind: "view", session: null, queue: structuredClone(view) as unknown as QueueView }
     }
     // Perchling creates a queue only on a signed-out page, and this site is signed in.
@@ -176,7 +180,7 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
     if (operation.kind === "append") {
       const setVideoId = enqueue(operation.videoId)
       if (fake.queueFault === "append") playQueue.pop()
-      return { kind: "added", setVideoId: setVideoId as SetVideoId, undo: true }
+      return { kind: "added", setVideoId: setVideoId as SetVideoId, undo: fake.stalls.append-- <= 0 }
     }
     if (fake.queueFault === "disturb") playQueue.splice(1, 1)
     if (fake.queueFault !== "undo") playQueue = playQueue.filter(entry => entry.setVideoId !== operation.setVideoId)
@@ -187,6 +191,7 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
     const scripted = script(job, route)
     if (scripted === "gone") return undefined
     if (typeof scripted === "object") return { result: { ok: false, reason: "failed", status: scripted.status }, sent: true, noise: false }
+    if (job.kind === "playingQueue" && job.operation.kind === "undo" && fake.stalls.undo-- > 0) return { result: { ok: false, reason: "unavailable" }, sent: false, noise: false }
     const data = work(job, envelope, route)
     const refused = typeof data === "string"
     if (scripted === "lose") return { result: { ok: false, reason: "unconfirmed" }, sent: true, noise: false }

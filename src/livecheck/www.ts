@@ -1,4 +1,4 @@
-import type { JobOf, SetVideoId } from "../shared/contracts"
+import type { JobOf, RouteId, SetVideoId } from "../shared/contracts"
 import type { PlaylistId, VideoId } from "../shared/model/validation"
 import { field } from "../page/read-parsers"
 import { failure, Miss, Skip, video } from "./run"
@@ -176,8 +176,8 @@ export async function checkWww(run: Run, name: string): Promise<void> {
   await each("queuePlayNext", async route => {
     await data({ kind: "queuePlayNext", videoId: singles[4] ?? film }, route)
   })
-  // The job works on a watch page alone, and `create` signed out alone. Loading the page ends the queue from the checks above.
-  await each("playingQueue", async route => {
+  /** Whether the job added a video and took it back. False means that playback changed in between, which withdraws Undo. */
+  async function editsPlayingQueue(route: RouteId): Promise<boolean> {
     await run.go(watch(film))
     await plays("watch", [film])
     const inspect = async () => {
@@ -217,10 +217,20 @@ export async function checkWww(run: Run, name: string): Promise<void> {
     if (appended.kind !== "added") throw new Miss("The job didn't add the video.")
     const { setVideoId, undo: undoable } = appended
     await holdsEntries([...entries, { videoId: twice, setVideoId }], missing)
-    if (!undoable) throw new Miss("Playback changed during the add, so the job offered no Undo.")
-    const undone = await data({ kind: "playingQueue", operation: { kind: "undo", listId, videoId: twice, setVideoId } }, route)
-    if (undone.kind !== "removed") throw new Miss("The job didn't remove the video.")
+    if (!undoable) return false
+    const { result: undone } = await run.send({ kind: "playingQueue", operation: { kind: "undo", listId, videoId: twice, setVideoId } }, route)
+    if (!undone.ok && undone.reason === "unavailable") return false
+    if (!undone.ok) throw new Miss(failure(undone))
+    if (undone.route !== route) throw new Miss("Another route answered.")
+    if (undone.data.kind !== "removed") throw new Miss("The job didn't remove the video.")
     await holdsEntries(entries, "The playing queue changed beyond the one video the run removed.")
+    return true
+  }
+  // The job works on a watch page alone, and `create` signed out alone. Loading the page ends the queue from the checks above.
+  await each("playingQueue", async route => {
+    // Buffering counts as a playback change. The second try loads the page again, which ends the first try's queue.
+    if ((await editsPlayingQueue(route)) || (await editsPlayingQueue(route))) return
+    throw new Miss("Playback changed twice during the check, or the job offers no Undo.")
   })
 
   await check("made-for-kids", async () => {

@@ -190,7 +190,15 @@ export function startAgent(win: Window, doc: Document, browser: Platform["browse
     async startQueue(at, { videoId }) {
       const guard = createAccountGuard(at.page, at.account)
       const dispatch = await at.wwwQueue.resolve(queueList([videoId], "watch").endpoint, { check: () => guard.check(true), notice() {}, observe() {} })
-      return dispatch.kind === "pending"
+      if (dispatch.kind !== "pending") return false
+      // YouTube may never answer a queue command, so only a quick refusal counts.
+      return Promise.race([
+        dispatch.answer.then(
+          () => true,
+          () => false
+        ),
+        sleep(1_000).then(() => true)
+      ])
     },
     song: (at, { videoId }) => song(at, videoId),
     async restoreLibrary(at, { videoId, inLibrary }) {
