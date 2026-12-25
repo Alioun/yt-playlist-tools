@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CANDIDATE: 953e9617311d79d6bba0a31e078378429f12db30
+  CANDIDATE: 690b931d1c39cd11ead1e916774f8df26c712a01
   VM: tools/fixtures/windows-vm
 
 jobs:
