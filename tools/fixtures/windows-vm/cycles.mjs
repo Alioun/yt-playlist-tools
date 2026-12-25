@@ -53,13 +53,14 @@ async function windowsEvents(since) {
 }
 
 async function unlock() {
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 5; attempt++) {
     const from = watch.length
-    // The first key lifts the lock screen. The rest is the password.
-    await vm.press("ctrl")
-    await wait(1500)
+    // The first key lifts the lock screen. After a wrong password, Enter closes the message.
+    await vm.press(attempt === 1 ? "ctrl" : "ret")
+    // Right after a wake the sign-in screen is slow and drops letters.
+    await wait(attempt === 1 ? 4000 : 2000)
     await vm.press("ctrl", "a")
-    await vm.type(password)
+    await vm.type(password, 60)
     if (attempt === 1) await vm.shot("password")
     await vm.press("ret")
     const row = await until(() => watch.slice(from).find(unlocked), 12000, "unlock", 10).catch(() => null)
@@ -305,7 +306,13 @@ async function startAgents(roles = ["user", "watch", "system"]) {
 }
 
 try {
-  await startAgents()
+  await startAgents(plan.probe ? ["user", "watch"] : undefined)
+  if (plan.probe) {
+    const { probe } = await import("./probe.mjs")
+    console.log("PROBE host", result.host)
+    await probe({ plan, vm, guest, unlock })
+    throw Error("probe only")
+  }
   await vm.shot("desktop")
   result.windows = await guest.run("system", `$v = Get-ItemProperty "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"; "10.0.$($v.CurrentBuild).$($v.UBR) $($v.DisplayVersion) $($v.EditionID)"`)
   result.security = await guest.run(

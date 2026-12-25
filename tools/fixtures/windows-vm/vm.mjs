@@ -125,11 +125,12 @@ export async function startVm({
     "?": "slash"
   }
   /** Types text on a US keyboard. */
-  async function type(text) {
+  async function type(text, gap = 0) {
     for (const letter of text) {
       if (shifted[letter]) await press("shift", shifted[letter])
       else if (/[A-Z]/.test(letter)) await press("shift", letter.toLowerCase())
       else await press(symbols[letter] ?? letter)
+      await wait(gap)
     }
   }
   const move = (x, y) =>
