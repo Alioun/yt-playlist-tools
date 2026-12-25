@@ -31,7 +31,7 @@ Extract the build-only rehearsal artifact into an empty directory such as `dist`
 
 For each native cycle, set `ready` only when the independent readiness signal is clear. Enter elapsed milliseconds for the button and key and the number of responses to each fresh input. Record whether rescue was necessary and whether any unsafe effect occurred. The forced popup case starts at popup opening. The planned opening itself counts as no rescue. Use `null` for unknown observations.
 
-Record `pass`, `fail`, `inconclusive` or `not run`. Append a repeat under the same case ID. Never replace a failed result. Before submission, run `bun scripts/check-recovery.ts --candidate dist < ../recovery.json` against the same artifact. A hold lists the missing cases. A failure requires a replacement build. Omitting `--candidate` checks only the record. Neither command observes Windows or proves a browser test ran.
+Record `pass`, `fail`, `inconclusive` or `not run`. Append a repeat under the same case ID. Never replace a failed result. Before submission, run `bun scripts/check-recovery.ts --candidate dist < ../recovery.json` against the same artifact. A hold lists the missing cases. A failure requires a replacement build. Omitting `--candidate` checks only the record. Neither command observes Windows or proves a browser test ran. They don't cover the [signed-in spot check](../../.scratch/feature-health/issues/13-windows-verification.md#signed-in-spot-check), so record and check those eight cycles separately.
 
 ## The site and existing updates
 
@@ -62,9 +62,10 @@ Once, in the repository settings:
   - Keep `PUBLISH_AMO` disabled during rehearsal. Keep `PUBLISH_CWS=false` throughout launch and patches.
   - Set `SIGN_ISOLATED_DEV_BUILDS=true` only after verifying the separate development ID and signing setup.
 - **A ruleset on `main`:** pull requests required, with at least one approval, review from Code Owners ([`.github/CODEOWNERS`](../../.github/CODEOWNERS)), approval of the most recent push, and stale approvals dismissed. The CI checks `build` and `g28-proof` are required, force pushes are blocked, and the bypass list holds only **Repository admin**. GitHub doesn't let a pull request's author approve it. The reviewer test account's setup below checks this.
-### The reviewer test account (proposed, off until approved)
 
-AMO's full and hotfix reviewer notes carry `{email}`, `{password}`, `{code1}` and `{code2}` (REL-STORE-21, REL-STORE-25). Under decision G28, two jobs in `release.yml` fill them from the secret `AMO_REVIEWER_LOGIN`. `check-reviewer-login` checks it before `submit-amo` sends anything, and `fill-reviewer-notes` puts it into the version's notes once AMO has the version. Both run only for stable releases, in the `amo-reviewer` environment, which no other job uses. Both stay `if: false && …` until the owner approves [the design](../../.audit/2.0-build/ci-reviewer-credentials-design.md), its tests, and a separate review of the secret flow.
+### The reviewer test account
+
+AMO's full and hotfix reviewer notes carry `{email}`, `{password}`, `{code1}` and `{code2}` (REL-STORE-21, REL-STORE-25). Under decision G28, two jobs in `release.yml` fill them from the secret `AMO_REVIEWER_LOGIN`. `check-reviewer-login` checks it before `submit-amo` sends anything, and `fill-reviewer-notes` puts it into the version's notes once AMO has the version. Both run only for stable releases, in the `amo-reviewer` environment, which no other job uses. [The design](../../.audit/2.0-build/ci-reviewer-credentials-design.md) explains how the login stays out of logs and files. A release stops at `check-reviewer-login` until this setup is complete.
 
 Set it up in this order. Store nothing until every check in steps 2 and 3 prints `true`.
 

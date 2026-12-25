@@ -144,28 +144,27 @@ jobs:
   # holds it.
   check-reviewer-login:
     needs: [meta, build]
-    # Off until the owner approves G28. Turning it on deletes `false && ` here
-    # and in fill-reviewer-notes, once every action below is pinned to a commit.
-    if: false && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.meta.outputs.release == 'true' && needs.meta.outputs.channel == 'stable' && vars.PUBLISH_AMO == 'true'
+    # A test holds this condition whole, and every action below to a commit.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.meta.outputs.release == 'true' && needs.meta.outputs.channel == 'stable' && vars.PUBLISH_AMO == 'true'
     # A named image, so a move of ubuntu-latest needs the owner's approval.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: amo-reviewer
     steps:
       # Only the script: no package.json, lockfile, bunfig or install.
-      - uses: actions/checkout@v7 # TODO(owner, G28): pin to the commit upstream's v7 tag peels to (design, "Turning it on")
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: /scripts/amo-reviewer-notes.ts
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
       # package.json isn't checked out; a test holds this to its packageManager.
-      - uses: oven-sh/setup-bun@v2 # TODO(owner, G28): pin to the commit upstream's v2 tag peels to (design, "Turning it on")
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
           no-cache: true
 
-      - uses: actions/download-artifact@v8 # TODO(owner, G28): pin to the commit upstream's v8 tag peels to (design, "Turning it on")
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-${{ needs.meta.outputs.version }}
           path: dist
@@ -329,25 +328,24 @@ jobs:
   # filled notes, which exist only in the script's memory. A re-run sets them again.
   fill-reviewer-notes:
     needs: [meta, check-reviewer-login, submit-amo]
-    # Off until the owner approves G28, like check-reviewer-login.
-    if: false && needs.check-reviewer-login.result == 'success' && needs.submit-amo.result == 'success'
+    if: needs.check-reviewer-login.result == 'success' && needs.submit-amo.result == 'success'
     # A named image, so a move of ubuntu-latest needs the owner's approval.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: amo-reviewer
     steps:
-      - uses: actions/checkout@v7 # TODO(owner, G28): pin to the commit upstream's v7 tag peels to (design, "Turning it on")
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: /scripts/amo-reviewer-notes.ts
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
-      - uses: oven-sh/setup-bun@v2 # TODO(owner, G28): pin to the commit upstream's v2 tag peels to (design, "Turning it on")
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
           no-cache: true
 
-      - uses: actions/download-artifact@v8 # TODO(owner, G28): pin to the commit upstream's v8 tag peels to (design, "Turning it on")
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-${{ needs.meta.outputs.version }}
           path: dist

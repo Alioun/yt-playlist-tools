@@ -24,7 +24,9 @@ Before Firefox 2.0 ships, require both native Windows runs and repeatable tests 
 
 ### Native Windows runs
 
-Install the candidate builds from the same commit in separate signed-in browser profiles. On each site, verify site access, a working button and an assigned shortcut on an eligible item. Use actions that open the playlist picker without selecting a playlist. Check that each input opens it once, then dismiss it. Keep a working baseline for the same tab and settings.
+The user relaxed the signed-in requirement for this schedule on 2026-12-25. The 56 cycles run in a real Windows desktop inside a virtual machine, on synthetic pages for both sites, without a Google account. Windows itself must lock, unlock, sleep and resume, and its event log must show each event. Pausing the machine isn't sleep. The user then runs the [signed-in spot check](#signed-in-spot-check) on a physical PC.
+
+Install the candidate builds from the same commit in separate browser profiles. On each site, verify site access, a working button and an assigned shortcut on an eligible item. Use actions that open the playlist picker without selecting a playlist. Check that each input opens it once, then dismiss it. Keep a working baseline for the same tab and settings.
 
 Run this schedule on YouTube and YouTube Music in each browser. Keep the four browser and site combinations separate.
 
@@ -43,6 +45,10 @@ That gives 14 cycles per site per browser and 56 observations per candidate. Cou
 
 The five seconds measure elapsed time until the controls work. This release requirement applies to Firefox too. The [Chromium performance budgets](../../rebuild/spec/07-quality.md#L279-L282) measure a separate cost.
 
+### Signed-in spot check
+
+On a physical Windows PC, signed in to a test account, run one lock cycle with the tab in the background and one sleep cycle with the tab in front. Do this on both sites in both browsers, 8 cycles in all. Use the steps and the five-second limit above. Record them apart from the 56 cycles. A miss blocks the candidate like any other.
+
 ### Repeatable tests
 
 On both sites in both browsers, run the [recovery acceptance cases](12-restore-controls.md#acceptance-cases). Force each failure separately. Include missing registrations that survive refresh, stalled replies, stale handlers, replaced controls and a background restart. Check the one-second delay, cancellation on success, no third attempt and zero recovery wakes on healthy returns.
@@ -57,6 +63,6 @@ In every test, verify that recovery never replays a press, triggers Gather or Au
 
 Keep a local record for the candidate commit and builds. Separate native and forced results. For each cycle record browser and Windows versions, site, event, tab position, cycle number, readiness and elapsed times, input counts and outcome. Follow the [startup evidence rules](10-startup-evidence.md#evidence-to-capture-on-windows) for the first failed or unknown step and changes of document or background. Exclude private activity, identifiers, page content, URLs and raw errors.
 
-- **Pass** requires every scheduled cycle and forced case to pass in both browsers. No average or later success can excuse a miss.
+- **Pass** requires every scheduled cycle, spot check and forced case to pass in both browsers. No average or later success can excuse a miss.
 - **Fail** blocks the candidate on the first confirmed miss or unsafe effect. Keep the result, fix the cause and repeat the full checks in both browsers on the replacement build.
 - **Inconclusive** means evidence is missing, for example when site readiness or the input count is unclear. Keep that result and repeat only the affected cycle or case on the same build. Hold publication until every required result is clear. A known failure takes precedence.

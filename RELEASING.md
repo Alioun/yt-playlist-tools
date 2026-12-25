@@ -8,13 +8,13 @@ The release checklist (spec 08-release §18, REL-CHK-18). [docs/development/rele
 - [ ] Verify the [direct release workflow](docs/development/releasing.md) on `main` at 1.5.0 with submissions disabled. Check branch protection, environments and independent Pages deployment.
 - [ ] Verify the signed development add-on has its own ID, storage and consent. Rehearse upgrades of existing public and earlier development installations before bumping the version.
 - [ ] Restore and test the original policy link and any required update feed. Follow the [rename order](.scratch/feature-health/issues/14-rename.md#order-of-changes) before building the final candidate. Keep both addresses if necessary.
-- [ ] The manifest says Perchling: `name` "Perchling for YouTube™", `short_name` "Perchling", and the `description` in [store/listing/README.md](store/listing/README.md). The icons are Perch. The professional trademark search for "Perchling", the EU above all, found no blocker.
+- [ ] The manifest says Perchling: `name` "Perchling for YouTube™", `short_name` "Perchling", and the `description` in [store/listing/README.md](store/listing/README.md). The icons are Perch.
 - [ ] The Firefox manifest declares `data_collection_permissions: {required: ["none"]}`. Spec §13's fallback applies only if a reviewer has objected.
 - [ ] The [signed-in route table](.scratch/rebuild/issues/25-live-checks.md) is filled, and the cookie lines are kept or removed together in the disclosure, [the privacy policy](site/privacy/index.html), [the dashboard answers](store/cws-dashboard.md) and [the reviewer notes](store/notes/reviewer-full.md). They're removed if no shipped route reads the session cookie. Each one is marked `PROVISIONAL` in a comment.
 - [ ] The Chrome Web Store developer account is ready: 2-Step Verification, the fee, the publisher name, a verified contact e-mail, and the trader or non-trader declaration. The Store listing and Privacy tabs are drafted from [store/listing/](store/listing/README.md) and [store/cws-dashboard.md](store/cws-dashboard.md).
 - [ ] Test the existing Firefox listing and review access. Verify Chrome publisher access and identify the intended item before uploading.
 - [ ] Once the site is live, the privacy policy joins the links in [.github/ISSUE_TEMPLATE/config.yml](.github/ISSUE_TEMPLATE/config.yml).
-- [ ] The reviewer test account is ready, and `AMO_REVIEWER_LOGIN` is set. CI doesn't read it yet: the design that fills the reviewer notes from it waits for the developer's approval (G28).
+- [ ] The reviewer test account is ready, and `AMO_REVIEWER_LOGIN` is set as [the setup](docs/development/releasing.md#the-reviewer-test-account) describes.
 - [ ] `server/` is retired, any deployment of the token broker is shut down, and its OAuth client is deleted.
 - [ ] The screenshots are in `store/listing/` next to the promo images. AMO's listing icon, `assets/icon/amo-128.png`, is uploaded.
 

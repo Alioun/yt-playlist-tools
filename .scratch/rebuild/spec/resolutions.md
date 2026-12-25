@@ -580,7 +580,7 @@ The user chose **Perchling for YouTube™** on 2026-10-20, after five naming rou
   - **"Formerly YouTube Playlist Tools"** stays on AMO through 2.x (REL-STORE-02). Chrome has no "formerly" line, because 1.x was never on Chrome.
   - **The attribution lines** stay exactly as written (REL-STORE-03). They name Google's marks, not ours, so the name doesn't touch them.
   - **The promo tile** shows Perch and the name (REL-STORE-11).
-- **R144 — A professional trademark search before launch** (REL-CHK-04, REL-CHK-18, REL-CHK-25).
+- **R144 — A professional trademark search before launch** (REL-CHK-04, REL-CHK-18, REL-CHK-25). **Waived by the user on 2026-12-25.** It no longer gates a release.
   - **Why:** round 5 couldn't check the EU. TMview and EUIPO were blocked, and UKIPO, DPMA, IP Australia, Singapore and WIPO's Global Brand Database weren't checked either. "Perchling" also reads close to the "Perch" brands, one with a registered US mark for organising saved content.
   - **What:** a professional search covers those registers, the EU above all. It replaces "ticket 22 is confirmed" in the launch criteria. It's best done before the first beta, because the Chrome item and the beta testers already show the name.
   - **If it finds a blocking mark,** the user picks again from round 5's finalists. Pigeon Shelf has no "Perch" overlap at all, and Pigeon Perch only a low one. The swap stays mechanical: `{Product}` in chapters 02 to 04, and the strings 08 §0 lists.

@@ -151,7 +151,6 @@ None. The user approved the drafted privacy policy (REL-STORE-17) on 2026-11-01,
 
 ### Actions only the user can take
 
-- **Have a professional trademark search run** for "Perchling", the EU above all, before launch. TMview and EUIPO couldn't be checked from here (REL-CHK-04; R144).
 - **Create the issue labels** `problem`, `youtube-change` and `idea`, so the issue forms added on 2026-10-20 apply them (REL-STORE-37).
 - **Run the live-check probe** ([ticket 25](issues/25-live-checks.md), branch `task/live-checks`) signed in, in Chrome and Firefox, and paste the reports back.
 - **One-time store and GitHub setup** before release ([chapter 08 §19](spec/08-release.md)).

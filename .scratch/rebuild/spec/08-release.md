@@ -38,7 +38,7 @@ The plan works whichever way these land. Each dependent item is marked inline. R
 
 | Input | Waits on | What depends on it | If it changes |
 |---|---|---|---|
-| **The name** | **Settled** by the user on 2026-10-20: Perchling for YouTube™ ([R141](resolutions.md#the-name-perchling-r141r144), [ticket 22](../issues/22-name.md)). A professional trademark search, the EU above all, is still due before launch (R144). | Every string that says "Perchling": the manifest `name`, `short_name` and `description`, the note, the disclosure, both listings, the policy, the reviewer notes and the screenshots | Only if the search finds a blocking mark: swap "Perchling for YouTube™" / "Perchling" for the new name. Nothing else changes. |
+| **The name** | **Settled** by the user on 2026-10-20: Perchling for YouTube™ ([R141](resolutions.md#the-name-perchling-r141r144), [ticket 22](../issues/22-name.md)). The user waived the professional trademark search on 2026-12-25 (R144). | Every string that says "Perchling": the manifest `name`, `short_name` and `description`, the note, the disclosure, both listings, the policy, the reviewer notes and the screenshots | Only if a prior mark forces a rename: swap "Perchling for YouTube™" / "Perchling" for the new name. Nothing else changes. |
 | **Firefox data collection** (was AMO's reply) | **Settled** by decision ([R83](resolutions.md#after-the-spec-firefox-prompts-and-data-collection-r83)), from Mozilla's own documentation. [Ticket 23](../issues/23-ask-amo.md)'s message to AMO isn't sent. | Firefox's `data_collection_permissions` (`required: ["none"]`), the Firefox prompts (§5), the sync switch (it declares no data type), private-window settings writes (allowed), and the Bun install step (as planned) | Nothing, unless an AMO reviewer objects. Then the matching row of [§13](#13-if-an-amo-reviewer-objects)'s fallback applies. |
 | **The session cookie** | [Ticket 25](../issues/25-live-checks.md)'s final route table | The **cookie lines**: the disclosure's cookie bullet, the policy's cookie bullet, Chrome's "Authentication information" tick, and the reviewer notes' signed route | If no shipped route reads the session cookie, remove all four together; the reviewer notes then describe the same-origin request without signing (R48). Ticket 25 runs after the first beta, so the first beta ships with the provisional cookie lines. If they change, the disclosure is re-pinned under a new consent version (FT-36; R190) |
 | **The reviewer endpoint list** | Ticket 25's route table | §12.1 | Fill it from the table |
@@ -1013,7 +1013,7 @@ Without signing in, the queue button and YouTube Music's queue actions still wor
 
 - **REL-STORE-22** Patch releases send the **hotfix template**, `store/notes/reviewer-hotfix.md`, with the test-account lines appended: "{fix} No permission, data or listing changes. Same build instructions as {previous version}, in SOURCE_CODE_REVIEW.md in the sources zip." `{fix}` is the first line of `store/notes/hotfix/{version}.md`, which each hotfix writes. After a YouTube change it reads "Fixes {feature} after a YouTube change to {internal}.", for example "Fixes auto-add after a YouTube change to the watch page's player data." For a bug of our own (REL-CI-39), it reads "Fixes {what went wrong} in {feature}.", for example "Fixes the shortcut recorder in Playlist shortcuts." (R62)
 - **REL-STORE-23** Unlisted betas send the **beta template**, `store/notes/reviewer-beta.md`: "Pre-release {version} of {next release}, self-distributed to beta testers. Same build instructions, in SOURCE_CODE_REVIEW.md in the sources zip."
-- **REL-STORE-24** The reviewer credentials reach CI only through the `amo` environment secret `AMO_REVIEWER_LOGIN`, and never appear in the repo.
+- **REL-STORE-24** The reviewer credentials reach CI only through the `amo-reviewer` environment secret `AMO_REVIEWER_LOGIN`, and never appear in the repo.
   - CI fills them only through a design with credential-free tests that the owner approved, run from a frozen copy agents can't change. A change to that design or its helpers needs the tests and the owner's approval again (R186).
   - This isn't ADR-0005's "no Google account in CI": CI never signs in to anything. It only pastes text that AMO shows to reviewers.
   - *Runner-up:* "any Google account works", with no credentials. It lost because AMO requires test credentials when an account is needed, and reviewers may not use personal accounts.
@@ -1242,8 +1242,9 @@ The watch itself, with its needles, the browser watch and the inconclusive rules
 
 ### 14.6 Secrets, variables and environments
 
-- **REL-CI-46** There are two GitHub environments. Both are free on public repos, have the developer as required reviewer, and allow self-review. A job reads their secrets only through an owner-approved design with credential-free tests, run from a frozen copy (REL-STORE-24; R186).
-  - **`amo`:** the secrets `FIREFOX_JWT_ISSUER`, `FIREFOX_JWT_SECRET` and `AMO_REVIEWER_LOGIN`, The add-on's GUID and slug are public, so `release.yml` holds them itself rather than an environment variable (R21, R148).
+- **REL-CI-46** There are three GitHub environments for the stores. All are free on public repos, have the developer as required reviewer, and allow self-review. A job reads their secrets only through an owner-approved design with credential-free tests, run from a frozen copy (REL-STORE-24; R186).
+  - **`amo`:** the secrets `FIREFOX_JWT_ISSUER` and `FIREFOX_JWT_SECRET`. The add-on's GUID and slug are public, so `release.yml` holds them itself rather than an environment variable (R21, R148).
+  - **`amo-reviewer`:** `AMO_REVIEWER_LOGIN` and its own copies of `FIREFOX_JWT_ISSUER` and `FIREFOX_JWT_SECRET`. Only the two reviewer login jobs use it, and only from `main`.
   - **`cws`:** `CHROME_PUBLISHER_ID`, `CHROME_EXTENSION_ID`, `CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL` and `CHROME_SERVICE_ACCOUNT_PRIVATE_KEY`. Store the PEM with real newlines, because the submit path doesn't convert `\n`. (R21)
 - **REL-CI-47** Repo variables:
   - `PUBLISH_AMO` and `PUBLISH_CWS` are the standing per-store switches. The environment approval is the per-run "go", and **Reject** holds one store for that run.
@@ -1377,7 +1378,7 @@ FIREFOX_AMO_METADATA_FILE=.output/amo-metadata.json
 - **REL-CHK-18** The build creates `RELEASING.md` with the checklist below, and `release.yml`'s job summary links to it. Each item is a checkbox.
 
 **Once, before the first beta**
-- [ ] The manifest says Perchling: `name` "Perchling for YouTube™", `short_name` "Perchling", and §9.1's `description` (R141). The icons are Perch (R140). The professional trademark search is under way, or done (R144).
+- [ ] The manifest says Perchling: `name` "Perchling for YouTube™", `short_name` "Perchling", and §9.1's `description` (R141). The icons are Perch (R140).
 - [ ] The Firefox manifest declares `data_collection_permissions: {required: ["none"]}` (R83); §13's fallback is applied only if a reviewer has objected. Ticket 25's route table is filled, and the cookie lines are kept or removed everywhere: the disclosure, the policy, the dashboard and the reviewer notes. They're removed if no shipped route reads the session cookie (R48).
 - [ ] The Chrome Web Store developer account is ready: 2-Step Verification, the fee, the publisher name, a verified contact e-mail, and the trader / non-trader declaration. The Store listing and Privacy tabs are drafted from §9 and §11; the first upload is `v1.99.1` (see Beta).
 - [ ] The service account is created, the Chrome Web Store API is enabled, and the account is added under Account in the dashboard. The `amo` and `cws` environments, the variables and the `main` ruleset are set up (§14.6; R148), and the old secrets are deleted.
@@ -1449,7 +1450,6 @@ The IDs these items rest on:
 The name is settled: Perchling for YouTube™, chosen on 2026-10-20 (R141). A support e-mail isn't wanted: the user decided on GitHub issues alone on 2026-10-20 (§16; R89).
 
 **Actions before the beta:**
-- Have a professional trademark search run for "Perchling", the EU above all, since TMview and EUIPO couldn't be checked. It must be done before launch (REL-CHK-04; R144).
 - Run ticket 25's live-check probe, signed in, in Chrome and Firefox, and paste the reports back.
 
 Ticket 23's message to AMO isn't sent: R83 settled its questions from Mozilla's own documentation (§13).

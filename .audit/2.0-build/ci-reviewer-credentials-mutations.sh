@@ -119,12 +119,12 @@ plant unchecked-bun "$release" 's/ *if \[\[ -n \$bun_digest \]\]; then\n.*?\n *f
   "check-reviewer-login refuses a Bun that isn't at vars.BUN_SHA256" "fill-reviewer-notes refuses a Bun that isn't at vars.BUN_SHA256"
 plant bun-digest-unchecked-format "$release" 's/\[\[ -z \$bun_digest \|\| \$bun_digest =~ \^\[0-9a-f\]\{64\}\$ \]\]/true/g' -- "refuses a vars.BUN_SHA256 that isn't a digest"
 plant bun-digest-wrong-file "$release" 's/echo "\$bun_digest  \$bun"/echo "\$bun_digest  amo-reviewer-notes.ts"/g' -- "runs the script once Bun matches vars.BUN_SHA256"
-pin_test="can't be turned on while an action in them or in g28-proof is unpinned"
-plant gate-open "$release" 's/if: false && github\.event_name/if: github.event_name/' -- "$pin_test"
-plant check-gate-widened "$release" 's/(if: false && github\.event_name == \x27push\x27[^\n]*)/$1 || vars.G28_ON == \x27true\x27/' -- \
-  "stay off until the owner approves G28" "$pin_test"
-plant fill-gate-widened "$release" 's/(if: false && needs\.check-reviewer-login[^\n]*)/$1 || always()/' -- \
-  "stay off until the owner approves G28" "$pin_test"
+gate_test="run only under the approved conditions"
+pin_test="use only actions pinned to a commit, as g28-proof does"
+plant check-gate-widened "$release" 's/(  check-reviewer-login:\n(?:.*\n)*?    if: [^\n]*)/$1 || vars.G28_ON == \x27true\x27/' -- "$gate_test"
+plant fill-gate-widened "$release" 's/(  fill-reviewer-notes:\n(?:.*\n)*?    if: [^\n]*)/$1 || always()/' -- "$gate_test"
+plant check-unpinned "$release" 's/(  check-reviewer-login:\n(?:.*\n)*?      - uses: actions\/checkout\@)[^\n]*/${1}v7/' -- "$pin_test"
+plant fill-unpinned "$release" 's/(  fill-reviewer-notes:\n(?:.*\n)*?      - uses: oven-sh\/setup-bun\@)[^\n]*/${1}v2/' -- "$pin_test"
 plant digest-in-repo "$release" 's/\$\{\{ vars\.REVIEWER_NOTES_SHA256 \}\}/46372e7ff86b8b5eb647c8fc616ec32167ac341848aae2d5fa4416eaa525ee06/' -- "hold no digest of the script"
 plant no-digest-check "$release" 's/\[\[ \$digest =~ \^\[0-9a-f\]\{64\}\$ \]\]/true/g' -- "refuses to run while vars.REVIEWER_NOTES_SHA256 is unset"
 plant shared-environment "$release" 's/(  submit-amo:\n(?:.*\n)*?    environment: )amo\n/$1amo-reviewer\n/' -- "let only the two reviewer jobs into the amo-reviewer environment"
@@ -197,7 +197,7 @@ plant proof-deny-list "$ci" 's/env -i PATH="\$PATH" HOME="\$HOME" RUNNER_TEMP="\
 plant proof-passes-inspect-preload "$ci" 's/(env -i PATH="\$PATH" HOME="\$HOME" RUNNER_TEMP="\$RUNNER_TEMP" )/$1BUN_INSPECT_PRELOAD="\$BUN_INSPECT_PRELOAD" /' -- "$preload_test"
 # A deny-list that knows every preload still lets an arbitrary BUN_ name through.
 plant proof-deny-list-any-bun "$ci" 's/env -i PATH="\$PATH" HOME="\$HOME" RUNNER_TEMP="\$RUNNER_TEMP" /env -u BUN_OPTIONS -u BUN_INSPECT_PRELOAD -u NODE_OPTIONS /' -- "$env_test"
-plant g28-proof-unpinned-gate-open "$release" 's/if: false && github\.event_name/if: github.event_name/; s/(  check-reviewer-login:\n(?:.*\n)*?      - uses: actions\/checkout\@)v7[^\n]*/${1}0000000000000000000000000000000000000000/; s/(  check-reviewer-login:\n(?:.*\n)*?      - uses: oven-sh\/setup-bun\@)v2[^\n]*/${1}0000000000000000000000000000000000000000/; s/(  check-reviewer-login:\n(?:.*\n)*?      - uses: actions\/download-artifact\@)v8[^\n]*/${1}0000000000000000000000000000000000000000/' -- "$pin_test"
+plant g28-proof-unpinned "$ci" 's/(  g28-proof:\n(?:.*\n)*?      - uses: actions\/checkout\@)[^\n]*/${1}v7/' -- "$pin_test" "$proof_job"
 # The ruleset requires the check by name, so no other job may carry it.
 plant proof-name-reused "$pages" 's/^  build:\n/  build:\n    name: g28-proof\n/m' -- "is the only job in any workflow whose check is named g28-proof"
 plant proof-name-computed "$release" 's/^  meta:\n/  meta:\n    name: \$\{\{ format(\x27g28-{0}\x27, \x27proof\x27) \}\}\n/m' -- "is the only job in any workflow whose check is named g28-proof"

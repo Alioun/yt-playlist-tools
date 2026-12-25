@@ -29,6 +29,8 @@ Define what stops Firefox publication, what starts or resets the seven stable da
 
 These requirements replace the [beta exit criteria](../../rebuild/spec/08-release.md#82-leaving-the-beta-launch-criteria) for 2.0.0. Follow the [direct publication order](15-publication.md#publish-and-recover). The [offline check](15-publication.md#question) still returns `release=false` for the first 2.0.0 push without a beta. The release workflow must pass the [direct launch tests](15-publication.md#prove-what-runs) before submission.
 
+The user waived the professional trademark search on 2026-12-25 ([naming decision](../../../docs/adr/0013-named-perchling-for-youtube.md#consequences)).
+
 ### Who records the evidence
 
 The release tester records the version, commit and hashes of both store packages. For each check, record when and where it ran, the result, supporting evidence and any open problem. Use separate controlled accounts to test isolation and signed-in use on both sites in both browsers. No outside testers are required. Keep the record local under the [Windows privacy rules](13-windows-verification.md#evidence-and-publication). Commit only the redacted [live-check record](../../rebuild/spec/07-quality.md#756-the-signed-in-live-check-and-the-live-check-build) required for release.
@@ -41,14 +43,14 @@ Require every row to pass on the same candidate before submitting Firefox. Submi
 
 | Area | Required evidence |
 |---|---|
-| Windows recovery | Pass all 56 [native Windows cycles](13-windows-verification.md) plus the separate forced cases. Both the button and shortcut must work within five seconds in both browsers. Opening the popup to rescue an ordinary cycle fails it. |
+| Windows recovery | Pass all 56 [native Windows cycles](13-windows-verification.md) in a Windows virtual machine, the signed-in spot check on a physical PC and the separate forced cases. Both the button and shortcut must work within five seconds in both browsers. Opening the popup to rescue an ordinary cycle fails it. |
 | Features and diagnostics | The acceptance cases for [feature status](04-feature-status.md#acceptance-cases), [recovery](05-recovery.md#acceptance-cases), [untested reads](06-untested-reads.md#acceptance-cases), [Music controls](08-music-controls.md#acceptance-cases), [Gather](09-gather-tabs.md#acceptance-cases), [Music episodes](03-music-recognition.md#acceptance-cases) and [playlist choice recovery](18-picker-recovery.md#acceptance-cases) on each applicable site in both browsers. Copy a diagnostics report from each combination and read it with `bun run diagnose`. It must separate untested reads from successful ones. |
 | Music card clicks | The checks in the next section. |
 | Upgrades | The checks in the upgrade section below. |
 | Signed-in checks | A live-check record for this version that covers both browsers with no failures and is dated within seven days of the release run, as [Q-CI-9](../../rebuild/spec/07-quality.md#773-release-gates-summary) requires. Complete the [signed-in route table](../../rebuild/issues/25-live-checks.md). Where duplicate rejection is unproven, verify that [picker saves](18-picker-recovery.md#lost-replies-and-failed-writes) require confirmed absence. |
 | Accessibility | The automated checks of [Q-TEST-20](../../rebuild/spec/07-quality.md#725-layer-4-real-browser) and the manual screen-reader pass of the popup and settings. |
 | Timing and cost | Meet the [Chromium budgets](../../rebuild/spec/07-quality.md#767-enforcement) at 1× and 4× on the reference machine. Record Firefox timings for information except for the Windows deadline. Check [running costs](../../rebuild/spec/07-quality.md#768-running-cost) in both browsers. |
-| Naming and links | A professional trademark search for "Perchling", especially in the EU, finds nothing blocking. Verify the [old privacy and update paths](14-rename.md#order-of-changes) even if the addresses stay put. |
+| Links | Verify the [old privacy and update paths](14-rename.md#order-of-changes) even if the addresses stay put. |
 | Privacy | Open the policy from both installed packages. Check effective dates for existing installations, test builds and this release. Match consent, policy, dashboard answers and manifests to actual data handling, including cookies. Firefox declares no collection unless the [reviewer fallback](../../rebuild/spec/08-release.md#13-if-an-amo-reviewer-objects) applies. |
 | Release files | Pass the [signing and source rebuild rehearsal](15-publication.md#rehearse-without-submitting) and [release checks](../../rebuild/spec/07-quality.md#773-release-gates-summary) on the exact store packages. Keep live-check recording code out of both. |
 | Store materials | Finalize the README, [listings](../../rebuild/spec/08-release.md#9-store-listings), screenshots, privacy answers and [reviewer materials](../../rebuild/spec/08-release.md#12-amo). Verify private reviewer access. |
