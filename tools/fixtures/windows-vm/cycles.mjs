@@ -1,6 +1,7 @@
 // Runs lock and sleep cycles for one browser, site and tab position in a Windows VM.
 // Usage: node cycles.mjs '{"browser":"firefox","site":"www","position":"foreground","locks":5,"sleeps":2}' <disk> <files> <out>
 import { mkdirSync, writeFileSync } from "node:fs"
+import { cpus } from "node:os"
 import { join } from "node:path"
 import { launch, prepareBrowser, serve } from "./guest.mjs"
 import { startVm, until, wait } from "./vm.mjs"
@@ -15,8 +16,8 @@ mkdirSync(out, { recursive: true })
 const guest = serve(out, files)
 // With the plain firmware and the host's CPU model, Windows suspends but never comes back. With the SMM firmware it does.
 const machine = { machine: "q35,accel=kvm,smm=on", firmware: "OVMF_CODE_4M.secboot.fd", extra: ["-global", "driver=cfi.pflash01,property=secure,value=on"] }
-const vm = await startVm({ disk, out, ...machine })
-const result = { plan, windows: null, browser: null, displays: null, sleepStates: null, baseline: null, cycles: [], error: null }
+const vm = await startVm({ disk, out, ...machine, ...plan.machine })
+const result = { plan, host: cpus()[0].model, windows: null, browser: null, displays: null, sleepStates: null, baseline: null, cycles: [], error: null }
 const save = () => {
   writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, qmp: vm.log }, null, 2))
   guest.flush()
@@ -90,7 +91,14 @@ async function sleep() {
   await vm.qmp("system_wakeup")
   const wokeAt = await Promise.race([woken, wait(20000)])
   // A person can type only after the display is back. The same moment shows that the guest network is back.
-  await until(() => watch.length > from + 1, 60000, "guest after wake")
+  await until(() => watch.length > from + 1, 60000, "guest after wake").catch(async error => {
+    for (let i = 0; i < 3; i++) {
+      const text = await vm.qmp("human-monitor-command", { "command-line": "info registers -a" })
+      console.log("processors", [...text.matchAll(/[RE]IP=(\S+)[^]*?HLT=(\d)/g)].map(m => m[1] + (m[2] === "1" ? " halted" : "")).join(", "))
+      await wait(1000)
+    }
+    throw error
+  })
   await wait(2000)
   await vm.shot("woken")
   return { status, suspendedMs: wokeAt ? wokeAt - at : null }
@@ -300,6 +308,11 @@ try {
   await startAgents()
   await vm.shot("desktop")
   result.windows = await guest.run("system", `$v = Get-ItemProperty "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"; "10.0.$($v.CurrentBuild).$($v.UBR) $($v.DisplayVersion) $($v.EditionID)"`)
+  result.security = await guest.run(
+    "system",
+    '$g = Get-CimInstance -Namespace root/Microsoft/Windows/DeviceGuard Win32_DeviceGuard; "virtualization-based security $($g.VirtualizationBasedSecurityStatus), hypervisor $((Get-CimInstance Win32_ComputerSystem).HypervisorPresent), $((Get-CimInstance Win32_Processor).Name)"'
+  )
+  console.log("host", result.host, "guest", result.security)
   result.sleepStates = await guest.run("system", "powercfg /a")
   result.displays = await guest.run(
     "system",
@@ -315,10 +328,15 @@ try {
   console.log(plan.browser, result.browser)
   await launch(guest, plan.browser)
   await until(() => latest()?.button && latest().bound, 60000, "first controls")
+  // The window can still be painting, and a browser drops clicks until then.
+  await wait(8000)
   await vm.shot("browser")
   // A click on an empty part of the page puts the keyboard there and shows where the page sits on the screen.
-  await vm.click(Math.round(width / 2), Math.round(height * 0.7))
-  offset = (await until(() => reports.findLast(row => row.kind === "click"), 10000, "calibration click")).offset
+  for (let i = 0; i < 5 && !offset; i++) {
+    await vm.click(Math.round(width / 2), Math.round(height * 0.7))
+    offset = await until(() => reports.findLast(row => row.kind === "click")?.offset, 4000, "calibration click").catch(() => null)
+  }
+  if (!offset) throw Error("The page received no calibration click")
   await wait(500)
   const idle = latest()
   result.baseline = await measure(reports.length - 1)
