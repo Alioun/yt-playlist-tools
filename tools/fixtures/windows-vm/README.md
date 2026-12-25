@@ -11,7 +11,7 @@ The [Windows VM cycles workflow](../../../.github/workflows/windows-vm-cycles.ym
 
 Microsoft publishes no hash for the evaluation disc. The pinned hash comes from a public file index, and the workflow also requires that the download comes from Microsoft's own server.
 
-The lock machines have four processors. The sleep machines have one, with QEMU's generic CPU model. In this VM, Windows often hangs while it wakes with the host's CPU model or with several processors.
+The lock machines have four processors. The sleep machines have one, with QEMU's generic CPU model and the Hyper-V clock. In this VM, Windows often hangs while it wakes with several processors or with all of KVM's Hyper-V features. Without the Hyper-V clock it wakes, but each time read costs about 20 microseconds instead of 0.06 and the browsers starve. `result.json` records that cost as `clock` and the processor load before each cycle as `loadBefore`.
 
 ## How a cycle works
 

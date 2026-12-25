@@ -1,122 +1,114 @@
 [
   {
-    "browser": "chrome",
-    "site": "clock-a",
-    "position": "probe",
-    "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,hv_relaxed,hv_time"
-    }
+    "browser": "firefox",
+    "site": "www",
+    "position": "foreground",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "firefox",
+    "site": "www",
+    "position": "background",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "firefox",
+    "site": "music",
+    "position": "foreground",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "firefox",
+    "site": "music",
+    "position": "background",
+    "event": "lock",
+    "count": 5
   },
   {
     "browser": "chrome",
-    "site": "clock-b",
-    "position": "probe",
-    "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,hv_relaxed,hv_time"
-    }
+    "site": "www",
+    "position": "foreground",
+    "event": "lock",
+    "count": 5
   },
   {
     "browser": "chrome",
-    "site": "clock-c",
-    "position": "probe",
-    "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,hv_relaxed,hv_time"
-    }
+    "site": "www",
+    "position": "background",
+    "event": "lock",
+    "count": 5
   },
   {
     "browser": "chrome",
-    "site": "hv-a",
-    "position": "probe",
-    "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer"
-    }
+    "site": "music",
+    "position": "foreground",
+    "event": "lock",
+    "count": 5
   },
   {
     "browser": "chrome",
-    "site": "hv-b",
-    "position": "probe",
+    "site": "music",
+    "position": "background",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "firefox",
+    "site": "www",
+    "position": "foreground",
     "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer"
-    }
+    "count": 2
+  },
+  {
+    "browser": "firefox",
+    "site": "www",
+    "position": "background",
+    "event": "sleep",
+    "count": 2
+  },
+  {
+    "browser": "firefox",
+    "site": "music",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 2
+  },
+  {
+    "browser": "firefox",
+    "site": "music",
+    "position": "background",
+    "event": "sleep",
+    "count": 2
   },
   {
     "browser": "chrome",
-    "site": "hv-c",
-    "position": "probe",
+    "site": "www",
+    "position": "foreground",
     "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer"
-    }
+    "count": 2
   },
   {
     "browser": "chrome",
-    "site": "host-a",
-    "position": "probe",
+    "site": "www",
+    "position": "background",
     "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "host"
-    }
+    "count": 2
   },
   {
     "browser": "chrome",
-    "site": "host-b",
-    "position": "probe",
+    "site": "music",
+    "position": "foreground",
     "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "host"
-    }
+    "count": 2
   },
   {
     "browser": "chrome",
-    "site": "host-c",
-    "position": "probe",
+    "site": "music",
+    "position": "background",
     "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "host"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "invtsc-a",
-    "position": "probe",
-    "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,+invtsc"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "invtsc-b",
-    "position": "probe",
-    "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,+invtsc"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "invtsc-c",
-    "position": "probe",
-    "event": "sleep",
-    "probe": 10,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,+invtsc"
-    }
+    "count": 2
   }
 ]

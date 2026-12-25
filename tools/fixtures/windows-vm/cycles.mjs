@@ -14,11 +14,12 @@ const limit = 5000
 const awayMs = 40000
 mkdirSync(out, { recursive: true })
 const guest = serve(out, files)
-// In this VM, Windows often hangs while it wakes with the host's CPU model or with several processors.
-// With QEMU's generic model and one processor it woke 20 times out of 20.
+// In this VM, Windows often hangs while it wakes with several processors or with all of KVM's Hyper-V features.
+// With one processor and only the Hyper-V clock it woke 30 times out of 30. Without that clock, each time read
+// costs about 20 microseconds instead of 0.06, and the browsers starve.
 const smm = { machine: "q35,accel=kvm,smm=on", firmware: "OVMF_CODE_4M.secboot.fd", extra: ["-global", "driver=cfi.pflash01,property=secure,value=on"] }
-const machine = plan.event === "sleep" ? { ...smm, cores: 1, cpu: "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm" } : smm
-const vm = await startVm({ disk, out, ...machine, ...plan.machine })
+const machine = plan.event === "sleep" ? { ...smm, cores: 1, cpu: "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,hv_relaxed,hv_time" } : smm
+const vm = await startVm({ disk, out, ...machine })
 const result = { plan, processors: machine.cores ?? 4, host: cpus()[0].model, windows: null, browser: null, displays: null, sleepStates: null, baseline: null, cycles: [], error: null }
 const save = () => {
   writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, qmp: vm.log }, null, 2))
@@ -335,13 +336,7 @@ async function startAgents(roles = ["user", "watch", "system"]) {
 }
 
 try {
-  await startAgents(plan.probe ? ["user", "watch"] : undefined)
-  if (plan.probe) {
-    const { probe } = await import("./probe.mjs")
-    console.log("PROBE host", result.host)
-    await probe({ plan, vm, guest, unlock })
-    throw Error("probe only")
-  }
+  await startAgents()
   await vm.shot("desktop")
   result.windows = await guest.run("system", `$v = Get-ItemProperty "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"; "10.0.$($v.CurrentBuild).$($v.UBR) $($v.DisplayVersion) $($v.EditionID)"`)
   result.security = await guest.run(
@@ -349,6 +344,11 @@ try {
     '$g = Get-CimInstance -Namespace root/Microsoft/Windows/DeviceGuard Win32_DeviceGuard; "virtualization-based security $($g.VirtualizationBasedSecurityStatus), hypervisor $((Get-CimInstance Win32_ComputerSystem).HypervisorPresent), $((Get-CimInstance Win32_Processor).Name)"'
   )
   console.log("host", result.host, "guest", result.security)
+  result.clock = await guest.run(
+    "user",
+    `Add-Type -TypeDefinition 'using System.Diagnostics; public static class Clock { public static long Run() { var w = Stopwatch.StartNew(); for (int i = 0; i < 200000; i++) Stopwatch.GetTimestamp(); return w.ElapsedMilliseconds * 5; } }'; "$([Clock]::Run()) ns per clock read"`
+  )
+  console.log(result.clock)
   result.sleepStates = await guest.run("system", "powercfg /a")
   result.displays = await guest.run(
     "system",
