@@ -559,6 +559,38 @@ test("a job for one named tab outlasts the candidate limit while the browser is 
   }
 })
 
+test("a job for one named tab is never sent once its checks together pass the job limit", async () => {
+  const h = tabsFixture()
+  try {
+    h.seedTab(nativeTab(1), signedIn())
+    // The checks before and after the tab is adopted each fit ten seconds, but not together.
+    h.hooks.get = async () => h.clock.advance(2_000)
+    h.hooks.ping = async () => {
+      h.clock.advance(1_800)
+      return { kind: "answered", result: signedIn() }
+    }
+    expect(await h.engine.runIn(1, invocation, need)).toEqual({ kind: "no-tab", attempted: [1] })
+    expect(h.calls.filter(call => call.kind === "ping")).toHaveLength(2)
+    expect(h.calls.filter(call => call.kind === "run")).toEqual([])
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("a named tab's ping after injection still ends after the candidate limit", async () => {
+  const h = tabsFixture()
+  try {
+    h.seedTab(nativeTab(1), signedIn())
+    let pings = 0
+    h.hooks.ping = async () => (++pings === 1 ? { kind: "failed", failure: "transport" } : { kind: "answered", result: signedIn() })
+    expect(await h.engine.runIn(1, invocation, need)).toMatchObject({ kind: "result", tabId: 1 })
+    expect(h.calls.filter(call => call.kind === "ensure")).toHaveLength(1)
+    expect(h.calls.flatMap(call => (call.kind === "ping" ? [call.milliseconds] : []))).toEqual([2_000, 2_000, 2_000])
+  } finally {
+    await h.dispose()
+  }
+})
+
 test("a known tab stays known while its session read waits behind the store's startup work", async () => {
   const h = tabsFixture(),
     queue = deferred<void>()
