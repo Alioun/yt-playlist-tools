@@ -20,7 +20,7 @@ const sites = {
 }
 
 // Runs in the installed extension's onboarding tab. Only the disposable profile sees these settings.
-async function configure(mode) {
+async function configure(mode, blankFirst = false) {
   const api = globalThis.browser ?? chrome
   // The onboarding page can open while the store is still initializing a fresh profile.
   const build = api.runtime.getManifest().version + "-production"
@@ -58,7 +58,11 @@ async function configure(mode) {
     recoveries = 0,
     loads = 0
   const status = () => ({ url: "https://setup.invalid/ready#" + [starts, recoveries, loads].join(",") })
-  const marker = await api.tabs.create(status())
+  const marker = await api.tabs.create(blankFirst ? {} : status())
+  if (blankFirst) {
+    await new Promise(resolve => setTimeout(resolve, 500))
+    await api.tabs.update(marker.id, status())
+  }
   api.runtime.onMessage.addListener(message => {
     if (message.kind === "tab.hello") {
       if (message.payload.recovery) recoveries++
@@ -360,7 +364,7 @@ async function run(engine, mode) {
       await writeFile(join(path, "onboarding.html"), '<script defer src="fixture.js"></script>')
       await writeFile(
         join(path, "fixture.js"),
-        `(${configure.toString()})(${JSON.stringify(mode)}).catch(error => {
+        `(${configure.toString()})(${JSON.stringify(mode)}, ${Boolean(channel)}).catch(error => {
         const step = {"Profile not ready": "profile", "Agreement failed": "agreement", "Registration failed": "registration", "Missing file setup failed": "files"}[error.message]
         return browser.tabs.create({url: "https://setup.invalid/" + (step || "failed")})
       })`
@@ -394,7 +398,10 @@ async function run(engine, mode) {
     }
     console.log(engine.name(), context.browser()?.version(), manifest.version, mode)
     context.setDefaultTimeout(5000)
-    const marker = context.pages().find(p => p.url().startsWith("https://setup.invalid/")) ?? (await context.waitForEvent("page", { timeout: 8000 }))
+    const isMarker = p => p.url().startsWith("https://setup.invalid/")
+    // Stock Firefox reports a new tab's first request before the tab, and Playwright then leaves it blocked. That tab starts blank.
+    if (channel && engine === firefox) for (let i = 0; i < 80 && !context.pages().some(isMarker); i++) await new Promise(resolve => setTimeout(resolve, 100))
+    const marker = context.pages().find(isMarker) ?? (await context.waitForEvent("page", { timeout: 8000 }))
     await marker.waitForURL(url => url.hostname === "setup.invalid")
     assert.equal(new URL(marker.url()).pathname, "/ready", "extension setup failed")
     assert.deepEqual(messages(marker), { starts: 0, recoveries: 0, loads: 0 })
