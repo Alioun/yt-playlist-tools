@@ -40,9 +40,10 @@ This chapter says how 2.0 reaches YouTube and YouTube Music, what ships in each 
  │   popovers.js      lazy, by scripting.executeScript: playlist picker + watch-page menu (own Svelte + Bits UI)             │
  │        ▲▼ PageChannel: CustomEvents with JSON-string detail; item jobs are dispatched on the item's element               │
  │ MAIN world, registration pp-www-page:                                                                                     │
- │   page-www.js      Gateway: route table · lanes · account guard · parsers · effect checks ── PagePort (live) ── YouTube    │
+ │   page-www.js      Gateway's page half: page channel · hello · account · streams ── PagePort (live) ── YouTube            │
+ │   page-jobs-www.js lazy, on the page's first job: route table · lanes · account guard · parsers · effect checks (R200)    │
  └────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- A YouTube Music tab has the same shape: page-music.js, core-music.js, kit-music.js and its features.
+ A YouTube Music tab has the same shape: page-music.js, page-jobs-music.js, core-music.js, kit-music.js and its features.
 ```
 
 **Runtime contexts:**
@@ -79,7 +80,7 @@ Two more targets exist only at build time: the live-check build ([§6.4.6](#646-
   - **Exception:** the tab's account (`LOGGED_IN` and `DATASYNC_ID`) is read once, at page load, and kept until the page reloads, just as YouTube's own page keeps it (ticket 11). The account guard compares against that value.
   - A stale client version (HTTP 400) can't happen, because nothing is ever sent outside a live page.
 - **ARC-ACC-07.** No remote config, selectors or endpoint maps are ever fetched. Every route, parser, shape and fallback ships in the package (ADR-0005).
-- **ARC-ACC-08.** 2.0 never clicks or otherwise drives YouTube's visible UI to do work. One exception: the right-click card menu opens YouTube's own ⋮ menu, because that is the feature.
+- **ARC-ACC-08.** 2.0 never clicks or otherwise drives YouTube's visible UI to do work. One exception: the right-click card menu opens YouTube's own ⋮ menu and moves the menu's anchor to the right-click point, because that is the feature ([YT-CM-02](02-youtube.md#212-the-right-click-card-menu)).
 - **ARC-ACC-09.** Until **consent** is given, no job runs and no extension script reaches a YouTube page. That includes the on-demand core (ADR-0010). `Tabs.serve` and `Registrar.ensure` refuse before consent.
 
 ### 6.2.2 Routes
@@ -102,7 +103,7 @@ A **route** is one way the gateway gets a job done.
   3. it needs no click on YouTube's visible UI.
 
   Two visible changes are allowed, because each is the result the user asked for: the queue appearing or growing after Add to queue or Play next, and a like button's state changing after a like.
-- **ARC-ACC-11.** Among the routes that qualify, YouTube's own come first (YouTube command, service request, YouTube Music handler), then the signed request.
+- **ARC-ACC-11.** Among the routes that qualify, YouTube's own come first (YouTube command, service request, YouTube Music handler), then the signed request. On youtube.com, `accountLabel`, `membership`, `playlists` and `create` are the exception. They send the signed request first and keep the service request as the fallback. PR #89 (`64b90b2`) found that the service request no longer answers `account_menu` or `browse`, and each silent try spent half the job's time before the signed request went out.
 - **ARC-ACC-12.** Each site's route table is one data constant, with one row per job listing its routes in order: `src/page/routes/www.ts` and `src/page/routes/music.ts`. Live-check results change only these constants.
 - **Rejected routes:**
   - **Copying headers off YouTube's own requests** by wrapping `window.fetch`. It patches every YouTube page at `document_start` whether or not a feature needs it, it handles the same credential anyway, and it only works if YouTube has just made a signed-in request.
@@ -136,7 +137,7 @@ Requirements:
 - `POST https://www.youtube.com/youtubei/v1/<path>?prettyPrint=false` with `credentials: "same-origin"`. No API key.
 - **Headers:**
   - `Content-Type: application/json`;
-  - `X-Goog-Visitor-Id` (`VISITOR_DATA`);
+  - `X-Goog-Visitor-Id` (`VISITOR_DATA`, else `INNERTUBE_CONTEXT.client.visitorData`, because YouTube stopped setting `VISITOR_DATA`; PR #89, `5f97000`);
   - `X-Youtube-Bootstrap-Logged-In` (`LOGGED_IN`);
   - `X-Youtube-Client-Name` and `X-Youtube-Client-Version` (`INNERTUBE_CONTEXT_CLIENT_NAME` and `…_VERSION`), always the page's own values, never hard-coded;
   - `X-Goog-AuthUser` (`SESSION_INDEX`);
@@ -175,7 +176,7 @@ Jobs cover reads and writes alike. Each job runs through its site's route table 
 |---|---|---|---|---|---|
 | `account` | www, music | — | `{ signedIn, datasyncId \| null }` (the raw ID; the core turns it into a key before anything leaves the tab) | none | no |
 | `accountLabel` | www, music | — | `{ name, handle?, avatar? }` | playlist | yes |
-| `membership` | www, music | `{ videoId }` | each playlist the account can add to: `{ id, title, privacy?, count?, contains }`, in the site's Save-dialog order. `count` is the song or video count, when the answer carries one; without it, YouTube Music's picker shows privacy only ([YM-PICK-4](03-youtube-music.md#10-the-playlist-picker); R73) | playlist | yes |
+| `membership` | www, music | `{ videoId }` | each playlist the account can add to: `{ id, title, privacy?, count?, contains }`, in the site's Save-dialog order. `contains` is `null` on YouTube Music when its answer leaves the selection state out ([YM-PICK-6](03-youtube-music.md#10-the-playlist-picker)). `count` is the song or video count, when the answer carries one; without it, YouTube Music's picker shows privacy only ([YM-PICK-4](03-youtube-music.md#10-the-playlist-picker); R73) | playlist | yes |
 | `playlists` | www | — | each playlist: `{ id, title, privacy?, count?, thumb? }` | playlist | yes |
 | `add` | www | `{ playlistId, videoId }` | `{ setVideoId }` | playlist | yes |
 | `remove` | www | `{ playlistId, setVideoId }` | — | playlist | yes |
@@ -186,10 +187,10 @@ Jobs cover reads and writes alike. Each job runs through its site's route table 
 | `channelOf` | www | `{ videoId }` | `{ channelId \| null, title?, handle? }` | none, or playlist when it falls back to a request | no |
 | `resolveChannel` | www | `{ input }` (a typed handle, URL or ID) | `{ channelId, title, handle? }` | playlist | no |
 | `videoInfo` | www | target, or the current video | `{ videoId, title, length, kind: "video" \| "short" }` | none | no |
-| `queueAdd` | www | target card | `{ confirmed, quiet, undo?: { listId, setVideoId } }` | app-state | no |
+| `queueAdd` | www | target card, and `{ videoId }`: the clicked video, the only one the add may queue (ARC-ACC-38) | `{ confirmed, quiet, undo?: { listId, setVideoId } }` | app-state | no |
 | `queueUndo` | www | `{ listId, setVideoId }` | — | app-state | no |
 | `queueAddList` | www | `{ videoIds }`: the rest of a gather into YouTube's queue, after the first video, which the tab the gather opened plays; at most 199 ([YT-GT-14](02-youtube.md#2163-destinations); R123) | `{ confirmed, count }` | app-state | no |
-| `openCardMenu` | www | target card | — | none | no |
+| `openCardMenu` | www | target card, and `{ videoId, at }`: `at` is the right-click's viewport point, where the menu opens ([YT-CM-02](02-youtube.md#212-the-right-click-card-menu)) | — | none | no |
 | `itemInfo` | music | target element | the item's menu endpoints (the library toggle with its state, the mix's watch endpoint and the artist and album browse endpoints included, R85), kind, like state, queue item ID, `selected`, header song count | none | no |
 | `queueInsert` | music | `{ endpoint, position: "next" \| "end" }` | `{ ids }`: the new queue item IDs | app-state | no |
 | `queueRemove` | music | `{ id }` | `{ index }` | app-state | no |
@@ -218,14 +219,14 @@ The sending context is either **the tab** (where the action happened) or **a ser
 | Job | Primary route | Fallbacks, in order | Sending context | Decided by |
 |---|---|---|---|---|
 | `account` | **Page read:** `ytcfg` `LOGGED_IN` and `DATASYNC_ID`, at page load. Every answer's `responseContext.mainAppWebResponseContext.datasyncId` is then checked against it ([§6.2.10](#6210-the-account-check)). | — | The tab, or a serving tab. From the popup, an on-demand probe. | Settled; stability L7 |
-| `accountLabel` | **PROVISIONAL (L2):** service request `account/account_menu` | Signed request `account/account_menu`. If neither works, the label is "Unnamed account". | Any tab of that account | L2 |
-| `membership` | **PROVISIONAL (L2, L5):** service request `playlist/get_add_to_playlist {videoIds: [id], excludeWatchLater: false}`. Both answer shapes are parsed: the old renderer and the view model. | Signed request, same path | The tab, or a serving tab for the popup and settings | L2, L5 |
-| `playlists` | **PROVISIONAL (L2, L5):** service request `browse {browseId: "FEplaylist_aggregation"}`. Watch Later (`WL`) is added as a fixed entry if it isn't listed. | Signed request. If the lockups carry no privacy, the privacy shown comes from the last membership read. | A serving tab | L2, L5 |
+| `accountLabel` | Signed request `account/account_menu` (ARC-ACC-11) | **PROVISIONAL (L2):** service request `account/account_menu`. If neither works, the label is "Unnamed account". | Any tab of that account | L2 |
+| `membership` | **PROVISIONAL (L5):** signed request `playlist/get_add_to_playlist {videoIds: [id], excludeWatchLater: false}` (ARC-ACC-11). Both answer shapes are parsed: the old renderer and the view model. | **PROVISIONAL (L2):** service request, same path | The tab, or a serving tab for the popup and settings | L2, L5 |
+| `playlists` | **PROVISIONAL (L5):** signed request `browse {browseId: "FEplaylist_aggregation"}` (ARC-ACC-11). Watch Later (`WL`) is added as a fixed entry if it isn't listed. If the lockups carry no privacy, the privacy shown comes from the last membership read. | **PROVISIONAL (L2):** service request, same browse | A serving tab | L2, L5 |
 | `add` (auto-add, shortcuts, quick-save, picker; Watch Later and Shorts included) | **PROVISIONAL (L1):** YouTube command `playlistEditEndpoint {playlistId, actions: [{action: "ACTION_ADD_VIDEO", addedVideoId}]}`. Success is read from `status`, never from the HTTP code. | Service request, if L2 passes for `playlistEditEndpoint`; then signed request `browse/edit_playlist` | The tab; a serving tab for adds from the popup's picker | L1, L2, L6 |
 | `remove` (undo, picker untick) | As `add`, with `ACTION_REMOVE_VIDEO` and the `setVideoId` the add returned | As `add` | The tab where the add ran, or the serving tab | L1, L6 |
 | `addBatch` (Gather tabs into the gather playlist; R126) | **PROVISIONAL (L1, G1, G2):** as `add`, with one `ACTION_ADD_VIDEO` action per video in one `playlistEditEndpoint`. Each video's `setVideoId` or failure is read from the answer's per-action results; success is still read from `status` | As `add`: the service request, then the signed request `browse/edit_playlist` with the same actions | A serving tab ([ARC-ACC-73](#6216-gathering-tabs)) | L1, G1, G2 |
 | `removeBatch` (a gather's Undo; R127) | **PROVISIONAL (G5):** as `remove`, with one `ACTION_REMOVE_VIDEO` per `setVideoId` in one request | As `remove` | A serving tab of that account | L1, G5 |
-| `create` | **PROVISIONAL (L2):** service request `createPlaylistServiceEndpoint`. The YouTube command is excluded, because it drops the new ID. | Signed request `playlist/create`. With no tab: "Open YouTube to create playlists". | The tab, or a serving tab | L2 |
+| `create` | Signed request `playlist/create` (ARC-ACC-11). The YouTube command is excluded, because it drops the new ID. | **PROVISIONAL (L2):** service request `createPlaylistServiceEndpoint`. With no tab: "Open YouTube to create playlists". | The tab, or a serving tab | L2 |
 | `queueAdd` | YouTube command; see [§6.2.8](#6284-youtubes-queue-quiet-add-confirmation-and-undo). Works signed out. | None: nothing else reaches the queue. YouTube's ⋮ menu stays available. | The tab | L8, T29.Q1, T29.Q6–Q8 |
 | `queueUndo` | YouTube command: the quiet removal ([§6.2.8](#6284-youtubes-queue-quiet-add-confirmation-and-undo)) | None: "Couldn't undo" | The tab | T29.Q2, T29.Q5–Q7 |
 | `queueAddList` (Gather tabs into YouTube's queue; R123) | **PROVISIONAL (G3):** YouTube command `addToPlaylistCommand {listType: "PLAYLIST_EDIT_LIST_TYPE_QUEUE", …}` carrying every video ID, through the global resolver, in the watch tab the gather opened. `confirmed` once the queue panel's data ([ARC-ACC-35](#6284-youtubes-queue-quiet-add-confirmation-and-undo)) holds every ID sent. Works signed out. | None: the gather closes nothing and says so | The tab the gather opened ([ARC-ACC-75](#6216-gathering-tabs)) | G3 |
@@ -233,7 +234,7 @@ The sending context is either **the tab** (where the action happened) or **a ser
 | `resolveChannel` (typed channels) | **Plain request:** `navigation/resolve_url`, following up to 3 `urlEndpoint` hops and accepting only a `UC…` ID with `WEB_PAGE_TYPE_CHANNEL`. Then a plain `browse {browseId: "UC…"}` for the title and @handle. | With no tab, only `UC…` IDs and `/channel/UC…` URLs are accepted, parsed offline. Other forms show "Open YouTube to look up this channel". | A serving tab of any account, signed in or out | Settled |
 | `videoInfo` | **Page read:** the navigation event and the player | — | The tab | L9 |
 | `player` stream (watch progress) | **Page read:** the `<video>` inside `#movie_player` or `#shorts-player` | On Shorts, progress from the `<video>` alone if `#shorts-player`'s API is missing | The tab | L9 |
-| `openCardMenu` | YouTube's own UI (exempt) | The browser's own menu | The tab | Settled |
+| `openCardMenu` | YouTube's own UI (exempt): click the card's ⋮ button, then move the dropdown's anchor to `at` as YouTube marks it opened. That mark confirms the job. On close, the dropdown gets its ⋮ anchor back ([YT-CM-02](02-youtube.md#212-the-right-click-card-menu)). | The browser's own menu | The tab | Settled |
 
 ### 6.2.7 Route table: YouTube Music
 
@@ -250,11 +251,11 @@ The sending context is either **the tab** (where the action happened) or **a ser
 | `library` (Save to library and its undo; R85) | `app.handleServiceEndpoint(…)` with the endpoint the item carries: the toggle's `feedbackEndpoint` on tracks, or the card's `likeEndpoint` for a playlist or album. Tokens are never built. | None | The tab | M3 |
 | `navigate` (Start mix, Go to album, Go to artist; R85) | `app.handleNavigationEndpoint(…)` with the endpoint the item carries: the mix's `watchEndpoint` or `watchPlaylistEndpoint`, or the `browseEndpoint` with the artist or album page type. In-app navigation, with no reload. Start mix replaces the queue, as YouTube Music's own item does, so it's a queue edit for casting (ARC-ACC-31). | None | The tab | Ticket 21 §2.6, §2.7 |
 | `save`, `unsave` (and their undo) | **PROVISIONAL (M2):** `networkManager.fetch("/browse/edit_playlist")`. It's quiet and returns `status` and `setVideoId`. A duplicate rejection reads as *already in*. | None. Save isn't offered in a tab whose `networkManager` is missing. | The tab | M2 |
-| `membership` (picker; the read before a save) | **PROVISIONAL (M2):** `networkManager.fetch("/playlist/get_add_to_playlist")` | **Membership only:** a www serving tab of the same account, in a window of the same kind. Else the picker shows no ticks, with ticket 12's note. | The tab | M2 |
+| `membership` (picker; the read before a save) | **PROVISIONAL (M2):** `networkManager.fetch("/playlist/get_add_to_playlist")` | **Membership only:** a www serving tab of the same account, in a window of the same kind, fills each `contains` YouTube Music's answer left `null`. If YouTube Music's answer can't be read at all, the www rows stand in, without Watch Later. A row no read answered for shows the unread box. With no www tab to ask, the picker says so and nothing is recorded as breakage ([YM-PICK-6](03-youtube-music.md#10-the-playlist-picker), R202). | The tab | M2 |
 | `create` | `networkManager.fetch("/playlist/create")`. YouTube Music's gated "feature enablement" answer counts as a failure. | — | The tab | M2 |
 | `accountLabel` | `networkManager.fetch("/account/account_menu")` | "Unnamed account" | The tab | M2 |
 | `nowPlaying` (job and stream) | **Page read:** `navigator.mediaSession.metadata` (title, artist, album, and the largest `artwork` entry's URL; R73) and the `<video>` element. The video ID comes from `#movie_player.getVideoData()`. Never the player bar, which an A/B test removes. | The queue's selected item (`app.queue`) | The tab | M1 |
-| `castState` | **Page read:** `state.castStatus` in the app's state store, found signed out (ticket 25) | `#movie_player`'s API | The tab | M5 |
+| `castState` | **Page read:** `state.castStatus` in the app's state store, found signed out (ticket 25). On Firefox the read answers `casting: false` without reading the store ([YM-CAST-1](03-youtube-music.md#15-casting)). | `#movie_player`'s API | The tab | M5 |
 
 - **ARC-ACC-21.** On YouTube Music, `networkManager` signs requests itself. The signed request never runs on music.youtube.com. When an internal is missing there, the action is removed from that tab rather than falling back (`ctx.can(job)` is false), and its buttons hide in that tab. Its key stays caught, because a key never does nothing silently: each press answers "{Action} isn't working right now. The popup shows why." ([YM-KEY-12](03-youtube-music.md#12-keys-quick-action-shortcuts)). A feature with some actions unavailable is *partly working*, and its status detail names those actions (the Monitor, [§6.4.3](#643-background-srcbackground)). (R50, R68)
 - **ARC-ACC-22.** Nothing YouTube Music runs on our behalf shows a second toast:
@@ -335,11 +336,11 @@ YouTube's queue is a temporary server playlist (`TLPQ…`), owned by the session
   - 1.5.0's command, used here, would make YouTube show its own "Added to Queue" toast for every add after the first.
 - **ARC-ACC-34. When the quiet value stops working:** if YouTube shows its own toast after a quiet queue edit (an add or its Undo), the edit stands. That's seen when the answer carries YouTube's toast action despite `IAE%3D`, or when YouTube's toast appears. Our own toast for an add is suppressed, so only one toast shows. A `quiet-route-noisy` breakage signal is recorded, and it marks the queue button *partly working* (tickets 12 and 18; [YT-Q-05](02-youtube.md#210-the-thumbnail-add-to-queue-button)). (R40)
 - **ARC-ACC-35. Confirmation** (PROVISIONAL, L8, T29.Q7):
-  - **Where it reads:** the queue panel's data: `ytd-playlist-panel-renderer`'s `.data`, `.polymerController.data` or `.inst.data`, whichever carries a `playlistId` starting `TLPQ`.
-  - **What it looks for:** the entry with our `videoId` whose `playlistSetVideoId` wasn't in the panel before our add. Comparing the before and after sets copes with duplicates.
-  - **Budget:** 2 s.
-  - **First add:** if the panel can't be read, the miniplayer turning active is the fallback signal.
-  - **No signal:** the result is `confirmed: false`, which the queue button shows as *Sent, not confirmed*, never as success ([YT-Q-06](02-youtube.md#210-the-thumbnail-add-to-queue-button)). Add to queue isn't an add ([YT-Q-03](02-youtube.md#210-the-thumbnail-add-to-queue-button)): `queueAdd` runs in the tab and never goes through the add flow.
+  - **Where it reads:** the queue's own data, in two places. The first is each `ytd-playlist-panel-renderer`'s `.data`, `.polymerController.data` or `.inst.data`. The second is `yt-playlist-manager`'s `getPlaylistData()`, the only place that holds the queue off the watch page. The first of these that carries a `playlistId` starting `TLPQ` is used.
+  - **What it looks for:** the entry with our `videoId` whose `playlistSetVideoId` wasn't in the queue's data before our add. Comparing the before and after sets copes with duplicates.
+  - **Budget:** 5 s for an add. An add is two requests in a row before its entry shows. Live that took about 1.1 s, and 2.9 s on a slow page. Undo's checks keep 2 s (ARC-ACC-36, ARC-ACC-44).
+  - **First add:** it's confirmed the same way, and nothing else confirms it. The miniplayer turning active is no signal, because YouTube opens the miniplayer about 60 ms after a first add, before the request is answered, and also when the add fails.
+  - **No signal:** the result is `confirmed: false`, which the queue button shows as *Sent, not confirmed*, never as success ([YT-Q-06](02-youtube.md#210-the-thumbnail-add-to-queue-button)). An add that ends this way with no answer records no `timeout` signal. The card's own command never answers, and the add stops listening well inside the job's 10 s. Add to queue isn't an add ([YT-Q-03](02-youtube.md#210-the-thumbnail-add-to-queue-button)): `queueAdd` runs in the tab and never goes through the add flow.
 - **ARC-ACC-36. Undo** (PROVISIONAL, T29.Q2, T29.Q5–Q7):
   1. Wait until the entry has its `playlistSetVideoId`, which shows the add's own edit has finished. T29.Q6 sets the wait.
   2. Resolve `playlistEditEndpoint {playlistId: "TLPQ…", actions: [{action: "ACTION_REMOVE_VIDEO", setVideoId}], params: "IAE%3D"}` with no `clientActions`.
@@ -348,15 +349,16 @@ YouTube's queue is a temporary server playlist (`TLPQ…`), owned by the session
 
   The result comes from the refreshed panel, never from the callbacks.
 - **ARC-ACC-37.** The gateway never removes a queue entry by video ID, which removes every copy. It never uses the panel's own remove item or `playlistRemoveVideosAction`; both make YouTube show "Removed from Queue".
-- **ARC-ACC-38.** YouTube queue edits run in the app-state lane, so our own edits never overlap.
+- **ARC-ACC-38.** YouTube queue edits run in the app-state lane, so our own edits never overlap. An add may wait there behind an earlier edit, and YouTube can give its card's element another video meanwhile. So `queueAdd` names the clicked video, and the gateway reads the card once, when the job arrives and before it waits. It keeps its own copy of the card's queue command, because YouTube can rewrite a card's data in place for the next video. It then adds that video, whatever the element or its data holds later. A card that already holds another video is refused as unavailable: nothing is sent, and no signal is recorded. A card whose data can't be read or recognised is unavailable too, and records `unrecognised` ([07](07-quality.md#757-runtime-breakage-signals) Q-WATCH-24).
 
 ### 6.2.9 Runtime rules
 
 - **ARC-ACC-39. Route unavailable vs. job failed.**
-  - **Route unavailable:** the hook is missing, it throws before sending, or no answer arrives within the budget. The gateway moves to the job's next route and raises a breakage signal.
+  - **Route unavailable:** the hook is missing, or it throws before sending. The gateway moves to the job's next route and raises a breakage signal.
+  - **No answer:** a route attempt may use all the time the job has left. A route that never answers holds the job to the end of its 10 s. The job then answers `unconfirmed`, a `timeout` signal names that route, and no later route runs.
   - **Job failed:** YouTube answered: `STATUS_FAILED`, HTTP 4xx or 5xx, signed out, or a different account. The failure is reported as it is, and no second route is tried.
   - When every route is unavailable, the job answers `unavailable`.
-- **ARC-ACC-40. Writes never run twice.** A write falls back only when the first route provably sent nothing: the hook was missing, or it threw synchronously. A write that may have been sent but whose answer was lost is reported as failed or unconfirmed, and never retried. Reads may fall back on a timeout.
+- **ARC-ACC-40. Writes never run twice.** A write falls back only when the first route provably sent nothing: the hook was missing, or it threw synchronously. A write that may have been sent but whose answer was lost is reported as failed or unconfirmed, and never retried. A read may fall back when its route's answer is lost. No job falls back on a timeout, because the route that timed out used all the time the job had left (ARC-ACC-39).
 - **ARC-ACC-41. Success is read from the answer** (`status` and the expected fields), never from the HTTP code. `edit_playlist` reports a failure as HTTP 200 with `STATUS_FAILED`.
 - **ARC-ACC-42. Two lanes per tab.** Each runs one job at a time, in order:
   - **app-state lane:** jobs that change YouTube's own state in the tab: queue edits on both sites, and likes;
@@ -367,7 +369,7 @@ YouTube's queue is a temporary server playlist (`TLPQ…`), owned by the session
   - one request per user intent;
   - nothing crawls: a playlist list refreshes only on ↻ "Refresh playlists", by itself when it's opened and its cache is older than 5 minutes, and from every membership read, which an add or a picker open makes anyway ([UI-PICK-25](05-ui.md#contents-and-behaviour-every-container), [DATA-20, DATA-21](04-features-accounts-data.md#45-caches-and-expiry)) (R39);
   - on HTTP 429, the add flow pauses that account for 60 s.
-- **ARC-ACC-44. Timeouts:** pings 2 s, jobs 10 s, the YouTube queue confirmation 2 s, and the YouTube Music queue growth check 10 s.
+- **ARC-ACC-44. Timeouts:** pings 2 s, jobs 10 s, a YouTube queue add's confirmation 5 s, YouTube queue Undo's checks 2 s, and the YouTube Music queue growth check 10 s. A route attempt has no timeout of its own. It may use all the time its job has left (ARC-ACC-39).
 - **ARC-ACC-45. The page world logs nothing.** No `console` call exists under `src/page/`.
 - **ARC-ACC-71. Streams cost nothing without a watcher.** The gateway's streams (`nav`, `player`, `nowPlaying`, `queue`) attach to the page's own events only while something watches them, and detach when the last watcher goes. They never use a timer. The `player` stream emits only for the counting player (`movie_player` or `shorts-player`), and only while auto-add's tracker watches it ([YT-AA-44](02-youtube.md#2312-what-tracking-costs)). (R106, R114)
 
@@ -415,7 +417,7 @@ flowchart TD
 - **ARC-ACC-52. Account in view,** in [ACC-13](04-features-accounts-data.md#23-which-account-is-shown)'s order:
   1. the active tab's account, or its signed-out state, when the popup sits over a YouTube or YouTube Music tab;
   2. else the account of the most recently active YouTube or YouTube Music tab, in a window of the same kind;
-  3. else, in a normal window, the last account **with a setup** that was current in a normal window (`Device.lastAccount`), from cache. A private window has no such fallback.
+  3. else, in a normal window, the last account **with a setup** that was current in a normal window (`storage.local`'s `lastAccount`, [DATA-07](04-features-accounts-data.md#43-storage-layout)), from cache. A private window has no such fallback.
 
   Settings uses the account picked in it ([ACC-14](04-features-accounts-data.md#23-which-account-is-shown)). (R54)
 - **ARC-ACC-53. Candidates** come from `tabs.query({ url: [...the job's site pattern], discarded: false })`. Host access is enough for the `url` filter and for the `url`, `incognito` and `lastAccessed` fields, so no `tabs` permission is needed.
@@ -452,7 +454,7 @@ flowchart TD
 
 - **ARC-ACC-70. The tab registry and pings stay small** ([ADR-0012](../../../docs/adr/0012-automatic-work-is-event-driven-scoped-and-paced.md)):
   - a site core sends `tab.hello` once per page load, never per in-app navigation;
-  - the registry holds at most 200 tabs. A `tab.hello` replaces the tab's entry, and an entry goes when a send or ping finds its tab gone, or when it's the oldest beyond 200. No tab event is needed for this;
+  - the registry holds at most 200 tabs. A `tab.hello` replaces the tab's entry, and an entry goes when a send or ping finds its tab gone, when a status read finds its tab closed or finds that the browser no longer shows the entry's site in it ([UI-SET-17](05-ui.md#sections)), or when it's the oldest beyond 200. The background hears no tab event for this, so a closed tab keeps its entry until one of those reads;
   - a job pings at most 3 candidates (ARC-ACC-55), then answers `NoTab`;
   - a job injects the site core into at most one tab. (R110)
 
@@ -470,7 +472,7 @@ flowchart TD
   - jobs that need an account aren't sent; the gateway answers `signedOut`;
   - Add to queue, the card menu and YouTube Music's queue actions keep working;
   - what users see: auto-add stays silent, with no toast, and every explicit action that needs a signed-in account shows a failure toast with a **Sign in** action ([YT-GEN-08](02-youtube.md#21-rules-shared-by-every-youtube-feature), [YM-ACC-5](03-youtube-music.md#2-accounts-and-private-windows)). (R3, R41)
-- **ARC-ACC-61. No site access** (revoked on Firefox, Firefox 125–126 installs, Chrome's "on click" or a withheld site):
+- **ARC-ACC-61. No site access** (revoked on Firefox, Firefox 125–126 installs, a Firefox upgrader whose music.youtube.com grant didn't carry over (R179), Chrome's "on click" or a withheld site):
   - **Check:** the background calls `permissions.contains` per site on every start, and on `permissions.onAdded` and `onRemoved`.
   - **Missing:** a toolbar "!" on every tab, plus a button in the popup and settings that asks for access ([FT-13](04-features-accounts-data.md#12-switching-features), [§1.7](04-features-accounts-data.md#17-site-access-and-youtube-tabs) for the copy). The click handler calls `permissions.request` first and synchronously, before anything else. (R53)
     - **Every tab,** because without host access the extension can't tell which tabs are that site's.
@@ -478,6 +480,7 @@ flowchart TD
   - **Features:** a feature that's on for a site without access shows as on but held with "Needs site access", and nothing is registered or injected for it until access is granted.
   - **Refused at first run's Agree (Chrome):** consent and the other ticks still apply. The ticked YouTube Music features are saved on but held in the same way, and so is Playlist shortcuts' "Also on YouTube Music", while Playlist shortcuts runs on YouTube. **Give access** shows in the popup and settings ([FT-40](04-features-accounts-data.md#16-first-run) step 2). (R14, R53)
   - **Refused from a switch** in the popup or settings: the YouTube Music feature's switch, or "Also on YouTube Music", stays off ([FT-52](04-features-accounts-data.md#17-site-access-and-youtube-tabs)). The exception is the click that first switches Playlist shortcuts on: Playlist shortcuts goes on, "Also on YouTube Music" is written off in the same change, and "No access to YouTube Music, so shortcuts work on YouTube only." shows in place, under Playlist shortcuts' row. (R71)
+  - **Refused after feature-on consent:** "Before this feature can run" keeps explicitly given consent but leaves the affected feature off with an accurate missing-access explanation. First-run and Playlist shortcuts' exceptions above still apply (FT-32, FT-52; R154).
   - **Chrome 133+, PROVISIONAL** ([ticket 09](../issues/09-where-things-live.md), at build; [FT-53](04-features-accounts-data.md#17-site-access-and-youtube-tabs)): while a feature for that site is on and access is missing, the registrar also calls `permissions.addHostAccessRequest` on open tabs of that site.
 
 ### 6.2.13 Private windows
@@ -517,16 +520,16 @@ What the signed-out run found:
 | Check | What it tests | If it passes | If it fails |
 |---|---|---|---|
 | **L1** | The resolver with `playlistEditEndpoint` and a `commandController`: options forwarded, `onSuccess` / `onServerError` get the answer, and nothing shows on success *or* on failure (a full or deleted playlist) | `add` and `remove` use the YouTube command | `add` and `remove` use the service request if L2 passes for `playlistEditEndpoint`, else the signed request |
-| **L2** | `yt-service-request` from a temporary element under `ytd-app` returns the answer with no popup, toast or navigation. Run once each for `get_add_to_playlist`, `FEplaylist_aggregation`, `createPlaylistServiceEndpoint`, `account/account_menu` and `playlistEditEndpoint`. | That job uses the service request | That job uses the signed request |
+| **L2** | `yt-service-request` from a temporary element under `ytd-app` returns the answer with no popup, toast or navigation. Run once each for `get_add_to_playlist`, `FEplaylist_aggregation`, `createPlaylistServiceEndpoint`, `account/account_menu` and `playlistEditEndpoint`. | That job can use the service request. For `accountLabel`, `membership`, `playlists` and `create` it stays the fallback after the signed request (ARC-ACC-11). | That job uses the signed request |
 | **L3** | A same-origin request with cookies and no `Authorization` gets a signed-in answer and can write | The signed request sends no hash, nothing reads cookies, and the "Authentication information" tick and the cookie lines go (R48) | The signed request computes the hash |
 | **L4** | `SAPISID` (or `__Secure-3PAPISID`) is readable from `document.cookie` while signed in; the hash is checked against `Origin` / `X-Origin` | The signed request works as specified | The signed request can't exist. Jobs left without a qualifying route are unavailable, and each gap becomes a new ticket. Not expected. |
 | **L5** | The shapes of `get_add_to_playlist` (renderer or view model, paging, privacy, Watch Later) and of the `FEplaylist_aggregation` lockups | Parsers fixed to those shapes | — (shape detail) |
 | **L6** | A duplicate add on www; `ACTION_REMOVE_VIDEO` by `setVideoId` removes one entry; the full-playlist error | [02-youtube.md](02-youtube.md)'s duplicate rules apply as written | Its PROVISIONAL rule for unattended adds applies ([YT-ADD-07](02-youtube.md#251-order-and-membership)) |
 | **L7** | `DATASYNC_ID` stability, and the presence of `responseContext…datasyncId` | The account guard as specified | Setups are re-attached by playlist ownership |
-| **L8** | After a queue add on an existing queue, the video shows in the panel data, and which field holds it | Confirmation reads that field | Only the fallback signal remains, and Add to queue on an open queue shows *Sent, not confirmed* ([YT-Q-06](02-youtube.md#210-the-thumbnail-add-to-queue-button)) |
+| **L8** | After a queue add on an existing queue, the video shows in the panel data, and which field holds it | Confirmation reads that field | Nothing confirms an add, and Add to queue shows *Sent, not confirmed* ([YT-Q-06](02-youtube.md#210-the-thumbnail-add-to-queue-button)) |
 | **L9** | `#shorts-player`'s player API, and `yt-navigate-finish` on every swipe | Page reads as specified | The Shorts channel comes from a plain request, and progress from the `<video>` alone |
 | **M1** | The menu-item route queues correctly and shows nothing once `commands` are stripped; queue replay works signed in | Menu-item route primary, replay as fallback | Replay is primary. Either way, queue edits are unavailable while casting (ARC-ACC-31; R5, R46). |
-| **M2** | `networkManager.fetch` returns signed answers for `get_add_to_playlist`, `browse/edit_playlist`, `playlist/create` and `account/account_menu`; membership (`containsSelectedVideos`) is present; answers carry `datasyncId` | Membership is read on YouTube Music | Membership comes from a www serving tab, else there are no ticks. Without `datasyncId`, the YouTube Music guard uses only the page-load `ytcfg`. |
+| **M2** | `networkManager.fetch` returns signed answers for `get_add_to_playlist`, `browse/edit_playlist`, `playlist/create` and `account/account_menu`; membership (`containsSelectedVideos`) is present; answers carry `datasyncId` | Membership is read on YouTube Music | Membership comes from a www serving tab, else those rows show the unread box. This is how 2.0 ships until M2 runs (R202). Without `datasyncId`, the YouTube Music guard uses only the page-load `ytcfg`. |
 | **M3** | A like through `handleServiceEndpoint` sticks, repaints the like button and shows no toast. The same for Save to library, signed in, with the item's own endpoint (R85) | As specified | YouTube Music's own toast stands in for ours on likes, and on Save to library |
 | **M4** | In the installed YouTube Music app (Chrome, Edge), `tabs.query` finds its tab, `executeScript` and registered scripts run there, and the popup's active tab is the app's. A key from any tab, set in the browser, reaches the background while the app window has focus (R33, R88). | The app is first-class | The app gets only what reaches it, and the gap is recorded |
 | **M5** | Where an active cast session shows: `state.castStatus` (found signed out), or `#movie_player`'s API | Casting is detected, and every queue edit and its Undo, inserts included, is unavailable while casting (ARC-ACC-31; R46) | Casting can't be detected, so every queue edit (inserts, moves, Remove from queue and their Undo) stays available, and their toasts say "this tab's queue" instead of "the queue" ([YM-CAST-2](03-youtube-music.md#15-casting)). Wherever casting can be read, R46 still holds. |
@@ -573,9 +576,10 @@ Gather tabs ([02 §2.16](02-youtube.md#216-gather-tabs); R120–R135) reads a wi
   - The new tab is ours, not a gathered tab, so injecting into it keeps ARC-ACC-72's rule; it's the one core this job injects (ARC-ACC-70). (R123)
 - **ARC-ACC-76. Closing and reopening tabs.**
   - A gather closes its tabs in one `tabs.remove([...ids])` call, once its destination has confirmed their videos (ARC-ACC-74, ARC-ACC-75, the batch's report).
-  - For a gather into the gather playlist, each closed tab's `url`, `title`, `index` and `windowId` go into the gather's Undo record first ([DATA-58](04-features-accounts-data.md#413-gather-tabs-memory)).
+  - For a gather into the gather playlist, the gather's Undo record first saves the close plan: each tab's ID, `url`, `title`, `index` and `windowId` ([DATA-58](04-features-accounts-data.md#413-gather-tabs-memory)). After the `tabs.remove` call, `tabs.get` reads each planned tab back, and the record's second write keeps only the tabs read back as gone. Only the browser's own "no tab with that ID" error means gone. Any other failure leaves the tab unconfirmed, and no removal is retried.
   - **Undo:** one `membership` read for the account guard, then `removeBatch` with the entries the gather added, from a serving tab of that account (ARC-ACC-73's order for automatic gathers, `Tabs.serve` from the popup). Then one `tabs.create({ windowId, index, url, active: false })` per closed tab, in their old order; Firefox adds `discarded: true` and `title`, so they open unloaded. If the window has closed, one `windows.create({ url: [...], focused: false })` holds them. PROVISIONAL (G7).
-  - The reopened tabs' IDs go to the session's `kept` list (DATA-58), which automatic gathering skips until a tab's `lastAccessed` moves.
+  - If the record still holds its plan, because the background stopped before the second write, Undo reads each planned tab ID before reopening. A tab whose ID no longer exists counts as closed and reopens from the plan. A tab still open is left alone, so nothing opens twice.
+  - The reopened tabs' IDs go to the session's `kept` list (DATA-58) in Undo's second write. Automatic gathering skips them until a tab's `lastAccessed` moves.
   - If `removeBatch` fails, no tab reopens, and Undo reports "Couldn't undo.". (R124, R127)
 
 ## 6.3 Manifest, permissions and registration
@@ -597,10 +601,10 @@ Gather tabs ([02 §2.16](02-youtube.md#216-gather-tabs); R120–R135) reads a wi
 | `browser_specific_settings.gecko.id` | — | `{cc70cd21-2cc6-444b-bd89-496909346091}` (kept from 1.x) |
 | `browser_specific_settings.gecko.data_collection_permissions` | — | `{ "required": ["none"] }`. Settings sync declares no data type (R83). [08 §13](08-release.md#13-if-an-amo-reviewer-objects) keeps a fallback ready if an AMO reviewer objects. |
 | `browser_specific_settings.gecko.update_url` | — | Only in `--mode beta` builds: `https://alioun.github.io/yt-playlist-tools/beta/updates.json` (ADR-0011) |
-| `permissions` | `["storage", "scripting"]` | `["storage", "scripting"]` |
-| `host_permissions` | `["https://www.youtube.com/*"]` | `["*://*.youtube.com/*"]` |
-| `optional_host_permissions` | `["https://music.youtube.com/*"]` | — (covered by the host permission) |
-| `optional_permissions` | `["contextMenus"]`, for Save from the browser's menu only (ARC-MAN-20; R91) | `["contextMenus"]` |
+| `permissions` | `["storage", "scripting"]` | `["storage", "scripting", "contextMenus"]` (ARC-MAN-20) |
+| `host_permissions` | `["https://www.youtube.com/*"]` | same (R179) |
+| `optional_host_permissions` | `["https://music.youtube.com/*"]` | same (R179) |
+| `optional_permissions` | `["contextMenus"]`, for Save from the browser's menu only (ARC-MAN-20; R91) | none (ARC-MAN-20) |
 | `background` | `service_worker` | `scripts` (event page) |
 | `action` | `default_popup`: the popup; `default_title`: `__MSG_actionTitle__`; `default_icon`: `brand/icon-16.png`, `brand/icon-24.png`, `brand/icon-32.png` (R140) | same; no `theme_icons` (R140) |
 | `options_ui` | the settings page, `open_in_tab: true` | same |
@@ -610,8 +614,8 @@ Gather tabs ([02 §2.16](02-youtube.md#216-gather-tabs); R120–R135) reads a wi
 | `incognito` | absent (the browser's default) | absent |
 
 - **ARC-MAN-01.** The built manifests match this table exactly. `check:manifest` asserts it on both builds ([Q-CI-3](07-quality.md#771-ciyml), [REL-CI-20](08-release.md#141-ciyml)).
-- **ARC-MAN-02.** These are never requested: `tabs`, `activeTab`, `cookies`, `identity`, `offscreen`, `declarativeNetRequest*`, `webRequest*`, `unlimitedStorage`, `menus`, `notifications`, `downloads`, and any Google host other than YouTube's. `contextMenus` is requested only as an optional permission, when Save from the browser's menu is switched on (ARC-MAN-20; R91).
-- **ARC-MAN-03.** On Chrome, YouTube Music access is requested with `permissions.request({ origins: ["https://music.youtube.com/*"] })`, called first and synchronously in the click handler of Give access, or of the control that switches on the first thing that needs it: a YouTube Music feature, or "Also on YouTube Music" while playlist shortcuts is on. The shortcuts preset turns that option on, so the click that first switches on playlist shortcuts asks too ([FT-44](04-features-accounts-data.md#17-site-access-and-youtube-tabs)). The YouTube Music section switch itself never asks. A refused prompt is handled as [ARC-ACC-61](#6212-no-tab-not-signed-in-no-site-access) says: from a switch, that switch stays off, except that Playlist shortcuts' own first switch-on goes on with "Also on YouTube Music" written off (R71); at first run's Agree, what needs the access is saved on but held (R14). Keys from any tab asks too when it's switched on; refused, it still goes on, and its YouTube Music keys answer "No access to YouTube Music." (R88). (R53, R71)
+- **ARC-MAN-02.** These are never requested: `tabs`, `activeTab`, `cookies`, `identity`, `offscreen`, `declarativeNetRequest*`, `webRequest*`, `unlimitedStorage`, `menus`, `notifications`, `downloads`, and any Google host other than YouTube's. On Chrome, `contextMenus` is requested only as an optional permission, when Save from the browser's menu is switched on. Firefox declares it as required (ARC-MAN-20; R91).
+- **ARC-MAN-03.** On both browsers, YouTube Music access is requested with `permissions.request({ origins: ["https://music.youtube.com/*"] })`, called first and synchronously in the click handler of Give access, or of the control that switches on the first thing that needs it: a YouTube Music feature, or "Also on YouTube Music" while playlist shortcuts is on. The shortcuts preset turns that option on, so the click that first switches on playlist shortcuts asks too ([FT-44](04-features-accounts-data.md#17-site-access-and-youtube-tabs)). The YouTube Music section switch itself never asks. A refused prompt is handled as [ARC-ACC-61](#6212-no-tab-not-signed-in-no-site-access) says: from a switch, that switch stays off, except that Playlist shortcuts' own first switch-on goes on with "Also on YouTube Music" written off (R71); at first run's Agree, what needs the access is saved on but held (R14). Keys from any tab asks too when it's switched on; refused, it still goes on, and its YouTube Music keys answer "No access to YouTube Music." (R88). (R53, R71, R179)
 - **ARC-MAN-04.** Dynamic script matches stay narrow on both browsers: `https://www.youtube.com/*` and `https://music.youtube.com/*`, top frame only. A page entry may narrow its paths within those hosts: Gather tabs' covers only watch and live pages (ARC-MAN-24). (R133)
 - **ARC-MAN-05.** The keyboard commands are the unbound `_execute_action` and keys from any tab's three unbound commands (ARC-MAN-19). Every shortcut the user records is caught in the page (ADR-0004, amended 2026-10-20; R88).
 - **ARC-MAN-19. Keys from any tab's commands** (R88):
@@ -620,28 +624,27 @@ Gather tabs ([02 §2.16](02-youtube.md#216-gather-tabs); R120–R135) reads a wi
   - `commands.getAll()` reads the keys the user set, for Settings and for the key recorder's clash warning ([YT-KEY-31](02-youtube.md#286-the-key-recorder)). The extension never calls `commands.update` or `commands.reset`, even on Firefox, which has them.
   - **Set keys in your browser** opens Firefox's shortcut page with `commands.openShortcutSettings()`, and Chrome's by opening `chrome://extensions/shortcuts` in a new tab.
 - **ARC-MAN-20. The browser menu's optional permission** (R91):
-  - Both builds list `contextMenus` in `optional_permissions`. `menus` isn't used: Firefox's optional permissions list `contextMenus`, not `menus`, and the API is used as `contextMenus` on both.
-  - It's requested with `permissions.request({ permissions: ["contextMenus"] })`, first and synchronously in the click that switches the feature on, in the same call as any site-access request that click needs (ARC-MAN-03). Neither browser shows a prompt: Chrome lists no warning for `contextMenus` and prompts only when warnings change; Firefox has no message for it, and grants an optional permission with no message without a dialog.
+  - Chrome lists `contextMenus` in `optional_permissions`. Firefox can't: its `optional_permissions` schema accepts neither `contextMenus` nor `menus`, and drops the entry with a warning (seen 2026-11-05). So the Firefox build lists `contextMenus` in `permissions`, where Firefox shows no install line for it. The API is used as `contextMenus` on both.
+  - On Chrome it's requested with `permissions.request({ permissions: ["contextMenus"] })`, first and synchronously in the click that switches the feature on, in the same call as any site-access request that click needs (ARC-MAN-03). Chrome lists no warning for `contextMenus` and prompts only when warnings change. On Firefox it's always held, and nothing asks.
   - While it's held and the feature is on, the background creates one parent entry, "Save to ▸", with its three items, for `contexts: ["link"]` with `targetUrlPatterns` for video and Short links, and `contexts: ["page", "video"]` with `documentUrlPatterns` for `https://www.youtube.com/watch*` and `https://www.youtube.com/shorts/*`. It re-creates them at each start while the feature is on, and removes them when it goes off.
-  - Switching the feature off calls `permissions.remove({ permissions: ["contextMenus"] })`. `permissions.onRemoved` holds the feature with "Needs your OK" ([FT-60](04-features-accounts-data.md#13-off-costs-nothing)).
+  - On Chrome, switching the feature off calls `permissions.remove({ permissions: ["contextMenus"] })`, and `permissions.onRemoved` holds the feature with "Needs your OK" ([FT-60](04-features-accounts-data.md#13-off-costs-nothing)). On Firefox a required permission can't be removed, so switching off only removes the entries.
 - **ARC-MAN-21. Strings come from `_locales`** (R93). The manifest sets `default_locale: "en"`, and its name, short name, description, action title and command descriptions are `__MSG_…__` entries of `_locales/en/messages.json`, the same catalogue the UI reads ([ARC-MOD-35](#644-popup-settings-and-the-first-run-page-srcui)). Only `en` ships.
 
-**Why the hosts differ per browser:**
-- **Firefox keeps `*://*.youtube.com/*`,** the exact pattern 1.4.5's content script was granted.
-  - Firefox MV3 never grants new origins on update.
-  - Firefox's code marks "revoke origins no longer declared" as planned for every extension (Bug 2022704). Narrowing could then strip every upgrader's access.
-- **Chrome is narrow,** because it's a fresh listing and Chrome Web Store policy asks for the narrowest set.
+**Why both browsers ask for the same hosts** (R179, which replaces the per-browser split):
+- **Both are narrow.** Chrome Web Store policy asks for the narrowest set, and the owner chose the same set for Firefox (G21).
   - Making YouTube Music optional keeps the install prompt to www.youtube.com alone.
   - Optional permissions never disable the extension on update.
+- **Firefox narrows from 1.4.5's `*://*.youtube.com/*`.** Narrowing asks nothing on update, so the 1.4.5 → 2.0 update still shows no prompt.
+  - Firefox's code marks "revoke origins no longer declared" as planned for every extension (Bug 2022704). Once that ships, an upgrader who used YouTube Music under 1.4.5 may have to give access to music.youtube.com again. The owner accepted that cost.
 
 **What users see** (settled from Firefox's and Chromium's sources, [R83](resolutions.md#after-the-spec-firefox-prompts-and-data-collection-r83); P1 only glances at the real dialogs. The exact strings and the full list by audience are [08 §5](08-release.md#5-permission-prompts-by-audience)):
 
 | Situation | Prompt |
 |---|---|
 | Chrome install | "Read and change your data on www.youtube.com" only |
-| Chrome, the first thing that needs YouTube Music (ARC-MAN-03) | A site-access prompt for music.youtube.com |
-| Firefox install | "Add Perchling for YouTube™", with no question mark; one required line, "Access your data for sites in youtube.com domains" (no line for `storage` or `scripting`); and "Data collection: The developer says this extension doesn't require data collection." ([08 §5](08-release.md#5-permission-prompts-by-audience); R83) |
-| Firefox 1.4.5 → 2.0 update | None: `scripting` and `storage` were already held and neither has a message, dropping `identity` and `activeTab` is silent, the origin is unchanged, and on update Firefox shows only added required data types, never `none` (R83). The new `commands` and the optional `contextMenus` add nothing (R88, R91). |
+| Either browser, the first thing that needs YouTube Music (ARC-MAN-03) | A site-access prompt for music.youtube.com |
+| Firefox install | "Add Perchling for YouTube™", with no question mark; one required line, "Access your data for www.youtube.com" (R179; no line for `storage` or `scripting`); and "Data collection: The developer says this extension doesn't require data collection." ([08 §5](08-release.md#5-permission-prompts-by-audience); R83) |
+| Firefox 1.4.5 → 2.0 update | None: `scripting` and `storage` were already held and neither has a message, dropping `identity` and `activeTab` is silent, narrowing the origin asks nothing (R179), and on update Firefox shows only added required data types, never `none` (R83). The new `commands` and the required `contextMenus` add nothing, since neither has a message (R88, R91, ARC-MAN-20). |
 | Either browser, Save from the browser's menu switched on | None: `contextMenus` has no warning on Chrome and no message on Firefox (ARC-MAN-20; R91) |
 
 **Chrome Web Store justification for `scripting`:** "Adds each feature's script to YouTube pages only while that feature is switched on, and reads data from an open YouTube tab when the popup or settings need it."
@@ -691,6 +694,12 @@ Page code is WXT **unlisted scripts** (`defineUnlistedScript`), registered by th
   - It's the only code that reaches a YouTube page while every feature is off, and only after the user opens the popup or settings.
   - **Injection on use** (R88, R91): keys from any tab and the browser menu, which register nothing, call `Registrar.ensure(tabId, { core: true, kit: true })` before their job, so the tab can show the answer's toast ([FT-59](04-features-accounts-data.md#13-off-costs-nothing), ARC-ACC-69). It's allowed only after consent, and the injected code stays inert until reload.
 - **ARC-MAN-16. Popovers:** `ctx.popovers()` → `tab.need { popovers: true }` → `Registrar.ensure(tabId, { popovers: true })` → `executeScript` of `popovers.js`.
+- **ARC-MAN-26. The jobs file** (G42, R200): the page half asks for `page-jobs-<site>.js` on its page's first job, and only then.
+  - The page half sends `need` to the core, the core sends `tab.need { jobs: true }`, and the background runs `Registrar.ensure(tabId, { jobs: true })`. It injects the file into the page's world (`world: "MAIN"`) of that one tab, once, and only behind the page half and core of the current build. It's never registered, so a tab that loads afterwards gets it only on its own first job.
+  - The file offers itself to the page half of its own build with a `ppt:jobs-offer` event on `document`, whose detail is the offer. The page half takes it only while it is asking, and then answers the Registrar's `ppt:jobs` presence check for that build. The core answers `need` with `loaded { ok }` once `ensure` returns.
+  - Jobs that arrive meanwhile wait, and none runs before both the file and that confirmation arrive. Each keeps what is left of its 10 s, so expired work never starts. A refusal, or no answer within 10 s, fails the waiting jobs as never sent (`unavailable`), and the next job asks again.
+  - The jobs half uses the account the page half pinned at load. A jobs file that arrives after an account switch answers `accountChanged` and sends nothing.
+  - Nothing is written into the page: the offer and the presence check are events on `document`, like the page channel. A retire disposes the jobs with the page half. After Clear all disposes the Registrar, `ensure` refuses, so the file can't load again until the page reloads under a new consent.
 - **ARC-MAN-17. After an extension update** (PROVISIONAL until the real-browser layer runs an update in both browsers):
   - the start-up reconcile registers everything again and injects the current files into open tabs;
   - the new core announces itself with a `ppt:retire { build }` event on `document`, and every older core and gateway in the tab disposes itself;
@@ -889,7 +898,7 @@ type TrackerUpdate = { state: TrackerState; counted: number; due: PlaylistId[]; 
 ```ts
 interface Registrar {
   reconcile(): Promise<void>   // idempotent, serialised; on start (which covers install and update), on store changes, on access changes
-  ensure(tabId: number, what: { core?: boolean; kit?: boolean; popovers?: boolean }): Promise<void>  // on-demand probe; injection on use (R88, R91); lazy popovers
+  ensure(tabId: number, what: { core?: boolean; kit?: boolean; popovers?: boolean; jobs?: boolean }): Promise<void>  // on-demand probe; injection on use (R88, R91); lazy popovers; the jobs file (R200)
 }
 ```
 
@@ -963,7 +972,7 @@ interface Gather {
   - the destinations: YouTube's player (ARC-ACC-74), YouTube's queue (ARC-ACC-75) and the gather playlist (`AddFlow.batch`);
   - closing in one call, the Undo records and reopening (ARC-ACC-76);
   - where a result goes: the popup row through `ui.gathers` and `ui.gatherProgress`, the add flow's toast in the serving tab, the Badge's 3 s ✓ or ✕ when the gathering window is focused, and one Recent entry per gather into a playlist ([YT-GT-31](02-youtube.md#2166-feedback-keys-and-copy)).
-- **Its state** is the store's `gather` session record ([DATA-58](04-features-accounts-data.md#413-gather-tabs-memory)), written once per gather or Undo and never on a check that gathers nothing. A private window's gathers stay in its memory only.
+- **Its state** is the store's `gather` session record ([DATA-58](04-features-accounts-data.md#413-gather-tabs-memory)). A gather or an Undo makes at most two writes to it, and a check that gathers nothing makes none. A gather saves its close plan before closing, then what closed once it has read the tabs back, because only that read shows which tabs closed. An Undo ends the record, then saves the tab IDs it reopened. A private window's gathers stay in its memory only.
 - **Dependencies:** `TabsPort`, `AddFlow.batch`, `Registrar.ensure`, the Store, the Badge, Recent and the Monitor. Off, or on with no automatic option, its wake handlers return after the settings read the wake already made.
 - **Tests:** layer 1 for its rules (ARC-MOD-41), and layer 3 over the fake `TabsPort` with a fake clock ([Q-TEST-49](07-quality.md#724-layer-3-fake-browser-and-dom)).
 
@@ -979,7 +988,7 @@ interface Monitor {
 ```
 
 - **What it hides:**
-  - `deriveStatus(registry health, signals) → statuses`, which is pure. Status is per feature, per site and tab ([HEALTH-07](04-features-accounts-data.md#52-status)). A YouTube Music feature with some actions unavailable in a tab is *partly working*, and its status detail names those actions, from the registry's `actions` (ARC-REG-01). That detail is what an unavailable action's key points to: its buttons hide in that tab, but the key stays caught and answers "{Action} isn't working right now. The popup shows why." (ARC-ACC-21) (R50, R68);
+  - `deriveStatus(registry health, signals) → statuses`, which is pure. Status is per feature, per site and tab ([HEALTH-07](04-features-accounts-data.md#52-status)). A `playlists` answer the parser doesn't recognise, or a rejection, takes that job out at once, because both of its routes share one parser and a rejection ends the request. A YouTube Music feature with some actions unavailable in a tab is *partly working*, and its status detail names those actions, from the registry's `actions` (ARC-REG-01). That detail is what an unavailable action's key points to: its buttons hide in that tab, but the key stays caught and answers "{Action} isn't working right now. The popup shows why." (ARC-ACC-21) (R50, R68);
   - the thresholds;
   - notice-once memory;
   - signals from private tabs, kept in memory only.
@@ -991,13 +1000,13 @@ interface Monitor {
 
 **Smaller background modules:**
 - **Playlists:** `list(acct, { refresh, req })`, `create(...)`, `resolveChannel(input, req)` and `absorb(answer)`. It hides cache freshness (a list opened with a cache older than 5 minutes refreshes; `refresh` is ↻, R39) and the merge rules.
-- **Accounts:** `onSeen(acct, tab)`. It hides the 24 h label check, and claiming the unclaimed setup after consent with the pure `claim(unclaimed, owned, existing) → { setup, dropped }`, written through the store's `claim` change ([§6.9](#69-the-store-module-interface); [ACC-30](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming), [REL-MIG-35](08-release.md#210-claiming-the-unclaimed-setup)).
+- **Accounts:** `onSeen(acct, tab)`. It hides the 24 h label check, and claiming the unclaimed setup after consent with the pure claim calculation over the unclaimed record, owned playlist IDs, current shared shortcuts, and the existing account setup. Its result distinguishes merged choices, ownership drops, and a skipped shortcut (R150, R152). The store's `claim` change applies the result ([§6.9](#69-the-store-module-interface); [ACC-30](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming), [REL-MIG-35](08-release.md#210-claiming-the-unclaimed-setup)).
 - **Diagnostics:** `report() → string` and `checkNow() → CheckResult | NoTab`. It hides the list of what a report never contains ([HEALTH-25](04-features-accounts-data.md#55-diagnostics-check-now-and-the-report)). With no YouTube tab, Check now is disabled with "Open YouTube to check" and a button (R15). It also builds Report a problem's address, `reportUrl(kind, feature) → { url, shown }`, from the version, the browser, the feature and its status only; `shown` is the line the chooser displays ([HEALTH-27](04-features-accounts-data.md#55-diagnostics-check-now-and-the-report); R89).
-- **Commands and Menus** (R88, R91): `onCommand(name)` and `onMenuClick(info, tab)`, which hand off to ARC-ACC-69. Menus also creates and removes the browser menu's entries as the feature and its permission change (ARC-MAN-20).
+- **Commands and Menus** (R88, R91): `onCommand(name)` and `onMenuClick(info, tab)`, which hand off to ARC-ACC-69. Menus also creates and removes the browser menu's entries as the feature and its permission change (ARC-MAN-20). Each time, it reads the feature's switch and consent from the store itself, so agreeing at first run draws the entries where the permission is already held, as on Firefox.
 - **Recent:** `record(report, origin)` after each add with an *added* outcome, `forget(undo)` after its Undo, and `list(acct)`. It keeps `storage.session`'s `recentAdds` through the store, at most 50 entries, and nothing from a private tab ([DATA-52](04-features-accounts-data.md#411-recent-adds); R86). A gather into the gather playlist records one entry for all the videos it added (R134).
 - **SettingsFile:** `exportFile() → Blob` and `importFile(text) → ImportPlan | Refusal`, both pure over the store's documents, plus the `import` change that applies a plan ([DATA-53 to DATA-55](04-features-accounts-data.md#412-the-settings-file); ARC-MOD-36; R90).
 - **Router:** maps each message kind to one module call, validates it with the contract's guard, and computes `Origin` from `sender`.
-- **Boot:** registers every listener synchronously in the worker's first turn, as MV3 requires. Each handler awaits `store.ready()` before doing anything.
+- **Boot:** registers every listener synchronously in the worker's first turn, as MV3 requires. Each handler awaits `store.ready()` and the consent read that follows it before doing anything. The message, key or menu click that woke a stopped worker is then handled as a running worker would handle it, and the start-up redraw of the browser's menu (ARC-MAN-20) reads the consent the store holds.
   - **ARC-MOD-34. The `runtime.onInstalled` listener** has one job: when the reason is "install", it opens first run in a tab ([FT-40](04-features-accounts-data.md#16-first-run), [DATA-47](04-features-accounts-data.md#410-schema-versions-and-migrations)). Other reasons do nothing, so no tab opens on an update; a 1.4.5 user with no 1.x key left is a fresh install whom the toolbar "!" and the popup's "Waiting for your OK" lead to first run (R76). Nothing else depends on the event: the reconcile (ARC-MAN-12) and recognising a 1.x upgrade (ARC-MOD-25) run on every start, because Firefox can skip it. (R64, R76)
   - **ARC-MOD-37. A routine start is cheap.** Every wake of the service worker (Chrome) or event page (Firefox) is a start, so start-up work is sized for it ([ADR-0012](../../../docs/adr/0012-automatic-work-is-event-driven-scoped-and-paced.md)):
     - the migration check reads the `schema` marker and the consent and upgrade-note records in one `storage.local.get`, and reads more only when those say a migration or a 1.x check is due;
@@ -1013,8 +1022,9 @@ interface Monitor {
     - states are badge text and colour, not changing icon images, which cost an image decode or encode per call. (R112)
   - **ARC-MOD-39. The background's listeners and timers** (R103, R110, R133):
     - its only listeners are `runtime.onMessage`, `runtime.onInstalled` (ARC-MOD-34, and the browser menu after an update, ARC-MAN-23), `permissions.onAdded` and `onRemoved`, `storage.sync.onChanged` ([SYNC-27](04-features-accounts-data.md#32-the-local-copy-comes-first)), `commands.onCommand` (R88), `contextMenus.onClicked` (R91, present only while its optional permission is held) and `runtime.onStartup`, for the upgrade note's one reopening ([REL-CON-25](08-release.md#31-opening-the-note); R97), automatic gathering's trigger-1 check (R129) and, if live check P2 calls for it, P2's fallback (§6.2.15). That one wakes the background once per browser start, and returns after one storage read when none of them needs it (R133);
-    - it never listens to an event that every tab or window fires: no `tabs.on*`, `windows.on*` or `webNavigation` listener, and no `menus.onShown`. Chrome can't filter these, so each would wake the background for every tab in the browser, including tabs it has no access to;
-    - it sets no interval and no alarm (FT-22, [FT-61](04-features-accounts-data.md#13-off-costs-nothing)). A timer is a one-shot follow-up of the event being handled (sync's 2 s and 5 s, a command's or a gather's 3 s answer, a gather's quiet second and its 10 s cap, the 2 s and 10 s checks of YouTube's player tab, and the 1, 3 and 10 s checks of YouTube's queue tab; R133), at most 25 s long, and never set again by its own callback. Longer waits, such as the 60 s pause after a 429 and a new playlist's 30 s, are timestamps checked at the next event, because a stopped worker loses its timers.
+    - it never listens to an event that every tab or window fires: no `tabs.on*`, `windows.on*` or `webNavigation` listener, and no `menus.onShown`. Chrome can't filter these, so each would wake the background for every tab in the browser, including tabs it has no access to. A listener added after start-up is no way round this: Chrome keeps one that is still on when the worker stops, and wakes the worker for it from then on (measured 2026-11-23). So no tab event releases a closed tab's Undo handles. They end with the worker, or with the tab's next page load;
+    - an extension page the user has open may hear tab events while it is open, as Settings does to keep Diagnostics current ([UI-SET-17](05-ui.md#sections)). That wakes no background, and costs nothing once the page is closed;
+    - it sets no interval and no alarm (FT-22, [FT-61](04-features-accounts-data.md#13-off-costs-nothing)). A timer is a one-shot follow-up of the event being handled (sync's 2 s and 5 s, a command's or a gather's 3 s answer, a gather's quiet second and its 10 s cap, the 2 s and 10 s checks of YouTube's player tab, and the 1, 3 and 10 s checks of YouTube's queue tab; R133), at most 25 s long, and never set again by its own callback. Longer waits, such as the 60 s pause after a 429 and a new playlist's 30 s, are timestamps checked at the next event, because a stopped worker loses its timers. Opaque sync failures use R155's persisted minimum-60-second hold, checked only on a later external event. Cleanup and opaque recovery add no timers or polling (R151, R155).
 
 ### 6.4.4 Popup, settings and the first-run page (`src/ui/`)
 
@@ -1066,7 +1076,7 @@ interface Backend {
 
 ### 6.5.1 The gateway
 
-There's one gateway per tab, created by `page-www.js` or `page-music.js`. It's the only code in YouTube's own JavaScript world: it logs nothing, imports no Svelte and holds no settings.
+There's one gateway per tab, created by `page-www.js` or `page-music.js`. Its jobs half loads from `page-jobs-www.js` or `page-jobs-music.js` on the page's first job (ARC-MAN-26; R200). It's the only code in YouTube's own JavaScript world: it logs nothing, imports no Svelte and holds no settings.
 
 ```ts
 interface Gateway {
@@ -1183,7 +1193,7 @@ type FeatureDef = {
 - **ARC-REG-11. Gather tabs' registry entry** (R120, R133, R136):
   - `id: "gather"`, `setting: "gather"`, `footprint: "none"` ("Doesn't change the page").
   - `pages.www` is ARC-MAN-24's entry, with no `file`. `check:budget` gives it no row, like ARC-REG-10's features, and the `registry` guard expects none in `perf-budget.json`.
-  - `health.www = { required: [], optional: ["queueAddList", "membership", "addBatch", "removeBatch"], anchors: [] }`. YouTube's player needs no job; the Gather module's own check reports its `no-effect` (ARC-ACC-74). The Monitor turns these into a status per destination ([HEALTH-29](04-features-accounts-data.md#52-status)).
+  - `health.www = { required: [], optional: ["queueAddList", "membership", "addBatch", "removeBatch"], anchors: [] }`. YouTube's player needs no job; the Gather module's own check reports its `no-effect` (ARC-ACC-74). While Gather tabs targets a playlist, the Monitor adds `playlists` to the optional jobs, and a lost `playlists` job counts against the playlist destination. The Monitor turns these into a status per destination ([HEALTH-29](04-features-accounts-data.md#52-status)).
 - **The plug-in contract:**
   - **ARC-REG-04.** A feature's entrypoint is one line: `export default defineUnlistedScript(() => definePageFeature(quickSave))`.
   - **ARC-REG-05.** `start(ctx)` runs when the tab view says the feature is on. Everything the feature adds goes through `ctx.scope`.
@@ -1208,7 +1218,8 @@ type FeatureDef = {
 
 | File | World | Contents | Loads while |
 |---|---|---|---|
-| `page-www.js` | MAIN | Gateway, www route table, parsers, live www adapter, page channel | any www feature is on, or the popup's on-demand probe |
+| `page-www.js` | MAIN | Gateway's page half: page channel, hello, account, streams, their parsers and the live read port | any www feature is on, or the popup's on-demand probe |
+| `page-jobs-www.js` | MAIN, lazy | Gateway's jobs: www route table, lanes, account guard, playlist and queue parsers, live www request and queue adapters (R200) | a page's first job, injected into that tab once (ARC-MAN-26) |
 | `core-www.js` | isolated | SiteCore with www items, and the card menu's kit-free notice (ARC-MOD-32) | same |
 | `kit-www.js` | isolated | Svelte runtime (linked exports), hosts, toaster, overlay, components, YouTube skin, icons | any www feature that needs the kit is on: every www feature except the card menu |
 | `feature-auto-add.js` | isolated | tracker, player feed, status | on |
@@ -1217,7 +1228,8 @@ type FeatureDef = {
 | `feature-queue-button.js` | isolated | queue button | on |
 | `feature-watch-button.js` | isolated | the pill | on |
 | `feature-card-menu.js` | isolated | `contextmenu` handler | on |
-| `page-music.js` | MAIN | Gateway, music route table, queue-state code, parsers, live music adapter | any music page entry is on and the section switch is on |
+| `page-music.js` | MAIN | Gateway's page half, as `page-www.js`, with YouTube Music's read bindings | any music page entry is on and the section switch is on |
+| `page-jobs-music.js` | MAIN, lazy | Gateway's jobs: music route table, handlers, queue-state code, item reads, live music adapter (R200) | a page's first job, injected into that tab once (ARC-MAN-26) |
 | `core-music.js` | isolated | SiteCore with music items | same |
 | `kit-music.js` | isolated | as `kit-www`, with the YouTube Music skin | same |
 | `feature-music-actions.js` | isolated | overlay, availability, actions | on |
@@ -1226,15 +1238,15 @@ type FeatureDef = {
 | `popovers.js` | isolated, lazy | picker and watch-page menu, with their own Svelte and Bits UI | first open, or hover intent |
 
 - **ARC-MOD-09.** With every feature off, no file in this table reaches any page, except the on-demand probe's page half and core in one tab, once the user opens the popup or settings (ARC-MAN-15, [FT-16](04-features-accounts-data.md#13-off-costs-nothing)). With the section switch off, no `*-music.js` file reaches music.youtube.com (R1).
-- **ARC-MOD-10.** The gateway carries every job of its site and stays inert until asked, so a little unused job code loads with the site core (ADR-0007).
+- **ARC-MOD-10.** The gateway carries every job of its site and stays inert until asked (ADR-0007). Its jobs half loads on a page's first job, so a page that runs no job loads no job code (ARC-MAN-26; R200).
 - **Size budgets** per file, per site and for the lazy picker, with the CI size gate, are in [07 §7.6](07-quality.md#76-performance-budgets): [Q-PERF-12](07-quality.md#763-in-page-weight) to Q-PERF-14 and [Q-PERF-37](07-quality.md#767-enforcement).
 
 ### 6.7.2 Linking Svelte
 
-The eager page scripts share one Svelte copy: the kit carries the runtime, and features link to it.
+The eager page scripts share one copy of each module: the kit carries the Svelte runtime and features link to it, and the kit links to the core's modules.
 
-- **ARC-MOD-11.** The kit bundles Svelte and installs its module namespaces on `globalThis.__pp.svelte`, and its own library on `__pp.kit.lib`.
-- **ARC-MOD-12.** Feature builds mark `svelte`, `svelte/*` and `$kit` as external, mapped to those globals with `output.globals`, through WXT's `vite:build:extendConfig` hook (`build/page-link.ts`). An unknown Svelte specifier fails the build.
+- **ARC-MOD-11.** The kit bundles Svelte and installs its module namespaces on `globalThis.__pp.svelte`, and its own library on `__pp.kit.lib`. The core lends the kit its `Scope` and notice layer host as `__pp.core.lib` (`src/site/core/lib.ts`), so neither runs twice in the isolated world.
+- **ARC-MOD-12.** Feature builds mark `svelte`, `svelte/*`, `$kit` and `$core` as external, and kit builds mark `$core`, mapped to those globals with `output.globals`, through WXT's `vite:build:extendConfig` hook (`build/page-link.ts`). An unknown Svelte specifier fails the build.
 - **ARC-MOD-13.** A transform hook records every name the linked builds import from `svelte` and `svelte/internal/client`.
   - `entrypoints:grouped` moves both kit groups to the end of the build.
   - The kit imports a generated virtual module that exports exactly those names, using property access, because some runtime names are reserved words.
@@ -1305,7 +1317,8 @@ sequenceDiagram
 | `hello { build }` | `{ site, build, snapshot: { signedIn, datasyncId \| null, pageType, video?, startedHidden, navType } }`; the last two are read by the page half at `document_start` (ARC-MSG-15; R133) |
 | `run { id, job }` | `{ id, result: JobResult }` |
 | `watch { id, stream }` / `unwatch { id }` | `stream { id, data }` events until unwatched |
-| `probe { id }` | `{ id, report: ProbeReport }` |
+| `probe { id }` | `{ id, report: ProbeReport }`; it loads the jobs file first, which answers it (R200) |
+| `loaded { ok }`, the core's answer to the page half's `need` | whether the background loaded and confirmed the jobs file (ARC-MAN-26; R200) |
 | — | unsolicited `signal { BreakageSignal }` |
 | `retire { build }` (on `document`) | older cores and gateways stop and dispose themselves |
 
@@ -1323,9 +1336,12 @@ sequenceDiagram
 | `tab.undo { handle }` | `UndoReport` | |
 | `tab.change { Change }` | `ChangeResult` | Pause, "Don't auto-add this video", channel filter edits from the watch-page menu |
 | `tab.progress.load { video }` / `tab.progress.save { video, len, parts }` | `Parts \| null` / — | Refused for private tabs, which keep progress in memory |
-| `tab.signals { signals[], successes[] }` | — | Batched |
-| `tab.need { popovers: true }` | `ok` | |
-| `tab.noticeShown { features }` | — | |
+| `tab.health { acct, request: { reports[] } }` | `boolean` | Batched. True confirms that the Monitor accepted the reports. |
+| `tab.need { popovers: true }` or `tab.need { jobs: true }` | `ok` | The picker, or the page's jobs file on its first job (ARC-MAN-16, ARC-MAN-26) |
+| `tab.wouldAct { feature }` | — | A feature that isn't working was about to act in this tab ([YT-BRK-02](02-youtube.md#213-when-youtube-changes-something)) |
+| `tab.claimNotice` | `{ token, due } \| null` | Takes the notice the tab's view lists as due. `null` when another tab holds it or none is due |
+| `tab.noticeShown { token }` | — | The claimed notice is on screen |
+| `tab.noticeReleased { token }` | — | The tab was hidden or went fullscreen before the claimed notice was on screen, so a visible tab may take it. The tab claims again only once this is answered ([HEALTH-13](04-features-accounts-data.md#53-where-it-shows)) |
 
 | Message (background → tab, frame 0) | Answer | Notes |
 |---|---|---|
@@ -1333,6 +1349,7 @@ sequenceDiagram
 | `bg.job { job }` | `JobResult` | Add-flow steps, serving-tab jobs, and the popup's Playing now (`nowPlaying`, ARC-ACC-68) |
 | `bg.ping` | `{ site, build, acct, signedIn }` | 2 s budget |
 | `bg.query { name }` | whatever the feature exposes | The popup's This video (auto-add's `status`) |
+| `bg.health` | `number \| null` | Before and after Check now's reads, send pending health reports and wait for confirmation of any batches in flight. The answer is how many batches the Monitor didn't take from this page so far. A check compares its own two answers, so two checks at once never hide each other's lost batch. `null` when the page can't say (HEALTH-23). |
 
 - **ARC-MSG-05. `TabView`** holds:
   - the features on for this site, and their options from shared settings;
@@ -1392,9 +1409,10 @@ sequenceDiagram
 - **ARC-MSG-13. A view goes only where it can change.** After a store change, the background pushes a new `TabView` only to the tabs that change can alter: a setup or filter edit to that account's tabs, a status to its own tab, and a shared setting or switch to every known tab. Writes to progress, caches and the tab registry never change a view, and neither does a signal that changes no status. Pushes to one tab are coalesced: at most one per 250 ms, carrying the latest view. (R110)
 - **ARC-MSG-14. Hot events never become messages.** A tab sends to the background only:
   - `tab.hello`, once per page load (ARC-ACC-70);
-  - what a user action needs: `tab.add`, `tab.undo`, `tab.change`, `tab.need`, `tab.noticeShown`;
+  - what a user action needs: `tab.add`, `tab.undo`, `tab.change`, `tab.need`;
+  - for a not-working notice: `tab.wouldAct` once per feature and page, then `tab.claimNotice`, and `tab.noticeShown` or `tab.noticeReleased` as the notice is shown or given back ([HEALTH-13](04-features-accounts-data.md#53-where-it-shows));
   - auto-add's goals reached (`tab.add`), and progress at [DATA-27](04-features-accounts-data.md#46-watch-progress)'s checkpoints (`tab.progress.load` once per video, `tab.progress.save`);
-  - `tab.signals`, at most every 5 s, only with a new signal, or a success for a job that has a signal in that tab ([HEALTH-28](04-features-accounts-data.md#51-what-counts-as-breakage));
+  - `tab.health`, at most every 5 s, only with a new signal, or a success for a job that has a signal in that tab ([HEALTH-28](04-features-accounts-data.md#51-what-counts-as-breakage)), and at once when Check now asks with `bg.health`;
   - `tab.videoChanged`, only while its toolbar tick shows (ARC-MOD-38).
 
   A `timeupdate`, a pointer or focus move, a key that matches nothing, a page mutation or an in-app navigation never sends anything by itself. (R105, R110, R111, R112)
@@ -1403,16 +1421,30 @@ sequenceDiagram
 
 The store is one deep module in the background, and the only writer of every storage area (ADR-0006). The layout, shapes, sync, budget, migrations and private-write table are in [04-features-accounts-data.md](04-features-accounts-data.md): [§4.3](04-features-accounts-data.md#43-storage-layout), [§4.7](04-features-accounts-data.md#47-the-private-window-write-guard), [§4.10](04-features-accounts-data.md#410-schema-versions-and-migrations) and [§3](04-features-accounts-data.md#3-settings-sync).
 
+The store is not one `change(origin, Change)` call over a single `Change` union. Each write is its own owner operation, as built (R180). The background composes them in `background/store/` behind one object, and the router is their only caller:
+
 ```ts
-interface Store {
-  ready(): Promise<"ok" | "newer-layout">       // migrations run once per start, first
-  read<V extends View>(view: V, args?: ViewArgs<V>): Promise<ViewData<V>>
-  change(origin: Origin, change: Change): Promise<ChangeResult>
-  subscribe(fn: (e: StoreEvent) => void): () => void   // which documents changed, edited here or synced in
-  clearAll(origin: Origin, opts: { alsoSynced: boolean }): Promise<void>
+interface StoreOwners {
+  ready(): Promise<"ok" | "newer-layout">                        // migrations run once per start, first
+  // reads: settings, setups, session memory, the tab projection, the playlist cache, sync status
+  read(view: "settings"): Promise<SettingsRead>
+  readSetup(acct: AccountKey): Promise<SetupRead>
+  readTabProjection(request: TabProjectionRequest): Promise<TabProjectionRead>
+  subscribeView(fn: (e: ConfirmedViewChange) => void): () => void   // which documents changed, edited here or synced in
+  // one operation per write
+  change(origin: UiOrigin, change: LocalFilterChange): Promise<LocalFilterWriteResult>       // channel filters
+  changeSharedSetting(origin, change): Promise<LocalSettingsWriteResult>                    // also feature, key and setup-destination edits
+  claim(): Promise<ClaimTransactionResult>                       // ACC-30 to ACC-33
+  discard(origin, expected): Promise<DiscardResult>              // DATA-42; not built yet
+  agree(origin, input): Promise<AgreementResult>
+  withdrawConsent(origin, expected): Promise<WithdrawalResult>   // R167
+  importSettings(origin, input): Promise<SettingsImportResult>   // R90
+  applySyncJoin(origin, input): Promise<SyncJoinResult>
+  removeAccountSetup(origin, confirmation): Promise<RemovalResult>
+  clearAll(origin, opts: { alsoSynced: boolean }): Promise<ClearAllResult>
+  changeSession(change: SessionChange): Promise<SessionWrite>   // background only
 }
 
-type View = "settings" | "device" | "setup" | "unclaimed" | "filters" | "cache" | "progress" | "session" | "syncStatus" | "tabView"   // "unclaimed": the 1.x setup waiting for its account (ACC-28)
 type ChangeResult = { ok: true } | { refused: "private" | "sync-full" | "update-needed" | "invalid" }
 type Origin =
   | { kind: "tab"; tabId: number; incognito: boolean }
@@ -1421,29 +1453,41 @@ type Origin =
   | { kind: "sync" }
 ```
 
-- **ARC-MOD-19.** `Change` is one discriminated union for every write: settings edits, setup edits (removing a setup included), the unclaimed setup (`claim`, which merges it into an account's setup and deletes it, and `discard`, which deletes it; [ACC-30 to ACC-33](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming), [DATA-42](04-features-accounts-data.md#49-removing-a-setup-and-smaller-removals)), filters, cache absorbs, marks, progress, session memory (pause, skips, recent adds, cooldowns, shown-once memory, breakage, the tab registry, Gather tabs' record; R135), device fields (the sync switch, `Device.syncOn`, included; R54), the sync join choice, and `import`, which replaces the shared settings and the setups and filters of the accounts in a settings file in one write (R90). A `claim` from a private window is refused, as every account-setup write there is ([DATA-33](04-features-accounts-data.md#47-the-private-window-write-guard)).
+- **ARC-MOD-19. Per-operation owners** (R180). Every write has its own operation, named for what it does: settings edits (shared, feature and key settings, and setup destinations), channel filters, the unclaimed setup (`claim`, which merges it into an account's setup and deletes it, and `discard`, which deletes it; [ACC-30 to ACC-33](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming), [DATA-42](04-features-accounts-data.md#49-removing-a-setup-and-smaller-removals)), Agree and withdrawal, `importSettings`, which replaces the shared settings and the setups and filters of the accounts in a settings file in one write (R90), the sync join choice, account removal, Clear all, and session memory (pause, skips, recent adds, cooldowns, shown-once memory, breakage, the tab registry, Gather tabs' record; R135). Cache absorbs, marks, progress and device fields (the sync switch, `Device.syncOn`, included; R54) are writes inside these owners. A `claim` from a private window is refused, as every account-setup write there is ([DATA-33](04-features-accounts-data.md#47-the-private-window-write-guard)).
+  - **Two result shapes.** A small edit (filters, shared settings) answers `{ kind: "result", result: ChangeResult }` for an applied or refused change. A transaction (claim, Agree, withdrawal, import, sync join, account removal, Clear all) answers a `kind`-tagged union: `committed` (or its named success, such as `withdrawn` or `cleared`), `unchanged`, `refused`, `unavailable` with a reason, `failed` with the stage, or `unconfirmed` when the write's read-back didn't match. Small edits can also answer `unavailable`, `failed` or `unconfirmed`, as transactions do.
+  - **The router normalizes them.** Each route maps its owner's answer to the one reply shape its caller reads, so a page never branches on which owner answered. The owners keep their own shapes, because each carries evidence (stages, receipts, notices) the next step of its own flow needs.
+  - In the claim operation, recheck the current shared row by exact original shortcut ID and the empty account target. Never recreate a deleted row or guess missing provenance (R150, R152).
+  - Consent withdrawal sets `device.consent` to `null` and stops features even when unfinished migration, account-removal or sync records bind the old agreement. Keep those records intact and inactive, with their original evidence, accepted effects and tombstones. A new Agree never resumes them by itself. Only explicit recovery does. Never report immediate shutdown that rests on an unconfirmed write. The recovery representation and its operations remain engineering work, and no schema is selected (R167; [FT-35](04-features-accounts-data.md#15-the-consent-gate)).
 - **ARC-MOD-20.** `Origin` is computed by the router from `sender`. The popup's window ID is the one value a message supplies, and it's checked against the sender first (ARC-ACC-65).
 - **ARC-MOD-33. `update-needed`** refuses only an edit to a synced document that a newer version wrote and this browser can't read. Every other edit goes through ([SYNC-23](04-features-accounts-data.md#37-different-2x-versions-update-needed)). The sync status reads `waiting` while the join question hasn't been answered. (R13)
-- **ARC-MOD-21. What the store hides:**
+- **ARC-MOD-21. What the store's owners hide** (R180)**:**
   - the storage layout and its prefixes, codecs and stamps;
-  - migrations from 1.4.5 and 1.5.0;
+  - migrations from 1.4.5 and 1.5.0, and the separately recognized interim conversion obligations in [08 §2.12](08-release.md#212-interim-session-access-storage) (R156–R160);
   - the private-write table;
   - the budget counter, the chunker and tombstones;
-  - the replicator: join, conflicts, push scheduling, rate-limit retry;
+  - the replicator: join, conflicts, push scheduling, shared mutation admission, safe cleanup, and write-failure recovery (R151, R155);
   - progress pruning and caps;
   - cache freshness.
-- **ARC-MOD-22. Seam: `StorageAreas` `{ local, session, sync }`,** each with `{ get, set, remove, clear, onChanged }`.
+  - All sync mutators, including reset/clear, share opportunities at least 5 s apart. A push is one combined `set`; a cleanup `remove` uses a separate opportunity and yields to pushes. Rejected or uncertain calls consume an opportunity. Reset ordering must preserve its marker and crash-safety contract under this pacing (SYNC-27; R151).
+  - Cleanup is restricted to this browser's own superseded generations, apart from the expired-tombstone exception below. It needs minimum evidence establishing the original history, complete generation and author, plus deletion safety under reordered delivery and restart. A key, orphanhood, current device ID, or `pushed` entry alone proves no ownership. A fresh snapshot alone cannot prove that a delayed older pointer will not reference the chunks after removal. Any protocol must preserve complete-generation adoption, last-good local data, explicit join winners, imports, reset, and version guards across devices and interruptions. Without proof, retain and count the chunks. No eventual reclamation guarantee follows. Exact protocol, bounded evidence, compatibility, and invalidation within existing local data lifetimes remain engineering obligations (R151).
+  - Opaque native write failures preserve the original error without assigning an unsupported category. Before further admission, retain a local deadline enforcing at least 60 s across worker and browser restarts. One later external event after that deadline may admit one attempt using current documents and all current guards. Failure renews the hold. No edit replay, polling, or retry timer is allowed. This extends older kind-only retry text only for opaque failures; known-kind handling, quotas, full, sync-off, reset, version, consent, and diagnostics-privacy guards, and existing local data lifetimes remain in force. No new journal or wire fields are specified (R155).
+  - A setup's tombstone that arrives by sync passes the ordinary receive checks first. The receiver then removes the account's cache, its recognized progress shards and its session memory, and reads them back. One local write then stores the tombstone and its acknowledgement and, when `lastAccount` names the account, sets it to `null`. No removal journal is kept. A restart before that write finds the setup still live and repeats only what's left. A filter's tombstone applies only under a setup tombstone already in `storage.local` (R177; [DATA-44](04-features-accounts-data.md#49-removing-a-setup-and-smaller-removals), [SYNC-12](04-features-accounts-data.md#34-conflicts)).
+  - The one exception to the ownership rule is an expired tombstone ([SYNC-12](04-features-accounts-data.md#34-conflicts); R178). Any browser removes a setup's synced tombstone once 30 days have passed since its `at`, whoever wrote it. The same `remove` takes the account's filter tombstones and the chunks of each tombstone's own `gen`. It runs only when this browser holds no local copy and no `pushed` entry for any of them, every synced document of the account is a tombstone, and fresh reads of both areas still match what it planned from. It is one paced opportunity of its own that waits behind any push. Chunks of older generations stay under the rule above. The local turn comes first. During an automatic receive pass, after the received documents, the browser removes its acknowledged expired tombstones and then writes the history without their `pushed` entries. A restart between those two writes leaves `pushed` entries with no documents, and the next pass drops them. A synced tombstone that this browser doesn't hold doesn't block its pushes or edits.
+- **ARC-MOD-22. Seam: one port per area** (R180). `local` has `{ get, set }`, `sync` has `{ get, set, remove, subscribe }`, and `session` has the session-memory port. Clear all takes its own `{ get, set, remove, clear }` per area. The owners share these ports, so every owner writes through the same three areas.
   - Adapters: browser (`browser.storage.*`); fake (WXT's fake browser for `local` and `session`, plus a sync area with the real quotas, Chrome's write rates, and delayed, reordered or dropped delivery); and a fake server that joins two or more fake sync areas to stand in for browsers.
 - **ARC-MOD-23. One write path:** a guard test fails if any code outside `background/store/` and its adapter calls `storage.*.set`, `remove` or `clear`.
 - **ARC-MOD-24. Who reads:**
-  - content scripts never read storage; they get the `TabView` from the background;
-  - the popup, settings and the first-run page read `storage.local` directly, read-only, for a fast first paint, and follow `storage.onChanged`.
+  - content scripts never read storage; they get the `TabView` from the background's `readTabProjection` (R180);
+  - the popup, settings and the first-run page read `storage.local` directly, read-only, for a fast first paint, and follow `storage.onChanged`. Anything they can't read there, such as a setup's resolved view or the sync join status, comes from the owners' read operations through the router (R180).
 - **ARC-MOD-25. Start-up order** ([DATA-47](04-features-accounts-data.md#410-schema-versions-and-migrations)):
   1. the migration runs at the top of every background start, before the reconciler, the replicator or any message handler. On a fresh install it writes `schema: 1` at the first start, before consent: a schema marker isn't user data. While settings sync is off it never touches `storage.sync`, so 1.5.0's stray `theme` key there stays (only developer profiles wrote it);
   2. every other module awaits `ready()`;
   3. on `"newer-layout"`, nothing registers and nothing is written. (R20, R21)
+     The one exception is confirmed local Clear all: `clearAll` with `alsoSynced: false` stays available after this browser's writers stop, and leaves `storage.sync` untouched. It erases rather than converts. It enables no other `change`, migration, downgrade or normalization. `clearAll` with `alsoSynced: true` erases the same local data there, runs no synced reset, leaves `storage.sync` untouched and returns `cleared` with `synced: "kept-newer-layout"` (R174). Native clear durability stays unproven (R168; [DATA-36 to DATA-41](04-features-accounts-data.md#48-clear-all-data)).
 
-  **Upgrade or fresh install** is decided in the same start-up step, on every background start ([REL-MIG-02](08-release.md#21-when-it-runs), [DATA-49](04-features-accounts-data.md#410-schema-versions-and-migrations)). (R64)
+  The interim path in [08 §2.12](08-release.md#212-interim-session-access-storage) precedes the original legacy classification below, even with `schema:1`. Inventory account bodies and index entries completely. Preserve canonical documents and tombstones, including Settings, and retain conflicting source inactive. Keep the deliberately shared account-target row separate from original legacy shortcut provenance. Require fresh canonical agreement and retire old in-flight work before activation. Unknown erased authorization must remain distinct from both known branches. Retained globals despite `legacyClaimed:true` require explicit recovery after review, restore and ownership proof. The marker proves no ownership or provenance. Compatible local representations, refusal/readiness outcomes, ordered execution and recovery interactions remain engineering work. No wire shape or reset rules are selected. Do not remove the current runtime refusal or treat these docs as verified production conversion. Existing session and privacy guards remain until equivalent target contracts are verified (R156–R160).
+
+  **Upgrade or fresh install** on the original legacy path is decided in the same start-up step, on every background start ([REL-MIG-02](08-release.md#21-when-it-runs), [DATA-49](04-features-accounts-data.md#410-schema-versions-and-migrations)). (R64)
   - If there's no consent record and no upgrade-note record (`device.consent` and `device.upgradeNote` are null or absent), and any 1.x key is in `storage.local`, it's an upgrade from 1.x: the upgrade-note path. With neither record and no 1.x key, it's a fresh install: the first-run path. That includes a 1.4.5 user with no 1.x key left, for whom no tab opens on the update (ARC-MOD-34; R76).
   - The 1.x keys are `playlists`, `addToPlaylistID`, `watchLaterShortcut`, `requiredWatchPercentage`, `toastEnabled`, `clientID`, `clientSecret`, `accessToken` and `refreshToken`.
   - It never relies on `runtime.onInstalled`, which Firefox can skip (ticket 06), or on the `schema` marker, which the first start may already have written. The event's one listener only opens first run on "install" (ARC-MOD-34).

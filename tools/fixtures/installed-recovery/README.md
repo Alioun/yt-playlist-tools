@@ -1,0 +1,31 @@
+# Check control recovery in installed builds
+
+Run this command at the repository root with Node 24 and Bun on the build host.
+
+```sh
+timeout -k 10 540 remote-job -- bash -ec '
+  bunx --no-install playwright install --with-deps --no-shell chromium firefox
+  bun run build
+  bun run build:firefox
+  node tools/fixtures/installed-recovery/check-browser.mjs
+'
+```
+
+The check exits with a nonzero status on failure. Keep the output with the commit that produced the builds. Each run prints the browser and extension versions. The runner times how long it takes the button and then the shortcut to show the playlist. Both measurements use the same start time, so the shortcut time includes the button test. The timer for popup repair starts before the popup opens. The timer for a lost reply starts before navigation.
+
+## What runs
+
+The runner installs copies of both builds in disposable profiles. Chromium loads an unpacked extension. Firefox uses WebDriver BiDi for a temporary install. To configure Firefox, the runner replaces the copy's onboarding page with a script that sends the same consent request used in Chromium. The YouTube profile keeps the built manifest. Profiles that need Music access move its declared optional origin to required permissions. The background, content scripts, popup and picker come from the builds unchanged.
+
+Playwright serves local pages at the two site origins and blocks other page requests. The pages supply synthetic account, player and playlist data. The local service doubles count playlist edits. The runner checks the video and playlist on the one simulated add after recovery. No browser profile or signed-in account is needed.
+
+## What a pass covers
+
+- Click the watch button and its Save to menu item on YouTube, or the player bar button on Music. Then press Alt+P. Each action must open one picker for the playing item.
+- Switch tabs ten times and replace the controls. The runner sends a focus event on return because headless Chromium can keep both tabs visible. The extension must send no recovery hello or feature load request.
+- Drop one page handshake reply. Check the combined two-second timeout and one-second delay. Ignore an early key press and require both the button and shortcut to show the playlist within five seconds of navigation. Drop two replies and check for a third attempt before a new focus event.
+- Remove feature files from both sites' registrations while retaining the page, core and kit. Require one feature load request per site and working controls in the same document.
+- Check disabled controls and missing Music access. After an account switch, the page guard must reject the first membership check or a pending YouTube playlist refresh before any service request. The loading picker must close and a second shortcut must do nothing.
+- In Chromium, stop the extension worker and verify its next instance handles fresh input. Remove both registrations for one site, reload with no handshake, open the popup and verify the registrations and controls return.
+
+This measures forced failures in headless browsers. Native Windows lock and sleep cycles, private windows, revocation during pending work, stalled background settings, stale handlers and Firefox popup and background restarts still need separate checks. The player double detects playback calls. It does not play media.

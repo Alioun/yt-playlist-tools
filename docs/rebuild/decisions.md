@@ -16,6 +16,6 @@ Decisions for 2.0 that are hard to reverse. The records live in [`docs/adr/`](..
 | [0008](../adr/0008-unlisted-scripts-one-ordered-registration-per-site.md) | Page scripts are unlisted scripts in one ordered registration per site, sharing one Svelte runtime |
 | [0009](../adr/0009-upgraders-keep-what-1-4-5-did.md) | Upgraders keep what 1.4.5 did, not what its popup showed; amended 2026-10-20 so upgraders whose 1.4.5 never got access default to 50 % |
 | [0010](../adr/0010-one-consent-gates-every-feature.md) | One consent of our own gates every feature, in every browser |
-| [0011](../adr/0011-betas-from-github-pages.md) | Betas are unlisted builds of the same add-on, served from this repo's GitHub Pages |
 | [0012](../adr/0012-automatic-work-is-event-driven-scoped-and-paced.md) | Automatic work is event-driven, scoped to where it's needed, and paced; never on a clock, never in tabs that don't need it |
-| [0013](../adr/0013-named-perchling-for-youtube.md) | 2.0 is named Perchling for YouTube™ on both stores; AMO's slug, the gecko ID and the repo's name stay |
+| [0013](../adr/0013-named-perchling-for-youtube.md) | 2.0 is named Perchling for YouTube™ on both stores; the Firefox ID stays |
+| [0016](../adr/0016-direct-firefox-release.md) | Release Firefox directly and hold Chrome for verification. |

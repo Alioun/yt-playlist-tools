@@ -373,10 +373,10 @@ The flags are read in this order: `isPostLiveDvr`, `isLive`, `isUpcoming`, `isLi
 | Failed | An add failed | (error glyph) Couldn't auto-add | Offline: Couldn't auto-add to Music videos. Check your connection. Any other failure: Couldn't save “{title}”. Try again. (R27, R70) |
 | Skipped | Session skip on every pending playlist | ⊘ Not auto-adding | Not auto-adding this video |
 | Paused | Auto-add is paused | ⏸ Auto-add paused | Auto-add paused until you resume it or restart the browser |
-| Live | Live, premiering, waiting room or post-live | (live glyph) Not auto-added | Live streams aren't auto-added |
-| Can't measure | The lengths disagree (stitched ads) | ⚠ Can't follow progress | Auto-add can't follow this video's progress, so it won't be added |
+| Live | Live, premiering, waiting room or post-live | (live glyph) Not auto-added | Auto-add skips live streams |
+| Can't measure | The lengths disagree (stitched ads) | ⚠ Can't follow progress | Auto-add can't follow this video's progress, so it won't add it |
 | Ad | An ad is playing (momentary) | No change; counting resumes after the ad | |
-| Not tracked | Clip, made for kids, no playlist takes this kind, nothing to add to, or auto-add off | Icon only, with the extension's mark | {Product}: save this video |
+| Not tracked | Clip, made for kids, no playlist takes this kind, nothing to add to, or auto-add off | Icon only, with the extension's mark | Save this video with {Product} |
 
 ### 2.3.10 Auto-add's feedback
 
@@ -386,7 +386,7 @@ The flags are read in this order: `isPostLiveDvr`, `isLive`, `isUpcoming`, `isLi
 
 **YT-AA-41: can't measure.** The first playback in a browser session that can't be measured shows a failure toast, even with Show feedback off:
 
-> Auto-add can't follow this video's progress, so “{title}” won't be added.
+> Auto-add can't follow this video's progress, so it won't add “{title}”.
 
 Later ones are logged to the console only. YT-BRK-04 says when auto-add counts as partly working or not working because of this.
 
@@ -473,16 +473,16 @@ An allowlist with no listed channels lets nothing through to that playlist.
 The editor sits in each auto-add playlist's options, in the popup and in Settings. Layout is in [05-ui.md](05-ui.md).
 
 **YT-CF-11: the modes.** The controls are a switch plus **Allow only | Deny**. The hints read:
-- Allow only: "Only videos from these channels are auto-added."
-- Deny: "Videos from these channels are never auto-added."
+- Allow only: "Auto-add takes only videos from these channels."
+- Deny: "Auto-add never takes videos from these channels."
 
 **YT-CF-12: switching modes.**
 - Switching between Allow only and Deny clears the list. If the list has at least one channel, the user confirms first, e.g. "Switch to Deny? This clears its 3 allowed channels." With an empty list, the remembered mode is only a default and nothing is asked.
-- Switching the filter off keeps its list and mode. It reads: "every channel gets in. Its 3 denied channels are kept for when you turn it back on."
+- Switching the filter off keeps its list and mode. It reads "Off, so every channel gets in. It keeps its 3 denied channels for when you turn it back on."
 - Turning it back on in the same mode restores the list unchanged.
 - Turning it back on in the other mode counts as a direct switch: the user confirms, then the list is cleared.
 
-**YT-CF-13: an empty allowlist warns:** "With no channels listed, nothing is auto-added to {Playlist}."
+**YT-CF-13: an empty allowlist warns:** "With no channels listed, nothing goes into {Playlist}."
 
 **YT-CF-14: listed channels** show as removable chips, "Title · @handle". The editor offers to list the current video's channel ("Allow {Channel} (this video)" or "Deny …"), and has a field for typing a channel (YT-CF-16).
 
@@ -520,8 +520,8 @@ The editor sits in each auto-add playlist's options, in the popup and in Setting
 ### 2.4.5 Feedback
 
 **YT-CF-18:**
-- **All remaining playlists filtered out:** "Didn't auto-add “{title}”: {Channel} is filtered out of {list}". It's a confirmation, so Show feedback hides it.
-- **Unknown channel with an allowlist-mode filter:** the outcome is *filtered out*, with the reason "unknown channel", never *failed* (R26). It keeps its own toast, "Didn't auto-add “{title}” to {list}: couldn't tell which channel it's from." The toast is neutral, not a failure. It shows even with Show feedback off, once per browser session (YT-ADD-25).
+- **All remaining playlists filtered out:** "Didn't auto-add “{title}”, because {Channel} is filtered out of {list}". It's a confirmation, so Show feedback hides it.
+- **Unknown channel with an allowlist-mode filter:** the outcome is *filtered out*, with the reason "unknown channel", never *failed* (R26). It keeps its own toast, "Didn't auto-add “{title}” to {list}, because {Product} couldn't tell which channel it's from." The toast is neutral, not a failure. It shows even with Show feedback off, once per browser session (YT-ADD-25).
 - **Unknown channel with a denylist-mode filter:** the video is added as normal.
 - **Console:** each filter decision is logged to the tab's console.
 - **Mixed outcomes:** when some playlists were added and the rest filtered out, for whatever reason, one toast reads "Auto-added “{title}” to {n} playlists · filtered out of {m}", with Undo for the adds (YT-ADD-15; R27).
@@ -629,6 +629,7 @@ The card menu raises no toasts of its own, apart from YT-BRK notices, which Show
 **YT-ADD-17: the extension's mark.** A small mark starts only the toasts the user didn't ask for that aren't failures: auto-add's confirmations and notes. Failures, auto-add's and the not-working notices included, show the error icon in its place. Answers to the user's own click or key carry no mark. The look is [05](05-ui.md)'s (UI-TOAST-07).
 
 **YT-ADD-18: copy rules.**
+- All user-facing copy goes through pstack's unslop rules, strings this spec pins word for word included. Where unslop changes a pinned string, the spec carries the new wording (R188). Typographic quotes around titles and the "…" cut stay, because they are this product's format, not prose style (R45).
 - Each toast is one sentence.
 - The video title is in typographic double quotes, “{title}”, cut at 40 characters with "…". If no title is known, it reads "this video". Every quote in copy is typographic (R45).
 - Playlist titles are unquoted, each also cut at 40. The one exception is "{Shortcut} now saves to “{Playlist}”.", where the quotes keep a shortcut's name and its playlist's title apart (R24, R77).
@@ -665,7 +666,7 @@ The card menu raises no toasts of its own, apart from YT-BRK notices, which Show
 | An account that can't use playlists; an account change | Once per tab (R55) |
 | Can't measure (YT-AA-41) | Once per browser session |
 
-**YT-ADD-26: console log.** Every add logs each playlist's outcome to the tab's console, whatever Show feedback says.
+**YT-ADD-26: console log.** Every add logs each playlist's outcome to the tab's console, whatever Show feedback says. An add the background starts itself, from the popup, from YouTube's keys from any tab, or from a browser menu item that saves without a picker, logs only to the background's console.
 
 ### 2.5.3 Copy
 
@@ -680,10 +681,10 @@ The card menu raises no toasts of its own, apart from YT-BRK notices, which Show
 | An explicit add found it already in | “{title}” is already in {list} | — | Yes |
 | A playlist shortcut with no playlist on this account (a neutral hint) | {Shortcut} has no playlist on {Account} yet. | Choose (YT-KEY-13) | Yes (R24, R56) |
 | Auto-add found it already in everywhere | *(no toast)* | | |
-| Auto-add: every remaining playlist filtered out | Didn't auto-add “{title}”: {Channel} is filtered out of {list} | — | No |
-| Auto-add: unknown channel, allowlist-mode filter (*filtered out*, YT-CF-18) | Didn't auto-add “{title}” to {list}: couldn't tell which channel it's from. | — | Yes, once per browser session (R26) |
+| Auto-add: every remaining playlist filtered out | Didn't auto-add “{title}”, because {Channel} is filtered out of {list} | — | No |
+| Auto-add: unknown channel, allowlist-mode filter (*filtered out*, YT-CF-18) | Didn't auto-add “{title}” to {list}, because {Product} couldn't tell which channel it's from. | — | Yes, once per browser session (R26) |
 | Auto-add: some saved, the rest filtered out | Auto-added “{title}” to {n} playlists · filtered out of {m} | Undo | No (R27) |
-| Partial: some saved, some failed | e.g. Auto-added “{title}” to Music. Couldn't add it to Old stuff: it doesn't exist anymore. | The failure's action | Yes |
+| Partial: some saved, some failed | e.g. Auto-added “{title}” to Music. Couldn't add it to Old stuff, because it doesn't exist anymore. | The failure's action | Yes |
 | Pending key-triggered add (YT-ADD-22) | Saving “{title}” to {list}… | — | No (R7) |
 
 **YT-ADD-28: failures.** These all show with Show feedback off.
@@ -693,8 +694,9 @@ The card menu raises no toasts of its own, apart from YT-BRK notices, which Show
 | Signed out (every explicit add: shortcuts, quick-save, the picker, the watch-page menu's Save rows; auto-add stays silent) | Sign in to YouTube to save videos. | Sign in (R3, R41) |
 | Offline, so nothing was sent | Couldn't save “{title}” to {list}. Check your connection. | Try again (auto-add only) |
 | Sent, but no answer within 10 s | Couldn't confirm “{title}” was saved to {list}. YouTube didn't answer. | Try again (auto-add only) |
-| Missing playlist | Couldn't save “{title}”: {Playlist} doesn't exist anymore. | Settings (auto-add, shortcuts); Choose (quick-save) |
-| Full playlist | Couldn't save “{title}”: {Playlist} is full. | Settings; Choose (quick-save) |
+| No report of the add came back, because the background stopped or no tab answered (explicit adds, keys from any tab, YouTube Music's quick actions; R197) | Couldn't confirm the save. Check the playlist on YouTube before you try again. | — |
+| Missing playlist | Couldn't save “{title}”, because {Playlist} doesn't exist anymore. | Settings (auto-add, shortcuts); Choose (quick-save) |
+| Full playlist | Couldn't save “{title}”, because {Playlist} is full. | Settings; Choose (quick-save) |
 | YouTube refuses the video (made for kids, private, removed, region-blocked) | YouTube doesn't allow saving “{title}” to playlists. | — |
 | Rate-limited (HTTP 429) | Couldn't save “{title}”. YouTube is limiting requests, so try again in a minute. | — |
 | Account changed in another tab (every explicit add; once per tab for auto-add) | Your YouTube account changed in another tab. Reload this page to keep saving here. | Reload (R55) |
@@ -815,7 +817,7 @@ The **playlist picker** is the extension's list of the user's playlists, with a 
 - Ticking the row again also puts the video back, at the end of the playlist.
 - Unticking an auto-add playlist also sets the session skip for that video (YT-AA-05). (R84)
 
-**YT-PK-06: membership unreadable.** The rows show no check marks, and the picker notes "Couldn't check where this video already is." Ticking still adds, and *already in* is still reported on the row.
+**YT-PK-06: membership unreadable.** Each row shows the unread box, dashed and holding a "?", with the description "Couldn't check this playlist" ([05](05-ui.md) UI-PICK-06). A row is never drawn with an empty box here, because an empty box means "not in this playlist". The picker notes "Couldn't check where this video already is." Ticking still adds, and *already in* is still reported on the row.
 
 **YT-PK-07: keys on rows.** A playlist that a playlist shortcut targets on this account shows that shortcut's key at the end of its row, while Playlist shortcuts is on (YT-KEY-34).
 
@@ -827,8 +829,10 @@ The **playlist picker** is the extension's list of the user's playlists, with a 
 **YT-PK-09: choose mode.**
 - It's titled "Save videos to…", with "One click will save here from now on."
 - A pick saves the video, becomes the quick-save playlist, closes the picker, and shows "Saved “{title}” to {list}. One click now saves there." with Undo.
-- Opened by a shortcut's **Choose**, the pick saves the video and becomes that shortcut's playlist instead, and its toast carries Undo for the save (YT-KEY-13; R24, R45).
-- In a private window, the pick saves the video but isn't stored as the quick-save playlist.
+- Opened by a shortcut's **Choose**, it's titled "Pick the shortcut's playlist", with no line under it (R182). The pick saves the video and becomes that shortcut's playlist instead, and its toast carries Undo for the save (YT-KEY-13; R24, R45).
+- In a private window, the pick saves the video but isn't stored as the quick-save playlist. Its confirmation reads "Saved. Private windows don't keep your playlist choice." (R171)
+- If the save is confirmed but the quick-save playlist can't be stored, the picker stays open. The row shows the save and why the choice failed, and keeps Undo. **Try again** retries only the playlist choice, never the save (R172).
+- Closing the picker while a pick is saving doesn't cancel it. The save and the choice finish for the account the pick started on, without reopening the picker, while consent and that account's authority hold. A step that hasn't started never starts once either lapses (R173).
 - **Which Show feedback governs the first-pick toast:** that of the feature that opened the picker (R24, R27, R42):
   - quick-save's button, ▾ or **Choose**: Quick-save on thumbnails;
   - the watch-page menu: the watch-page button;
@@ -920,7 +924,7 @@ The undo key isn't part of it: it belongs to no feature (YT-KEY-05; R44).
 
 The rules for presets ([04](04-features-accounts-data.md) FT-04):
 - They apply once. Turning the feature off and on keeps what the user had, and removing every shortcut never brings the preset back.
-- A preset never takes a key already used on the same site. It's left without a key, and its row says "No key: {Key} is used by {Other}".
+- A preset never takes a key already used on the same site. It's left without a key, and its row says "No key, because {Other} uses {Key}".
 - 1.4.5 upgraders get no Watch later preset (YT-KEY-33).
 - The undo key isn't preset here: it's Alt+U from install (YT-KEY-05; R44).
 
@@ -955,7 +959,7 @@ The rules for presets ([04](04-features-accounts-data.md) FT-04):
 - Choosers show it as "Watch later (every account)".
 - Choosing Watch later is allowed in a private window, because it's a shared choice ([04](04-features-accounts-data.md) DATA-32; R58, R83).
 
-**YT-KEY-13: a shortcut with no playlist on this account** answers "{Shortcut} has no playlist on {Account} yet.", with a **Choose** action. It's a neutral hint, not a failure, and it always shows, even with Show feedback off. (R24, R56)
+**YT-KEY-13: a shortcut with no playlist on this account** answers "{Shortcut} has no playlist on {Account} yet.", with a **Choose** action. It's a neutral hint, not a failure, and it always shows, even with Show feedback off. **Choose** opens the picker titled "Pick the shortcut's playlist" (YT-PK-09). (R24, R56, R182)
 - **Choose** opens the in-page picker in choose mode for that shortcut. The pick saves the video, as any choose-mode pick does ([ticket 14](../issues/14-in-page-controls.md)), and becomes the shortcut's playlist on this account.
 - The toast then reads "{Shortcut} now saves to “{Playlist}”.", with Undo for the saved video. The shortcut keeps its new playlist. It's a confirmation under Playlist shortcuts' Show feedback. The same holds on YouTube Music (R45).
 
@@ -970,7 +974,7 @@ The rules for presets ([04](04-features-accounts-data.md) FT-04):
 **YT-KEY-15: Also on YouTube Music** (on by default) makes playlist shortcuts work on music.youtube.com too, acting on songs ([03-youtube-music.md](03-youtube-music.md) YM-PS-1).
 - **The section switch:** it takes effect only while the YouTube Music section is on. With the section off, nothing of ours runs there, and the option is kept for when it's back on (R1).
 - **The undo key** doesn't depend on it: it works on any page while a toast with Undo is on screen (YT-KEY-05). While this option is on, Playlist shortcuts counts as a shortcut feature on YouTube Music, so a press there with nothing to undo answers "Nothing to undo." (R44).
-- **Access on Chrome:** it needs YouTube Music access. That's asked from the click that switches it on while Playlist shortcuts is on, or that first switches Playlist shortcuts on, since the preset turns this option on. The section switch itself never asks ([04](04-features-accounts-data.md) FT-44; R53).
+- **Access:** it needs YouTube Music access, on both browsers (R179). That's asked from the click that switches it on while Playlist shortcuts is on, or that first switches Playlist shortcuts on, since the preset turns this option on. The section switch itself never asks ([04](04-features-accounts-data.md) FT-44; R53).
 - **Without access,** the row reads "Needs site access" with **Give access**. The violet "!" shows on every tab while Playlist shortcuts and this option are both on and the section is on (04 FT-13, FT-46, FT-47; R53).
 - **Access denied:**
   - from the click that switches Playlist shortcuts on, in the popup or Settings: Playlist shortcuts goes on, this option turns off, and "No access to YouTube Music, so shortcuts work on YouTube only." shows in place, under Playlist shortcuts' row (04 FT-52; R71);
@@ -1071,12 +1075,12 @@ The popup and Settings use one recorder for every shortcut. Its look is in [05-u
 
 | Pressed | Hint |
 |---|---|
-| Enter or Space alone | Enter and Space can't be used alone: they press buttons. |
-| Any Ctrl+Alt combination | Ctrl+Alt can't be used: many keyboards type characters with it. |
-| A reserved browser key | {Key} is the browser's own key and never reaches the page. |
+| Enter or Space alone | Enter and Space can't be used alone, because they press buttons. |
+| Any Ctrl+Alt combination | Ctrl+Alt can't be used, because many keyboards type characters with it. |
+| A reserved browser key | That key belongs to the browser and never reaches the page. |
 | Modifiers alone, or IME input | (keeps waiting) |
 
-**YT-KEY-30: a key already used on the same site.** The recorder says "{Key} is already used by {Other}." {Other} names the other shortcut, plus its site when it's in the other feature, e.g. "Save to playlist (YouTube Music)".
+**YT-KEY-30: a key already used on the same site.** The recorder says "{Other} already uses {Key}." {Other} names the other shortcut, plus its site when it's in the other feature, e.g. "Save to playlist (YouTube Music)".
 - **Use it here** takes the key and leaves the other shortcut without one.
 - **Cancel** keeps everything as it was.
 
@@ -1103,7 +1107,7 @@ The browser shortcut list ships in the package, per browser and OS.
   - any Ctrl+Alt combination.
 
   Shortcut 1 is then created with no key. The note's row is unticked and says "Your 1.x key ({raw}) can't be used in 2.0. Set a new one in Settings.", where {raw} is 1.4.5's stored value.
-- **A playlist with no key:** if 1.4.5 had a shortcut playlist but no key, shortcut 1 is created with no key, its playlist goes into the unclaimed setup, and the upgrade note says "Your 1.x shortcut had no key. Its playlist is kept; set a key in Settings." (R21)
+- **A playlist with no key:** if 1.4.5 had a shortcut playlist but no key, shortcut 1 is created with no key, its playlist goes into the unclaimed setup, and the upgrade note says "Your 1.x shortcut had no key. Perchling kept its playlist. Set a key in Settings." (R21)
 - **A key with no playlist:** the key carries over, and the note's row is unticked and says "Your 1.x key {Key} had no playlist. Choose one after you agree."
 - **Bare keys and Ctrl keys carry over as they are,** because they were the user's choice. Bare keys no longer fire while typing. Ctrl keys never fired in 1.4.5, so when their playlist came over too, the note says "{Key} never worked in 1.4.5 because of a bug. It works now."
 - **When the feature turns on:** only if both a converted key and a playlist carried over, once the user agrees on the upgrade note with its row still ticked (REL-MIG-23, REL-CON-07). Otherwise it stays off, and what carried over is kept.
@@ -1161,9 +1165,9 @@ Clicking a card that shows saved reports *already in*. States belong to the item
 
 ## 2.10 The thumbnail Add to queue button
 
-**YT-Q-01: the feature.** Queue button on thumbnails has one option: Show feedback, on by default (YT-ADD-13).
+**YT-Q-01: the feature.** Queue button on thumbnails has two options. Position on thumbnails picks the thumbnail corner it sits in: top left (the default), top right, bottom left or bottom right. Show feedback is on by default (YT-ADD-13).
 
-**YT-Q-02: what it does.** An Add to queue button sits on recognised items' thumbnails, on hover or keyboard focus, beside quick-save (placement: [05](05-ui.md) UI-YT-07). A click puts the card's video at the end of YouTube's queue, through YouTube's own queue command. The first add starts the queue in the miniplayer, as YouTube's own Add to queue does.
+**YT-Q-02: what it does.** An Add to queue button sits on recognised items' thumbnails, on hover or keyboard focus, in the corner its option names (placement: [05](05-ui.md) UI-YT-07). A click puts the clicked video at the end of YouTube's queue, through YouTube's own queue command. YouTube reuses a card's element for another video as the page changes. An add queues only the video that was clicked: if the card already shows another video when the add starts, nothing is added and the button shows *Couldn't add* ([06](06-architecture.md#6284-youtubes-queue-quiet-add-confirmation-and-undo) ARC-ACC-38). The first add starts the queue in the miniplayer, as YouTube's own Add to queue does.
 
 **YT-Q-03: Add to queue isn't an add.** It needs no sign-in, has no membership or duplicate check, is never channel-filtered, and ignores session skips. It works signed out, and it carries on when the account keys are missing (YT-BRK-05).
 
@@ -1176,7 +1180,7 @@ Clicking a card that shows saved reports *already in*. States belong to the item
 - the add is kept, and our own toast is suppressed, so only YouTube's shows;
 - once YouTube's own toast is detected after a quiet queue edit, an add or its Undo, a `quiet-route-noisy` breakage signal is recorded and the feature is marked partly working ([07](07-quality.md) Q-WATCH-24, Q-WATCH-28; R40, R51).
 
-**YT-Q-06: success is confirmed.** Success is shown only once YouTube confirms the video is in the queue: it appears in the queue's own data within 2 s, or, for a first add, the miniplayer turns active. Without either signal, the result is *Sent, not confirmed*, never success. PROVISIONAL (ticket 25: L8).
+**YT-Q-06: success is confirmed.** Success is shown only once the queue's own data holds the video, within 5 s of the add. Nothing else confirms an add. YouTube opens the miniplayer before it answers a first add, and also when that add fails, so the miniplayer turning active proves nothing. Without the entry in the queue's data, the result is *Sent, not confirmed*, never success. PROVISIONAL (ticket 25: L8).
 
 **YT-Q-07: states.** Each state has an icon and an accessible label, never colour alone.
 
@@ -1265,10 +1269,10 @@ The Save rows belong to the watch-page button, whether or not Quick-save on thum
 
 **YT-CM-01: the feature.** Right-click for the video menu has one option: "Links inside cards keep the browser's menu", off by default (R11).
 
-**YT-CM-02: what a right-click does.** A right-click on a recognised card's thumbnail, title or empty area opens YouTube's own ⋮ menu for that card. The extension clicks the card's ⋮ button, which is exempt from "never drive YouTube's visible UI", since it's the feature itself. YouTube anchors the menu at the ⋮ button, as it does for its own clicks. The extension never moves YouTube's menu.
+**YT-CM-02: what a right-click does.** A right-click on a recognised card's thumbnail, title or empty area opens YouTube's own ⋮ menu for that card. The extension clicks the card's ⋮ button, which is exempt from "never drive YouTube's visible UI", since it's the feature itself. The menu opens at the right-click point. As YouTube marks its dropdown opened, before placing it, the extension moves the dropdown's anchor from the ⋮ button to a zero-size point there, so YouTube's own fitting draws it once, at the pointer, and keeps it on screen. A corner of the menu sits on the point whichever way the menu opens, also at the bottom edge of the window. For that, the extension turns off the 8 px gap and the 24 px window margin that YouTube keeps for a menu on a button, and it has YouTube fit the menu again when the menu changes size after opening. When the menu closes, the extension restores the gap and the margin, removes that point and gives the dropdown its ⋮ anchor back, so a later click on the ⋮ button opens the menu at the ⋮ button, as YouTube placed it before. The job counts as done when YouTube marks the dropdown opened. A right-click on a hover preview that plays above a card counts as a right-click on what the preview covers. So does a right-click on a button Perchling draws inside that preview. A menu opened from the keyboard, with the menu key or Shift+F10, has no pointer. It opens at the point the browser reports when the browser's own hit test finds the card there, and otherwise at the card's ⋮ button. Element boxes do not decide this, because a pointer hits a card on pixels outside the card's box. The extension leaves the menu's items and behaviour alone. If YouTube changes how it opens the dropdown, the menu falls back to YouTube's own placement at the ⋮ button. The user asked for the pointer on 2026-11-17, reversing the earlier choice to anchor at the ⋮ button.
 
 **YT-CM-03: what keeps the browser's menu.**
-- Links inside a card to anything other than the card's video (the channel name, avatar, hashtags) always keep it. This fixes 1.5.0 taking right-click away from links.
+- Links inside a card to anything other than the card's video (the channel name, avatar, hashtags) always keep it. This fixes 1.5.0 taking right-click away from links. A link inside the hover preview that plays above a card counts as a link inside that card, such as the preview's "Includes paid promotion" link.
 - With "Links inside cards keep the browser's menu" on, the thumbnail and title links keep it too.
 - Shift+right-click, ads, playlist and mix cards, unsupported items, and cards without a ⋮ always get the browser's menu.
 
@@ -1294,13 +1298,13 @@ This section covers only what the user sees on YouTube. The breakage-signal iden
 - **Clearing:** a status clears when the job next succeeds, or on reload when the check passes. There's no manual reset.
 
 **YT-BRK-02: the in-page notice.**
-- **When:** once per browser session per feature, at the moment the feature would act: when its buttons would be drawn (the first hover over a card), when the watch-page button would be placed, when auto-add would arm, at a right-click, or when a key is pressed.
+- **When:** once per browser session per feature, at the moment the feature would act: when its buttons would be drawn (the first hover over a card), when the watch-page button would be placed, when auto-add would arm, at a right-click, or when a key is pressed. Once dismissed it doesn't come back, whatever other tabs report in the meantime ([HEALTH-13](04-features-accounts-data.md#53-where-it-shows)).
 - **Where:** in the first visible tab where the problem is found.
 - **Batching:** features found within 60 ms share one notice, which names them by their full feature names (YT-GEN-01), e.g. "Quick-save on thumbnails and Queue button on thumbnails aren't working right now because YouTube changed something. Use YouTube's own buttons for now." (R75)
 - **Behaviour:**
   - It's the failure toast made sticky: it stays until dismissed with ✕.
   - Its action is **Details**, which opens Settings at Diagnostics.
-  - Like any unprompted toast, it waits while the tab is hidden or fullscreen.
+  - Like any unprompted toast, it waits while the tab is hidden or fullscreen, and leaves the notice for a visible tab with the same problem. A tab that had taken the notice gives it back if it is hidden or goes fullscreen before the notice is on screen. It has one claim or release out at a time and looks again when each is answered, so a tab that is seen again before its release lands still shows the notice ([HEALTH-13](04-features-accounts-data.md#53-where-it-shows)).
   - Show feedback never hides it.
 - **A feature that isn't working draws nothing.**
 
@@ -1320,13 +1324,13 @@ This section covers only what the user sees on YouTube. The breakage-signal iden
 
 | Situation | Notice or toast |
 |---|---|
-| Auto-add | Auto-add isn't working right now because YouTube changed something. Videos you watch aren't being added for now. |
+| Auto-add | Auto-add isn't working right now because YouTube changed something. It won't add the videos you watch until it works again. |
 | Playlist shortcuts, quick-save | {Feature} isn't working right now because YouTube changed something. Use YouTube's own Save for now. |
 | Add to queue button | The Add to queue button isn't working right now because YouTube changed something. Use YouTube's ⋮ menu for now. |
 | Right-click card menu | The right-click menu isn't working right now because YouTube changed something. You'll get the browser's menu for now. |
 | Watch-page button | The watch-page button isn't working right now because YouTube changed something. This video's status is still in the toolbar popup. |
 | A key pointing at an unrecognised item | Couldn't tell which item you meant. Point at it again, or use the player. This action-neutral wording is shared with YouTube Music and replaces the save-only wording (R4). |
-| Account keys missing | Saving isn't working right now because YouTube changed how it shows which account you're using. Nothing is saved, so nothing lands in the wrong account. |
+| Account keys missing | Saving isn't working right now because YouTube changed how it shows which account you're using. {Product} saves nothing, so nothing lands in the wrong account. |
 | The whole site | {Product} isn't working on YouTube right now because YouTube changed something. An update should fix it. |
 
 **YT-BRK-07: theme fallback.** If YouTube's theme variables are missing, in-page UI uses a built-in palette picked from YouTube's dark-mode attribute. Diagnostics alone shows this.
@@ -1404,7 +1408,7 @@ It never shows on music.youtube.com, where Quick actions does this job, or outsi
 
 **YT-BM-06: feedback.** Its toasts are the add flow's (section 2.5.2), with its own Show feedback. The toast names the playlist.
 
-**YT-BM-07: the permission.** The entry needs the browser's `contextMenus` permission, which is optional and asked for only when the feature is switched on.
+**YT-BM-07: the permission.** The entry needs the browser's `contextMenus` permission. On Chrome it's optional and asked for only when the feature is switched on. On Firefox it's required and always held (ARC-MAN-20).
 - It's requested first, in the same click: the switch in Settings or the popup, or first run's Agree.
 - Neither browser shows a prompt for it, so switching on looks no different. It adds no install or update prompt.
 - Switching the feature off removes the entry and gives the permission back, so while it's off the permission isn't held at all.
@@ -1605,35 +1609,38 @@ Automatic gathering is the second way videos are added without an explicit actio
 | Situation | Popup row | Toast, when there is one | Action |
 |---|---|---|---|
 | Into YouTube's player | Gathered {n} videos into YouTube's player. | — | — |
-| More than 50 for YouTube's player | Gathered {n} videos into YouTube's queue: YouTube's player takes 50. | — | — |
+| More than 50 for YouTube's player | Gathered {n} videos into YouTube's queue, because YouTube's player takes 50. | — | — |
 | Into YouTube's queue | Gathered {n} videos into YouTube's queue. | — | — |
-| Over YouTube's queue's 200 | Gathered 200 videos into YouTube's queue. {m} tabs stay open: it takes 200 at a time. | — | — |
+| Over YouTube's queue's 200 | Gathered 200 videos into YouTube's queue. {m} tabs stay open, because the queue takes 200 at a time. | — | — |
 | Into the gather playlist | Saved {n} videos to {Playlist}. {m} were already in it. | Gathered {n} videos into {Playlist} | Undo |
 | Into the gather playlist, tabs closed | Saved {n} videos to {Playlist} and closed their tabs. | Gathered {n} videos into {Playlist} and closed their tabs | Undo |
-| Automatic | Gathered {n} videos into {Playlist} by itself, {2 h ago}. | Automatically gathered {n} videos into {Playlist} and closed their tabs | Undo |
+| Automatic | Gathered {n} videos into {Playlist} by itself, {2 h ago}. | Gathered {n} videos into {Playlist} by itself and closed their tabs | Undo |
 | In progress | Checking {i} of {n}… / Saving {n} videos… | — | — |
 | No video tabs in the window | No YouTube videos are open in this window. | — | — |
 | No gather playlist yet | Choose a gather playlist for {Account} first. | — | The chooser opens |
 | Automatic, waiting | Waiting for a signed-in YouTube tab to save from. | — | — |
 | Undone | Removed {n} videos from {Playlist} and reopened their tabs. | (the toast closes) | — |
+| Undone, when the gather saved nothing | Reopened {n} tabs. | (the toast closes) | — |
 | "Last gather" line | Last gather: {n} videos into {destination}, {5 min ago} | — | Undo, while it's offered |
 
-Counts read "1 video", "2 videos"; `{Playlist}` follows YT-ADD-18. Into the gather playlist, "{m} were already in it." shows only when some were. (R137)
+Counts read "1 video", "2 videos", and with one video "their tabs" reads "its tab" (R197); `{Playlist}` follows YT-ADD-18. Into the gather playlist, "{m} were already in it." shows only when some were. (R137)
 
 **YT-GT-33: failures.** These always show.
 
 | Situation | Popup row, or toast | Action |
 |---|---|---|
-| Some videos failed | Saved {n} videos to {Playlist}. Couldn't save {m}: {reason}. Their tabs stay open. | Try again (popup row) |
-| YouTube refuses a video | …Couldn't save 1: YouTube doesn't allow saving it. | — |
-| Rate-limited | Couldn't save {m}: YouTube is limiting requests, so try again in a minute. Their tabs stay open. | — |
-| Missing gather playlist | Couldn't gather into {Playlist}: it doesn't exist anymore. No tabs were closed. | Choose (popup); Settings (toast) |
-| Full gather playlist | Couldn't gather into {Playlist}: it's full. No tabs were closed. | Choose (popup); Settings (toast) |
+| Some videos failed | Saved {n} videos to {Playlist}. Couldn't save {m}, because {reason}. Their tabs stay open. | Try again (popup row) |
+| Some videos failed, with no one reason for all of them | …Couldn't save {m} videos. Their tabs stay open. | Try again (popup row) |
+| The window's tabs can't be read | Couldn't read this window's tabs, so nothing was gathered. | — |
+| YouTube refuses a video | …Couldn't save 1 video, because YouTube doesn't allow saving it. Its tab stays open. | — |
+| Rate-limited | Couldn't save {m} videos, because YouTube is limiting requests. Try again in a minute. Their tabs stay open. | — |
+| Missing gather playlist | Couldn't gather into {Playlist}, because it doesn't exist anymore. All tabs stay open. | Choose (popup); Settings (toast) |
+| Full gather playlist | Couldn't gather into {Playlist}, because it's full. All tabs stay open. | Choose (popup); Settings (toast) |
 | Signed out | Sign in to YouTube to gather into a playlist. | Sign in |
-| No YouTube tab to save from (from the popup) | Open YouTube to gather into a playlist. Nothing was closed. | Open YouTube |
-| YouTube's player showed no list in 10 s | Couldn't confirm YouTube made the list, so no tabs were closed. | — |
-| YouTube's queue didn't take every video | Couldn't confirm all {n} videos reached YouTube's queue, so no tabs were closed. | — |
-| The queue tab didn't load in 10 s | Couldn't build YouTube's queue: its tab didn't load in time. No tabs were closed. | — |
+| No YouTube tab to save from (from the popup) | Open YouTube to gather into a playlist. All tabs stay open. | Open YouTube |
+| YouTube's player showed no list in 10 s | Couldn't confirm YouTube made the list, so all tabs stay open. | — |
+| YouTube's queue didn't take every video | Couldn't confirm all {n} videos reached YouTube's queue, so all tabs stay open. | — |
+| The queue tab didn't load in 10 s | Couldn't build YouTube's queue, because its tab didn't load in time. All tabs stay open. | — |
 | Undo failed | Couldn't undo. | — |
 | A destination isn't working (YT-GT-36) | Gathering into {YouTube's player \| YouTube's queue \| a playlist} isn't working right now because YouTube changed something. | — |
 
@@ -1694,7 +1701,7 @@ Later amendments and main-session decisions take precedence. These were applied 
 
 ## Resolved during assembly
 
-Every conflict and gap this chapter raised in its earlier drafts, apart from N13, was settled while the spec was assembled ([resolutions.md](resolutions.md)). The requirements above state the resolved behaviour.
+Every conflict and gap this chapter raised in its earlier drafts was settled while the spec was assembled, N13 last ([R182](resolutions.md#plan-decisions-of-2026-11-01-r179r192)) ([resolutions.md](resolutions.md)). The requirements above state the resolved behaviour.
 
 - **C1. Rate limits against "explicit actions always answer":** the once-per-session limits apply to auto-add only (R22; YT-ADD-25, YT-ADD-37, YT-QS-08).
 - **C2. A skipped outcome against undoing the skip:** a session skip doesn't count as auto-add having run, and undoing it checks the goal at once (R23; YT-AA-04, YT-AA-36).
@@ -1747,6 +1754,7 @@ Third round:
 - **C13. This chapter's copy quoted elsewhere** (was Conflict): 06's AddFlow now cites YT-ADD-15's copy instead of quoting it, and 08 REL-STORE-21's reviewer step 3 reads "Auto-added “…” to Reviewer A" (YT-ADD-15, YT-ADD-27). Fixed in 06 and 08.
 - **C14. The undo key in the upgrade note** (was Conflict): [08](08-release.md) REL-CON-04 now reads "Alt+U undoes a save while its message is on screen." (YT-KEY-25). Fixed in 08.
 - **N14. The disabled pin's tooltip in a private window** (was Not pinned down): the tooltip says why the pin is off, "Quick-save playlists can't be changed in a private window." (R69; YT-PK-08).
+- **N13. Choose mode's title for a shortcut** (was Not pinned down): "Pick the shortcut's playlist", with no line under it, on both sites (YT-PK-09, YT-KEY-13; R182).
 
 Also applied, third round:
 - R69 (YT-PK-08);
@@ -1785,4 +1793,4 @@ None remain; see [Resolved during assembly](#resolved-during-assembly). Under th
 
 ## Not pinned down
 
-- **N13. Choose mode's title for a shortcut.** The picker's choose-mode title and subtitle, "Save videos to…" and "One click will save here from now on.", fit only the quick-save playlist. No ticket or resolution gives wording for a shortcut's **Choose** (YT-PK-09). [03](03-youtube-music.md#not-pinned-down) and [05](05-ui.md#not-pinned-down) note the same gap.
+None remain. N13 was settled on 2026-11-01; see [Resolved during assembly](#resolved-during-assembly).

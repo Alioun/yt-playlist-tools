@@ -1,83 +1,421 @@
 name: Release
 
+# Dispatch checks the packages and source archive only.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
   workflow_dispatch:
 
-# Artifacts upload via the workflow token; nothing needs write access to code.
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.event_name == 'push' && 'release' || format('release-dry-run-{0}', github.ref) }}
+  cancel-in-progress: false
+
+env:
+  AMO_GUID: "{cc70cd21-2cc6-444b-bd89-496909346091}"
+  # The submission client strips GUID braces. Check this slug against the GUID before uploading.
+  AMO_SLUG: youtube-playlist-tools
+
 jobs:
-  package:
+  meta:
     runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.meta.outputs.release }}
+      version: ${{ steps.meta.outputs.version }}
+      channel: ${{ steps.meta.outputs.channel }}
+      kind: ${{ steps.meta.outputs.kind }}
+      cws: ${{ steps.meta.outputs.cws }}
+      previous: ${{ steps.meta.outputs.previous }}
     steps:
       - uses: actions/checkout@v7
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          # Reads the `packageManager` field, so CI runs the exact Bun the
-          # repo declares rather than drifting with "latest".
-          bun-version-file: package.json
+      - name: Decide
+        id: meta
+        run: scripts/release-meta.sh
 
-      - run: bun install --frozen-lockfile
-
-      - name: Zip for Chrome Web Store
-        run: bun run zip
-
-      # Also emits the sources zip, which AMO requires so reviewers can rebuild.
-      - name: Zip for AMO
-        run: bun run zip:firefox
-
-      - name: Verify the AMO sources zip actually rebuilds
+      - name: Link the release checklist
         run: |
-          set -euo pipefail
-          sources=$(ls .output/*-sources.zip)
-          mkdir -p /tmp/sources-check
-          unzip -q "$sources" -d /tmp/sources-check
-          cd /tmp/sources-check
-          bun install --frozen-lockfile
-          bun run build:firefox
-          echo "Sources zip rebuilds successfully."
+          echo "Checklist: [RELEASING.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/RELEASING.md)" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: extension-packages
-          path: .output/*.zip
-          if-no-files-found: error
-
-  submit:
-    needs: package
-    runs-on: ubuntu-latest
-    # Only runs when store credentials are configured; safe to leave unset.
-    if: vars.PUBLISH_TO_STORES == 'true'
+  build:
+    needs: meta
+    if: needs.meta.outputs.release == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      KIND: ${{ needs.meta.outputs.kind }}
+      CHANNEL: ${{ needs.meta.outputs.channel }}
+      PREVIOUS: ${{ needs.meta.outputs.previous }}
     steps:
       - uses: actions/checkout@v7
-
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
       - uses: oven-sh/setup-bun@v2
         with:
-          # Reads the `packageManager` field, so CI runs the exact Bun the
-          # repo declares rather than drifting with "latest".
           bun-version-file: package.json
 
-      - run: bun install --frozen-lockfile
+      - name: Check the signed-in test record
+        if: needs.meta.outputs.release == 'true'
+        run: bun scripts/check-live-record.ts "$VERSION" "$KIND"
 
+      - run: bun install --frozen-lockfile
+      - run: bun run compile
+      - run: bun run test
+      - run: scripts/release-meta.test.sh
+      - run: scripts/check-signed-build.test.sh
       - run: bun run zip
       - run: bun run zip:firefox
-
-      - name: Submit to stores
-        env:
-          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
-          CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
-          CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
-          CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
-          FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
-          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
-          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+      - run: bun run check:budget
+      - run: bun run check:utf8
+      - name: Compare both store ZIPs with the builds and check the packaged manifests
         run: |
           set -euo pipefail
-          bunx wxt submit \
-            --chrome-zip .output/*-chrome.zip \
-            --firefox-zip .output/*-firefox.zip \
-            --firefox-sources-zip .output/*-sources.zip
+          mkdir checked
+          for browser in chrome firefox; do
+            unzip -q .output/*-"$browser".zip -d "checked/$browser-mv3"
+            node scripts/check-source-rebuild.mjs --compare ".output/$browser-mv3" "checked/$browser-mv3"
+          done
+          bun scripts/check-manifest.ts checked/chrome-mv3 checked/firefox-mv3
+      - name: Collect the checked packages and metadata
+        run: |
+          set -euo pipefail
+          mkdir dist
+          cp .output/*-chrome.zip .output/*-firefox.zip .output/*-sources.zip dist/
+          cp checked/chrome-mv3/manifest.json dist/manifest.chrome.json
+          cp checked/firefox-mv3/manifest.json dist/manifest.firefox.json
+          strict=--strict
+          if [ "$VERSION" = 1.5.0 ]; then strict=""; fi
+          bun scripts/amo-metadata.ts --version "$VERSION" --kind "$KIND" --channel "$CHANNEL" \
+            --previous "$PREVIOUS" --out dist/amo-metadata.json $strict
+          notes="store/release-notes/$VERSION.md"
+          if [ -f "$notes" ]; then cp "$notes" dist/release-notes.md; fi
+          cd dist
+          printf '%s %s\n' "$GITHUB_SHA" "$VERSION" > candidate.txt
+          sha256sum *.zip manifest.*.json candidate.txt > SHA256SUMS
+          cat candidate.txt SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ needs.meta.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+
+  rebuild:
+    needs: [meta, build]
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-${{ needs.meta.outputs.version }}
+          path: dist
+      - name: Compare the Firefox package with a clean build of its sources
+        run: |
+          set -euo pipefail
+          unzip -q dist/*-sources.zip -d "$RUNNER_TEMP/sources"
+          unzip -q dist/*-firefox.zip -d "$RUNNER_TEMP/firefox"
+          cd "$RUNNER_TEMP/sources"
+          bun install --frozen-lockfile
+          npm run build:firefox
+          node "$GITHUB_WORKSPACE/scripts/check-source-rebuild.mjs" --compare "$RUNNER_TEMP/firefox" .output/firefox-mv3
+
+  # G28 (.audit/2.0-build/ci-reviewer-credentials-design.md): before anything
+  # goes to AMO, checks AMO_REVIEWER_LOGIN if the notes ask for the test account.
+  # The login lives only in the amo-reviewer environment, which this job and
+  # fill-reviewer-notes alone use, so no job that installs or runs other code
+  # holds it.
+  check-reviewer-login:
+    needs: [meta, build]
+    # Off until the owner approves G28. Turning it on deletes `false && ` here
+    # and in fill-reviewer-notes, once every action below is pinned to a commit.
+    if: false && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.meta.outputs.release == 'true' && needs.meta.outputs.channel == 'stable' && vars.PUBLISH_AMO == 'true'
+    # A named image, so a move of ubuntu-latest needs the owner's approval.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: amo-reviewer
+    steps:
+      # Only the script: no package.json, lockfile, bunfig or install.
+      - uses: actions/checkout@v7 # TODO(owner, G28): pin to the commit upstream's v7 tag peels to (design, "Turning it on")
+        with:
+          sparse-checkout: /scripts/amo-reviewer-notes.ts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      # package.json isn't checked out; a test holds this to its packageManager.
+      - uses: oven-sh/setup-bun@v2 # TODO(owner, G28): pin to the commit upstream's v2 tag peels to (design, "Turning it on")
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+
+      - uses: actions/download-artifact@v8 # TODO(owner, G28): pin to the commit upstream's v8 tag peels to (design, "Turning it on")
+        with:
+          name: release-${{ needs.meta.outputs.version }}
+          path: dist
+
+      # Bun alone gets the login, with no other name, from an empty directory
+      # with an empty config and tsconfig; the tools before it get none of it.
+      # Without the override, Bun reads the nearest tsconfig.json or
+      # jsconfig.json above the directory, whose paths can redirect node:fs.
+      # The script runs only at the owner-set digest, and Bun too once the
+      # owner sets vars.BUN_SHA256.
+      - name: Check the reviewer test account
+        env:
+          AMO_REVIEWER_LOGIN: ${{ secrets.AMO_REVIEWER_LOGIN }}
+          REVIEWER_NOTES_SHA256: ${{ vars.REVIEWER_NOTES_SHA256 }}
+          BUN_SHA256: ${{ vars.BUN_SHA256 }}
+        run: |
+          digest=$REVIEWER_NOTES_SHA256
+          script=$GITHUB_WORKSPACE/scripts/amo-reviewer-notes.ts
+          metadata=$GITHUB_WORKSPACE/dist/amo-metadata.json
+          temp=$RUNNER_TEMP
+          bun_digest=$BUN_SHA256
+          for name in $(compgen -e); do
+            case $name in PATH) ;; AMO_REVIEWER_LOGIN) export -n "$name" ;; *) unset "$name" ;; esac
+          done
+          [[ $digest =~ ^[0-9a-f]{64}$ ]] \
+            || { echo "::error::vars.REVIEWER_NOTES_SHA256 is not a SHA-256 digest (G28)"; exit 1; }
+          [[ -z $bun_digest || $bun_digest =~ ^[0-9a-f]{64}$ ]] \
+            || { echo "::error::vars.BUN_SHA256 is not a SHA-256 digest (G28)"; exit 1; }
+          bun=$(command -v bun)
+          work=$(mktemp -d "$temp/reviewer-notes.XXXXXX")
+          cd "$work"
+          cp "$script" amo-reviewer-notes.ts
+          : > empty.toml
+          echo '{}' > empty.json
+          echo "$digest  amo-reviewer-notes.ts" | shasum -a 256 --check --status \
+            || { echo "::error::amo-reviewer-notes.ts is not the approved version (G28)"; exit 1; }
+          if [[ -n $bun_digest ]]; then
+            echo "$bun_digest  $bun" | shasum -a 256 --check --status \
+              || { echo "::error::bun is not the approved build (G28)"; exit 1; }
+          fi
+          export AMO_REVIEWER_LOGIN HOME=$work
+          exec "$bun" --no-env-file --config=empty.toml --tsconfig-override=empty.json amo-reviewer-notes.ts check "$metadata"
+
+  inspect-amo:
+    outputs:
+      state: ${{ steps.inspect.outputs.state }}
+    needs: [meta, build, rebuild, check-reviewer-login]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.rebuild.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.meta.outputs.release == 'true' && needs.meta.outputs.channel == 'stable' && vars.PUBLISH_AMO == 'true' && vars.PUBLISH_CWS == 'false' }}
+    runs-on: ubuntu-24.04
+    environment: amo
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      PREVIOUS: ${{ needs.meta.outputs.previous }}
+    steps:
+      - name: Require a successful private reviewer check
+        if: needs.check-reviewer-login.result != 'success'
+        run: |
+          echo "::error::Private reviewer access has not been verified."
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-${{ needs.meta.outputs.version }}
+          path: dist
+      - name: Check the retained release files
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+          test "$(cat candidate.txt)" = "$GITHUB_SHA $VERSION"
+      - name: Check the listing identity and existing submissions
+        id: inspect
+        run: bun scripts/release-firefox.ts inspect
+        env:
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+
+  github-release:
+    needs: [meta, inspect-amo]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.meta.outputs.release == 'true' && needs.meta.outputs.channel == 'stable' && vars.PUBLISH_AMO == 'true' && vars.PUBLISH_CWS == 'false'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      PREVIOUS: ${{ needs.meta.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-${{ needs.meta.outputs.version }}
+          path: dist
+      - name: Check the retained release files
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+          test "$(cat candidate.txt)" = "$GITHUB_SHA $VERSION"
+      - name: Reserve the exact commit and keep the release in draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/release-draft.ts
+
+  submit-amo:
+    permissions:
+      actions: read
+      contents: read
+    needs: [meta, github-release, check-reviewer-login, inspect-amo]
+    if: needs.check-reviewer-login.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.meta.outputs.release == 'true' && needs.meta.outputs.channel == 'stable' && vars.PUBLISH_AMO == 'true' && vars.PUBLISH_CWS == 'false'
+    runs-on: ubuntu-24.04
+    environment: amo
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      PREVIOUS: ${{ needs.meta.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-${{ needs.meta.outputs.version }}
+          path: dist
+      - name: Check the retained release files
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+          test "$(cat candidate.txt)" = "$GITHUB_SHA $VERSION"
+      - run: bun install --frozen-lockfile
+      - name: Check whether every prior submission job was skipped
+        id: prior
+        if: github.run_attempt > 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for ((i=1; i<GITHUB_RUN_ATTEMPT; i++)); do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$i/jobs?per_page=100" --jq '[.jobs[] | select(.name == "submit-amo") | .conclusion] == ["skipped"]')
+            if [ "$result" != true ]; then exit 0; fi
+          done
+          echo "skipped=$((GITHUB_RUN_ATTEMPT - 1))" >> "$GITHUB_OUTPUT"
+      - name: Submit the listed build or resume a matching submission
+        run: bun scripts/release-firefox.ts submit
+        env:
+          SKIPPED_UPLOADS: ${{ steps.prior.outputs.skipped }}
+          OBSERVED_STATE: ${{ needs.inspect-amo.outputs.state }}
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+
+  # G28: once AMO has the version and its sources, sets its reviewer notes to the
+  # filled notes, which exist only in the script's memory. A re-run sets them again.
+  fill-reviewer-notes:
+    needs: [meta, check-reviewer-login, submit-amo]
+    # Off until the owner approves G28, like check-reviewer-login.
+    if: false && needs.check-reviewer-login.result == 'success' && needs.submit-amo.result == 'success'
+    # A named image, so a move of ubuntu-latest needs the owner's approval.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: amo-reviewer
+    steps:
+      - uses: actions/checkout@v7 # TODO(owner, G28): pin to the commit upstream's v7 tag peels to (design, "Turning it on")
+        with:
+          sparse-checkout: /scripts/amo-reviewer-notes.ts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2 # TODO(owner, G28): pin to the commit upstream's v2 tag peels to (design, "Turning it on")
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+
+      - uses: actions/download-artifact@v8 # TODO(owner, G28): pin to the commit upstream's v8 tag peels to (design, "Turning it on")
+        with:
+          name: release-${{ needs.meta.outputs.version }}
+          path: dist
+
+      - name: Put the reviewer test account into the reviewer notes
+        env:
+          AMO_REVIEWER_LOGIN: ${{ secrets.AMO_REVIEWER_LOGIN }}
+          FIREFOX_EXTENSION_ID: ${{ env.AMO_GUID }}
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          REVIEWER_NOTES_SHA256: ${{ vars.REVIEWER_NOTES_SHA256 }}
+          BUN_SHA256: ${{ vars.BUN_SHA256 }}
+        run: |
+          digest=$REVIEWER_NOTES_SHA256
+          script=$GITHUB_WORKSPACE/scripts/amo-reviewer-notes.ts
+          metadata=$GITHUB_WORKSPACE/dist/amo-metadata.json
+          version=$VERSION
+          temp=$RUNNER_TEMP
+          bun_digest=$BUN_SHA256
+          for name in $(compgen -e); do
+            case $name in PATH) ;; AMO_REVIEWER_LOGIN|FIREFOX_EXTENSION_ID|FIREFOX_JWT_ISSUER|FIREFOX_JWT_SECRET) export -n "$name" ;; *) unset "$name" ;; esac
+          done
+          [[ $digest =~ ^[0-9a-f]{64}$ ]] \
+            || { echo "::error::vars.REVIEWER_NOTES_SHA256 is not a SHA-256 digest (G28)"; exit 1; }
+          [[ -z $bun_digest || $bun_digest =~ ^[0-9a-f]{64}$ ]] \
+            || { echo "::error::vars.BUN_SHA256 is not a SHA-256 digest (G28)"; exit 1; }
+          bun=$(command -v bun)
+          work=$(mktemp -d "$temp/reviewer-notes.XXXXXX")
+          cd "$work"
+          cp "$script" amo-reviewer-notes.ts
+          : > empty.toml
+          echo '{}' > empty.json
+          echo "$digest  amo-reviewer-notes.ts" | shasum -a 256 --check --status \
+            || { echo "::error::amo-reviewer-notes.ts is not the approved version (G28)"; exit 1; }
+          if [[ -n $bun_digest ]]; then
+            echo "$bun_digest  $bun" | shasum -a 256 --check --status \
+              || { echo "::error::bun is not the approved build (G28)"; exit 1; }
+          fi
+          export AMO_REVIEWER_LOGIN FIREFOX_EXTENSION_ID FIREFOX_JWT_ISSUER FIREFOX_JWT_SECRET HOME=$work
+          exec "$bun" --no-env-file --config=empty.toml --tsconfig-override=empty.json amo-reviewer-notes.ts fill "$version" "$metadata"
+
+  verify-amo:
+    needs: [meta, fill-reviewer-notes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.meta.outputs.release == 'true' && needs.meta.outputs.channel == 'stable' && vars.PUBLISH_AMO == 'true' && vars.PUBLISH_CWS == 'false'
+    runs-on: ubuntu-24.04
+    environment: amo
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      PREVIOUS: ${{ needs.meta.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-${{ needs.meta.outputs.version }}
+          path: dist
+      - name: Check the retained release files
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+          test "$(cat candidate.txt)" = "$GITHUB_SHA $VERSION"
+      - name: Verify the signed package after Mozilla approval
+        run: bun scripts/release-firefox.ts verify
+        env:
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}

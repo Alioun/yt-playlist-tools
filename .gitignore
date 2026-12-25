@@ -4,6 +4,9 @@
 stats.html
 stats-*.json
 
+# The built Pages site (scripts/build-site.ts)
+_site/
+
 # Logs
 logs
 *.log
@@ -141,3 +144,6 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# svelte-check native compiler output
+.svelte-check/

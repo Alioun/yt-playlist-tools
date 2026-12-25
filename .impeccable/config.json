@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "roboto",
+        "createdAt": "2026-11-30T14:34:38.201Z",
+        "reason": "agent decision: spec 05 UI-YT-03 and UI-YM-02 require in-page controls to use YouTube's and YouTube Music's own Roboto so they match the site's controls"
+      }
+    ]
+  }
+}

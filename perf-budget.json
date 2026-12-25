@@ -1,0 +1,163 @@
+{
+  "sites": {
+    "www": {
+      "page": 13.8,
+      "core": 28.4,
+      "kit": 28.2,
+      "auto-add": 5.6,
+      "shortcuts": 2.0,
+      "quick-save": 3.6,
+      "queue-button": 3.6,
+      "watch-button": 4.5,
+      "card-menu": 1.6
+    },
+    "music": {
+      "page": 14.0,
+      "core": 28.9,
+      "kit": 31.7,
+      "shortcuts": 1,
+      "music-actions": 7.7,
+      "music-keys": 1
+    }
+  },
+  "totals": {
+    "www": 91.3,
+    "music": 84.3
+  },
+  "lazy": {
+    "popovers": 50,
+    "page-jobs-www": 20,
+    "page-jobs-music": 18
+  },
+  "popup": {
+    "www": {
+      "js": 57.6,
+      "css": 8
+    },
+    "music": {
+      "js": 67.8,
+      "css": 8
+    },
+    "lazy": 45
+  },
+  "settings": {
+    "js": 60,
+    "css": 10,
+    "lazy": 45
+  },
+  "firstRun": {
+    "js": 62.9,
+    "upgrade": 66.7
+  },
+  "background": 230,
+  "exceptions": [
+    {
+      "row": "www/page",
+      "kb": 14.62,
+      "since": "2026-12-10",
+      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery."
+    },
+    {
+      "row": "www/core",
+      "kb": 32.66,
+      "since": "2026-12-10",
+      "why": "The shared site core validates picker membership and timestamped health reports, delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. The membership messages carry the YouTube Music picker's second read, which asks a YouTube tab for check marks. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them. The read schema keys gained the nine names nowPlaying parses, which adds 0.01 KB. On return, the tab checks its connection, settings, feature starts and key handlers. It shares one bounded recovery attempt and a delayed recheck. Health reports now identify the recovered job or control. A missing feature definition triggers one check of the files in the current document."
+    },
+    {
+      "row": "music/core",
+      "kb": 33.33,
+      "since": "2026-12-10",
+      "why": "The Music picker asks the background for membership so the fallback uses a tab with the same account and privacy mode. It asks in two parts, so the rows show before the YouTube tab answers. The core delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them. The read schema keys gained the nine names nowPlaying parses, which adds 0.01 KB. On return, the tab checks its connection, settings, feature starts and key handlers. It shares one bounded recovery attempt and a delayed recheck. Health reports now identify the recovered job or control. A missing feature definition triggers one check of the files in the current document."
+    },
+    {
+      "row": "popup/www/js",
+      "kb": 60.8,
+      "since": "2026-11-22",
+      "why": "The popup validates the casting-specific health status in the shared health contract, reads the status again when a tab opens or a breakage signal lands, and reads the name of an account with no setup from its tab. Its membership contract carries the YouTube Music sheet's second read. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0. The dependency bump of 2026-11-30 (Svelte 5.59.2, Vite 8.4.0) adds up to 0.25 KB. The UI polish of 2026-11-30 puts Give access on a held row's own line and gives every truncated label its full text as a tooltip, and pays for it by dropping two unused glyphs and the picker row's Bits UI checkbox, which shared chunks with the first view. The shared JSON helpers that slimmed the background add about 0.02 KB. The brand mark loads as a packaged file instead of an inlined data URL, which takes about 1 KB off. Icons are now tree-shaken so each bundle includes only the shapes it draws. The dependency bump of 2026-12-07 (Svelte 5.60.2, Vite 8.4.1, bits-ui 2.24.0) takes 1 to 1.5 KB off. The popup checks the active tab and explains which step failed. It offers Retry before a user-controlled reload and distinguishes a silent background service. An unavailable tab gets one delayed check before Retry."
+    },
+    {
+      "row": "popup/music/js",
+      "kb": 71.41,
+      "since": "2026-11-22",
+      "why": "The Music popup shares the health contract that identifies casting failures separately from unavailable actions, reads the status again when a tab opens or a breakage signal lands, and shows the live account name. Its membership contract carries the sheet's second read, which asks a YouTube tab for check marks. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0. The dependency bump of 2026-11-30 (Svelte 5.59.2, Vite 8.4.0) adds up to 0.25 KB. The UI polish of 2026-11-30 puts Give access on a held row's own line and gives every truncated label its full text as a tooltip, and pays for it by dropping two unused glyphs and the picker row's Bits UI checkbox, which shared chunks with the first view. The shared JSON helpers that slimmed the background add about 0.02 KB. The Watch later shortcut fallback and the claim outcome shared with the upgrade note add 0.04 KB. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.03 KB. The brand mark loads as a packaged file instead of an inlined data URL, which takes about 1 KB off. Icons are now tree-shaken so each bundle includes only the shapes it draws. The dependency bump of 2026-12-07 (Svelte 5.60.2, Vite 8.4.1, bits-ui 2.24.0) takes 1 to 1.5 KB off. The popup checks the active tab and explains which step failed. It offers Retry before a user-controlled reload and distinguishes a silent background service. An unavailable tab gets one delayed check before Retry."
+    },
+    {
+      "row": "first-run/js",
+      "kb": 66.14,
+      "since": "2026-11-22",
+      "why": "Feature selection includes localized examples and a loader for the illustrated previews. The illustration component is a separate lazy chunk. The shared UI contract includes the live account name. The dependency bump of 2026-11-24 adds up to 0.4 KB, mostly from bits-ui 2.22.0. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0. The shared job contract's queuePlayNext entry adds a few bytes. The dependency bump of 2026-11-30 (Svelte 5.59.2, Vite 8.4.0) adds up to 0.25 KB. The brand mark loads as a packaged file instead of an inlined data URL, which takes about 1 KB off. Icons are now tree-shaken so each bundle includes only the shapes it draws. The dependency bump of 2026-12-07 (Svelte 5.60.2, Vite 8.4.1, bits-ui 2.24.0) takes 1 to 1.5 KB off. The shared page contract also checks the recovery result for the active tab."
+    },
+    {
+      "row": "first-run/upgrade/js",
+      "kb": 71.13,
+      "since": "2026-11-22",
+      "why": "The upgrade entry shares the first-run shell, including the localized example captions and lazy preview loader, and the shared UI contract. The dependency bump of 2026-11-24 adds up to 0.4 KB, mostly from bits-ui 2.22.0. Svelte 5.59.1 adds about 4 KB here against 5.58.0: the runtime gained the batch and fork rework of 5.58.1 and the custom renderer API of 5.59.0. The dependency bump of 2026-11-30 (Svelte 5.59.2, Vite 8.4.0) adds up to 0.25 KB. The UI polish of 2026-11-30 aligns the upgrade note's kept rows, shows each with its footprint tag and draws its failure lines as warning boxes. The shared JSON helpers that slimmed the background add about 0.02 KB. The upgrade note's Settings sync row, its link to choices waiting for review and its claim outcomes with the claimed titles add about 0.6 KB. Naming the other account only when the account in view has no setup adds 0.02 KB, and reporting a kept shortcut target 0.01 KB. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.03 KB. The brand mark loads as a packaged file instead of an inlined data URL, which takes about 1 KB off. Icons are now tree-shaken so each bundle includes only the shapes it draws. The dependency bump of 2026-12-07 (Svelte 5.60.2, Vite 8.4.1, bits-ui 2.24.0) takes 1 to 1.5 KB off. The upgrade page shares the updated recovery contract."
+    },
+    {
+      "row": "www/card-menu",
+      "kb": 1.77,
+      "since": "2026-11-22",
+      "why": "The card menu finds the card under YouTube's hover preview and leaves the preview's own links to the browser. It opens a keyboard-opened menu at the card's own menu button when the browser reports no point on the card."
+    },
+    {
+      "row": "www/queue-button",
+      "kb": 4.35,
+      "since": "2026-11-29",
+      "why": "A click on an end-screen video while the queue plays runs queuePlayNext, so the video plays next instead of behind the next queued entry. The feature replays the click for YouTube when the page sent nothing, and otherwise shows the queue's own toast. The Add to queue button also shows on end-screen videos while the queue plays. Recognizing a card now clears its missing-control warning and restores the button."
+    },
+    {
+      "row": "page-jobs-www",
+      "kb": 21.29,
+      "since": "2026-12-10",
+      "why": "The ownedPlaylists job for the 1.x setup claim (ACC-35) reads YouTube's add-to list and Playlists page through their continuations and answers only when both agree on the account's own playlists, which adds 0.74 KB. Refusing any answer that holds an entry or a next page the reading didn't use, so a partial list can't drop owned playlists, adds 0.12 KB more. A queue add confirms when YouTube says its queue data changed, instead of at the next fixed check, which adds 0.05 KB. Reading the Playlists page's next page only from its list's own marker, so the sort menu's tokens don't refuse the page, adds 0.02 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. The gateway distinguishes an unreadable card from a broken command and dates failures at dispatch."
+    },
+    {
+      "row": "music/music-actions",
+      "kb": 9.68,
+      "since": "2026-12-10",
+      "why": "The buttons draw YouTube Music's own icons (R203) instead of Material Symbols. Its newer icon set writes each shape with rounded ends and arcs, so the 15 paths add 0.74 KB. The card host's !important placement, which keeps it off YouTube Music's play button, adds 0.02 KB. The card set wraps upward before it reaches the play button (ticket 35), which adds 0.05 KB. Each click verifies the current item before acting. Card buttons isolate their events from navigation. Replaced headers and player controls recover on return. A click checks the current playlist target and button settings again before it changes the queue. Like and Library refresh when another action already changed the item."
+    },
+    {
+      "row": "music/page",
+      "kb": 14.58,
+      "since": "2026-12-10",
+      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery."
+    },
+    {
+      "row": "page-jobs-music",
+      "kb": 18.8,
+      "since": "2026-12-10",
+      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds 0.21 KB. The episode parser checks each queue command against the play target and reports a readable menu with no matching commands."
+    },
+    {
+      "row": "www/auto-add",
+      "kb": 5.82,
+      "since": "2026-12-23",
+      "why": "Restoring a page preserves progress. Auto-add waits for a new playback sample before acting on a restored goal. Auto-add checks the goal after reading the channel and releases a canceled reservation."
+    },
+    {
+      "row": "www/shortcuts",
+      "kb": 2.1,
+      "since": "2026-12-23",
+      "why": "A shortcut explains a blocked press and offers a one-off save when its destination is unknown."
+    },
+    {
+      "row": "www/quick-save",
+      "kb": 3.63,
+      "since": "2026-12-23",
+      "why": "Save rechecks lost card controls and opens the one-off picker for an unverified playlist."
+    },
+    {
+      "row": "www/watch-button",
+      "kb": 4.54,
+      "since": "2026-12-23",
+      "why": "A visible watch page checks for a replaced button host on return and reattaches the control once."
+    },
+    {
+      "row": "background",
+      "kb": 234.91,
+      "since": "2026-12-23",
+      "why": "The background verifies script registrations per site, isolates Gather retries by destination, checks playlist assignments and keeps recovery evidence for each tab. The registrar checks the requesting document for missing files. Gather restores unresolved attempts by video after navigation or a worker restart."
+    }
+  ]
+}
