@@ -1,77 +1,58 @@
 [
   {
-    "browser": "chrome",
-    "site": "base",
-    "position": "probe",
-    "probe": true,
-    "machine": {}
+    "browser": "firefox",
+    "site": "www",
+    "position": "foreground",
+    "locks": 1,
+    "sleeps": 1
+  },
+  {
+    "browser": "firefox",
+    "site": "www",
+    "position": "background",
+    "locks": 1,
+    "sleeps": 1
+  },
+  {
+    "browser": "firefox",
+    "site": "music",
+    "position": "foreground",
+    "locks": 1,
+    "sleeps": 1
+  },
+  {
+    "browser": "firefox",
+    "site": "music",
+    "position": "background",
+    "locks": 1,
+    "sleeps": 1
   },
   {
     "browser": "chrome",
-    "site": "one-core",
-    "position": "probe",
-    "probe": true,
-    "machine": {
-      "cores": 1
-    }
+    "site": "www",
+    "position": "foreground",
+    "locks": 1,
+    "sleeps": 1
   },
   {
     "browser": "chrome",
-    "site": "no-hyperv",
-    "position": "probe",
-    "probe": true,
-    "machine": {
-      "cpu": "host"
-    }
+    "site": "www",
+    "position": "background",
+    "locks": 1,
+    "sleeps": 1
   },
   {
     "browser": "chrome",
-    "site": "smm",
-    "position": "probe",
-    "probe": true,
-    "machine": {
-      "machine": "q35,accel=kvm,smm=on",
-      "firmware": "OVMF_CODE_4M.secboot.fd",
-      "extra": [
-        "-global",
-        "driver=cfi.pflash01,property=secure,value=on"
-      ]
-    }
+    "site": "music",
+    "position": "foreground",
+    "locks": 1,
+    "sleeps": 1
   },
   {
     "browser": "chrome",
-    "site": "no-smm",
-    "position": "probe",
-    "probe": true,
-    "machine": {
-      "machine": "q35,accel=kvm,smm=off"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "qxl",
-    "position": "probe",
-    "probe": true,
-    "machine": {
-      "display": "qxl-vga,vgamem_mb=64"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "basic-hyperv-old-cpu",
-    "position": "probe",
-    "probe": true,
-    "machine": {
-      "cpu": "qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "small-memory",
-    "position": "probe",
-    "probe": true,
-    "machine": {
-      "memory": "3G"
-    }
+    "site": "music",
+    "position": "background",
+    "locks": 1,
+    "sleeps": 1
   }
 ]

@@ -13,7 +13,9 @@ const limit = 5000
 const awayMs = 40000
 mkdirSync(out, { recursive: true })
 const guest = serve(out, files)
-const vm = await startVm({ disk, out, ...plan.machine })
+// With the plain firmware and the host's CPU model, Windows suspends but never comes back. With the SMM firmware it does.
+const machine = { machine: "q35,accel=kvm,smm=on", firmware: "OVMF_CODE_4M.secboot.fd", extra: ["-global", "driver=cfi.pflash01,property=secure,value=on"] }
+const vm = await startVm({ disk, out, ...machine })
 const result = { plan, windows: null, browser: null, displays: null, sleepStates: null, baseline: null, cycles: [], error: null }
 const save = () => {
   writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, qmp: vm.log }, null, 2))
@@ -294,59 +296,9 @@ async function startAgents(roles = ["user", "watch", "system"]) {
   await until(() => unlocked(lastWatch()), 10000, "unlocked desktop")
 }
 
-/** Sleeps once and records what the machine does after the wake event. */
-async function probeSleep() {
-  await startAgents(["user", "watch"])
-  await vm.shot("before")
-  const suspended = new Promise(done => vm.events.once("SUSPEND", () => done(true)))
-  void guest.run("user", `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState("Suspend", $false, $false)`, 120000).catch(() => {})
-  console.log("suspended", await Promise.race([suspended, wait(40000)]))
-  await wait(5000)
-  const from = watch.length
-  await vm.qmp("system_wakeup")
-  for (let i = 0; i < 8; i++) {
-    await wait(4000)
-    const cpus = await vm.qmp("human-monitor-command", { "command-line": "info registers -a" })
-    const disk = (await vm.qmp("query-blockstats"))[0].stats
-    const { status } = await vm.qmp("query-status")
-    console.log(
-      (i + 1) * 4,
-      "s",
-      status,
-      "reports",
-      watch.length - from,
-      "disk",
-      disk.rd_operations,
-      disk.wr_operations,
-      "at",
-      [...cpus.matchAll(/[RE]IP=(\S+)[^]*?HLT=(\d)/g)].map(m => m[1] + (m[2] === "1" ? "h" : "")).join(" ")
-    )
-    if (i % 2) await vm.shot("after")
-    if (i === 4) await vm.press("ctrl")
-  }
-  const back = watch.length > from
-  console.log("PROBE", plan.site, back ? "RESUMED" : "DEAD")
-  if (back) {
-    await unlock()
-    await startAgents(["system"])
-    console.log(JSON.stringify(await windowsEvents(watch[0].at)))
-    await vm.shot("unlocked")
-  }
-}
-
 try {
-  if (plan.probe) {
-    await probeSleep()
-    throw Error("probe only")
-  }
   await startAgents()
   await vm.shot("desktop")
-  console.log(
-    await guest.run(
-      "system",
-      'Get-ScheduledTask vm-* | Get-ScheduledTaskInfo | Select TaskName,LastRunTime,LastTaskResult | Out-String; Get-WinEvent -MaxEvents 400 Microsoft-Windows-TaskScheduler/Operational -ErrorAction SilentlyContinue | Where-Object Message -match "vm-" | Select -First 6 | Format-List Id,Message | Out-String'
-    )
-  )
   result.windows = await guest.run("system", `$v = Get-ItemProperty "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"; "10.0.$($v.CurrentBuild).$($v.UBR) $($v.DisplayVersion) $($v.EditionID)"`)
   result.sleepStates = await guest.run("system", "powercfg /a")
   result.displays = await guest.run(

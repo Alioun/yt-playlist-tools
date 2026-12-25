@@ -21,35 +21,39 @@ export function serve(out, files, ports = [8080, 18443]) {
   const commands = new Map()
   const seen = new Set()
   const log = []
-  createServer(async (request, response) => {
-    const [, area, name] = request.url.split("/")
-    if (area !== "watch" && log.length < 200) log.push(request.url)
-    if (area === "agent") return response.end(readFileSync(new URL(name === "watch" ? "guest/watch.ps1" : "guest/agent.ps1", here)))
-    if (area === "file") return createReadStream(join(files, basename(name))).pipe(response)
-    if (area === "watch") {
-      watch.push({ ...JSON.parse(await text(request)), host: Date.now() })
-      return response.end()
-    }
-    if (area === "next") {
-      seen.add(name)
-      // Hold the request briefly so that a new command starts at once.
-      for (let i = 0; i < 100 && !commands.get(name) && !response.destroyed; i++) await wait(50)
-      const command = commands.get(name)
-      response.setHeader("Content-Type", "application/json")
-      return response.end(JSON.stringify(command ? { id: command.id, script: command.script } : {}))
-    }
-    if (area === "done") {
-      const result = JSON.parse(await text(request))
-      const command = commands.get(name)
-      if (command?.id === result.id) {
-        commands.delete(name)
-        command.finish(result)
+  // A guest that falls asleep drops its open requests.
+  const answer = handler => (request, response) => handler(request, response).catch(error => (console.log("request", request.url, error.message), response.destroy()))
+  createServer(
+    answer(async (request, response) => {
+      const [, area, name] = request.url.split("/")
+      if (area !== "watch" && log.length < 200) log.push(request.url)
+      if (area === "agent") return response.end(readFileSync(new URL(name === "watch" ? "guest/watch.ps1" : "guest/agent.ps1", here)))
+      if (area === "file") return createReadStream(join(files, basename(name))).pipe(response)
+      if (area === "watch") {
+        watch.push({ ...JSON.parse(await text(request)), host: Date.now() })
+        return response.end()
       }
-      return response.end("{}")
-    }
-    response.statusCode = 404
-    response.end()
-  }).listen(ports[0])
+      if (area === "next") {
+        seen.add(name)
+        // Hold the request briefly so that a new command starts at once.
+        for (let i = 0; i < 100 && !commands.get(name) && !response.destroyed; i++) await wait(50)
+        const command = commands.get(name)
+        response.setHeader("Content-Type", "application/json")
+        return response.end(JSON.stringify(command ? { id: command.id, script: command.script } : {}))
+      }
+      if (area === "done") {
+        const result = JSON.parse(await text(request))
+        const command = commands.get(name)
+        if (command?.id === result.id) {
+          commands.delete(name)
+          command.finish(result)
+        }
+        return response.end("{}")
+      }
+      response.statusCode = 404
+      response.end()
+    })
+  ).listen(ports[0])
 
   execFileSync(
     "bash",
@@ -65,25 +69,28 @@ export function serve(out, files, ports = [8080, 18443]) {
     ],
     { stdio: "ignore" }
   )
-  createSecureServer({ key: readFileSync(join(files, "site.key")), cert: readFileSync(join(files, "site.crt")) }, async (request, response) => {
-    const { host } = request.headers
-    if (request.url === "/__report") {
-      const now = Date.now()
-      for (const row of JSON.parse(await text(request))) reports.push({ ...row, host: now })
-      return response.end()
-    }
-    if (request.url === "/__setup") {
-      setup.push(await text(request))
-      return response.end()
-    }
-    if (host === "setup.invalid") return response.end("<!doctype html><title>Other tab</title><p>Another tab")
-    if (request.url.startsWith("/watch")) {
-      response.setHeader("Content-Type", "text/html")
-      return response.end(page)
-    }
-    response.statusCode = 404
-    response.end()
-  }).listen(ports[1])
+  createSecureServer(
+    { key: readFileSync(join(files, "site.key")), cert: readFileSync(join(files, "site.crt")) },
+    answer(async (request, response) => {
+      const { host } = request.headers
+      if (request.url === "/__report") {
+        const now = Date.now()
+        for (const row of JSON.parse(await text(request))) reports.push({ ...row, host: now })
+        return response.end()
+      }
+      if (request.url === "/__setup") {
+        setup.push(await text(request))
+        return response.end()
+      }
+      if (host === "setup.invalid") return response.end("<!doctype html><title>Other tab</title><p>Another tab")
+      if (request.url.startsWith("/watch")) {
+        response.setHeader("Content-Type", "text/html")
+        return response.end(page)
+      }
+      response.statusCode = 404
+      response.end()
+    })
+  ).listen(ports[1])
 
   let serial = 0
   async function run(role, script, ms = 60000) {
