@@ -20,8 +20,10 @@ export function serve(out, files, ports = [8080, 18443]) {
   const watch = []
   const commands = new Map()
   const seen = new Set()
+  const log = []
   createServer(async (request, response) => {
     const [, area, name] = request.url.split("/")
+    if (area !== "watch" && log.length < 200) log.push(request.url)
     if (area === "agent") return response.end(readFileSync(new URL(name === "watch" ? "guest/watch.ps1" : "guest/agent.ps1", here)))
     if (area === "file") return createReadStream(join(files, basename(name))).pipe(response)
     if (area === "watch") {
@@ -31,7 +33,7 @@ export function serve(out, files, ports = [8080, 18443]) {
     if (area === "next") {
       seen.add(name)
       // Hold the request briefly so that a new command starts at once.
-      for (let i = 0; i < 100 && !commands.get(name) && !request.destroyed; i++) await wait(50)
+      for (let i = 0; i < 100 && !commands.get(name) && !response.destroyed; i++) await wait(50)
       const command = commands.get(name)
       response.setHeader("Content-Type", "application/json")
       return response.end(JSON.stringify(command ? { id: command.id, script: command.script } : {}))
@@ -95,7 +97,7 @@ export function serve(out, files, ports = [8080, 18443]) {
   const flush = () => {
     for (const [name, rows] of Object.entries({ reports, watch })) writeFileSync(join(out, name + ".jsonl"), rows.map(row => JSON.stringify(row)).join("\n"))
   }
-  return { reports, setup, watch, run, seen, flush }
+  return { reports, setup, watch, run, seen, log, flush }
 }
 
 const bidi = `

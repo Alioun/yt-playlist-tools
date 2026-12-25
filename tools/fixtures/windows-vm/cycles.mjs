@@ -278,17 +278,18 @@ async function diagnose() {
   await vm.press("ret")
   await wait(6000)
   for (const line of [
-    "Get-ScheduledTask vm-* | Get-ScheduledTaskInfo | ft TaskName,LastRunTime,LastTaskResult",
-    'Get-WinEvent -MaxEvents 6 "Microsoft-Windows-Windows Defender/Operational" | fl Id,Message',
-    "dir c:\\vm; Get-NetIPAddress -AddressFamily IPv4 | ft IPAddress,InterfaceAlias",
-    '(New-Object Net.WebClient).DownloadString("http://10.0.2.2:8080/agent/user").Length',
-    "powershell -ep bypass -file c:\\vm\\boot.ps1 user"
+    "Get-ScheduledTask vm-* | Get-ScheduledTaskInfo | fl TaskName,LastRunTime,LastTaskResult",
+    "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe' or Name='conhost.exe'\" | fl ProcessId,SessionId,CommandLine",
+    'Get-WinEvent -FilterHashtable @{LogName="Microsoft-Windows-Windows Defender/Operational";Id=1116,1117,1121,5001} | fl Id,Message',
+    "conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\\vm\\boot.ps1 conhost",
+    "powershell -ep bypass -file c:\\vm\\boot.ps1 typed"
   ]) {
     await vm.type("cls; " + line)
     await vm.press("ret")
-    await wait(6000)
+    await wait(15000)
     await vm.shot("diagnosis")
   }
+  console.log("requests", guest.log.join(" "))
 }
 
 try {
