@@ -20,7 +20,7 @@ const editEndpoints: Partial<Record<RequestPath, string>> = {
   "playlist/create": "createPlaylistServiceEndpoint",
   "playlist/delete": "deletePlaylistEndpoint"
 }
-const temporaryList = (id: unknown) => typeof id === "string" && id.startsWith("TL")
+const playQueue = (id: unknown) => typeof id === "string" && id.startsWith("TLPQ")
 
 /** Edits and deletes only for this run's playlists, and creates only its next private one. Transports send the body or the endpoint, so both must agree. */
 export function mayRequest(spec: RequestSpec, grant: Grant): boolean {
@@ -32,14 +32,14 @@ export function mayRequest(spec: RequestSpec, grant: Grant): boolean {
   return typeof playlistId === "string" && grant.playlists.includes(playlistId)
 }
 
-/** YouTube's play queue is a temporary playlist whose ID starts with TL. Commands for any other playlist are refused. */
+/** YouTube's play queue is a temporary playlist whose ID starts with TLPQ. Commands for any other playlist are refused. */
 export function mayQueue(endpoint: Record<string, unknown>): boolean {
   const commands = Object.keys(endpoint).filter(key => /(?:Endpoint|Command)$/.test(key))
   const [name] = commands
   if (!name || commands.length !== 1) return false
   const body = endpoint[name]
-  if (name === "playlistEditEndpoint" || name === "watchEndpoint") return temporaryList(field(body, "playlistId"))
-  if (name === "refreshPlaylistCommand") return temporaryList(field(body, "listId"))
+  if (name === "playlistEditEndpoint" || name === "watchEndpoint") return playQueue(field(body, "playlistId"))
+  if (name === "refreshPlaylistCommand") return playQueue(field(body, "listId"))
   const actions = field(body, "actions")
   return (
     name === "signalServiceEndpoint" &&

@@ -176,6 +176,52 @@ export async function checkWww(run: Run, name: string): Promise<void> {
   await each("queuePlayNext", async route => {
     await data({ kind: "queuePlayNext", videoId: singles[4] ?? film }, route)
   })
+  // The job works on a watch page alone, and `create` signed out alone. Loading the page ends the queue from the checks above.
+  await each("playingQueue", async route => {
+    await run.go(watch(film))
+    await plays("watch", [film])
+    const inspect = async () => {
+      const seen = await data({ kind: "playingQueue", operation: { kind: "inspect", checkpoint: true } }, route)
+      // The checkpoint is there once two reads of the whole queue agree with the player.
+      return seen.kind === "view" && seen.queue?.checkpoint && seen.queue.playing && seen.queue.videoId === film ? seen.queue : null
+    }
+    const earlier = new Set((await inspect())?.entries.map(entry => entry.setVideoId))
+    if (!(await ask({ do: "startQueue", videoId: other }))) throw new Miss("The queue couldn't be started.")
+    const missing = "The playing queue doesn't hold the videos the run added."
+    const { listId, current, entries } = await until(
+      async () => {
+        const queue = await inspect()
+        if (!queue || queue.entries.filter(entry => earlier.has(entry.setVideoId)).length !== earlier.size) return null
+        const [added, ...more] = queue.entries.filter(entry => !earlier.has(entry.setVideoId) && entry.setVideoId !== queue.current)
+        return added?.videoId === other && !more.length && queue.entries.at(-1) === added ? queue : null
+      },
+      15_000,
+      missing
+    )
+    /** The queue holds exactly these entries in this order, and still plays the same one. */
+    const holdsEntries = (expected: typeof entries, missed: string) =>
+      until(
+        async () => {
+          const queue = await inspect()
+          return (
+            queue?.listId === listId &&
+            queue.current === current &&
+            queue.entries.length === expected.length &&
+            queue.entries.every(({ videoId, setVideoId }, index) => videoId === expected[index]?.videoId && setVideoId === expected[index].setVideoId)
+          )
+        },
+        15_000,
+        missed
+      )
+    const appended = await data({ kind: "playingQueue", operation: { kind: "append", listId, playing: true, videoId: twice, allow: null } }, route)
+    if (appended.kind !== "added") throw new Miss("The job didn't add the video.")
+    const { setVideoId, undo: undoable } = appended
+    await holdsEntries([...entries, { videoId: twice, setVideoId }], missing)
+    if (!undoable) throw new Miss("Playback changed during the add, so the job offered no Undo.")
+    const undone = await data({ kind: "playingQueue", operation: { kind: "undo", listId, videoId: twice, setVideoId } }, route)
+    if (undone.kind !== "removed") throw new Miss("The job didn't remove the video.")
+    await holdsEntries(entries, "The playing queue changed beyond the one video the run removed.")
+  })
 
   await check("made-for-kids", async () => {
     await run.go(watch(forKids))

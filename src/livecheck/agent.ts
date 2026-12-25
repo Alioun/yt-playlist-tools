@@ -11,6 +11,7 @@ import { createAccountGuard } from "../page/gateway/account"
 import { musicGateway } from "../page/gateway/music"
 import { accountLabelRoute } from "../page/gateway/port"
 import type { GatewayRequestPort } from "../page/gateway/port"
+import { queueList } from "../page/gateway/requests"
 import { wwwGateway } from "../page/gateway/www"
 import { createJobsGateway } from "../page/jobs-gateway"
 import { targetRenderers } from "../page/live-reads"
@@ -19,6 +20,7 @@ import { answerFailure } from "../page/parsers/playlists"
 import { field, parseItem, queueRenderer } from "../page/read-parsers"
 import { musicRoutes } from "../page/routes/music"
 import { wwwRoutes } from "../page/routes/www"
+import type { Platform } from "../shared/platform"
 import type { Answers, Ask, Envelope, LikeStatus, Reply, Song } from "./command"
 import { askEvent } from "./command"
 import { gateMusicPage, gateRequests, gateWwwQueue } from "./gate"
@@ -44,9 +46,9 @@ const invoke = (receiver: unknown, name: string): unknown => {
   return typeof method === "function" ? Reflect.apply(method, receiver, []) : undefined
 }
 
-function createLive(win: Window, doc: Document) {
+function createLive(win: Window, doc: Document, browser: Platform["browser"]) {
   const music = win.location.hostname === "music.youtube.com"
-  const reads = music ? createLiveMusicReads({ window: win, document: doc }) : createLiveWwwReads({ window: win, document: doc })
+  const reads = (music ? createLiveMusicReads : createLiveWwwReads)({ window: win, document: doc, browser })
   const { account, page } = reads.gateway
   // YouTube writes its config while the page loads. Until it names the account, the page isn't ready.
   if (!account) {
@@ -63,14 +65,15 @@ function createLive(win: Window, doc: Document) {
     table,
     () => turn
   )
-  const site = music ? musicGateway(gateMusicPage(musicPage, musicRoutes, () => turn, original)) : wwwGateway(gateWwwQueue(createLiveWwwQueue({ window: win, document: doc, resolver })))
+  const wwwQueue = gateWwwQueue(createLiveWwwQueue({ window: win, document: doc, resolver }))
+  const site = music ? musicGateway(gateMusicPage(musicPage, musicRoutes, () => turn, original)) : wwwGateway(wwwQueue)
   const jobs = createJobsGateway({
     site,
     reads: reads.gateway,
     requests,
     accountMenu: () => (turn.route && turn.route !== accountLabelRoute.id ? undefined : readLiveAccountMenu(doc))
   })
-  const live = { music, account, page, turn, requests, musicPage, original, gateway: composeGateway(reads.gateway, jobs), player: undefined as unknown }
+  const live = { music, account, page, turn, requests, musicPage, wwwQueue, original, gateway: composeGateway(reads.gateway, jobs), player: undefined as unknown }
   // The stream only follows YouTube's events, so it runs from the start of the page.
   if (!music)
     live.gateway.watch("player", data => {
@@ -84,7 +87,7 @@ type Live = NonNullable<ReturnType<typeof createLive>>
  * The live check's half inside YouTube. It holds the product's own gateway on the live adapters, behind the gate that
  * forces a route and confines writes. It does nothing until the live-check page asks.
  */
-export function startAgent(win: Window, doc: Document): void {
+export function startAgent(win: Window, doc: Document, browser: Platform["browser"]): void {
   const id = win.crypto.randomUUID()
   let live: Live | undefined
   let chosen: Element | undefined
@@ -184,6 +187,11 @@ export function startAgent(win: Window, doc: Document): void {
       const now = snapshot(at)
       return now ? { ids: now.entries.map(entry => entry.id), current: now.current } : null
     },
+    async startQueue(at, { videoId }) {
+      const guard = createAccountGuard(at.page, at.account)
+      const dispatch = await at.wwwQueue.resolve(queueList([videoId], "watch").endpoint, { check: () => guard.check(true), notice() {}, observe() {} })
+      return dispatch.kind === "pending"
+    },
     song: (at, { videoId }) => song(at, videoId),
     async restoreLibrary(at, { videoId, inLibrary }) {
       const slot = (await songItem(at, videoId))?.endpoints.library
@@ -211,7 +219,7 @@ export function startAgent(win: Window, doc: Document): void {
 
   async function connect() {
     for (let tries = 0; tries < 100 && !live; tries++) {
-      live = createLive(win, doc)
+      live = createLive(win, doc, browser)
       if (!live) await sleep(100)
     }
   }

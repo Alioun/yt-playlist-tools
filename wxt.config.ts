@@ -5,7 +5,7 @@ import { defineConfig } from "wxt"
 import { dropAutoImports } from "./build/auto-imports"
 import { keepLiveCheckApart, liveCheckManifest, liveCheckMode } from "./build/livecheck"
 import { keepActionTitle, perchlingManifest } from "./build/manifest"
-import { buildPagesApart, firstViewChunk } from "./build/extension-pages"
+import { buildPagesApart, firstViewChunk, jobSite } from "./build/extension-pages"
 import { mangleOwnerProperties } from "./build/owner-properties"
 import { createPageLink } from "./build/page-link"
 import packageJson from "./package.json"
@@ -49,8 +49,7 @@ export default defineConfig({
       firstViewChunk(entries, config)
       const [entry] = entries
       if (entry && entries.length === 1) {
-        const site = entry.inputPath.endsWith(".html") ? "ui" : /^(?:core|page)-(www|music)$/.exec(entry.name)?.[1]
-        config.define = { ...config.define, __PP_JOB_SITE__: JSON.stringify(site ?? "all") }
+        config.define = { ...config.define, __PP_JOB_SITE__: JSON.stringify(jobSite(entry)) }
       }
       dropAutoImports(config)
       mangleOwnerProperties(entries, config)

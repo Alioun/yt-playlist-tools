@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test"
+import { added, answer, entry, listA, panelData, pending, queueWorld, succeeded, videoA } from "../../tools/fixtures/gateway-www-queue/specimens"
 import type { Job, QueueListId, SetVideoId } from "../shared/contracts"
 import { isJob } from "../shared/contracts"
 import type { VideoId } from "../shared/model/validation"
 import { createGateway } from "../page/gateway"
-import { scriptedPage } from "../page/gateway.specimens"
+import { rawPlayer, scriptedPage, syntheticVideo } from "../page/gateway.specimens"
 import { musicGateway } from "../page/gateway/music"
 import type { GatewayRequestPort, RequestSpec, Transport } from "../page/gateway/port"
 import { queueAddEdit, queueList, queueMoveAfter, queueRefresh, queueRemoveEdit } from "../page/gateway/requests"
@@ -11,7 +12,7 @@ import { wwwGateway } from "../page/gateway/www"
 import { insertEndpoint, musicWorld } from "../page/music-gateway.specimens"
 import { musicRoutes } from "../page/routes/music"
 import { wwwRoutes } from "../page/routes/www"
-import { gateMusicPage, gateRequests, mayQueue } from "./gate"
+import { gateMusicPage, gateRequests, gateWwwQueue, mayQueue } from "./gate"
 import type { Turn } from "./gate"
 
 const mine = "PLmine"
@@ -93,16 +94,89 @@ test("a write counts as sent once YouTube may have it, and a read never does", a
 })
 
 test("queue commands reach the temporary queue list alone", () => {
-  const list = "TLqueue" as QueueListId
-  const entry = "SET" as SetVideoId
+  const list = "TLPQqueue" as QueueListId
+  const setVideoId = "SET" as SetVideoId
   const id = video as VideoId
-  for (const { endpoint } of [queueAddEdit(list, id), queueRemoveEdit(list, entry), queueMoveAfter(list, entry, null), queueRefresh(list), queueList([id], true), queueList([id], false)])
+  for (const { endpoint } of [
+    queueAddEdit(list, id),
+    queueRemoveEdit(list, setVideoId),
+    queueMoveAfter(list, setVideoId, null),
+    queueRefresh(list),
+    queueList([id], "existing"),
+    queueList([id], "miniplayer"),
+    queueList([id], "watch")
+  ])
     expect(mayQueue(endpoint)).toBe(true)
-  const other = foreign as QueueListId
-  for (const { endpoint } of [queueAddEdit(other, id), queueRemoveEdit(other, entry), queueRefresh(other)]) expect(mayQueue(endpoint)).toBe(false)
+  // Not every temporary playlist is the play queue.
+  for (const other of [foreign, "TLGGsomebody"] as QueueListId[]) {
+    for (const { endpoint } of [queueAddEdit(other, id), queueRemoveEdit(other, setVideoId), queueMoveAfter(other, setVideoId, null), queueRefresh(other)]) expect(mayQueue(endpoint)).toBe(false)
+  }
   expect(mayQueue({})).toBe(false)
   expect(mayQueue({ deletePlaylistEndpoint: { playlistId: mine } })).toBe(false)
-  expect(mayQueue({ watchEndpoint: { playlistId: "TLqueue" }, playlistEditEndpoint: { playlistId: foreign } })).toBe(false)
+  expect(mayQueue({ watchEndpoint: { playlistId: "TLPQqueue" }, playlistEditEndpoint: { playlistId: foreign } })).toBe(false)
+})
+
+function playing(signedIn: boolean) {
+  const world = queueWorld({ signedIn })
+  world.page.values.watchPlayer = rawPlayer(syntheticVideo, { localPlayback: true, playerState: 1 })
+  world.port.watchToken = () => "media"
+  world.port.onPlaybackChange = () => () => {}
+  world.port.panel = () => {
+    const { listId, entries } = world.state
+    return listId ? [{ ...panelData(listId, entries), currentIndex: 0, totalVideos: entries.length }] : [{}, {}, undefined, null]
+  }
+  const gateway = createGateway({
+    site: wwwGateway(gateWwwQueue(world.port)),
+    page: world.page.port,
+    requests: { has: () => false, send: () => ({ kind: "not-sent", cause: "missing" }) },
+    clock: world.clock
+  })
+  return { world, run: (operation: unknown) => gateway.run(parse({ kind: "playingQueue", operation })) }
+}
+
+test("every command the playing queue's edits send passes for the play queue, and no other list can take its place", async () => {
+  const signedIn = playing(true)
+  signedIn.world.add(syntheticVideo, listA)
+  signedIn.world.scripts.push(
+    pending(world => answer(added(world.add(videoA)))),
+    pending(world => {
+      world.remove("entry-2")
+      return answer(succeeded)
+    }),
+    pending(() => answer(succeeded))
+  )
+  expect(await signedIn.run({ kind: "append", listId: listA, playing: true, videoId: videoA, allow: null })).toMatchObject({ ok: true, data: { kind: "added", undo: true } })
+  expect(await signedIn.run({ kind: "undo", listId: listA, videoId: videoA, setVideoId: entry("entry-2") })).toMatchObject({ ok: true, data: { kind: "removed" } })
+
+  const signedOut = playing(false)
+  signedOut.world.scripts.push(
+    pending(world => {
+      world.add(syntheticVideo, listA)
+      world.add(videoA)
+      return answer(succeeded)
+    })
+  )
+  await signedOut.run({ kind: "inspect" })
+  expect(await signedOut.run({ kind: "create", player: "media", current: syntheticVideo, videoId: videoA, allow: null })).toMatchObject({ ok: true, data: { kind: "observed" } })
+
+  const sent = [...signedIn.world.calls, ...signedOut.world.calls].map(call => JSON.stringify(call.endpoint))
+  expect(sent.length).toBeGreaterThanOrEqual(3)
+  for (const command of sent) {
+    expect(mayQueue(JSON.parse(command))).toBe(true)
+    for (const other of [foreign, "WL", "TLGGsomebody"]) {
+      const moved = command.replaceAll(listA, other).replaceAll("PLAYLIST_EDIT_LIST_TYPE_QUEUE", other)
+      expect(moved).not.toBe(command)
+      expect(mayQueue(JSON.parse(moved))).toBe(false)
+    }
+  }
+})
+
+test("a refused queue command never reaches YouTube's resolver", async () => {
+  const { port, calls } = queueWorld()
+  const context = { check: () => null, notice() {}, observe() {} }
+  const sent = await gateWwwQueue(port).resolve(queueAddEdit(foreign as QueueListId, videoA).endpoint, context)
+  expect(sent.kind).toBe("blocked")
+  expect(calls).toEqual([])
 })
 
 function music(turn: Turn, original: string[] = []) {

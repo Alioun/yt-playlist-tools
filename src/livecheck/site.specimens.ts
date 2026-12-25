@@ -1,4 +1,5 @@
-import type { Job } from "../shared/contracts"
+import type { Job, JobOf, SetVideoId } from "../shared/contracts"
+import type { QueueReceipt, QueueView } from "../shared/contracts/playing-queue"
 import type { Ask, Envelope, JobReply, PageStatus, Reply, Song } from "./command"
 import { tables } from "./record"
 import type { CheckSite, Status } from "./record"
@@ -17,6 +18,8 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
   const playlists = new Map<string, Playlist>([[foreign, { title: "Somebody else's list", privacy: "PRIVATE", entries: [{ videoId: "aqz-KE-bpKQ", setVideoId: "KEEP" }] }]])
   const song: Song = { like: "INDIFFERENT", inLibrary: true }
   const queue: number[] = [1]
+  let playQueue: { videoId: string; setVideoId: string }[] = []
+  const playQueueId = "TLPQfake"
   const jobs: { kind: Job["kind"]; route: string | undefined; job: Job }[] = []
   const deletes: string[] = []
   const reports: { key: string; status: Status; note: string }[] = []
@@ -47,6 +50,10 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
     accept: true,
     stopAt: undefined as Job["kind"] | undefined,
     keepDeleted: false,
+    /** Videos the play queue already holds when a watch page opens. */
+    queued: [] as string[],
+    /** What an edit of the play queue does wrong while it reports success. */
+    queueFault: undefined as "append" | "undo" | "disturb" | undefined,
     slowed: false,
     get journal() {
       return journal
@@ -82,6 +89,8 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
     const { pathname, searchParams } = new URL(url)
     path = pathname
     playing = { videoId: searchParams.get("v") ?? "short000001", player: pathname === "/shorts" ? "shorts" : "watch" }
+    // A page load ends the play queue, unless a test says otherwise.
+    playQueue = fake.queued.length ? [playing.videoId, ...fake.queued].map((videoId, index) => ({ videoId, setVideoId: `OLD${index}` })) : []
     return status()
   }
   async function ask(envelope: Envelope): Promise<Reply> {
@@ -137,12 +146,41 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
         }
       case "queue":
         return { ids: [...queue], current: 0 }
+      case "startQueue":
+        if (path !== "/watch") return false
+        if (!playQueue.length) enqueue(playing.videoId)
+        enqueue(request.videoId)
+        return true
       case "song":
         return { ...song }
       case "restoreLibrary":
         song.inLibrary = request.inLibrary
         return true
     }
+  }
+  function enqueue(videoId: string) {
+    const setVideoId = `QUEUE${next()}`
+    playQueue.push({ videoId, setVideoId })
+    return setVideoId
+  }
+  function playingQueue({ operation }: JobOf<"playingQueue">): QueueReceipt | string {
+    if (operation.kind === "inspect") {
+      const [first] = playQueue
+      if (path !== "/watch" || !first) return { kind: "view", session: null, queue: null }
+      const checkpoint = { order: playQueue.map(entry => entry.videoId), current: { index: 0, seconds: next() } }
+      const view = { listId: playQueueId, playing: true, title: "Video", videoId: first.videoId, current: first.setVideoId, entries: playQueue, complete: true, checkpoint }
+      return { kind: "view", session: null, queue: structuredClone(view) as unknown as QueueView }
+    }
+    // Perchling creates a queue only on a signed-out page, and this site is signed in.
+    if (operation.kind === "create" || operation.listId !== playQueueId) return "STATUS_FAILED"
+    if (operation.kind === "append") {
+      const setVideoId = enqueue(operation.videoId)
+      if (fake.queueFault === "append") playQueue.pop()
+      return { kind: "added", setVideoId: setVideoId as SetVideoId, undo: true }
+    }
+    if (fake.queueFault === "disturb") playQueue.splice(1, 1)
+    if (fake.queueFault !== "undo") playQueue = playQueue.filter(entry => entry.setVideoId !== operation.setVideoId)
+    return { kind: "removed" }
   }
   function run(job: Job, route: string | undefined, envelope: Envelope): JobReply | undefined {
     jobs.push({ kind: job.kind, route, job })
@@ -206,9 +244,11 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
       case "videoInfo":
         return card
       case "queueAdd":
-        return { confirmed: true, quiet: true, undo: { listId: "TLfake", setVideoId: "Q1" } }
+        return { confirmed: true, quiet: true, undo: { listId: playQueueId, setVideoId: "Q1" } }
       case "queuePlayNext":
         return { played: true }
+      case "playingQueue":
+        return playingQueue(job)
       case "queueAddList":
         return { confirmed: true, count: job.videoIds.length }
       case "itemInfo":

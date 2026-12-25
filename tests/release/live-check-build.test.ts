@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import type { Entrypoint, Wxt } from "wxt"
+import { jobSite } from "../../build/extension-pages"
 import { keepLiveCheckApart, liveCheckManifest } from "../../build/livecheck"
 import { validateRecord } from "../../scripts/check-live-record"
 import { checkArchive } from "../../scripts/check-zip"
@@ -21,6 +22,15 @@ test("the live check builds in its own mode alone, and that mode builds nothing 
   }
   for (const mode of ["production", "development", "beta"]) expect(await build(mode)).toEqual(["background", "popup", "page-www"])
   expect(await build("livecheck")).toEqual(["livecheck", "livecheck-agent"])
+})
+
+test("the live check can read every job's answer, and the product's own pages keep the few they need", () => {
+  const site = (name: string, inputPath: string) => jobSite({ name, inputPath })
+  expect(site("livecheck", "src/entrypoints/livecheck.html")).toBe("all")
+  expect(site("livecheck-agent", "src/entrypoints/livecheck-agent/index.ts")).toBe("all")
+  expect(site("popup", "src/entrypoints/popup/index.html")).toBe("ui")
+  expect(site("page-www", "src/entrypoints/page-www.ts")).toBe("www")
+  expect(site("core-music", "src/entrypoints/core-music.ts")).toBe("music")
 })
 
 test("the live check is an extension of its own that never runs in private windows", () => {

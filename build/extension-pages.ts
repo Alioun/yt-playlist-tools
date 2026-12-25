@@ -1,4 +1,5 @@
-import type { WxtHooks } from "wxt"
+import type { Entrypoint, WxtHooks } from "wxt"
+import { liveCheckMode } from "./livecheck"
 
 /**
  * Q-PERF-35 rule 1: each extension page (popup, settings, the first-run page) gets a build of its own. In one
@@ -21,4 +22,10 @@ export const firstViewChunk: WxtHooks["vite:build:extendConfig"] = (entries, con
   const output = (rolldown.output ??= {})
   if (Array.isArray(output)) throw Error(`firstViewChunk ${page.name}: expected one output`)
   output.codeSplitting = { groups: [{ name: page.name, tags: ["$initial"] }] }
+}
+
+/** The jobs whose answers an entry's build can check. The live check's page reads every job's answer, and the product's pages only a few. */
+export function jobSite({ name, inputPath }: Pick<Entrypoint, "name" | "inputPath">): string {
+  if (name === liveCheckMode) return "all"
+  return inputPath.endsWith(".html") ? "ui" : (/^(?:core|page)-(www|music)$/.exec(name)?.[1] ?? "all")
 }

@@ -176,6 +176,22 @@ test("a YouTube toast, or Firefox's slow-page warning, fails quietness", async (
   expect((await run("music", slow)).results.quietness).toBe("fail")
 })
 
+test("the playing queue passes beside videos it already held, and only when every edit really happened", async () => {
+  const key = "www.playingQueue.command.playingQueue"
+  const queued = ["earlier0001", "earlier0002"]
+  for (const [fault, expected] of [
+    [undefined, "pass"],
+    ["append", "fail"],
+    ["undo", "fail"],
+    ["disturb", "fail"]
+  ] as const) {
+    const fake = Object.assign(fakeSite("www"), { queued, queueFault: fault })
+    expect((await run("www", fake)).results[key]).toBe(expected)
+    const removed = fake.jobs.flatMap(({ job }) => (job.kind === "playingQueue" && job.operation.kind === "undo" ? [String(job.operation.setVideoId)] : []))
+    expect(removed.filter(id => id.startsWith("OLD"))).toEqual([])
+  }
+})
+
 test("a refusal the product doesn't recognise fails the check that needs it", async () => {
   const fake = fakeSite("www", job => (job.kind === "add" && job.videoId === "XqZsoesa55w" ? { status: "STATUS_SOMETHING_NEW" } : undefined))
   const { results } = await run("www", fake)

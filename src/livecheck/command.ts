@@ -1,4 +1,5 @@
 import type { Job, RouteId } from "../shared/contracts"
+import type { VideoId } from "../shared/model/validation"
 
 export const askEvent = "pp-livecheck-ask"
 /** The registered agent, `src/entrypoints/livecheck-agent`. */
@@ -27,6 +28,8 @@ export type Ask =
   | { do: "play" }
   | { do: "player" }
   | { do: "queue" }
+  /** Starts YouTube's play queue on the watch page. Perchling does that signed out alone, so no signed-in job can. */
+  | { do: "startQueue"; videoId: VideoId }
   | { do: "song"; videoId: string }
   | { do: "restoreLibrary"; videoId: string; inLibrary: boolean }
 export type Envelope = { ask: Ask; acct: string | null; grant: Grant }
@@ -43,6 +46,7 @@ export type Answers = {
   play: boolean
   player: { data: unknown; methods: boolean }
   queue: { ids: (string | number)[]; current: number } | null
+  startQueue: boolean
   song: Song | null
   restoreLibrary: boolean
 }

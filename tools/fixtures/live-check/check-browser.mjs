@@ -308,7 +308,7 @@ const scenarios = {
     await page.press("Check YouTube")
     await asked(page)
     await page.press(confirm)
-    const now = await idle(page, 90_000)
+    const now = await idle(page, 180_000)
     await page.shot?.("youtube")
     console.log(JSON.stringify({ failed: statuses(now.rows, "fail"), notRun: statuses(now.rows, "not run") }))
     // Every route of every job, and every full check, on a site that answers them all.

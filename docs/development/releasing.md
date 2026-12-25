@@ -27,7 +27,7 @@ Each check maps its name to `"pass"` or `"fail"`. List the full set with `bun -e
 
 ### Run the signed-in check
 
-The live check is a separate extension that uses Perchling's own code for every YouTube job. A person runs it once in Chrome and once in Firefox with a test account. It creates private playlists whose names start with "Perchling live check" and deletes them at the end. It also changes the like and library state of one song and restores both. The watch history gains a few entries.
+The live check is a separate extension that uses Perchling's own code for every YouTube job. A person runs it once in Chrome and once in Firefox with a test account. It creates private playlists whose names start with "Perchling live check" and deletes them at the end. It also changes the like and library state of one song and restores both. It adds videos to YouTube's temporary play queue, which ends with the page. The watch history gains a few entries.
 
 1. Check out the candidate commit with the release version already in `package.json` and no uncommitted changes. Run `bun install --frozen-lockfile` and `bun run build:livecheck`.
 2. Load the build.
@@ -42,6 +42,8 @@ The live check is a separate extension that uses Perchling's own code for every 
 9. Run `bun scripts/check-live-record.ts 2.0.0 major` with the candidate's version and kind. Commit the record on its own.
 
 If the cleanup fails, the page says what is left. Press **Finish cleanup** after fixing the cause, such as a changed account. Keep Firefox open until then, because closing it removes the temporary add-on and its list of leftovers. If that happens, delete every playlist whose name starts with "Perchling live check" by hand. Remove the live check from both browsers when the record is committed.
+
+The run can't check how Perchling starts a play queue from a watch page, because Perchling does that only when nobody is signed in. The run starts that queue with the same YouTube command and checks reading it, adding to it and Undo.
 
 ## Local Windows record
 

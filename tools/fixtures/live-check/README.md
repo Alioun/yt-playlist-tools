@@ -12,7 +12,7 @@ timeout -k 10 540 remote-job -- bash -ec '
 '
 ```
 
-The check exits with a nonzero status on failure. It takes three optional arguments: the browsers, a folder for screenshots and one scenario's name. For example, `node tools/fixtures/live-check/check-browser.mjs firefox "" "signed out"` runs one scenario in Firefox. Each browser takes about 90 seconds, so two jobs with one browser each finish sooner.
+The check exits with a nonzero status on failure. It takes three optional arguments: the browsers, a folder for screenshots and one scenario's name. For example, `node tools/fixtures/live-check/check-browser.mjs firefox "" "signed out"` runs one scenario in Firefox. Each browser takes about two minutes, so two jobs with one browser each finish sooner.
 
 ## What runs
 
@@ -24,7 +24,7 @@ Playwright can't automate extension pages in Firefox. The runner therefore adds 
 
 - **Signed out.** The run refuses to start and sends no write.
 - **Stopped at the question.** The page shows the account's name and handle. No video opens and nothing is written before a press on "This is my test account", and stopping there writes nothing.
-- **YouTube.** Every route of every YouTube job passes, along with the full checks for the site. The scratch playlists are gone afterwards.
+- **YouTube.** Every route of every YouTube job passes, along with the full checks for the site. The playing queue job adds a video on a watch page, takes it back and finds the rest of the queue unchanged. The scratch playlists are gone afterwards.
 - **Account switch on YouTube Music.** The account changes right after the first playlist exists. The run stops, writes nothing more, reports the cleanup as failed and says what to do. After the account returns, "Finish cleanup" deletes the playlist.
 
 In every scenario, all writes go to private playlists the run created, a playlist that existed before stays unchanged, no delete is sent twice and the page offers no export.

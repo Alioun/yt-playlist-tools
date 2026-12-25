@@ -49,11 +49,14 @@
     getPlayerResponse: () => response,
     getVideoData: () => ({ video_id: videoId }),
     getPresentingPlayerType: () => 1,
+    getPlayerState: () => (paused ? 2 : 1),
     getDuration: () => 120,
     getCurrentTime: () => position
   })
   Object.defineProperties(video, {
-    currentSrc: { value: "synthetic" },
+    // Firefox has no Remote Playback API, so there the address shows that the video plays in this browser.
+    currentSrc: { value: "blob:https://www.youtube.com/synthetic" },
+    readyState: { value: 4 },
     currentTime: { get: () => position },
     duration: { value: 120 },
     paused: { get: () => paused },
@@ -135,6 +138,7 @@
         ? {
             playlistId: listId,
             currentIndex: 0,
+            totalVideos: queue.length,
             contents: queue.map(entry => ({
               playlistPanelVideoRenderer: { videoId: entry.videoId, playlistSetVideoId: entry.setVideoId, navigationEndpoint: { watchEndpoint: { videoId: entry.videoId, playlistId: listId } } }
             }))
@@ -158,9 +162,14 @@
       if (action === "ACTION_MOVE_VIDEO_AFTER") queue.splice(queue.findIndex(other => other.setVideoId === after) + 1, 0, entry)
       return {}
     }
+    /** A new queue starts with the playing video. */
+    function pushAll(videoIds) {
+      if (!queue.length) push(videoId)
+      videoIds.forEach(push)
+    }
     async function command(endpoint) {
       if (endpoint.playlistEditEndpoint?.playlistId === listId) return { status: "STATUS_SUCCEEDED", playlistEditResults: endpoint.playlistEditEndpoint.actions.map(editQueue) }
-      for (const action of endpoint.signalServiceEndpoint?.actions ?? []) action.addToPlaylistCommand.videoIds.forEach(push)
+      for (const action of endpoint.signalServiceEndpoint?.actions ?? []) pushAll(action.addToPlaylistCommand.videoIds)
       return endpoint.commandMetadata ? relay(endpoint) : {}
     }
     const resolveCommand = (endpoint, { commandController }) =>
