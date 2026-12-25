@@ -59,6 +59,9 @@ if ($Sleep) {
   exit 0
 }
 
+# Windows records event 4800 for a lock and 4801 for an unlock once this audit is on.
+auditpol /set /subcategory:"Other Logon/Logoff Events" /success:enable | Out-Null
+$start = Get-Date
 query session
 Show-Session 'before'
 $ok = [Session]::LockWorkStation()
@@ -68,4 +71,28 @@ foreach ($second in 1, 2, 5, 10) {
   Start-Sleep -Seconds $second
   Show-Session "after waiting $second s more"
 }
+
+# Only the system account can reconnect a session without its password. This is not a person signing back in.
+function Invoke-AsSystem($label, $arguments) {
+  $action = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c $arguments > C:\Windows\Temp\probe.txt 2>&1"
+  Register-ScheduledTask -TaskName 'session-probe' -Action $action -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+  Start-ScheduledTask -TaskName 'session-probe'
+  Start-Sleep -Seconds 4
+  $result = (Get-ScheduledTaskInfo -TaskName 'session-probe').LastTaskResult
+  Write-Output "$label | exit $result | $(Get-Content C:\Windows\Temp\probe.txt -Raw)"
+  Unregister-ScheduledTask -TaskName 'session-probe' -Confirm:$false
+}
+
+$id = (Get-Process -Id $PID).SessionId
+Invoke-AsSystem 'tscon to the console' "tscon $id /dest:console"
+Show-Session 'after tscon'
+if ([Session]::Lock($id) -notmatch 'flags 1$') {
+  Invoke-AsSystem 'tsdiscon' "tsdiscon $id"
+  Show-Session 'after tsdiscon'
+  Invoke-AsSystem 'tscon after tsdiscon' "tscon $id /dest:console"
+  Show-Session 'after tsdiscon and tscon'
+}
+query session
+Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4800, 4801, 4778, 4779; StartTime = $start } -ErrorAction SilentlyContinue |
+  Sort-Object TimeCreated | ForEach-Object { Write-Output "event $($_.Id) at $($_.TimeCreated.ToString('HH:mm:ss.fff'))" }
 exit 0
