@@ -93,7 +93,7 @@ export function serve(out, files, ports = [8080, 18443]) {
   ).listen(ports[1])
 
   let serial = 0
-  async function run(role, script, ms = 60000) {
+  async function run(role, script, ms = 180000) {
     await until(() => !commands.has(role), ms, "earlier command of " + role)
     let result
     commands.set(role, { id: "c" + ++serial, script, finish: value => (result = value) })
@@ -109,7 +109,7 @@ export function serve(out, files, ports = [8080, 18443]) {
 
 const bidi = `
 $file = "C:\\vm\\profile\\WebDriverBiDiServer.json"
-for ($i = 0; $i -lt 300 -and -not (Test-Path $file); $i++) { Start-Sleep -Milliseconds 100 }
+for ($i = 0; $i -lt 1500 -and -not (Test-Path $file); $i++) { Start-Sleep -Milliseconds 100 }
 Start-Sleep 1
 $port = (Get-Content $file -Raw | ConvertFrom-Json).ws_port
 $socket = New-Object System.Net.WebSockets.ClientWebSocket
@@ -158,12 +158,12 @@ export async function prepareBrowser(guest, browser) {
       icacls C:\\vm /grant "tester:(OI)(CI)F" | Out-Null
       New-Item C:\\vm\\profile -ItemType Directory -Force | Out-Null`
   )
-  await run("user", get("extension.zip", "C:\\vm\\extension.zip") + `Expand-Archive C:\\vm\\extension.zip C:\\vm\\extension -Force`, 120000)
+  await run("user", get("extension.zip", "C:\\vm\\extension.zip") + `Expand-Archive C:\\vm\\extension.zip C:\\vm\\extension -Force`, 300000)
   if (browser === "firefox") {
     await run(
       "system",
       get("firefox.exe", "C:\\vm\\firefox-setup.exe") + `Start-Process C:\\vm\\firefox-setup.exe -ArgumentList "/S","/TaskbarShortcut=false","/MaintenanceService=false" -Wait`,
-      300000
+      600000
     )
     const lines = Object.entries(prefs).map(([name, value]) => `user_pref("${name}", ${value});`)
     await run("user", `Set-Content C:\\vm\\profile\\user.js '${lines.join("\n")}'`)
@@ -172,7 +172,7 @@ export async function prepareBrowser(guest, browser) {
   await run(
     "user",
     get("chrome.zip", "C:\\vm\\chrome.zip") + `Add-Type -A System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory("C:\\vm\\chrome.zip", "C:\\vm\\chrome")`,
-    300000
+    600000
   )
   return run("user", `(Get-Item C:\\vm\\chrome\\chrome-win64\\chrome.exe).VersionInfo.ProductVersion`)
 }
@@ -186,6 +186,6 @@ export async function launch(guest, browser) {
       "user",
       `Start-Process C:\\vm\\chrome\\chrome-win64\\chrome.exe -ArgumentList "--user-data-dir=C:\\vm\\profile","--load-extension=C:\\vm\\extension","--no-first-run","--no-default-browser-check","--start-maximized","about:blank"`
     )
-  await until(() => guest.setup.length, 60000, "extension setup")
+  await until(() => guest.setup.length, 180000, "extension setup")
   if (guest.setup[0] !== "ready") throw Error("Extension setup " + guest.setup[0])
 }

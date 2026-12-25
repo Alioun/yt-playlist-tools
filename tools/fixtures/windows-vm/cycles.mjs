@@ -16,7 +16,7 @@ mkdirSync(out, { recursive: true })
 const guest = serve(out, files)
 // Windows sometimes hangs while it wakes on several virtual processors. On one processor it woke 20 times out of 20.
 const smm = { machine: "q35,accel=kvm,smm=on", firmware: "OVMF_CODE_4M.secboot.fd", extra: ["-global", "driver=cfi.pflash01,property=secure,value=on"] }
-const machine = plan.event === "sleep" ? { ...smm, cores: 1, cpu: "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm" } : smm
+const machine = plan.event === "sleep" ? { ...smm, cores: 1 } : smm
 const vm = await startVm({ disk, out, ...machine })
 const result = { plan, host: cpus()[0].model, windows: null, browser: null, displays: null, sleepStates: null, baseline: null, cycles: [], error: null }
 const save = () => {
@@ -235,15 +235,27 @@ async function followUps() {
   return rows
 }
 
+/** Waits until Windows stops its own work, so that a cycle starts from an idle desktop. Returns the processor load in percent. */
+async function settle(minutes) {
+  let loads = []
+  for (const end = Date.now() + minutes * 60000; Date.now() < end;) {
+    loads.push(Math.round(await guest.run("system", "(Get-Counter '\\Processor(_Total)\\% Processor Time' -SampleInterval 5).CounterSamples[0].CookedValue")))
+    if (loads.length > 2 && loads.slice(-3).every(load => load < 30)) break
+  }
+  console.log("load", loads.join(" "))
+  return loads.at(-1)
+}
+
 async function cycle(event, number) {
   const id = [plan.browser === "chrome" ? "chromium" : plan.browser, plan.site, event, plan.position, number].join(".")
   const row = { id, notes: [] }
   result.cycles.push(row)
   const background = plan.position === "background"
+  row.loadBefore = await settle(4)
   await vm.move(...point(null, [600, 500]))
   if (background) {
     await vm.press("ctrl", "2")
-    await until(() => latest().hidden, 5000, "tab in the background")
+    await until(() => latest().hidden, 15000, "tab in the background")
   }
   await wait(700)
   const idle = latest()
@@ -338,12 +350,14 @@ try {
   vm.setScreen({ width, height })
   console.log(result.windows, "\n" + result.displays, width, height, "\n" + result.sleepStates)
   save()
+  await settle(6)
   result.browser = await prepareBrowser(guest, plan.browser)
   console.log(plan.browser, result.browser)
   await launch(guest, plan.browser)
-  await until(() => latest()?.button && latest().bound, 60000, "first controls")
+  await until(() => latest()?.button && latest().bound, 180000, "first controls")
   // The window can still be painting, and a browser drops clicks until then.
   await wait(8000)
+  await settle(4)
   await vm.shot("browser")
   // A click on an empty part of the page puts the keyboard there and shows where the page sits on the screen.
   for (let i = 0; i < 5 && !offset; i++) {

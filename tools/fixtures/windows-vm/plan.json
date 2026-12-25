@@ -4,55 +4,55 @@
     "site": "www",
     "position": "foreground",
     "event": "sleep",
-    "count": 1
+    "count": 2
   },
   {
     "browser": "firefox",
     "site": "www",
     "position": "background",
     "event": "sleep",
-    "count": 1
+    "count": 2
   },
   {
     "browser": "firefox",
     "site": "music",
     "position": "foreground",
     "event": "sleep",
-    "count": 1
+    "count": 2
   },
   {
     "browser": "firefox",
     "site": "music",
     "position": "background",
     "event": "sleep",
-    "count": 1
+    "count": 2
   },
   {
     "browser": "chrome",
     "site": "www",
     "position": "foreground",
     "event": "sleep",
-    "count": 1
+    "count": 2
   },
   {
     "browser": "chrome",
     "site": "www",
     "position": "background",
     "event": "sleep",
-    "count": 1
+    "count": 2
   },
   {
     "browser": "chrome",
     "site": "music",
     "position": "foreground",
     "event": "sleep",
-    "count": 1
+    "count": 2
   },
   {
     "browser": "chrome",
     "site": "music",
     "position": "background",
     "event": "sleep",
-    "count": 1
+    "count": 2
   }
 ]
