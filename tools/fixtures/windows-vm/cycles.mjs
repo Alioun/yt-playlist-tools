@@ -18,7 +18,7 @@ const guest = serve(out, files)
 // With QEMU's generic model and one processor it woke 20 times out of 20.
 const smm = { machine: "q35,accel=kvm,smm=on", firmware: "OVMF_CODE_4M.secboot.fd", extra: ["-global", "driver=cfi.pflash01,property=secure,value=on"] }
 const machine = plan.event === "sleep" ? { ...smm, cores: 1, cpu: "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm" } : smm
-const vm = await startVm({ disk, out, ...machine })
+const vm = await startVm({ disk, out, ...machine, ...plan.machine })
 const result = { plan, processors: machine.cores ?? 4, host: cpus()[0].model, windows: null, browser: null, displays: null, sleepStates: null, baseline: null, cycles: [], error: null }
 const save = () => {
   writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, qmp: vm.log }, null, 2))
@@ -335,7 +335,13 @@ async function startAgents(roles = ["user", "watch", "system"]) {
 }
 
 try {
-  await startAgents()
+  await startAgents(plan.probe ? ["user", "watch"] : undefined)
+  if (plan.probe) {
+    const { probe } = await import("./probe.mjs")
+    console.log("PROBE host", result.host)
+    await probe({ plan, vm, guest, unlock })
+    throw Error("probe only")
+  }
   await vm.shot("desktop")
   result.windows = await guest.run("system", `$v = Get-ItemProperty "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"; "10.0.$($v.CurrentBuild).$($v.UBR) $($v.DisplayVersion) $($v.EditionID)"`)
   result.security = await guest.run(
