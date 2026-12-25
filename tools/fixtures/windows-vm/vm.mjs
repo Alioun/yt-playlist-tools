@@ -1,7 +1,7 @@
 // Starts QEMU and drives the guest through QMP: hardware-level keys and pointer, screenshots, wake.
 import { spawn } from "node:child_process"
 import { EventEmitter } from "node:events"
-import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import { connect } from "node:net"
 import { join, resolve } from "node:path"
 
@@ -125,12 +125,11 @@ export async function startVm({
     "?": "slash"
   }
   /** Types text on a US keyboard. */
-  async function type(text, gap = 0) {
+  async function type(text) {
     for (const letter of text) {
       if (shifted[letter]) await press("shift", shifted[letter])
       else if (/[A-Z]/.test(letter)) await press("shift", letter.toLowerCase())
       else await press(symbols[letter] ?? letter)
-      await wait(gap)
     }
   }
   const move = (x, y) =>
@@ -153,5 +152,21 @@ export async function startVm({
     await qmp("screendump", { filename: resolve(out, "screens", file), format: "png" }).catch(error => console.log("screenshot", error.message))
     return file
   }
-  return { qmp, press, type, move, click, shot, events, log, exited, setScreen: size => (screen = size), running: () => child.exitCode === null, kill: () => child.kill() }
+  /** Reads the Windows sign-in screen at 1280x800: its password field, the letters in it, or the message about a wrong password. */
+  async function signIn() {
+    const filename = resolve(out, "sign-in.ppm")
+    await qmp("screendump", { filename })
+    const data = readFileSync(filename)
+    rmSync(filename)
+    const [head, width] = /^P6\s+(\d+)\s+\d+\s+255\s/.exec(data.subarray(0, 40).toString("latin1"))
+    const pixel = (x, y) => [...data.subarray(head.length + (y * width + x) * 3).subarray(0, 3)]
+    if (+width !== 1280) return { state: "other" }
+    if (pixel(700, 528).every(x => x > 250) && pixel(700, 559).every(x => x > 250)) return { state: "message" }
+    if (pixel(700, 477).join() !== "0,120,212") return { state: "other" }
+    // Each letter is a dot, 8.65 pixels after the one before it.
+    let last = 0
+    for (let x = 495; x < 700; x++) for (let y = 450; y < 470; y++) if (pixel(x, y).every(value => value > 170)) last = x
+    return { state: "field", letters: last ? Math.round((last - 508) / 8.65) + 1 : 0 }
+  }
+  return { qmp, signIn, press, type, move, click, shot, events, log, exited, setScreen: size => (screen = size), running: () => child.exitCode === null, kill: () => child.kill() }
 }

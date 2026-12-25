@@ -1,56 +1,9 @@
 [
   {
     "browser": "chrome",
-    "site": "old-a",
-    "position": "probe",
-    "probe": 8,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "old-b",
-    "position": "probe",
-    "probe": 8,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "old-c",
-    "position": "probe",
-    "probe": 8,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "qxl-a",
-    "position": "probe",
-    "probe": 8,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "display": "qxl-vga,vgamem_mb=64"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "qxl-b",
-    "position": "probe",
-    "probe": 8,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "display": "qxl-vga,vgamem_mb=64"
-    }
-  },
-  {
-    "browser": "chrome",
     "site": "two-a",
     "position": "probe",
-    "probe": 8,
+    "probe": 10,
     "machine": {
       "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
       "cores": 2
@@ -60,7 +13,7 @@
     "browser": "chrome",
     "site": "two-b",
     "position": "probe",
-    "probe": 8,
+    "probe": 10,
     "machine": {
       "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
       "cores": 2
@@ -68,54 +21,102 @@
   },
   {
     "browser": "chrome",
-    "site": "plain-a",
+    "site": "two-c",
     "position": "probe",
-    "probe": 8,
+    "probe": 10,
     "machine": {
       "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "machine": "q35,accel=kvm",
-      "firmware": "OVMF_CODE_4M.fd",
-      "extra": []
+      "cores": 2
     }
   },
   {
     "browser": "chrome",
-    "site": "plain-b",
+    "site": "two-d",
     "position": "probe",
-    "probe": 8,
+    "probe": 10,
     "machine": {
       "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "machine": "q35,accel=kvm",
-      "firmware": "OVMF_CODE_4M.fd",
-      "extra": []
+      "cores": 2
     }
   },
   {
     "browser": "chrome",
-    "site": "hv-a",
+    "site": "two-e",
     "position": "probe",
-    "probe": 8,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "hv-b",
-    "position": "probe",
-    "probe": 8,
-    "machine": {
-      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time,hv_vpindex,hv_synic,hv_stimer"
-    }
-  },
-  {
-    "browser": "chrome",
-    "site": "split",
-    "position": "probe",
-    "probe": 8,
+    "probe": 10,
     "machine": {
       "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
-      "machine": "q35,accel=kvm,smm=on,kernel-irqchip=split"
+      "cores": 2
+    }
+  },
+  {
+    "browser": "chrome",
+    "site": "two-f",
+    "position": "probe",
+    "probe": 10,
+    "machine": {
+      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
+      "cores": 2
+    }
+  },
+  {
+    "browser": "chrome",
+    "site": "one-a",
+    "position": "probe",
+    "probe": 10,
+    "machine": {
+      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
+      "cores": 1
+    }
+  },
+  {
+    "browser": "chrome",
+    "site": "host-two-a",
+    "position": "probe",
+    "probe": 10,
+    "machine": {
+      "cpu": "host",
+      "cores": 2
+    }
+  },
+  {
+    "browser": "chrome",
+    "site": "three-a",
+    "position": "probe",
+    "probe": 10,
+    "machine": {
+      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
+      "cores": 3
+    }
+  },
+  {
+    "browser": "chrome",
+    "site": "one-b",
+    "position": "probe",
+    "probe": 10,
+    "machine": {
+      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
+      "cores": 1
+    }
+  },
+  {
+    "browser": "chrome",
+    "site": "host-two-b",
+    "position": "probe",
+    "probe": 10,
+    "machine": {
+      "cpu": "host",
+      "cores": 2
+    }
+  },
+  {
+    "browser": "chrome",
+    "site": "three-b",
+    "position": "probe",
+    "probe": 10,
+    "machine": {
+      "cpu": "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm",
+      "cores": 3
     }
   }
 ]

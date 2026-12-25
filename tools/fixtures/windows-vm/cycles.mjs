@@ -52,21 +52,31 @@ async function windowsEvents(since) {
   return text ? [JSON.parse(text)].flat() : []
 }
 
+/** Types the password as a person would: only once the field is there, and again if letters went missing. */
 async function unlock() {
-  for (let attempt = 1; attempt <= 5; attempt++) {
-    const from = watch.length
-    // The first key lifts the lock screen. After a wrong password, Enter closes the message.
-    await vm.press(attempt === 1 ? "ctrl" : "ret")
-    // Right after a wake the sign-in screen is slow and drops letters.
-    await wait(attempt === 1 ? 4000 : 2000)
-    await vm.press("ctrl", "a")
-    await vm.type(password, 60)
-    if (attempt === 1) await vm.shot("password")
-    await vm.press("ret")
-    const row = await until(() => watch.slice(from).find(unlocked), 12000, "unlock", 10).catch(() => null)
-    if (row) return { at: row.at, attempt }
-    await vm.shot("still-locked")
+  const from = watch.length
+  const end = Date.now() + 90000
+  const back = ms => until(() => watch.slice(from).find(unlocked), ms, "unlock", 10).catch(() => null)
+  for (let attempt = 0; Date.now() < end;) {
+    const { state } = await vm.signIn()
+    if (state === "field") {
+      await vm.press("ctrl", "a")
+      await vm.type(password)
+      await wait(200)
+      if ((await vm.signIn()).letters !== password.length) continue
+      if (!attempt) await vm.shot("password")
+      await vm.press("ret")
+      attempt++
+      const row = await back(12000)
+      if (row) return { at: row.at, attempt }
+      await vm.shot("still-locked")
+    } else {
+      // Ctrl lifts the lock screen. Enter closes the message about a wrong password.
+      await vm.press(state === "message" ? "ret" : "ctrl")
+      await wait(700)
+    }
   }
+  await vm.shot("no-sign-in")
   throw Error("The desktop stayed locked")
 }
 
