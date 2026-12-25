@@ -181,11 +181,18 @@ export async function launch(guest, browser) {
   if (browser === "firefox") {
     await guest.run("user", `Start-Process "C:\\Program Files\\Mozilla Firefox\\firefox.exe" -ArgumentList "-no-remote","-foreground","-profile","C:\\vm\\profile","--remote-debugging-port=0"`)
     console.log(await guest.run("user", bidi))
+    await until(() => guest.setup.length, 180000, "extension setup")
   } else
-    await guest.run(
-      "user",
-      `Start-Process C:\\vm\\chrome\\chrome-win64\\chrome.exe -ArgumentList "--user-data-dir=C:\\vm\\profile","--load-extension=C:\\vm\\extension","--no-first-run","--no-default-browser-check","--start-maximized","about:blank"`
-    )
-  await until(() => guest.setup.length, 180000, "extension setup")
+    // Chrome sometimes starts on a busy machine without loading the extension. Nothing is measured yet, so it starts again.
+    for (let start = 1; !guest.setup.length; start++) {
+      if (start > 3) throw Error("Chrome did not load the extension")
+      if (start > 1) console.log("chrome start", start)
+      await guest.run(
+        "user",
+        `Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
+        Start-Process C:\\vm\\chrome\\chrome-win64\\chrome.exe -ArgumentList "--user-data-dir=C:\\vm\\profile${start}","--load-extension=C:\\vm\\extension","--no-first-run","--no-default-browser-check","--start-maximized","about:blank"`
+      )
+      await until(() => guest.setup.length, 120000, "extension setup").catch(() => {})
+    }
   if (guest.setup[0] !== "ready") throw Error("Extension setup " + guest.setup[0])
 }

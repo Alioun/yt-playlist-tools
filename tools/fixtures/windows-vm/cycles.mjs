@@ -14,11 +14,12 @@ const limit = 5000
 const awayMs = 40000
 mkdirSync(out, { recursive: true })
 const guest = serve(out, files)
-// Windows sometimes hangs while it wakes on several virtual processors. On one processor it woke 20 times out of 20.
+// In this VM, Windows often hangs while it wakes with the host's CPU model or with several processors.
+// With QEMU's generic model and one processor it woke 20 times out of 20.
 const smm = { machine: "q35,accel=kvm,smm=on", firmware: "OVMF_CODE_4M.secboot.fd", extra: ["-global", "driver=cfi.pflash01,property=secure,value=on"] }
-const machine = plan.event === "sleep" ? { ...smm, cores: 1 } : smm
+const machine = plan.event === "sleep" ? { ...smm, cores: 1, cpu: "qemu64,-svm,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes,+avx,+avx2,+cx16,+lahf-lm" } : smm
 const vm = await startVm({ disk, out, ...machine })
-const result = { plan, host: cpus()[0].model, windows: null, browser: null, displays: null, sleepStates: null, baseline: null, cycles: [], error: null }
+const result = { plan, processors: machine.cores ?? 4, host: cpus()[0].model, windows: null, browser: null, displays: null, sleepStates: null, baseline: null, cycles: [], error: null }
 const save = () => {
   writeFileSync(join(out, "result.json"), JSON.stringify({ ...result, qmp: vm.log }, null, 2))
   guest.flush()
@@ -182,6 +183,8 @@ async function measure(from, unlockAt) {
   value.buttonMs = since(row)
   value.clickMs = since(clicked)
   value.clicks = clicked ? pickers() - before.pickers : null
+  // The page reports the row before the screen repaints.
+  await wait(250)
   await vm.shot("button")
   await closePicker(before.pickers + 1)
 
@@ -195,6 +198,7 @@ async function measure(from, unlockAt) {
   value.keyMs = since(row)
   value.pressMs = since(pressed)
   value.keys = pressed ? pickers() - middle : null
+  await wait(250)
   await vm.shot("key")
   await closePicker(middle + 1)
   await wait(300)
@@ -350,7 +354,7 @@ try {
   vm.setScreen({ width, height })
   console.log(result.windows, "\n" + result.displays, width, height, "\n" + result.sleepStates)
   save()
-  await settle(6)
+  await settle(10)
   result.browser = await prepareBrowser(guest, plan.browser)
   console.log(plan.browser, result.browser)
   await launch(guest, plan.browser)

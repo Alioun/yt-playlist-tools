@@ -6,15 +6,18 @@ The [Windows VM cycles workflow](../../../.github/workflows/windows-vm-cycles.ym
 
 1. `build` packages the candidate for both browsers and records the SHA-256 of each ZIP.
 2. `image` downloads the Windows 11 Enterprise evaluation from Microsoft, checks its hash and installs it unattended from `image/`. The result stays in the repository's Actions cache. A new image is built only when a file in `image/` changes.
-3. `cycles` starts one VM for each row in `plan.json`. A row names the browser, site, tab position, display device and number of lock and sleep cycles.
+3. `cycles` starts one VM for each row in `plan.json`. A row names the browser, site, tab position, event and number of cycles.
 4. `record` merges the results into the shape that `scripts/check-recovery.ts` reads.
 
 Microsoft publishes no hash for the evaluation disc. The pinned hash comes from a public file index, and the workflow also requires that the download comes from Microsoft's own server.
 
+The lock machines have four processors. The sleep machines have one, with QEMU's generic CPU model. In this VM, Windows often hangs while it wakes with the host's CPU model or with several processors.
+
 ## How a cycle works
 
+- The guest scripts start from the Run dialog, typed by the host. Each cycle starts once Windows has been idle for 15 seconds, or after four minutes.
 - The test host types and clicks through the virtual keyboard and pointer. No automation tool is attached to the browser during a cycle.
-- A lock is a call to `LockWorkStation` in the signed-in session. The host then types the password on the lock screen.
+- A lock is a call to `LockWorkStation` in the signed-in session. The host then reads the sign-in screen and types the password once the field is there.
 - A sleep is the ACPI S3 state. The host waits for QEMU to report the suspended machine, then sends a wake event. A paused VM does not count.
 - Each absence lasts more than 40 seconds, because both browsers stop an idle extension background after 30 seconds.
 - `recorder.js` runs in the synthetic page and reports what the page sees. `extension.mjs` adds a probe that reads whether Alt+P is bound. Neither sends a message to the extension.

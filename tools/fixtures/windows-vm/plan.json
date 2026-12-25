@@ -3,6 +3,62 @@
     "browser": "firefox",
     "site": "www",
     "position": "foreground",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "firefox",
+    "site": "www",
+    "position": "background",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "firefox",
+    "site": "music",
+    "position": "foreground",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "firefox",
+    "site": "music",
+    "position": "background",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "chrome",
+    "site": "www",
+    "position": "foreground",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "chrome",
+    "site": "www",
+    "position": "background",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "chrome",
+    "site": "music",
+    "position": "foreground",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "chrome",
+    "site": "music",
+    "position": "background",
+    "event": "lock",
+    "count": 5
+  },
+  {
+    "browser": "firefox",
+    "site": "www",
+    "position": "foreground",
     "event": "sleep",
     "count": 2
   },
