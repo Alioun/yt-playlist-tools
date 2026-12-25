@@ -1013,7 +1013,7 @@ Without signing in, the queue button and YouTube Music's queue actions still wor
 
 - **REL-STORE-22** Patch releases send the **hotfix template**, `store/notes/reviewer-hotfix.md`, with the test-account lines appended: "{fix} No permission, data or listing changes. Same build instructions as {previous version}, in SOURCE_CODE_REVIEW.md in the sources zip." `{fix}` is the first line of `store/notes/hotfix/{version}.md`, which each hotfix writes. After a YouTube change it reads "Fixes {feature} after a YouTube change to {internal}.", for example "Fixes auto-add after a YouTube change to the watch page's player data." For a bug of our own (REL-CI-39), it reads "Fixes {what went wrong} in {feature}.", for example "Fixes the shortcut recorder in Playlist shortcuts." (R62)
 - **REL-STORE-23** Unlisted betas send the **beta template**, `store/notes/reviewer-beta.md`: "Pre-release {version} of {next release}, self-distributed to beta testers. Same build instructions, in SOURCE_CODE_REVIEW.md in the sources zip."
-- **REL-STORE-24** The reviewer credentials reach CI only through the `amo` environment secret `AMO_REVIEWER_LOGIN`, and never appear in the repo.
+- **REL-STORE-24** The reviewer credentials reach CI only through the `amo-reviewer` environment secret `AMO_REVIEWER_LOGIN`, and never appear in the repo.
   - CI fills them only through a design with credential-free tests that the owner approved, run from a frozen copy agents can't change. A change to that design or its helpers needs the tests and the owner's approval again (R186).
   - This isn't ADR-0005's "no Google account in CI": CI never signs in to anything. It only pastes text that AMO shows to reviewers.
   - *Runner-up:* "any Google account works", with no credentials. It lost because AMO requires test credentials when an account is needed, and reviewers may not use personal accounts.
@@ -1242,8 +1242,9 @@ The watch itself, with its needles, the browser watch and the inconclusive rules
 
 ### 14.6 Secrets, variables and environments
 
-- **REL-CI-46** There are two GitHub environments. Both are free on public repos, have the developer as required reviewer, and allow self-review. A job reads their secrets only through an owner-approved design with credential-free tests, run from a frozen copy (REL-STORE-24; R186).
-  - **`amo`:** the secrets `FIREFOX_JWT_ISSUER`, `FIREFOX_JWT_SECRET` and `AMO_REVIEWER_LOGIN`, The add-on's GUID and slug are public, so `release.yml` holds them itself rather than an environment variable (R21, R148).
+- **REL-CI-46** There are three GitHub environments for the stores. All are free on public repos, have the developer as required reviewer, and allow self-review. A job reads their secrets only through an owner-approved design with credential-free tests, run from a frozen copy (REL-STORE-24; R186).
+  - **`amo`:** the secrets `FIREFOX_JWT_ISSUER` and `FIREFOX_JWT_SECRET`. The add-on's GUID and slug are public, so `release.yml` holds them itself rather than an environment variable (R21, R148).
+  - **`amo-reviewer`:** `AMO_REVIEWER_LOGIN` and its own copies of `FIREFOX_JWT_ISSUER` and `FIREFOX_JWT_SECRET`. Only the two reviewer login jobs use it, and only from `main`.
   - **`cws`:** `CHROME_PUBLISHER_ID`, `CHROME_EXTENSION_ID`, `CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL` and `CHROME_SERVICE_ACCOUNT_PRIVATE_KEY`. Store the PEM with real newlines, because the submit path doesn't convert `\n`. (R21)
 - **REL-CI-47** Repo variables:
   - `PUBLISH_AMO` and `PUBLISH_CWS` are the standing per-store switches. The environment approval is the per-run "go", and **Reject** holds one store for that run.

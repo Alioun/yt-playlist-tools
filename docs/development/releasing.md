@@ -31,7 +31,7 @@ Extract the build-only rehearsal artifact into an empty directory such as `dist`
 
 For each native cycle, set `ready` only when the independent readiness signal is clear. Enter elapsed milliseconds for the button and key and the number of responses to each fresh input. Record whether rescue was necessary and whether any unsafe effect occurred. The forced popup case starts at popup opening. The planned opening itself counts as no rescue. Use `null` for unknown observations.
 
-Record `pass`, `fail`, `inconclusive` or `not run`. Append a repeat under the same case ID. Never replace a failed result. Before submission, run `bun scripts/check-recovery.ts --candidate dist < ../recovery.json` against the same artifact. A hold lists the missing cases. A failure requires a replacement build. Omitting `--candidate` checks only the record. Neither command observes Windows or proves a browser test ran.
+Record `pass`, `fail`, `inconclusive` or `not run`. Append a repeat under the same case ID. Never replace a failed result. Before submission, run `bun scripts/check-recovery.ts --candidate dist < ../recovery.json` against the same artifact. A hold lists the missing cases. A failure requires a replacement build. Omitting `--candidate` checks only the record. Neither command observes Windows or proves a browser test ran. They don't cover the [signed-in spot check](../../.scratch/feature-health/issues/13-windows-verification.md#signed-in-spot-check), so record and check those eight cycles separately.
 
 ## The site and existing updates
 
