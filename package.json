@@ -55,7 +55,7 @@
     "happy-dom": "^21.0.4",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "oxlint-tsgolint": "7.1.2000",
     "playwright": "1.65.2",
     "svelte": "5.60.2",
     "svelte-check": "4.7.9",
