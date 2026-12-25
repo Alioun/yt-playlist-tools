@@ -62,9 +62,10 @@ Once, in the repository settings:
   - Keep `PUBLISH_AMO` disabled during rehearsal. Keep `PUBLISH_CWS=false` throughout launch and patches.
   - Set `SIGN_ISOLATED_DEV_BUILDS=true` only after verifying the separate development ID and signing setup.
 - **A ruleset on `main`:** pull requests required, with at least one approval, review from Code Owners ([`.github/CODEOWNERS`](../../.github/CODEOWNERS)), approval of the most recent push, and stale approvals dismissed. The CI checks `build` and `g28-proof` are required, force pushes are blocked, and the bypass list holds only **Repository admin**. GitHub doesn't let a pull request's author approve it. The reviewer test account's setup below checks this.
-### The reviewer test account (proposed, off until approved)
 
-AMO's full and hotfix reviewer notes carry `{email}`, `{password}`, `{code1}` and `{code2}` (REL-STORE-21, REL-STORE-25). Under decision G28, two jobs in `release.yml` fill them from the secret `AMO_REVIEWER_LOGIN`. `check-reviewer-login` checks it before `submit-amo` sends anything, and `fill-reviewer-notes` puts it into the version's notes once AMO has the version. Both run only for stable releases, in the `amo-reviewer` environment, which no other job uses. Both stay `if: false && …` until the owner approves [the design](../../.audit/2.0-build/ci-reviewer-credentials-design.md), its tests, and a separate review of the secret flow.
+### The reviewer test account
+
+AMO's full and hotfix reviewer notes carry `{email}`, `{password}`, `{code1}` and `{code2}` (REL-STORE-21, REL-STORE-25). Under decision G28, two jobs in `release.yml` fill them from the secret `AMO_REVIEWER_LOGIN`. `check-reviewer-login` checks it before `submit-amo` sends anything, and `fill-reviewer-notes` puts it into the version's notes once AMO has the version. Both run only for stable releases, in the `amo-reviewer` environment, which no other job uses. [The design](../../.audit/2.0-build/ci-reviewer-credentials-design.md) explains how the login stays out of logs and files. A release stops at `check-reviewer-login` until this setup is complete.
 
 Set it up in this order. Store nothing until every check in steps 2 and 3 prints `true`.
 

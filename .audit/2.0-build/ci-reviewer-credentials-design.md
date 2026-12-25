@@ -1,6 +1,6 @@
 # G28: the reviewer test account in CI
 
-Status: **proposal, not approved.** Both jobs that read the secret start with `if: false && …`, so GitHub skips them. Nothing here has run against a real secret. This version answers five secret-flow reviews: `ci-reviewer-credentials-review-1.md`, `ci-reviewer-credentials-review-2.md`, and the third, fourth and fifth, reported in their own sessions. After the fifth, the owner decided to close the review rounds once its findings were fixed, with no sixth review. The sections at the end map each finding to its fix.
+Status: **approved by the owner on 2026-12-25.** Both jobs are on, and every action in them and in `g28-proof` is pinned to a commit. The sections below describe the design as it was reviewed, and "Turning it on" lists what is left. This version answers five secret-flow reviews: `ci-reviewer-credentials-review-1.md`, `ci-reviewer-credentials-review-2.md`, and the third, fourth and fifth, reported in their own sessions. After the fifth, the owner decided to close the review rounds once its findings were fixed, with no sixth review. The sections at the end map each finding to its fix.
 
 ## Goal
 
@@ -77,7 +77,7 @@ Each job runs on `ubuntu-24.04`, a named image, so a move of `ubuntu-latest` to 
    - when `vars.BUN_SHA256` is set, checks the `bun` it found against it;
    - exports the kept names and `HOME`, set to that directory, and runs `exec "$bun" --no-env-file --config=empty.toml --tsconfig-override=empty.json amo-reviewer-notes.ts check|fill …`.
 
-Each action is still on its tag. **The owner pins each to a commit SHA before turning the jobs on.** This session had no network, and nothing on this machine records which commit `actions/checkout@v7`, `oven-sh/setup-bun@v2` or `actions/download-artifact@v8` resolves to. GitHub resolves a fork's commit under the parent repository's name, so a SHA copied from a fork or a pull request would run the fork's code under the upstream name. The owner takes each SHA from the upstream repository's newest exact release tag. For an annotated tag, the commit is the line ending in `^{}`:
+Each action is pinned to a commit SHA: `actions/checkout` v7.0.1, `oven-sh/setup-bun` v2.2.0 and `actions/download-artifact` v8.0.2, read from the upstream tags on 2026-12-25. GitHub resolves a fork's commit under the parent repository's name, so a SHA copied from a fork or a pull request would run the fork's code under the upstream name. Take each new SHA from the upstream repository's newest exact release tag. For an annotated tag, the commit is the line ending in `^{}`:
 
 ```sh
 git ls-remote https://github.com/actions/checkout 'refs/tags/v7*'
@@ -85,7 +85,7 @@ git ls-remote https://github.com/oven-sh/setup-bun 'refs/tags/v2*'
 git ls-remote https://github.com/actions/download-artifact 'refs/tags/v8*'
 ```
 
-Each `uses:` line carries `# TODO(owner, G28)`, and a test fails if a job is turned on while any of its actions isn't pinned to a 40-character SHA. The same holds for the checkout and setup-bun in `ci.yml`'s `g28-proof` job, which carry the same marker. A moved tag there could fake the proof, so the test also fails if either reviewer job is turned on while one of them is on its tag. The owner takes their SHAs the same way, from `actions/checkout` and `oven-sh/setup-bun`.
+A test fails if an action in either reviewer job isn't pinned to a 40-character SHA. The same holds for the checkout and setup-bun in `ci.yml`'s `g28-proof` job, because a moved tag there could fake the proof.
 
 ### Step by step, and where the value is at each step
 
@@ -232,10 +232,11 @@ At the first proposal's base commit the file had 33 tests and one failed: it ran
 | unchecked-bun | the Bun check removed | the 2 Bun-mismatch tests |
 | bun-digest-unchecked-format | the `vars.BUN_SHA256` format check removed | its format test |
 | bun-digest-wrong-file | the Bun check hashing the script instead | the matching-Bun test |
-| gate-open | the check job's `false && ` removed | the gate and pin tests |
-| g28-proof-unpinned-gate-open | the check job's actions pinned and its `false && ` removed, with `g28-proof`'s actions still on their tags | the gate and pin tests; the fourth round's pin test passed it |
-| check-gate-widened | `\|\| vars.G28_ON == 'true'` after the check job's condition | the gate and pin tests, which passed it before |
-| fill-gate-widened | `\|\| always()` after the fill job's condition | the gate and pin tests, which passed it before |
+| check-unpinned | the check job's checkout back on its tag | the pin test |
+| fill-unpinned | the fill job's setup-bun back on its tag | the pin test |
+| g28-proof-unpinned | `g28-proof`'s checkout back on its tag | the pin and proof job tests |
+| check-gate-widened | `\|\| vars.G28_ON == 'true'` after the check job's condition | the gate test |
+| fill-gate-widened | `\|\| always()` after the fill job's condition | the gate test |
 | digest-in-repo | a digest written into the workflow | 22 |
 | no-digest-check | the digest-format check removed | 2 |
 | shared-environment | `submit-amo` moved into `amo-reviewer` | the environment test |
@@ -372,17 +373,17 @@ The owner's rules require three things before this runs: these credential-free b
 8. Settings, which are not files. The `amo-reviewer` environment: the owner as required reviewer, `main` only, administrator bypass off and checked, its three secrets, `REVIEWER_NOTES_SHA256`, and `BUN_SHA256` if set. No repository-level `REVIEWER_NOTES_SHA256` or `BUN_SHA256`, checked. The `main` ruleset: one approval, review from Code Owners, last-push approval, stale approvals dismissed, CI's `g28-proof` check required, no bypass but Repository admin, checked, and checked again before each stable release. And `vars.PUBLISH_AMO`.
 9. The risks under "Owner caveats", accepted as they stand: the settings checked by hand, debug logging settled by the dry run, and `submit-amo`'s token and AMO keys readable on its runner until a `gh-release-upload` job takes the token.
 
-`bunfig.toml`, `tests/setup/*.ts`, `tsconfig.json`, `scripts/run-bun-tests.ts`, `package.json`'s test scripts and the rest of `ci.yml`'s jobs are off the list. The proof runs in a job with no install, with an empty config and tsconfig and an environment holding only `PATH`, `HOME` and `RUNNER_TEMP`, and names the test file itself. The checkout and setup-bun before it are still on their tags. A moved tag there could fake the proof, so the owner must pin those two before turning the reviewer jobs on, and the pin test holds that.
+`bunfig.toml`, `tests/setup/*.ts`, `tsconfig.json`, `scripts/run-bun-tests.ts`, `package.json`'s test scripts and the rest of `ci.yml`'s jobs are off the list. The proof runs in a job with no install, with an empty config and tsconfig and an environment holding only `PATH`, `HOME` and `RUNNER_TEMP`, and names the test file itself. The checkout and setup-bun before it are pinned, because a moved tag there could fake the proof, and the pin test holds that.
 
 The first proposal's list also had `package.json`'s dependencies, `bun.lock`, `amo-version.ts` and `check-signed-build.sh`, because they ran in `submit-amo` beside the login. They no longer share a job with it. `scripts/amo-metadata.ts` and the `store/notes/` templates write the notes the fill sends. A changed template can change what AMO receives, but not where the request goes. Until the third review the proof ran `amo-metadata.ts` itself. Its test now lives outside the proof, so the file stays off the list. A test catches the plain ways the proof could name it again, and the owner's review of the code-owned test file catches the rest. The owner may still add it and the templates.
 
-## Turning it on, after approval
+## Turning it on
 
-1. The owner pins the three actions in both reviewer jobs, and the checkout and setup-bun in `ci.yml`'s `g28-proof` job, to commits from the upstream tags, as "The two jobs" describes, replacing each `# TODO(owner, G28)`. The job test of `g28-proof` then expects the pinned `uses:` values.
-2. The owner runs the dry run in a scratch repository, with the pins from step 1.
-3. `amo-metadata.ts` lets the four test-account placeholders through a release build, in its own change.
-4. The owner sets up `amo-reviewer` and the `main` ruleset as `releasing.md` describes, in order, and stores nothing until every check prints `true`. Storing the secret before step 5 is safe, because GitHub skips the jobs.
-5. A commit deletes `false && ` from both jobs' `if` and changes the test "stay off until the owner approves G28" to expect each condition without it. The pin test then requires the SHAs from step 1, in the reviewer jobs and in `g28-proof`. The owner reviews and merges it like any other change to `main`.
+1. Done: the actions are pinned, and `amo-metadata.ts` lets the four placeholders through a release build.
+2. Done: `false && ` is gone from both jobs, and tests hold each whole condition and every pin.
+3. Run the dry run in a scratch repository with a made-up login.
+4. Set up `amo-reviewer` and the `main` ruleset as `releasing.md` describes, in order. Store no secret until every check prints `true`.
+5. The owner stores the secrets. Until then `check-reviewer-login` fails, and nothing reaches AMO.
 6. After the first release that uses it, the owner checks the version's "Notes to Reviewer" on AMO once.
 7. Before each stable release, the owner reruns `releasing.md` steps 2 and 3, as "Owner caveats" says.
 
