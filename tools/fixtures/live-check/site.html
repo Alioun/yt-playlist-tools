@@ -1,0 +1,173 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  a#logo,
+  #thumbnail,
+  ytd-video-renderer,
+  ytmusic-player-queue-item {
+    display: block;
+    width: 200px;
+    height: 60px;
+  }
+</style>
+<a id="logo" href="/">Home</a>
+<div id="movie_player"><video muted></video></div>
+<main></main>
+<script>
+  // A synthetic YouTube. Every request goes to the server in check-browser.mjs, which holds the playlists and counts the writes.
+  const session = JSON.parse("{{session}}")
+  const music = location.hostname === "music.youtube.com"
+  const app = document.createElement(music ? "ytmusic-app" : "ytd-app")
+  document.querySelector("main").append(app)
+  const config = {
+    LOGGED_IN: session.account !== null,
+    DATASYNC_ID: session.account,
+    SESSION_INDEX: "0",
+    INNERTUBE_CONTEXT: { client: { clientName: "WEB", clientVersion: "2.0", visitorData: "synthetic" } },
+    INNERTUBE_CONTEXT_CLIENT_NAME: 1,
+    INNERTUBE_CONTEXT_CLIENT_VERSION: "2.0"
+  }
+  window.ytcfg = { get: key => config[key] }
+  // The signed route builds its header from this cookie.
+  document.cookie = "SAPISID=synthetic; path=/; secure"
+
+  const shorts = location.pathname.startsWith("/shorts")
+  const videoId = shorts ? "synthshort1" : (new URLSearchParams(location.search).get("v") ?? "synthvideo1")
+  const response = {
+    videoDetails: { videoId, title: "Test video", lengthSeconds: "120", channelId: "UC" + "a".repeat(22), author: "Test channel" },
+    playabilityStatus: videoId === "XqZsoesa55w" ? { miniplayer: { miniplayerRenderer: { playbackMode: "PLAYBACK_MODE_PAUSED_ONLY" } } } : {}
+  }
+  const player = document.querySelector("#movie_player")
+  if (shorts) {
+    player.id = "shorts-player"
+    history.replaceState(null, "", "/shorts/" + videoId)
+  }
+  const video = document.querySelector("video")
+  let position = 0
+  let paused = true
+  Object.assign(player, {
+    getPlayerResponse: () => response,
+    getVideoData: () => ({ video_id: videoId }),
+    getPresentingPlayerType: () => 1,
+    getDuration: () => 120,
+    getCurrentTime: () => position
+  })
+  Object.defineProperties(video, {
+    currentSrc: { value: "synthetic" },
+    currentTime: { get: () => position },
+    duration: { value: 120 },
+    paused: { get: () => paused },
+    play: { value: async () => void (paused = false) }
+  })
+  setInterval(() => {
+    if (!paused) position += 0.25
+    video.dispatchEvent(new Event("timeupdate"))
+  }, 250)
+  const navigated = detail => document.dispatchEvent(new CustomEvent("yt-navigate-finish", { detail }))
+  setTimeout(() => {
+    const endpoint = shorts ? { reelWatchEndpoint: { videoId } } : { watchEndpoint: { videoId } }
+    navigated({ pageType: shorts ? "WEB_PAGE_TYPE_SHORTS" : "WEB_PAGE_TYPE_WATCH", endpoint, response: { playerResponse: response } })
+  }, 500)
+
+  async function post(path, body) {
+    const answer = await fetch("/youtubei/v1/" + path, { method: "POST", body: JSON.stringify(body) })
+    return answer.json()
+  }
+  const bodyOf = endpoint => endpoint.playlistEditEndpoint ?? endpoint.createPlaylistServiceEndpoint ?? endpoint.addToPlaylistServiceEndpoint ?? endpoint.browseEndpoint ?? {}
+  const relay = endpoint => post(endpoint.commandMetadata.webCommandMetadata.apiUrl.replace("/youtubei/v1/", ""), bodyOf(endpoint))
+
+  const account = document.createElement(music ? "ytmusic-settings-button" : "div")
+  account.innerHTML = '<button id="avatar-btn">Account</button>'
+  account.addEventListener("click", () => {
+    const header = document.createElement(music ? "ytmusic-active-account-header-renderer" : "ytd-active-account-header-renderer")
+    header.data = { accountName: { simpleText: "Synthetic tester" }, channelHandle: { simpleText: "@synthetic-tester" } }
+    app.append(header)
+  })
+  // YouTube can add the button after its config, so it comes late here too.
+  setTimeout(() => app.append(account), 3_000)
+
+  if (music) {
+    const song = {
+      selected: true,
+      title: { runs: [{ text: "Test track" }] },
+      longBylineText: { runs: [{ text: "Test artist" }] },
+      navigationEndpoint: { watchEndpoint: { videoId, index: 0, watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { musicVideoType: "MUSIC_VIDEO_TYPE_ATV" } } } }
+    }
+    const items = [{ playlistPanelVideoRenderer: song }]
+    Object.assign(app, {
+      networkManager: { fetch: (path, body) => post(path.slice(1), body) },
+      queue: { getItems: () => items, getCurrentItemIndex: () => 0, store: { getState: () => ({ queue: { items }, castStatus: false }), subscribe: () => () => {} } }
+    })
+    const row = document.createElement("ytmusic-player-queue-item")
+    row.data = song
+    app.append(row)
+  } else {
+    document.querySelector("#logo").addEventListener("click", event => {
+      event.preventDefault()
+      history.pushState(null, "", "/")
+      navigated({ pageType: "WEB_PAGE_TYPE_BROWSE", endpoint: { browseEndpoint: { browseId: "FEwhat_to_watch" } } })
+      player.dispatchEvent(new Event("onVideoDataChange"))
+    })
+    const card = document.createElement("ytd-video-renderer")
+    card.data = { videoId: "synthcard01", title: { runs: [{ text: "Test card" }] }, navigationEndpoint: { watchEndpoint: { videoId: "synthcard01" } } }
+    card.innerHTML = '<ytd-menu-renderer><button aria-haspopup="true">Menu</button></ytd-menu-renderer>'
+    const menuButton = card.querySelector("button")
+    const dropdown = document.createElement("tp-yt-iron-dropdown")
+    const show = opened => {
+      Object.assign(dropdown, { opened, positionTarget: menuButton })
+      dropdown.dispatchEvent(new CustomEvent("opened-changed", { bubbles: true, detail: { value: opened } }))
+    }
+    dropdown.close = () => show(false)
+    menuButton.addEventListener("click", () => show(true))
+    app.append(card, dropdown)
+    document.addEventListener("yt-action", async event => {
+      if (event.detail.actionName !== "yt-service-request") return
+      const node = event.target
+      const answer = await relay(event.detail.args[0])
+      node.dispatchEvent(new CustomEvent("yt-service-request-completed", { detail: { response: answer } }))
+    })
+    // The play queue lives in the page, as YouTube's temporary playlist.
+    const listId = "TLPQsyntheticqueue"
+    const queue = []
+    const manager = document.createElement("yt-playlist-manager")
+    manager.getPlaylistData = () =>
+      queue.length
+        ? {
+            playlistId: listId,
+            currentIndex: 0,
+            contents: queue.map(entry => ({
+              playlistPanelVideoRenderer: { videoId: entry.videoId, playlistSetVideoId: entry.setVideoId, navigationEndpoint: { watchEndpoint: { videoId: entry.videoId, playlistId: listId } } }
+            }))
+          }
+        : undefined
+    app.append(manager)
+    let serial = 0
+    const push = videoId => {
+      const entry = { videoId, setVideoId: "QUEUE" + ++serial }
+      queue.push(entry)
+      return entry
+    }
+    const take = id =>
+      queue.splice(
+        queue.findIndex(entry => entry.setVideoId === id),
+        1
+      )[0]
+    function editQueue({ action, addedVideoId, setVideoId, movedSetVideoIdPredecessor: after }) {
+      if (action === "ACTION_ADD_VIDEO") return { playlistEditVideoAddedResultData: push(addedVideoId) }
+      const entry = take(setVideoId)
+      if (action === "ACTION_MOVE_VIDEO_AFTER") queue.splice(queue.findIndex(other => other.setVideoId === after) + 1, 0, entry)
+      return {}
+    }
+    async function command(endpoint) {
+      if (endpoint.playlistEditEndpoint?.playlistId === listId) return { status: "STATUS_SUCCEEDED", playlistEditResults: endpoint.playlistEditEndpoint.actions.map(editQueue) }
+      for (const action of endpoint.signalServiceEndpoint?.actions ?? []) action.addToPlaylistCommand.videoIds.forEach(push)
+      return endpoint.commandMetadata ? relay(endpoint) : {}
+    }
+    const resolveCommand = (endpoint, { commandController }) =>
+      void command(endpoint).then(answer => {
+        document.dispatchEvent(new Event("yt-playlist-data-updated"))
+        commandController.onSuccess(endpoint, answer)
+      })
+    window.default_kevlar_base = { resolver: { instance: { resolveCommand } } }
+  }
+</script>

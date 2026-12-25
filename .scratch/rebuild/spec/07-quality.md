@@ -472,11 +472,12 @@ These go to the real-browser layer (§7.2.5), the watch (§7.5) or the live chec
 
 - **Q-WATCH-18.** The live-check build is a separate build target: `wxt build --mode livecheck` (and `-b firefox`), written to `.output/chrome-mv3-livecheck` and `.output/firefox-mv3-livecheck`. It adds:
   - the live-check page, `src/livecheck/`;
-  - the **recording** `PagePort` adapter, which wraps the live adapter and captures answers.
+  - later, a **recording** `PagePort` adapter that wraps the live adapter and captures answers. The 2.0 build doesn't have it.
 - **Q-WATCH-19.** Nothing of the live-check build can reach a store build:
   - the `entrypoints:resolved` hook (`build/livecheck.ts`) drops the livecheck entrypoints in every other mode;
-  - the recording adapter sits behind `platform.mode === "livecheck"`, so store builds remove it as dead code;
-  - `scripts/check-zip.ts` fails if a store zip contains the live-check page, any `src/livecheck/` code or the recording adapter.
+  - the import guard in `tests/guards/checker.ts` stops `shared`, `page`, `site`, `background` and `ui` from importing `src/livecheck/`;
+  - `scripts/check-zip.ts` fails if a store zip has a file whose name or text says "live check", such as the page, the agent or the manifest. It can't recognise a minified helper that lacks that text;
+  - the recording adapter, once it exists, sits behind `platform.mode === "livecheck"`, so store builds remove it as dead code.
   - The Firefox sources zip keeps `src/livecheck/`, so the sources match the repo; `SOURCE_CODE_REVIEW.md` says what it is ([REL-STORE-32](08-release.md#124-the-bun-and-arm64-build)).
 - **Q-WATCH-20.** The live-check page's first version is the probe extension that checked the request routes (`probes/live-checks/` on branch `task/live-checks`), so its checks keep running after 2.0 ships.
 - **Q-WATCH-21.** The developer runs the signed-in live check in their own Chrome and Firefox: before every release, hotfixes for our own bugs included (R72), when a watch goes red, and on a user report. It takes a few minutes. It:
@@ -485,7 +486,7 @@ These go to the real-browser layer (§7.2.5), the watch (§7.5) or the live chec
   - does **real writes** on a private scratch playlist it creates once, using a fixed public video and a fixed public song; it restores likes and removes the queue items it added afterwards;
   - **induces errors:** a duplicate, a made-for-kids video, a deleted playlist;
   - runs the player checks: every reading and marker in the watch list's "YouTube player" row, on the watch player, the miniplayer and the Shorts player;
-  - **captures** every job's answers for the fixture import (§7.3.3).
+  - once the recording adapter exists, **captures** every job's answers for the fixture import (§7.3.3). The 2.0 run records only pass or fail.
 - **Q-WATCH-22.** The live-check build exports a redacted record, `store/live-checks/{version}.json`, holding the extension version, commit, browser and browser version, date, and pass or fail per check, with no values. The release gate reads it ([REL-CI-27](08-release.md#142-releaseyml), `live-check-record`). A patch release may use a `scope: "hotfix"` record that lists only the affected jobs. A fix that affects no YouTube job, such as a bug of our own, still needs a signed-in record: with no affected jobs to list, it runs the full check. No release passes with an empty record. (R72)
 
 ### 7.5.7 Runtime breakage signals

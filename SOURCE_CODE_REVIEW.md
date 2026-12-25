@@ -43,5 +43,6 @@ WXT, on Vite, compiles the TypeScript and Svelte sources in `src/` and bundles e
 | `src/ui/` | The popup, settings and the first-run page |
 | `src/shared/` | Code the other folders share |
 | `build/` | Build helpers |
+| `src/livecheck/` | A page for the developer only. `build/livecheck.ts` drops it from every store build, and CI's `check:zip` verifies that. |
 
 License: MPL-2.0.
