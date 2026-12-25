@@ -3,11 +3,17 @@ import assert from "node:assert/strict"
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { parseArgs } from "node:util"
 import { chromium, firefox } from "playwright"
 import { unexpectedMotion } from "../installed-accessibility/motion.mjs"
 
 const html = await readFile(new URL("site.html", import.meta.url), "utf8")
-const accessibility = process.argv.includes("--accessibility")
+const { values: options } = parseArgs({
+  options: { accessibility: { type: "boolean" }, engine: { type: "string" }, mode: { type: "string" }, channel: { type: "string" } }
+})
+const accessibility = options.accessibility ?? false
+// A channel names a stock browser that is already installed, such as chrome, msedge or moz-firefox.
+const { channel } = options
 const sites = {
   www: { host: "pp-watch-button", video: "synthetic01" },
   music: { host: "pp-music-actions[data-kind=bar]", video: "synthetic02" }
@@ -63,10 +69,56 @@ async function configure(mode) {
   })
 }
 
-async function exercise(page, site, stage, cycle, { select = false, started = performance.now() } = {}) {
+// A separate script in the extension's isolated world observes the binding without issuing a command.
+function observeKey() {
+  document.addEventListener("fixture:sample", () => {
+    const core = globalThis.__pp?.core
+    const view = core?.link.view
+    if (!view || core.disposed || !core.link.confirmed || core.page.state.kind !== "ready") return
+    const picker = view.features.find(feature => feature.id === (view.site === "music" ? "music-keys" : "shortcuts"))?.options
+    const binding = view.site === "music" ? picker?.keys.picker : picker?.picker
+    if (binding?.code === "KeyP" && binding.alt && !core.keys.missing(view)) document.dispatchEvent(new Event("fixture:key-bound"))
+  })
+}
+
+async function exercise(page, site, stage, cycle, { lostReply = false } = {}) {
+  let observation
+  try {
+    if (lostReply) {
+      await page.waitForFunction(() => window.fixture.hellos.length === 1)
+      await page.keyboard.press("Alt+p")
+    }
+    await page.waitForFunction(host => window.fixture.sample(host), sites[site].host)
+    await checkInputs(page, site, stage, cycle, lostReply)
+  } finally {
+    observation = await page.evaluate(() => {
+      const { timing, counts, hellos } = window.fixture
+      return { timing, counts, helloMs: hellos.map(time => time - timing.startMs) }
+    })
+    const report = { ...observation, helloMs: observation.helloMs.filter(ms => ms >= 0) }
+    console.log(
+      site,
+      stage,
+      JSON.stringify(report, (_, value) => (typeof value === "number" ? Math.ceil(value) : value))
+    )
+  }
+  for (const input of ["button", "key"]) {
+    const { readyMs, inputMs, playlistMs } = observation.timing[input]
+    assert.ok(readyMs <= inputMs && inputMs <= playlistMs)
+    if (playlistMs > 5000) {
+      console.error("Missed deadline", site, stage, input, playlistMs, "ms")
+      process.exitCode = 1
+    }
+  }
+  if (lostReply) {
+    const [first, second] = observation.helloMs
+    assert.ok(first <= observation.timing.earlyKeyMs && observation.timing.earlyKeyMs < second)
+  }
+  return observation.helloMs
+}
+
+async function checkInputs(page, site, stage, cycle, select) {
   const button = page.locator(sites[site].host).locator("button")
-  await button.waitFor()
-  const ready = {}
   const picker = page.locator("pp-picker")
   const row = picker.getByText("Fixture list", { exact: true })
   const counts = () => page.evaluate(() => window.fixture.counts)
@@ -86,10 +138,25 @@ async function exercise(page, site, stage, cycle, { select = false, started = pe
       await page.mouse.move(5, 5)
       await page.keyboard.press("Alt+p")
     }
+    try {
+      await page.waitForFunction(input => window.fixture.timing[input].playlistMs !== undefined, input)
+    } catch (error) {
+      const state = await page.evaluate(() => {
+        const picker = document.querySelector("pp-picker")?.shadowRoot
+        const row = picker?.querySelector('button[data-picker-row="PL_synthetic"]')
+        return {
+          visible: !document.hidden,
+          picker: !!picker,
+          rows: picker?.querySelectorAll("button[data-picker-row]").length ?? 0,
+          target: !!row,
+          layout: !!row?.getClientRects().length,
+          requests: window.fixture.requests
+        }
+      })
+      console.error("Playlist timeout", site, stage, input, JSON.stringify(state))
+      throw error
+    }
     await row.waitFor()
-    const elapsed = performance.now() - started
-    ready[input] = Math.round(elapsed)
-    assert.ok(elapsed <= 5000, stage + " " + input + " took more than five seconds to show the playlist")
     if (select && input === "key") {
       await row.click()
       await page.waitForFunction(() => window.fixture.counts.writes || window.fixture.counts.wrongItem)
@@ -104,7 +171,6 @@ async function exercise(page, site, stage, cycle, { select = false, started = pe
     expected.membership++
     assert.deepEqual(await counts(), expected, stage + " " + input)
   }
-  console.log(site, stage, { buttonReadyMs: ready.button, keyReadyMs: ready.key, clicks: 1, keys: 1, pickers: 2, simulatedAdds: expected.writes })
 }
 
 function messages(marker) {
@@ -130,7 +196,6 @@ async function check(context, site, marker, mode) {
       await page.emulateMedia({ reducedMotion: "reduce" })
       await page.addInitScript(`(${observeMotion.toString()})(${unexpectedMotion.toString()})`)
     }
-    const start = performance.now()
     await page.goto(url)
     if (accessibility) return await checkControls(page, site, sites[site].host)
     if (mode === "disabled" || (mode === "www" && site === "music")) {
@@ -145,27 +210,30 @@ async function check(context, site, marker, mode) {
       return
     }
     if (mode === "missing") {
-      await exercise(page, site, "missing feature scripts", 0, { started: start })
+      await exercise(page, site, "missing feature scripts", 0)
       assert.deepEqual(messages(marker), { starts: initial.starts + 1, recoveries: 0, loads: initial.loads + 1 })
       assert.equal(documents, 1)
       return
     }
-    await exercise(page, site, "baseline", 0, { started: start })
+    await exercise(page, site, "baseline", 0)
     assert.deepEqual(messages(marker), { starts: 1, recoveries: 0, loads: 0 })
     const other = await context.newPage()
     // Headless Chromium can keep both tabs visible. Also send focus so every cycle reaches the return listener.
     for (let i = 0; i < 10; i++) {
       await other.bringToFront()
+      if (i === 9) await page.evaluate(() => window.fixture.start())
       await page.bringToFront()
       await page.evaluate(() => window.dispatchEvent(new Event("focus")))
     }
     await exercise(page, site, "ten returns", 1)
     await other.bringToFront()
-    await page.evaluate(() => window.fixture.replace())
-    const returning = performance.now()
+    await page.evaluate(() => {
+      window.fixture.replace()
+      window.fixture.start()
+    })
     await page.bringToFront()
     await page.evaluate(() => window.dispatchEvent(new Event("focus")))
-    await exercise(page, site, "row replacement", 2, { started: returning })
+    await exercise(page, site, "row replacement", 2)
     assert.deepEqual(messages(marker), { starts: 1, recoveries: 0, loads: 0 })
     await other.close()
     if (context.browser().browserType() === chromium) {
@@ -176,17 +244,14 @@ async function check(context, site, marker, mode) {
       await session.send("ServiceWorker.stopAllWorkers")
       await session.detach()
       await page.waitForTimeout(300)
+      await page.evaluate(() => window.fixture.start())
       await exercise(page, site, "worker restart", 3)
       assert.notEqual(before, await context.serviceWorkers()[0].evaluate(() => performance.timeOrigin))
     }
     assert.equal(documents, 1, "recovery must preserve the document")
-    const stalled = performance.now()
     await page.goto(url + "&stall=1")
-    await page.waitForFunction(() => window.fixture.hellos.length === 1)
-    await page.keyboard.press("Alt+p")
-    await exercise(page, site, "first reply withheld", 0, { select: true, started: stalled })
+    const hellos = await exercise(page, site, "first reply withheld", 0, { lostReply: true })
     assert.deepEqual(messages(marker), { starts: 1, recoveries: 1, loads: 0 })
-    const hellos = await page.evaluate(() => window.fixture.hellos)
     console.log("reply delay", Math.round(hellos[1] - hellos[0]))
     assert.equal(hellos.length, 2)
     assert.ok(hellos[1] - hellos[0] >= 2900 && hellos[1] <= 5000)
@@ -196,9 +261,11 @@ async function check(context, site, marker, mode) {
     await page.waitForTimeout(3300)
     assert.equal(await page.evaluate(() => window.fixture.hellos.length), 2)
     assert.equal(await page.locator(sites[site].host).count(), 0)
-    const refocused = performance.now()
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")))
-    await exercise(page, site, "fresh return after two lost replies", 0, { started: refocused })
+    await page.evaluate(() => {
+      window.fixture.start()
+      window.dispatchEvent(new Event("focus"))
+    })
+    await exercise(page, site, "fresh return after two lost replies", 0)
     assert.deepEqual(messages(marker), { starts: 1, recoveries: 2, loads: 0 })
     const before = await page.evaluate(() => {
       window.ytcfg.get = key => ({ LOGGED_IN: true, DATASYNC_ID: "another-fixture" })[key]
@@ -230,9 +297,9 @@ async function check(context, site, marker, mode) {
       await page.reload()
       await page.waitForTimeout(400)
       assert.deepEqual(await page.evaluate(() => window.fixture.hellos), [])
-      const opened = performance.now()
+      await page.evaluate(() => window.fixture.start())
       await setup.evaluate(() => chrome.action.openPopup())
-      await exercise(page, site, "popup", 0, { started: opened })
+      await exercise(page, site, "popup", 0)
       assert.equal(documents, 5)
       const repaired = await setup.evaluate(async site => (await chrome.scripting.getRegisteredContentScripts({ ids: ["pp-" + site, "pp-" + site + "-page"] })).length, site)
       assert.equal(repaired, 2)
@@ -261,6 +328,12 @@ async function installFirefox(profile, path) {
   }
 }
 
+// Firefox allows one BiDi session, and Playwright holds it for a stock channel. The public API has no install command.
+async function installStockFirefox(context, path) {
+  const browser = context._connection.toImpl(context)._browser
+  await browser._browserSession.send("webExtension.install", { extensionData: { type: "path", path } })
+}
+
 async function run(engine, mode) {
   // Chromium needs room for its socket filename under the profile path.
   const temp = await mkdtemp(join(process.platform === "linux" ? "/tmp" : tmpdir(), "recovery-"))
@@ -276,8 +349,12 @@ async function run(engine, mode) {
       assert.deepEqual(manifest.optional_host_permissions, ["https://music.youtube.com/*"])
       manifest.host_permissions.push(...manifest.optional_host_permissions)
       delete manifest.optional_host_permissions
-      await writeFile(file, JSON.stringify(manifest))
     }
+    if (!accessibility && mode !== "disabled") {
+      manifest.content_scripts = [...(manifest.content_scripts ?? []), { matches: manifest.host_permissions, js: ["observe-key.js"] }]
+      await writeFile(join(path, "observe-key.js"), `(${observeKey.toString()})()`)
+    }
+    await writeFile(file, JSON.stringify(manifest))
     const route = route => (route.request().url().startsWith("https://setup.invalid/") ? route.fulfill({ contentType: "text/html", body: "ready" }) : route.abort())
     if (engine === firefox) {
       await writeFile(join(path, "onboarding.html"), '<script defer src="fixture.js"></script>')
@@ -290,19 +367,27 @@ async function run(engine, mode) {
       )
       context = await firefox.launchPersistentContext(profile, {
         headless: true,
-        args: ["--remote-debugging-port=0"],
+        ...(channel ? { channel } : { args: ["--remote-debugging-port=0"] }),
         firefoxUserPrefs: { "network.dns.localDomains": "www.youtube.com,music.youtube.com,setup.invalid" }
       })
       await context.route("**/*", route)
-      await installFirefox(profile, path)
+      if (channel) await installStockFirefox(context, path)
+      else await installFirefox(profile, path)
     } else {
       context = await chromium.launchPersistentContext(profile, {
-        channel: "chromium",
+        channel: channel ?? "chromium",
         env: { ...process.env, TMPDIR: temp },
         headless: true,
-        args: ["--disable-extensions-except=" + path, "--load-extension=" + path, "--host-resolver-rules=MAP * ~NOTFOUND"]
+        // Stock Chrome ignores --load-extension, so stock browsers load the build over CDP.
+        ...(channel ? { ignoreDefaultArgs: ["--disable-extensions"] } : {}),
+        args: [...(channel ? ["--enable-unsafe-extension-debugging"] : ["--disable-extensions-except=" + path, "--load-extension=" + path]), "--host-resolver-rules=MAP * ~NOTFOUND"]
       })
       await context.route("**/*", route)
+      if (channel) {
+        const session = await context.browser().newBrowserCDPSession()
+        await session.send("Extensions.loadUnpacked", { path })
+        await session.detach()
+      }
       const page = context.pages().find(p => p.url().endsWith("/onboarding.html")) ?? (await context.waitForEvent("page", { timeout: 8000 }))
       await page.waitForURL("**/onboarding.html", { timeout: 5000 })
       await page.evaluate(configure, mode)
@@ -411,8 +496,12 @@ async function checkControls(page, site, inline) {
   await audit("pp-toast-layer", "button.dismiss")
 }
 
-for (const engine of [chromium, firefox]) {
-  for (const mode of accessibility ? ["accessibility"] : ["www", "music", "missing", "disabled"]) {
+const engines = [chromium, firefox].filter(engine => !options.engine || engine.name() === options.engine)
+const modes = (accessibility ? ["accessibility"] : ["www", "music", "missing", "disabled"]).filter(mode => !options.mode || mode === options.mode)
+assert.ok(engines.length && modes.length, "unknown engine or mode")
+assert.ok(!channel || options.engine, "a channel needs its engine")
+for (const engine of engines) {
+  for (const mode of modes) {
     try {
       await run(engine, mode)
     } catch (error) {

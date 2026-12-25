@@ -130,4 +130,62 @@
         if (node.localName === "pp-picker") counts.pickers++
       }
   }).observe(document.body, { childList: true, subtree: true })
+
+  // Start on the first visible site layout, even when the extension never answers.
+  const nativeControl = music ? "#like-button-renderer" : "#top-level-buttons-computed"
+  const fixture = window.fixture
+  fixture.start = () => {
+    fixture.timing = { button: {}, key: {} }
+    function visible() {
+      if (document.hidden) return
+      document.removeEventListener("visibilitychange", visible)
+      if (!document.querySelector(nativeControl)?.getClientRects().length) throw Error("Missing site controls")
+      fixture.timing.startMs = performance.now()
+    }
+    document.addEventListener("visibilitychange", visible)
+    visible()
+  }
+  fixture.start()
+  const elapsed = () => performance.now() - fixture.timing.startMs
+  let bound = false
+  document.addEventListener("fixture:key-bound", () => {
+    bound = true
+  })
+  fixture.sample = host => {
+    const timing = fixture.timing
+    if (timing.startMs === undefined) return false
+    bound = false
+    document.dispatchEvent(new Event("fixture:sample"))
+    const button = document.querySelector(host)?.shadowRoot?.querySelector("button:enabled")
+    const visible = button?.getClientRects().length && getComputedStyle(button).visibility === "visible"
+    if (visible) timing.button.readyMs ??= elapsed()
+    if (bound) timing.key.readyMs ??= elapsed()
+    return Boolean(visible && bound)
+  }
+  function recordInput(input) {
+    const timing = fixture.timing[input]
+    if (timing.readyMs === undefined || timing.inputMs !== undefined) return
+    timing.inputMs = elapsed()
+    requestAnimationFrame(function frame() {
+      const row = document.querySelector("pp-picker")?.shadowRoot?.querySelector('button[data-picker-row="PL_synthetic"]')
+      if (row?.textContent.includes("Fixture list") && row.getClientRects().length && getComputedStyle(row).visibility === "visible") timing.playlistMs = elapsed()
+      else requestAnimationFrame(frame)
+    })
+  }
+  window.addEventListener(
+    "click",
+    event => {
+      if (event.isTrusted && event.target.matches("pp-watch-button, pp-music-actions[data-kind=bar]")) recordInput("button")
+    },
+    true
+  )
+  window.addEventListener(
+    "keydown",
+    event => {
+      if (!event.isTrusted || !event.altKey || event.code !== "KeyP") return
+      if (stall === 1 && fixture.timing.key.readyMs === undefined) fixture.timing.earlyKeyMs = elapsed()
+      else recordInput("key")
+    },
+    true
+  )
 </script>
