@@ -19,6 +19,7 @@ import type {
   PublicationResult
 } from "./ports"
 
+// How long one tab may take to answer before a job that can use any tab tries the next one.
 export const CANDIDATE_MS = 2_000
 export const JOB_MS = 10_000
 const MAX_CANDIDATES = 3
@@ -117,7 +118,8 @@ export function createTabs(ports: TabsPorts): Tabs {
     })
   }
   async function snapshot(signal?: AbortSignal): Promise<SessionRead> {
-    const result = await bounded(CANDIDATE_MS, () => ports.session.read(), signal)
+    // After a wake the read waits behind the owner's startup work, so a short limit would report a live tab as missing.
+    const result = await bounded(JOB_MS, () => ports.session.read(), signal)
     if (result.kind !== "value") return { kind: "unavailable", reason: disposed ? "disposed" : "stale" }
     const read = result.value
     if (read.kind !== "memory") return read
@@ -195,10 +197,10 @@ export function createTabs(ports: TabsPorts): Tabs {
     const current = await ports.native.get(tabId)
     if (current.kind === "gone" || (current.kind === "tab" && current.tab.site !== row.site)) await forget(tabId, false, captured)
   }
-  async function probe(tabId: number, need: Pick<RoutingNeed, "site" | "req">, captured: Snapshot, injection: { used: boolean }, inject: boolean): Promise<Probe> {
-    const started = ports.clock.now()
-    const remaining = () => Math.max(0, CANDIDATE_MS - (ports.clock.now() - started))
-    const result = await bounded(CANDIDATE_MS, async (signal): Promise<Probe> => {
+  async function probe(tabId: number, need: Pick<RoutingNeed, "site" | "req">, captured: Snapshot, injection: { used: boolean }, inject: boolean, budget = CANDIDATE_MS): Promise<Probe> {
+    const expiresAt = ports.clock.now() + budget
+    const remaining = () => Math.max(0, expiresAt - ports.clock.now())
+    const result = await bounded(budget, async (signal): Promise<Probe> => {
       const stopped = () => signal.aborted || guard() !== undefined || remaining() <= 0
       const current = await ports.native.get(tabId)
       if (stopped()) return { kind: "miss" }
@@ -210,7 +212,7 @@ export function createTabs(ports: TabsPorts): Tabs {
       if (current.tab.incognito !== need.req.incognito) return { kind: "guard", reason: "privacy" }
       if (current.tab.site !== need.site) return { kind: "guard", reason: "site" }
       if (!eligible(current.tab, need)) return { kind: "miss" }
-      let ping = await ports.native.ping(tabId, remaining(), signal)
+      let ping = await ports.native.ping(tabId, Math.min(CANDIDATE_MS, remaining()), signal)
       if (stopped()) return { kind: "miss" }
       if (ping.kind === "failed" && (ping.failure === "transport" || ping.failure === "invalid-answer") && inject && !injection.used) {
         injection.used = true
@@ -218,7 +220,7 @@ export function createTabs(ports: TabsPorts): Tabs {
         if (stopped() || ensured.kind !== "ready") return { kind: "miss" }
         const after = await ports.native.get(tabId)
         if (stopped() || after.kind !== "tab" || !eligible(after.tab, need)) return { kind: "miss" }
-        ping = await ports.native.ping(tabId, remaining(), signal)
+        ping = await ports.native.ping(tabId, Math.min(CANDIDATE_MS, remaining()), signal)
       }
       if (stopped()) return { kind: "miss" }
       if (ping.kind === "gone") {
@@ -236,7 +238,7 @@ export function createTabs(ports: TabsPorts): Tabs {
       const registry = await remember(latest.tab, ping.result, captured)
       if (stopped()) return { kind: "miss" }
       if (registry.kind !== "committed" && registry.kind !== "remembered") return { kind: "session", result: registry }
-      return { kind: "ready", context: { tab: { ...latest.tab, site: need.site }, info: ping.result }, expiresAt: started + CANDIDATE_MS }
+      return { kind: "ready", context: { tab: { ...latest.tab, site: need.site }, info: ping.result }, expiresAt }
     })
     if (result.kind === "value") return result.value
     return guard() ?? { kind: "miss" }
@@ -265,7 +267,7 @@ export function createTabs(ports: TabsPorts): Tabs {
       if (current.tab.incognito !== need.req.incognito) return { kind: "guard", reason: "privacy" }
       if (!eligible(current.tab, need) || current.tab.windowId !== context.tab.windowId) return { kind: "guard", reason: "site" }
       // The endpoint must guard the invocation's account again after this ping.
-      const ping = await ports.native.ping(context.tab.tabId, remaining(), signal)
+      const ping = await ports.native.ping(context.tab.tabId, Math.min(CANDIDATE_MS, remaining()), signal)
       if (signal.aborted || guard()) return guard() ?? { kind: "guard", reason: "disposed" }
       if (ping.kind === "gone") {
         const failed = await forget(context.tab.tabId, need.req.incognito, captured)
@@ -395,7 +397,8 @@ export function createTabs(ports: TabsPorts): Tabs {
     if (stopped) return stopped
     const captured = await snapshot()
     if (captured.kind !== "memory") return { kind: "session", result: captured }
-    const found = await probe(tabId, need, captured, { used: false }, true)
+    // No other tab can take this job, so a slow browser gets the job's own limit. Each ping still ends after CANDIDATE_MS.
+    const found = await probe(tabId, need, captured, { used: false }, true, JOB_MS)
     return found.kind === "ready"
       ? dispatch(found.context, found.expiresAt, invocation, need, captured)
       : found.kind === "session" || found.kind === "guard"
