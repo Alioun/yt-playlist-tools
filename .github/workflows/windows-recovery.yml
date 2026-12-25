@@ -1,0 +1,152 @@
+name: Windows recovery
+
+# Forces recovery failures in installed builds on hosted Windows runners.
+# The branch is never merged. Only its own pushes start this workflow.
+on:
+  push:
+    branches: [ci/windows-recovery]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-recovery
+  cancel-in-progress: false
+
+env:
+  CANDIDATE: 953e9617311d79d6bba0a31e078378429f12db30
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check that only the workflow and the fixture differ from the candidate
+        run: git diff --exit-code --stat "$CANDIDATE" HEAD -- . ':!.github/workflows/windows-recovery.yml' ':!tools/fixtures/installed-recovery'
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run build:firefox
+
+      - name: Record the commit and hashes
+        run: |
+          mkdir builds
+          cp -R .output/chrome-mv3 .output/firefox-mv3 builds/
+          cd builds
+          printf 'candidate %s\nbuilt from %s\n' "$CANDIDATE" "$GITHUB_SHA" > COMMIT
+          find chrome-mv3 firefox-mv3 -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+          cat COMMIT
+          sha256sum SHA256SUMS chrome-mv3/manifest.json firefox-mv3/manifest.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: builds
+          path: builds/
+          if-no-files-found: error
+          retention-days: 90
+
+  recovery:
+    name: ${{ matrix.os }} ${{ matrix.engine }} ${{ matrix.mode }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+        engine: [chromium, firefox]
+        mode: [www, music, missing, disabled]
+    defaults:
+      run:
+        shell: bash
+    steps: &steps
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile --ignore-scripts
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: builds
+          path: .output
+
+      - name: Check the builds against their hashes
+        run: |
+          cd .output
+          cat COMMIT
+          sha256sum --quiet -c SHA256SUMS
+          sha256sum SHA256SUMS
+
+      - name: Show the Windows build
+        shell: pwsh
+        run: |
+          $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+          "$($v.ProductName) $($v.DisplayVersion) build $($v.CurrentBuild).$($v.UBR), image $env:ImageOS $env:ImageVersion"
+
+      - name: Install the Playwright browser
+        if: ${{ !matrix.channel }}
+        run: bunx --no-install playwright install --with-deps --no-shell ${{ matrix.engine }}
+
+      - name: Force each failure
+        run: |
+          node tools/fixtures/installed-recovery/check-browser.mjs --engine ${{ matrix.engine }} --mode ${{ matrix.mode }} \
+            ${{ matrix.channel && format('--channel {0}', matrix.channel) || '' }} 2>&1 | tee recovery.log
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: log-${{ matrix.os }}-${{ matrix.channel || matrix.engine }}-${{ matrix.mode }}
+          path: recovery.log
+          retention-days: 90
+
+  # The same check in the browsers the image ships.
+  stock:
+    name: ${{ matrix.os }} stock ${{ matrix.channel }} ${{ matrix.mode }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025]
+        channel: [chrome, msedge, moz-firefox]
+        mode: [www, music, missing, disabled]
+        include:
+          - { channel: chrome, engine: chromium }
+          - { channel: msedge, engine: chromium }
+          - { channel: moz-firefox, engine: firefox }
+    defaults:
+      run:
+        shell: bash
+    steps: *steps
+
+  # Finds out what the hosted machine allows. Nothing here counts as a lock or sleep cycle.
+  session-probe:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Try to lock the session
+        shell: pwsh
+        run: tools/fixtures/installed-recovery/probe-windows-session.ps1
+
+      - name: Try to sleep
+        shell: pwsh
+        timeout-minutes: 4
+        run: tools/fixtures/installed-recovery/probe-windows-session.ps1 -Sleep
