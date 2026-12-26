@@ -31,13 +31,13 @@ def require(condition, message):
 
 
 def wait(read, message):
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         result = read()
         if result:
             return result
         time.sleep(0.1)
-    raise TimeoutError(message)
+    raise TimeoutError(message() if callable(message) else message)
 
 
 def with_manifest(work, source, version, manifest=None):

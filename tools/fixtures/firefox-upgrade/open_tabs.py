@@ -165,7 +165,8 @@ def update_then_open(p, tabs, legacy, candidate):
     agree(p, note)
     tabs.works(tabs.open("/watch?v=synthvideo1"), None, "synthvideo1", "First page after Agree")
     p.firefox.switch_to_window(note)
-    wait(lambda: "are now set up for Synthetic tester: List a, List b" in p.js("document.body.innerText"), "The note didn't report the claim")
+    wait(lambda: "are now set up for Synthetic tester: List a, List b" in p.js("document.body.innerText"),
+         lambda: "The note didn't report the claim. It says: " + p.js("document.body.innerText")[:600])
     print("PASS the first page after Agree uses the 1.x playlists")
 
 
