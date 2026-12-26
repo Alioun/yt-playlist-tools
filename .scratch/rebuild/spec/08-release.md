@@ -1328,7 +1328,7 @@ FIREFOX_AMO_METADATA_FILE=.output/amo-metadata.json
   - [`tools/fixtures/firefox-upgrade`](../../../tools/fixtures/firefox-upgrade/README.md) starts from Mozilla's signed 1.4.5 XPI, checked by its SHA-256, and installs the release candidate's Firefox build under the same ID, unsigned. S5, S6, S7 and S14 use Firefox's own update check against a local HTTPS update manifest. The other rows replace the add-on in place;
   - [`tools/fixtures/installed-recovery`](../../../tools/fixtures/installed-recovery/README.md#update-with-both-sites-open) updates 2.x to a later build in Chromium and Firefox.
 - **REL-CHK-12** The matrix runs on Firefox ESR 140 (the floor), ESR 153 and Developer Edition. All three honour `xpinstall.signatures.required = false`. Release builds don't, so there only the rows that replace the add-on in place run.
-- **REL-CHK-13** Each scenario runs in a fresh profile. The configured upgrade is seeded through 1.4.5's own options page and popup, and must save exactly the values that the other scenarios write to storage directly.
+- **REL-CHK-13** Each scenario runs in a fresh profile. The configured upgrade is seeded through 1.4.5's own options page and popup, and must save exactly the storage keys and values the rehearsal expects. Only its two tokens are written directly, since Google issues them. The other scenarios write the same keys to storage directly, some with a lower watch percentage so a video reaches its goal sooner.
 
 ### 17.2 Scenarios
 
