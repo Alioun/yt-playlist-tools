@@ -53,6 +53,25 @@ def with_manifest(work, source, version, manifest=None):
     return path
 
 
+def next_build(work, source):
+    """A later build: a higher version, and the build name that its scripts carry."""
+    major, minor, patch = map(int, source.stem.split("."))
+    version = f"{major}.{minor}.{patch + 1}"
+    path = with_manifest(work, source, version)
+    old, new = f"{source.stem}-production".encode(), f"{version}-production".encode()
+    renamed = 0
+    with ZipFile(path) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    with ZipFile(path, "w") as copy:
+        for name, data in files.items():
+            if name.endswith(".js"):
+                renamed += old in data
+                data = data.replace(old, new)
+            copy.writestr(name, data)
+    require(renamed, "Expected scripts that carry their build name")
+    return path
+
+
 def public_package(work, legacy, build):
     require(sha256(legacy.read_bytes()).hexdigest() == DIGEST, "Expected Mozilla's listed 1.4.5 XPI")
     with ZipFile(build) as archive:
@@ -109,29 +128,30 @@ class Profile:
 
 
 @contextmanager
-def profile(binary, work, extra_origins=None):
+def profile(binary, work, extra_origins=None, proxy_port=1, prefs=None):
     from marionette_driver.marionette import Marionette
 
     origin = str(uuid.uuid4())
     firefox = Marionette(
         bin=binary, port=0, headless=True, workspace=str(work),
-        gecko_log=str(work / "gecko.log"),
+        gecko_log=str(work / "gecko.log"), app_args=["-remote-allow-system-access"],
         prefs={
             "extensions.webextensions.uuids": json.dumps({ID: origin, **(extra_origins or {})}),
             "extensions.update.enabled": False,
             "network.proxy.type": 1,
-            "network.proxy.http": "127.0.0.1", "network.proxy.http_port": 1,
-            "network.proxy.ssl": "127.0.0.1", "network.proxy.ssl_port": 1,
+            "network.proxy.http": "127.0.0.1", "network.proxy.http_port": proxy_port,
+            "network.proxy.ssl": "127.0.0.1", "network.proxy.ssl_port": proxy_port,
+            **(prefs or {}),
         },
     )
     try:
-        print("Headless Firefox", firefox.start_session()["browserVersion"])
+        print("Headless Firefox", firefox.start_session({"acceptInsecureCerts": proxy_port != 1})["browserVersion"])
         yield Profile(firefox, origin)
     finally:
         firefox.cleanup()
 
 
-def check_migration(records):
+def check_migration(records, pct=75):
     require(records["schema"] == 1 and not SEED.keys() & records.keys(), "Legacy keys survived migration")
     device = records["device"]
     note = device["upgradeNote"]
@@ -140,11 +160,11 @@ def check_migration(records):
     details = note["details"]
     require(details["from"] == "1.4.5" and details["credentialsDeleted"], "Wrong source or credential history")
     require(details["autoAdd"] == {"kept": 1, "dropped": 1}, "Invalid playlist cleanup")
-    require(details["pct"] == {"value": 75, "wasUnset": False, "authorised": True}, "Wrong authorization history")
+    require(details["pct"] == {"value": pct, "wasUnset": False, "authorised": True}, "Wrong authorization history")
     settings = records["doc:settings"]["data"]
     auto = settings["autoAdd"]
     keys = settings["shortcuts"]
-    require(auto["on"] and auto["pct"] == 75 and auto["feedback"] and keys["on"] and keys["feedback"],
+    require(auto["on"] and auto["pct"] == pct and auto["feedback"] and keys["on"] and keys["feedback"],
             "Lost settings or feedback")
     row, = keys["list"]
     require(row["key"] == dict(code="KeyS", char="s", shift=True, ctrl=False, alt=False, meta=False),

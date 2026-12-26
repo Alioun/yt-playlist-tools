@@ -64,7 +64,10 @@
     video.dispatchEvent(new Event("timeupdate"))
   }, 250)
   const navigated = detail => document.dispatchEvent(new CustomEvent("yt-navigate-finish", { detail }))
+  const home = !music && location.pathname === "/"
+  const browsed = () => navigated({ pageType: "WEB_PAGE_TYPE_BROWSE", endpoint: { browseEndpoint: { browseId: "FEwhat_to_watch" } } })
   setTimeout(() => {
+    if (home) return browsed()
     const endpoint = shorts ? { reelWatchEndpoint: { videoId } } : { watchEndpoint: { videoId } }
     navigated({ pageType: shorts ? "WEB_PAGE_TYPE_SHORTS" : "WEB_PAGE_TYPE_WATCH", endpoint, response: { playerResponse: response } })
   }, 500)
@@ -105,12 +108,12 @@
     document.querySelector("#logo").addEventListener("click", event => {
       event.preventDefault()
       history.pushState(null, "", "/")
-      navigated({ pageType: "WEB_PAGE_TYPE_BROWSE", endpoint: { browseEndpoint: { browseId: "FEwhat_to_watch" } } })
+      browsed()
       player.dispatchEvent(new Event("onVideoDataChange"))
     })
     const card = document.createElement("ytd-video-renderer")
     card.data = { videoId: "synthcard01", title: { runs: [{ text: "Test card" }] }, navigationEndpoint: { watchEndpoint: { videoId: "synthcard01" } } }
-    card.innerHTML = '<ytd-menu-renderer><button aria-haspopup="true">Menu</button></ytd-menu-renderer>'
+    card.innerHTML = '<a id="thumbnail" href="/watch?v=synthcard01">Test card</a><ytd-menu-renderer><button aria-haspopup="true">Menu</button></ytd-menu-renderer>'
     const menuButton = card.querySelector("button")
     const dropdown = document.createElement("tp-yt-iron-dropdown")
     const show = opened => {
@@ -120,6 +123,11 @@
     dropdown.close = () => show(false)
     menuButton.addEventListener("click", () => show(true))
     app.append(card, dropdown)
+    if (location.pathname === "/watch") {
+      const metadata = document.createElement("ytd-watch-metadata")
+      metadata.innerHTML = '<ytd-menu-renderer><div id="top-level-buttons-computed"></div></ytd-menu-renderer>'
+      app.append(metadata)
+    }
     document.addEventListener("yt-action", async event => {
       if (event.detail.actionName !== "yt-service-request") return
       const node = event.target
