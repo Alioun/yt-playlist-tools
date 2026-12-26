@@ -208,6 +208,8 @@ export function createOwnerSetup(owner: Owner) {
           owner.ownerState.claimConfirmation = "unconfirmed"
           owner.deactivate("stopped")
         }
+        // The tab that said hello got its view before this claim.
+        if (result.kind === "committed") owner.ownerEmit({ kind: "setup-changed", source: "local", acct: result.notice.acct })
         return result
       })
     }

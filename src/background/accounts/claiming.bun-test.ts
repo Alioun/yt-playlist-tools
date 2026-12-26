@@ -129,6 +129,22 @@ test("the ownership read may wait for the store's lane, as loading a tab's jobs 
   }
 }, 5000)
 
+test("a committed claim tells open tabs that the account's setup changed, and a refused one doesn't", async () => {
+  const h = world(claimable()),
+    changes: unknown[] = []
+  h.owner.subscribeView(change => changes.push(change))
+  try {
+    ownedPlaylistsAnswer(h, async () => ({ ok: false, reason: "unavailable" }))
+    await h.claiming.onSeen(h.context(b, 2))
+    expect(changes).toEqual([])
+    h.ownership(ownsClaimed)
+    expect(await h.claiming.onSeen(h.context())).toMatchObject({ kind: "committed" })
+    expect(changes).toEqual([{ kind: "setup-changed", source: "local", acct: a }])
+  } finally {
+    await h.dispose()
+  }
+})
+
 test("each account gets one ownership lookup per browser session, and a worker restart keeps the budget", async () => {
   const looked: AccountKey[] = []
   const counting: OwnedPlaylistsRead = async authority => {
