@@ -248,7 +248,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
       }
     }
   }
-  function publish(stream: Stream): void {
+  function publish(stream: Stream, sinks: Iterable<(raw: unknown) => void> = slots[stream].subscribers): void {
     const slot = slots[stream]
     if (disposed || slot.subscribers.size === 0) return
     let data: unknown
@@ -258,7 +258,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
       return
     }
     if (!isStreamData(stream, data)) return
-    for (const sink of [...slot.subscribers]) {
+    for (const sink of [...sinks]) {
       if (disposed || !slot.subscribers.has(sink)) continue
       try {
         sink(data)
@@ -363,6 +363,8 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
         if (disposed || !slot.subscribers.has(sink)) stop()
         else slot.stop = stop
       }
+      // A feature that starts between navigations would otherwise wait for the next one.
+      if (stream === "nav") publish(stream, [sink])
       let active = true
       return () => {
         if (!active) return
