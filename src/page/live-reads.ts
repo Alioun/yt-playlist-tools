@@ -29,6 +29,8 @@ export type SiteRead = Exclude<PageRead, "navigation" | "location" | "watchPlaye
 export type SiteReads = {
   readonly players: readonly string[]
   read(what: SiteRead, target: Element | undefined): unknown
+  /** The video page a loaded tab shows, for a page half that came too late for its navigation event. */
+  opened?(): unknown
   has(id: WatchId): boolean
 }
 export type LiveSite = (page: LivePage) => SiteReads
@@ -189,6 +191,10 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
           rawNavigation = "detail" in event ? event.detail : undefined
           reconcileRoots()
           emit("navigation", rawNavigation)
+        }),
+        // A page half that came after the event but before the page finished loading reports the video once it has.
+        listen(win, "load", () => {
+          if (!rawNavigation && siteReads.opened?.()) emit("navigation")
         })
       )
     } else if (!needsNavigation) {
@@ -294,7 +300,7 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
       if (disposed) return undefined
       switch (what) {
         case "navigation":
-          return bindings.navigation ? bindings.navigation.read() : rawNavigation
+          return bindings.navigation ? bindings.navigation.read() : (rawNavigation ?? siteReads.opened?.())
         case "location":
           return { pathname: win.location.pathname, search: win.location.search }
         case "watchPlayer":

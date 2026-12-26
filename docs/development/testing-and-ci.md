@@ -34,7 +34,7 @@ The `svelte-pilot` CI job installs the production builds in disposable Chromium 
 
 The [accessibility checks](../../tools/fixtures/installed-accessibility/README.md) run axe-core and check reduced motion on extension pages and controls in both browsers.
 
-The [control recovery check](../../tools/fixtures/installed-recovery/README.md) runs Firefox and Chromium against local YouTube and Music pages. It counts picker openings and simulated playlist edits after a failure. The [Firefox upgrade rehearsal](../../tools/fixtures/firefox-upgrade/README.md) checks migration, rollback, repair and development build isolation in disposable profiles.
+The [control recovery check](../../tools/fixtures/installed-recovery/README.md) runs Firefox and Chromium against local YouTube and Music pages. It counts picker openings and simulated playlist edits after a failure. The [Firefox upgrade rehearsal](../../tools/fixtures/firefox-upgrade/README.md) checks migration, rollback, repair and development build isolation in disposable profiles. It also updates 1.4.5 with YouTube tabs open, with access removed, while disabled and around browser restarts. Both checks can update the extension to a later build with its controls in use.
 
 The [live-check rehearsal](../../tools/fixtures/live-check/README.md) runs the build that produces the [signed-in evidence](releasing.md#signed-in-evidence) against a local YouTube in both browsers. It covers the account question, an account switch and the cleanup.
 

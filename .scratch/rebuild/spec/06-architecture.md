@@ -369,7 +369,7 @@ YouTube's queue is a temporary server playlist (`TLPQ…`), owned by the session
   - one request per user intent;
   - nothing crawls: a playlist list refreshes only on ↻ "Refresh playlists", by itself when it's opened and its cache is older than 5 minutes, and from every membership read, which an add or a picker open makes anyway ([UI-PICK-25](05-ui.md#contents-and-behaviour-every-container), [DATA-20, DATA-21](04-features-accounts-data.md#45-caches-and-expiry)) (R39);
   - on HTTP 429, the add flow pauses that account for 60 s.
-- **ARC-ACC-44. Timeouts:** pings 2 s, jobs 10 s, a YouTube queue add's confirmation 5 s, YouTube queue Undo's checks 2 s, and the YouTube Music queue growth check 10 s. A route attempt has no timeout of its own. It may use all the time its job has left (ARC-ACC-39).
+- **ARC-ACC-44. Timeouts:** pings 2 s, jobs 10 s, a changed view's pings and send 10 s together (ARC-MSG-13), the claim's check after its ownership lookup 10 s, a YouTube queue add's confirmation 5 s, YouTube queue Undo's checks 2 s, and the YouTube Music queue growth check 10 s. A route attempt has no timeout of its own. It may use all the time its job has left (ARC-ACC-39).
 - **ARC-ACC-45. The page world logs nothing.** No `console` call exists under `src/page/`.
 - **ARC-ACC-71. Streams cost nothing without a watcher.** The gateway's streams (`nav`, `player`, `nowPlaying`, `queue`) attach to the page's own events only while something watches them, and detach when the last watcher goes. They never use a timer. The `player` stream emits only for the counting player (`movie_player` or `shorts-player`), and only while auto-add's tracker watches it ([YT-AA-44](02-youtube.md#2312-what-tracking-costs)). (R106, R114)
 
@@ -491,9 +491,10 @@ flowchart TD
   - the store refuses such writes ([§6.9](#69-the-store-module-interface); the table is [04 §4.7](04-features-accounts-data.md#47-the-private-window-write-guard)). Shared-settings changes made in a private window are saved, because they carry nothing about the window's browsing ([DATA-32](04-features-accounts-data.md#47-the-private-window-write-guard); R58, R83);
   - a private tab's registry entry, breakage signals, session skips, watch progress and the rest of [DATA-33](04-features-accounts-data.md#47-the-private-window-write-guard)'s list live in memory only: the tab's own, or the background's variables, never `storage.session`;
   - fetched playlist lists, membership and undo entries live only in that tab's memory.
-- **ARC-ACC-65.** Origin is computed by the background from the sender. The one value a message supplies, the popup's window ID, is checked against the sender before it's used:
+- **ARC-ACC-65.** Origin is computed by the background from the sender. A message supplies only two values, the popup's window ID and a closing tab's number, and each is checked before it's used:
   - **content scripts and the settings tab:** `sender.tab.incognito`;
   - **the popup:** it has no `sender.tab`, so it sends its window ID (ARC-MSG-06). The background accepts it only when the sender is the popup's own page (`sender.url` is the popup's, and there's no `sender.tab`); from any other sender the message is refused. It then reads `windows.get(id).incognito`. A window that can't be found counts as private.
+  - **a closing Firefox tab's progress save:** Firefox leaves out `sender.tab` or has already closed the window, so the save names the tab. The background accepts it only for a normal tab that the tab registry holds with the save's account ([DATA-30](04-features-accounts-data.md#47-the-private-window-write-guard)).
   - `extension.inIncognitoContext` isn't used, because it's false in Chrome's spanning-mode incognito popup.
 - **ARC-ACC-66.** Routing never mixes window kinds (ARC-ACC-53).
 
@@ -700,9 +701,10 @@ Page code is WXT **unlisted scripts** (`defineUnlistedScript`), registered by th
   - Jobs that arrive meanwhile wait, and none runs before both the file and that confirmation arrive. Each keeps what is left of its 10 s, so expired work never starts. A refusal, or no answer within 10 s, fails the waiting jobs as never sent (`unavailable`), and the next job asks again.
   - The jobs half uses the account the page half pinned at load. A jobs file that arrives after an account switch answers `accountChanged` and sends nothing.
   - Nothing is written into the page: the offer and the presence check are events on `document`, like the page channel. A retire disposes the jobs with the page half. After Clear all disposes the Registrar, `ensure` refuses, so the file can't load again until the page reloads under a new consent.
-- **ARC-MAN-17. After an extension update** (PROVISIONAL until the real-browser layer runs an update in both browsers):
+- **ARC-MAN-17. After an extension update:**
   - the start-up reconcile registers everything again and injects the current files into open tabs;
   - the new core announces itself with a `ppt:retire { build }` event on `document`, and every older core and gateway in the tab disposes itself;
+  - Firefox destroys the old core during the update, before it can dispose itself, so the new core removes the `pp-*` elements it finds;
   - an orphaned core also disposes itself the first time `browser.runtime.id` is gone.
 - **ARC-MAN-18.** Scripts are registered per browser, never per account. An account with no choices keeps its features idle.
 - **ARC-MAN-22. Injecting into open tabs is paced.** When a feature goes on (ARC-MAN-13), or after an update (ARC-MAN-17), the registrar injects into open matching tabs:
@@ -1335,7 +1337,7 @@ sequenceDiagram
 | `tab.add { AddRequest }` | `AddReport` | `acct` must match the tab registry's (ARC-ACC-49) |
 | `tab.undo { handle }` | `UndoReport` | |
 | `tab.change { Change }` | `ChangeResult` | Pause, "Don't auto-add this video", channel filter edits from the watch-page menu |
-| `tab.progress.load { video }` / `tab.progress.save { video, len, parts }` | `Parts \| null` / — | Refused for private tabs, which keep progress in memory |
+| `tab.progress.load { video }` / `tab.progress.save { video, progress, tab? }` | `{ tab, progress }` or `null` / — | Refused for private tabs, which keep progress in memory. `tab` is the number the load answered with. It stands in for the sender when Firefox delivers a closing tab's save without its tab or window (DATA-27, DATA-30) |
 | `tab.health { acct, request: { reports[] } }` | `boolean` | Batched. True confirms that the Monitor accepted the reports. |
 | `tab.need { popovers: true }` or `tab.need { jobs: true }` | `ok` | The picker, or the page's jobs file on its first job (ARC-MAN-16, ARC-MAN-26) |
 | `tab.wouldAct { feature }` | — | A feature that isn't working was about to act in this tab ([YT-BRK-02](02-youtube.md#213-when-youtube-changes-something)) |
@@ -1399,14 +1401,14 @@ sequenceDiagram
 
 - **ARC-MSG-07. Validation at the receiver:**
   - the background accepts only `sender.id === runtime.id`;
-  - tab messages only from frame 0 of a tab;
+  - tab messages only from frame 0 of a tab, except a closing Firefox tab's progress save (ARC-ACC-65);
   - UI messages only from extension pages.
 
   Each payload must pass its contract guard. Anything else is dropped.
 - **ARC-MSG-08. Timeouts:** pings 2 s, jobs 10 s. A write that times out is reported, never retried.
 - **ARC-MSG-09. Versioning:** every message carries `v`, the contract version. Messages that cross worlds or an update also carry `build`. Both ends of every channel ship in one build, so a `build` mismatch only happens across an update, and the retire rule handles it (ARC-MAN-17).
 - **ARC-MSG-10. Logging:** only the isolated world and the background log, with the extension's name as prefix.
-- **ARC-MSG-13. A view goes only where it can change.** After a store change, the background pushes a new `TabView` only to the tabs that change can alter: a setup or filter edit to that account's tabs, a status to its own tab, and a shared setting or switch to every known tab. Writes to progress, caches and the tab registry never change a view, and neither does a signal that changes no status. Pushes to one tab are coalesced: at most one per 250 ms, carrying the latest view. (R110)
+- **ARC-MSG-13. A view goes only where it can change.** After a store change, the background pushes a new `TabView` only to the tabs that change can alter: a setup or filter edit to that account's tabs, a status to its own tab, and a shared setting or switch to every known tab. Writes to progress, caches and the tab registry never change a view, and neither does a signal that changes no status. Pushes to one tab are coalesced: at most one per 250 ms, carrying the latest view. A push waits up to 10 s for a busy page, because nothing repeats a push that failed. A page's report that lands while its view is being built makes the background build it again. (R110)
 - **ARC-MSG-14. Hot events never become messages.** A tab sends to the background only:
   - `tab.hello`, once per page load (ARC-ACC-70);
   - what a user action needs: `tab.add`, `tab.undo`, `tab.change`, `tab.need`;
@@ -1458,7 +1460,7 @@ type Origin =
   - **The router normalizes them.** Each route maps its owner's answer to the one reply shape its caller reads, so a page never branches on which owner answered. The owners keep their own shapes, because each carries evidence (stages, receipts, notices) the next step of its own flow needs.
   - In the claim operation, recheck the current shared row by exact original shortcut ID and the empty account target. Never recreate a deleted row or guess missing provenance (R150, R152).
   - Consent withdrawal sets `device.consent` to `null` and stops features even when unfinished migration, account-removal or sync records bind the old agreement. Keep those records intact and inactive, with their original evidence, accepted effects and tombstones. A new Agree never resumes them by itself. Only explicit recovery does. Never report immediate shutdown that rests on an unconfirmed write. The recovery representation and its operations remain engineering work, and no schema is selected (R167; [FT-35](04-features-accounts-data.md#15-the-consent-gate)).
-- **ARC-MOD-20.** `Origin` is computed by the router from `sender`. The popup's window ID is the one value a message supplies, and it's checked against the sender first (ARC-ACC-65).
+- **ARC-MOD-20.** `Origin` is computed by the router from `sender`. A message supplies only the popup's window ID or a closing tab's number, and each is checked first (ARC-ACC-65).
 - **ARC-MOD-33. `update-needed`** refuses only an edit to a synced document that a newer version wrote and this browser can't read. Every other edit goes through ([SYNC-23](04-features-accounts-data.md#37-different-2x-versions-update-needed)). The sync status reads `waiting` while the join question hasn't been answered. (R13)
 - **ARC-MOD-21. What the store's owners hide** (R180)**:**
   - the storage layout and its prefixes, codecs and stamps;

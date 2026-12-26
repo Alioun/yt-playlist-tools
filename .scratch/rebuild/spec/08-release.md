@@ -275,7 +275,7 @@ The full rules are in [04 §2.6](04-features-accounts-data.md#26-the-unclaimed-s
   - The shortcut playlist fills only the empty account target of the original migration-created row, after checking the current shared row by exact original ID. Name/key edits preserve that ID. A deleted row is never recreated, and its playlist is never rebound to a replacement. Missing or invalid provenance takes the same no-guess skip path. Other eligible choices still claim (R150, R152).
 - **REL-MIG-37** The outcome shows in the note if the note is still open ([3.4](#34-agree-and-not-now)). Otherwise it shows as the one-time popup notice ([ACC-32](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming)). It names only choices actually claimed. When the shortcut is skipped, use "Perchling checked your choices from 1.x for {Account}." and state the reason separately: "Your 1.x shortcut was deleted, so Perchling left it out." or "Perchling couldn't identify your original 1.x shortcut, so it left it out." Existing chosen targets are kept and reported as such. Only ownership drops add "Perchling left out {N} of them, because they weren't on this account." A deleted or unproven shortcut is not an ownership drop. When nothing was skipped, the existing "Your auto-add playlists and shortcut from 1.x are now set up for {Account}." remains (R150, R152).
 - **REL-MIG-38** An unclaimed setup is never used.
-  - On an account that doesn't own its playlists, the popup says "Your playlists from 1.x belong to another YouTube account. Switch to it on YouTube to use them, or set up {Account} below.", with **Switch account** and **Discard**.
+  - On an account that hasn't claimed them, because it doesn't own them or its lookup brought no answer, the popup says "Your playlists from 1.x are waiting for their YouTube account. If another account owns them, switch to it on YouTube. Or set up {Account} below.", with **Switch account** and **Discard**.
   - Claiming is refused from private windows.
 
 ### 2.11 Edge cases
@@ -444,7 +444,7 @@ Then one of these, from ticket 11's outcomes:
 - Your auto-add playlists and shortcut from 1.x are now set up for {Account}: {titles}. Only choices actually claimed are named. If the shortcut was skipped, REL-MIG-37's line for checked choices and separate reason replace this line; titles list only claimed choices. Only ownership drops add "Perchling left out {M} of them, because they weren't on this account." (R150, R152)
 - Sign in to YouTube, and Perchling picks up your 1.x playlists. *(Signed out.)*
 - Open YouTube, and Perchling picks up your 1.x playlists. *(No YouTube tab open.)*
-- Your playlists from 1.x belong to another YouTube account. Switch to it on YouTube to use them. **[Switch account]**
+- Your playlists from 1.x are waiting for the YouTube account that owns them. If that's another account, switch to it on YouTube. **[Switch account]**
 - Your features are on. *(Nothing carried over.)*
 
 Then **[Open YouTube]** **[Open Settings]**.
@@ -1324,31 +1324,30 @@ FIREFOX_AMO_METADATA_FILE=.output/amo-metadata.json
 
 ### 17.1 Harness
 
-- **REL-CHK-11** `scripts/upgrade-test/` provides:
-  - `old.xpi`: 1.4.5's files from `e96dbf7`, with `browser_specific_settings.gecko.update_url` added, unsigned;
-  - `new.xpi`: the release candidate's Firefox build, with the same ID, unsigned;
-  - `updates.json`: lists `new.xpi` with its `sha256`, served over **HTTPS** on localhost with a locally trusted certificate (e.g. mkcert), because Firefox requires HTTPS for update manifests.
-- **REL-CHK-12** The matrix runs on Firefox ESR 140 (the floor), ESR 153 and Developer Edition. All three honour `xpinstall.signatures.required = false`; release builds don't.
-- **REL-CHK-13** Each scenario runs in a fresh profile, seeded by using 1.4.5's own popup and options page as a user would. Then it triggers "Check for Updates".
+- **REL-CHK-11** Two fixtures run the matrix with local pages and disposable profiles:
+  - [`tools/fixtures/firefox-upgrade`](../../../tools/fixtures/firefox-upgrade/README.md) starts from Mozilla's signed 1.4.5 XPI, checked by its SHA-256, and installs the release candidate's Firefox build under the same ID, unsigned. S5, S6, S7 and S14 use Firefox's own update check against a local HTTPS update manifest. The other rows replace the add-on in place;
+  - [`tools/fixtures/installed-recovery`](../../../tools/fixtures/installed-recovery/README.md#update-with-both-sites-open) updates 2.x to a later build in Chromium and Firefox.
+- **REL-CHK-12** The matrix runs on Firefox ESR 140 (the floor), ESR 153 and Developer Edition. All three honour `xpinstall.signatures.required = false`. Release builds don't, so there only the rows that replace the add-on in place run.
+- **REL-CHK-13** Each scenario runs in a fresh profile. The configured upgrade is seeded through 1.4.5's own options page and popup, and must save exactly the storage keys and values the rehearsal expects. Only its two tokens are written directly, since Google issues them. The other scenarios write the same keys to storage directly, some with a lower watch percentage so a video reaches its goal sooner.
 
 ### 17.2 Scenarios
 
 **REL-CHK-14** The upgrade test passes when every row holds on the release candidate.
 
-| # | Seeded state | Must hold after "Check for Updates" |
+| # | Seeded state | Must hold after the update |
 |---|---|---|
 | S1 | Two playlist entries (one pasted URL, one half-typed); key `Shift+S`; percentage and toasts untouched; never authorised, so no `refreshToken` | **No prompt.** `schema: 1`; `unclaimed.autoAdd` has 1 ID and `dropped: 1`; `pct 50` with `wasUnset` and `authorised: false` (R96); feedback off; shortcut on with Shift+S; every legacy key and credential gone; the note tab opens once, in the background, titled "YouTube Playlist Tools is now Perchling" (R98), with the Pin line (R97), the "nothing has been added yet" line, and the percentage question defaulting to "Once half of it is watched"; the badge is "!" |
 | S2 | Percentage `"75"`, toasts on, `Control+Shift+S`, a dummy client ID and secret | `pct 75` with no question; feedback on; the note says Ctrl+Shift+S never worked; `credentialsDeleted` |
 | S3 | 1.4.5 installed, nothing set | No 1.x key, so a fresh install (REL-MIG-03; R64, R76): `schema: 1`, no migration keys, no upgrade note, and no tab opens. The "!" shows on every tab, and the popup's "Waiting for your OK" **Review** opens first run. |
 | S4 | Key `Control+Alt+K` | Shortcut unticked, with "can't be used in 2.0" and `raw` shown |
-| S5 | youtube.com access removed in about:addons | Silent update; the note shows **Give access to YouTube**; after granting, Agree works |
+| S5 | youtube.com access removed in about:addons | Silent update; the note shows **Give access to YouTube**; after granting, Agree works. Agree with the shortcut ticked asks for YouTube Music again, because 1.4.5's access covered it |
 | S6 | Add-on disabled during the update, enabled a day later | No `onInstalled`; the migration still runs on enable, recognised from the 1.x keys (REL-MIG-02), and the note opens |
 | S7 | S1, with the note tab shown once, then a browser restart before and after Agree | The note doesn't reopen; no second migration; Agree survives (R97) |
 | S8 | S1, with Agree while signed out / with no YouTube tab / on an account that doesn't own the playlists | Ticket 11's outcomes, in the note |
 | S9 | S1 on ESR 140, ESR 153 and DevEdition | The same results |
 | S10 | (Optional) the AMO rollback drill: serve "1.4.5's code as 2.0.1", then a fixed 2.0.2 | 1.4.5 stays inert; 2.0.2 finds `schema: 1` and keeps the data |
 | S11 | S1, with a YouTube watch page and the home page already open (a video playing) when the update lands | Before Agree: 1.4.5's leftover script in those tabs does nothing visible (its extension context is gone, so its sends fail), and nothing of 2.0 is injected. After Agree: the registrar injects into those open tabs **without a reload**, and auto-add and the shortcut work there. |
-| S12 | A 2.0 → 2.0 update with features on and YouTube and YouTube Music tabs open: the `1.99.N` → `1.99.N+1` beta updates on both browsers, and the harness on Firefox | Both browsers clear registrations on update. The start-up reconcile registers them again and injects into the open tabs. The new core's `ppt:retire` makes the old core and gateway dispose of themselves. No doubled buttons, toasts or key handling; auto-add keeps counting; fresh tabs get the scripts. **PROVISIONAL until ticket 17's real-browser layer has run an update in both browsers.** |
+| S12 | A 2.x → 2.x update in both browsers, with features on and YouTube and YouTube Music tabs open | Both browsers clear registrations on update. The start-up reconcile registers them again and injects into the open tabs. The new core's `ppt:retire` makes the old core and gateway dispose of themselves. Firefox destroys the old core before that, so the new one removes the elements it left. No doubled buttons, toasts or key handling; auto-add keeps the progress it saved, so a half-watched video needs only its other half. A video that is playing during the update can lose what it played since the last save, at most five minutes (DATA-27); fresh tabs get the scripts. |
 | S13 | S1, plus a `refreshToken` written into `storage.local` (1.4.5 had got access) | `pct 0` with `wasUnset` and `authorised: true`; the Kept row says "Adds to 1 playlist you chose in 1.x."; the question defaults to "As soon as a video starts playing" (R96) |
 | S14 | S1, with the note's background tab closed without ever being shown; then two browser restarts | At the first restart the note opens again, once, in the background, and `reopened` is set; at the second it doesn't. The badge and **Review** stay (R97) |
 

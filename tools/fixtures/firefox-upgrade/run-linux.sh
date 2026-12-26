@@ -7,6 +7,12 @@ if [[ ${1:-} == --development ]]; then
   runner=development.py
   extra=("${2:?Expected the signed 1.5.0.307 XPI}")
   shift 2
+elif [[ ${1:-} == --open-tabs ]]; then
+  runner=open_tabs.py
+  shift
+elif [[ ${1:-} == --restarts ]]; then
+  runner=restarts.py
+  shift
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

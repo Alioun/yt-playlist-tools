@@ -38,10 +38,10 @@ const savedPlan: ToastPlan = { tone: "confirmation", auto: true, message: { kind
 const worlds: { scope: Scope }[] = []
 afterEach(() => { for (const world of worlds.splice(0)) world.scope.dispose() })
 
-function world(initial: SiteView<"www"> = wwwView(), options: { stored?: TabProgress; cantMeasure?: boolean[]; channel?: { channelId: string; title?: string; handle?: string } } = {}) {
+function world(initial: SiteView<"www"> = wwwView(), options: { stored?: TabProgress; confirmed?: boolean; cantMeasure?: boolean[]; channel?: { channelId: string; title?: string; handle?: string } } = {}) {
   document.body.replaceChildren()
   const scope = new Scope({ document, onError: error => { throw error } })
-  let current = initial, now = 0
+  let current = initial, now = 0, confirmed = options.confirmed ?? true, loads = 0
   const listeners = new Set<(view: SiteView<"www">) => void>()
   const streams: { player?: (data: PlayerData) => void; nav?: (data: NavData) => void } = {}
   const adds: TabAddRequest[] = [], saves: { video: VideoId; progress: TabProgress }[] = []
@@ -70,7 +70,7 @@ function world(initial: SiteView<"www"> = wwwView(), options: { stored?: TabProg
       async undo() { return { kind: "undone" } },
       release(handle) { released.push(handle.id) },
       channelLabel(channel) { labels.push(channel) },
-      progress: { load: async video => video === first ? options.stored ?? null : null, async save(video, progress) { saves.push({ video, progress }) } },
+      progress: { load: async video => { loads++; return !confirmed ? undefined : video === first ? options.stored ?? null : null }, async save(video, progress) { saves.push({ video, progress }) } },
       async cantMeasure() { return cantMeasure.shift() ?? false },
       videoChanged() { changed.push(Date.now()) },
       settings(target) { settings.push(target) }
@@ -88,6 +88,8 @@ function world(initial: SiteView<"www"> = wwwView(), options: { stored?: TabProg
   } })
   const result = {
     scope, adds, saves, toasts, logs, states, views, changed, released, labels, settings,
+    get loads() { return loads },
+    confirm() { confirmed = true; result.publish(structuredClone(current)) },
     get watching() { return streams.player !== undefined },
     respond(next: typeof answer) { answer = next },
     publish(next: SiteView<"www">) { current = next; for (const listener of [...listeners]) listener(next) },
@@ -99,6 +101,7 @@ function world(initial: SiteView<"www"> = wwwView(), options: { stored?: TabProg
       streams.player?.({ ad: false, at: now, player: "watch", videoId: first, pos, len: 100, listedLength: 100, rate: 1, playing: true, seeking: false,
         content: "video", isPostLiveDvr: false, isLive: false, isUpcoming: false, isLiveContent: false, ...extra })
     },
+    ad() { streams.player?.({ ad: true, at: now, player: "watch" }) },
     async play(from: number, to: number, extra: Partial<Extract<PlayerData, { ad: false }>> = {}) {
       for (let pos = from; pos <= to; pos++) { result.reading(pos, extra); now += 1000; await settle() }
     },
@@ -312,6 +315,66 @@ test("progress from an earlier visit adds up with this one", async () => {
   h.navigate(first)
   await h.play(40, 50)
   expect(h.adds.map(add => add.video)).toEqual([first])
+})
+
+test("progress from an earlier visit counts when playback starts before the background confirms the tab", async () => {
+  const h = world(wwwView(), { stored: { len: 100, parts: [[0, 40]] }, confirmed: false })
+  h.navigate(first)
+  await h.play(40, 43)
+  h.confirm()
+  await settle()
+  expect(h.states.at(-1)).toEqual({ kind: "counting", goal: 50, watched: 43 })
+  await h.play(44, 50)
+  expect(h.adds.map(add => add.video)).toEqual([first])
+})
+
+test("leaving right after the background confirms the tab saves the earlier progress with what played before", async () => {
+  const h = world(wwwView(), { stored: { len: 100, parts: [[0, 40]] }, confirmed: false })
+  h.navigate(first)
+  await h.play(40, 43)
+  h.confirm()
+  await settle()
+  h.navigate(second)
+  expect(h.saves).toEqual([{ video: first, progress: { len: 100, parts: [[0, 43]] } }])
+})
+
+test.each([[60, 0], [48, 47]])("earlier progress of %p s that arrives during an ad still adds the video after it", async (watched, from) => {
+  const h = world(wwwView(), { stored: { len: 100, parts: [[0, watched]] }, confirmed: false })
+  h.navigate(first)
+  h.reading(from)
+  await settle()
+  h.ad()
+  h.confirm()
+  await settle()
+  expect(h.watching).toBe(true)
+  expect(h.adds).toEqual([])
+  await h.play(from, from + 3)
+  expect(h.adds.map(add => add.video)).toEqual([first])
+})
+
+test("closing the tab saves before the page goes away, and a page kept for Back saves without waiting a minute", async () => {
+  const h = world()
+  h.navigate(first)
+  await h.play(0, 10)
+  window.dispatchEvent(new Event("beforeunload"))
+  expect(h.saves).toEqual([{ video: first, progress: { len: 100, parts: [[0, 10]] } }])
+  await h.play(11, 20)
+  window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }))
+  expect(h.saves.at(-1)).toEqual({ video: first, progress: { len: 100, parts: [[0, 20]] } })
+  await h.play(21, 50)
+  expect(h.adds.map(add => add.video)).toEqual([first])
+})
+
+test("a tab asks for earlier progress once per playback and saves nothing when nothing new played", async () => {
+  const h = world(wwwView(), { stored: { len: 100, parts: [[0, 40]] } })
+  h.navigate(first)
+  h.reading(40)
+  await settle()
+  h.publish(structuredClone(wwwView()))
+  await settle()
+  expect(h.loads).toBe(1)
+  h.navigate(second)
+  expect(h.saves).toEqual([])
 })
 
 test("nothing counts while YouTube's Continue watching? prompt shows", async () => {

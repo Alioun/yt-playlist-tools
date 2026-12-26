@@ -31,13 +31,13 @@ def require(condition, message):
 
 
 def wait(read, message):
-    deadline = time.monotonic() + 15
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         result = read()
         if result:
             return result
         time.sleep(0.1)
-    raise TimeoutError(message)
+    raise TimeoutError(message() if callable(message) else message)
 
 
 def with_manifest(work, source, version, manifest=None):
@@ -50,6 +50,25 @@ def with_manifest(work, source, version, manifest=None):
             if name == "manifest.json":
                 data = manifest or json.dumps({**json.loads(data), "version": version}).encode()
             copy.writestr(name, data)
+    return path
+
+
+def next_build(work, source):
+    """A later build: a higher version, and the build name that its scripts carry."""
+    major, minor, patch = map(int, source.stem.split("."))
+    version = f"{major}.{minor}.{patch + 1}"
+    path = with_manifest(work, source, version)
+    old, new = f"{source.stem}-production".encode(), f"{version}-production".encode()
+    renamed = 0
+    with ZipFile(path) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    with ZipFile(path, "w") as copy:
+        for name, data in files.items():
+            if name.endswith(".js"):
+                renamed += old in data
+                data = data.replace(old, new)
+            copy.writestr(name, data)
+    require(renamed, "Expected scripts that carry their build name")
     return path
 
 
@@ -109,29 +128,30 @@ class Profile:
 
 
 @contextmanager
-def profile(binary, work, extra_origins=None):
+def profile(binary, work, extra_origins=None, proxy_port=1, prefs=None):
     from marionette_driver.marionette import Marionette
 
     origin = str(uuid.uuid4())
     firefox = Marionette(
         bin=binary, port=0, headless=True, workspace=str(work),
-        gecko_log=str(work / "gecko.log"),
+        gecko_log=str(work / "gecko.log"), app_args=["-remote-allow-system-access"],
         prefs={
             "extensions.webextensions.uuids": json.dumps({ID: origin, **(extra_origins or {})}),
             "extensions.update.enabled": False,
             "network.proxy.type": 1,
-            "network.proxy.http": "127.0.0.1", "network.proxy.http_port": 1,
-            "network.proxy.ssl": "127.0.0.1", "network.proxy.ssl_port": 1,
+            "network.proxy.http": "127.0.0.1", "network.proxy.http_port": proxy_port,
+            "network.proxy.ssl": "127.0.0.1", "network.proxy.ssl_port": proxy_port,
+            **(prefs or {}),
         },
     )
     try:
-        print("Headless Firefox", firefox.start_session()["browserVersion"])
+        print("Headless Firefox", firefox.start_session({"acceptInsecureCerts": proxy_port != 1})["browserVersion"])
         yield Profile(firefox, origin)
     finally:
         firefox.cleanup()
 
 
-def check_migration(records):
+def check_migration(records, pct=75):
     require(records["schema"] == 1 and not SEED.keys() & records.keys(), "Legacy keys survived migration")
     device = records["device"]
     note = device["upgradeNote"]
@@ -140,11 +160,11 @@ def check_migration(records):
     details = note["details"]
     require(details["from"] == "1.4.5" and details["credentialsDeleted"], "Wrong source or credential history")
     require(details["autoAdd"] == {"kept": 1, "dropped": 1}, "Invalid playlist cleanup")
-    require(details["pct"] == {"value": 75, "wasUnset": False, "authorised": True}, "Wrong authorization history")
+    require(details["pct"] == {"value": pct, "wasUnset": False, "authorised": True}, "Wrong authorization history")
     settings = records["doc:settings"]["data"]
     auto = settings["autoAdd"]
     keys = settings["shortcuts"]
-    require(auto["on"] and auto["pct"] == 75 and auto["feedback"] and keys["on"] and keys["feedback"],
+    require(auto["on"] and auto["pct"] == pct and auto["feedback"] and keys["on"] and keys["feedback"],
             "Lost settings or feedback")
     row, = keys["list"]
     require(row["key"] == dict(code="KeyS", char="s", shift=True, ctrl=False, alt=False, meta=False),
@@ -196,10 +216,29 @@ def check_resume(p, legacy, candidate, pending):
     print("PASS simulated interruption after the canonical batch")
 
 
+def use_legacy_pages(p):
+    """Saves SEED through 1.4.5's own options page and popup. Only the tokens need a write, since Google issues them."""
+    enter = "((e, value) => { e.value = value; e.dispatchEvent(new Event('input', { bubbles: true })) })"
+    for field in ("clientID", "clientSecret"):
+        p.js(f"{enter}(document.getElementById(arguments[0]), arguments[1])", field, SEED[field])
+    p.js("browser.storage.local.set(arguments[0])", {name: SEED[name] for name in ("accessToken", "refreshToken")})
+    p.firefox.navigate(p.origin + "src/popup/popup.html")
+    wait(lambda: p.js("document.querySelector('.playlist')"), "1.4.5's popup didn't load")
+    p.js("document.getElementById('addButton').click()")
+    for index, playlist in enumerate(SEED["playlists"]):
+        p.js(f"{enter}(document.querySelectorAll('.playlist')[arguments[0]], arguments[1])", index, playlist)
+    p.js(f"{enter}(document.getElementById('addToPlaylistShortcutField'), arguments[0])", SEED["addToPlaylistID"])
+    p.js(f"{enter}(document.getElementById('watchPercentageSlider'), arguments[0])", SEED["requiredWatchPercentage"])
+    p.js("document.getElementById('toastToggle').click()")
+    p.js("document.getElementById('recordShortcutButton').click()")
+    for key in ("Shift", "S"):
+        p.js("document.dispatchEvent(new KeyboardEvent('keydown', { key: arguments[0], bubbles: true }))", key)
+    wait(lambda: p.storage() == SEED, "1.4.5's pages saved something else than the seed")
+
+
 def pause_upgrade(p, legacy, candidate, signed_version=None):
     p.install(legacy, signed_version="1.4.5", old=True)
-    p.js("browser.storage.local.set(arguments[0])", SEED)
-    require(p.storage() == SEED, "Could not seed 1.4.5")
+    use_legacy_pages(p)
     p.install(candidate, signed_version=signed_version)
     wait(lambda: p.storage().get("device", {}).get("upgradeNote", {}).get("opened"), "No upgrade note")
     pending = p.storage()

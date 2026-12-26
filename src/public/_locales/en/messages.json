@@ -4719,7 +4719,7 @@
     "message": "Open YouTube, and Perchling picks up your 1.x playlists."
   },
   "note_outcome_otherAccount": {
-    "message": "Your playlists from 1.x belong to another YouTube account. Switch to it on YouTube to use them."
+    "message": "Your playlists from 1.x are waiting for the YouTube account that owns them. If that's another account, switch to it on YouTube."
   },
   "note_switchAccount": {
     "message": "Switch account"
@@ -5436,10 +5436,10 @@
     "message": "OK"
   },
   "banner_unclaimed_title": {
-    "message": "Your playlists from 1.x belong to another YouTube account."
+    "message": "Your playlists from 1.x are waiting for their YouTube account."
   },
   "banner_unclaimed_text": {
-    "message": "Switch to it on YouTube to use them, or set up $ACCOUNT$ below.",
+    "message": "If another account owns them, switch to it on YouTube. Or set up $ACCOUNT$ below.",
     "placeholders": {
       "account": {
         "content": "$1"

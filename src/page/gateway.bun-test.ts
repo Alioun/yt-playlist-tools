@@ -672,7 +672,6 @@ test("navigation streams serialize the complete reading and suppress stale video
       g = createGateway({ site: siteGateways[site], page: p.port }),
       values: unknown[] = []
     const stop = g.watch("nav", value => values.push(value))
-    p.emit("navigation")
     expect(values).toEqual([
       {
         pageType: "WATCH",

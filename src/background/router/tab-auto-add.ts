@@ -1,5 +1,5 @@
 import { authenticateTab, type TabContext } from "../adapters/runtime"
-import type { SenderOriginPorts, NativeSender } from "../adapters/sender-origin"
+import { closingTab, type SenderOriginPorts, type NativeSender } from "../adapters/sender-origin"
 import type { ProgressOwner } from "../store/progress"
 import type { SessionChange, SessionRead, SessionWrite } from "../store/session-memory"
 import type { ViewTarget } from "../tabs/ports"
@@ -28,17 +28,25 @@ export function createAutoAddTabRouter(deps: {
   now(): number
 }): { dispose(): void } {
   const rpc = createRpc<TabProgressMessages, NativeSender>(deps.transport, { build: deps.build, deadline: deps.deadline, contract: tabProgressContract })
-  async function registered(context: TabContext, acct: AccountKey): Promise<boolean> {
-    const [known] = await deps.tabs.known({ kind: "tab", tabId: context.origin.tabId })
-    return known !== undefined && known.acct === acct && known.privateTab === context.origin.incognito
+  type Context = Pick<TabContext, "origin">
+  async function registered({ origin }: Context, acct: AccountKey): Promise<boolean> {
+    const [known] = await deps.tabs.known({ kind: "tab", tabId: origin.tabId })
+    return known !== undefined && known.acct === acct && known.privateTab === origin.incognito
   }
-  const unbind = rpc.handle({
-    authenticate: authenticateTab(deps.senders),
+  const authenticate = authenticateTab(deps.senders)
+  const unbind = rpc.handle<Context>({
+    async authenticate({ sender, request }) {
+      const answer = await authenticate({ sender })
+      if (answer.kind === "accepted" || request.kind !== "tab.progress.save") return answer
+      // The save names a normal tab instead, which the registry must know with the save's account.
+      const { tab } = request.payload.request
+      return tab !== undefined && (await closingTab(deps.senders, sender)) ? { kind: "accepted", context: { origin: { kind: "tab", tabId: tab, incognito: false } } } : answer
+    },
     handlers: {
       async "tab.progress.load"({ acct, request }, context) {
         if (acct === null || context.origin.incognito || !(await registered(context, acct))) return null
         const read = await deps.owner.loadProgress({ acct, video: request.video, private: false })
-        return read.kind === "progress" && read.progress ? { len: read.progress.len, parts: read.progress.parts } : null
+        return { tab: context.origin.tabId, progress: read.kind === "progress" && read.progress ? { len: read.progress.len, parts: read.progress.parts } : null }
       },
       async "tab.progress.save"({ acct, request }, context) {
         if (acct === null || context.origin.incognito || !(await registered(context, acct))) return null

@@ -1,10 +1,11 @@
+import { isVideoId } from "../../shared/model/validation"
 import type { LiveSite } from "../live-reads"
 import { callable, invoke, modernRenderers, targetRenderers } from "../live-reads"
 import { readWatches } from "../read-port"
 import { field } from "../read-parsers"
 
 /** YouTube's own reads: the Shorts player, and the modern lockups beside the legacy renderers' data. */
-export const wwwLiveReads: LiveSite = ({ document: doc, player }) => {
+export const wwwLiveReads: LiveSite = ({ window: win, document: doc, player }) => {
   /**
    * A channel card in search results draws its shelf's lockups itself, so they hold no data. The card's data holds
    * theirs, and each lockup carries its item's tracking params.
@@ -48,6 +49,15 @@ export const wwwLiveReads: LiveSite = ({ document: doc, player }) => {
   }
   return {
     players: ["movie_player", "shorts-player"],
+    opened() {
+      if (doc.readyState !== "complete") return undefined
+      const { pathname, search } = win.location
+      const shorts = pathname.startsWith("/shorts/")
+      const videoId = shorts ? pathname.split("/")[2] : pathname === "/watch" ? new URLSearchParams(search).get("v") : undefined
+      // Without its player's data the page isn't ready, and reading it would report a missing player.
+      if (!isVideoId(videoId) || !invoke(doc.getElementById(shorts ? "shorts-player" : "movie_player"), "getPlayerResponse")) return undefined
+      return shorts ? { pageType: "WEB_PAGE_TYPE_SHORTS", endpoint: { reelWatchEndpoint: { videoId } } } : { pageType: "WEB_PAGE_TYPE_WATCH", endpoint: { watchEndpoint: { videoId } } }
+    },
     read(what, target) {
       switch (what) {
         case "shortsPlayer":

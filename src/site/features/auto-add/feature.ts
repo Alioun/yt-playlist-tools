@@ -54,6 +54,8 @@ type Playback = {
   savedAt: number
   playingSince: number | null
   cantMeasureNoted: boolean
+  /** Whether the progress from an earlier visit still has to be asked for. */
+  recall: "due" | "asked"
   readonly failures: Map<string, Failure>
   /** Playlists the add flow reported skipped before this tab's view caught up with the skip. */
   readonly skippedHere: Set<string>
@@ -109,12 +111,12 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     const kind = nav?.navigation.kind === "shorts" ? "shorts" : "videos"
     return settings.playlists.some(playlist => playlist.takes === "both" || playlist.takes === kind)
   }
-  /** YT-AA-44: follow the player only while a goal is left, and on the miniplayer, where a new video arrives without a navigation. */
+  /** YT-AA-44: follow the player only while a goal is left, also one that an ad holds up, and on the miniplayer, where a new video arrives without a navigation. */
   function wanted(): boolean {
     if (!ready) return false
     const settings = settingsFor(current(), playback?.tracker.video ?? null, playback?.skippedHere ?? new Set())
     if (!settings || settings.paused || !kindsWanted(settings)) return false
-    if (playback === null || progress(playback.tracker).needsSamples || evaluateGoals(playback.tracker).due.length > 0 || nav?.navigation.kind === "other") return true
+    if (playback === null || progress(playback.tracker).needsSamples || evaluateGoals({ ...playback.tracker, last: null }).due.length > 0 || nav?.navigation.kind === "other") return true
     const facts = playback.tracker.facts
     return facts.isLive === true || facts.isUpcoming === true || facts.isPostLiveDvr === true
   }
@@ -160,10 +162,10 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     }
     void actions.progress.save(target.tracker.video, entry)
   }
+  function checkpoint() { if (playback) save(playback, "leave") }
   function leave() {
-    const left = playback
+    checkpoint()
     playback = null
-    if (left) save(left, "leave")
   }
 
   // One message clears the tick when this tab's video changes in-app; a new page load clears it in the browser (ARC-MOD-38).
@@ -181,15 +183,22 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     const remembered = current()?.private ? privateMemory.get(data.videoId) : undefined
     const tracker = createTracker({ video: data.videoId, kind: data.player === "shorts" ? "shorts" : "videos", facts: factsOf(data), settings, ...(remembered ? { remembered } : {}) })
     const next: Playback = { tracker, player: data.player, title, saved: JSON.stringify(stored(tracker)), savedAt: clock.now(), playingSince: null,
-      cantMeasureNoted: false, failures: new Map(), skippedHere: new Set() }
+      cantMeasureNoted: false, recall: "due", failures: new Map(), skippedHere: new Set() }
     playback = next
-    if (current()?.private) return
-    void actions.progress.load(data.videoId).then(earlier => {
-      if (scope.disposed || playback !== next || !earlier) return
-      next.tracker = rememberEarlier(next.tracker, { length: earlier.len, parts: earlier.parts })
-      next.saved = JSON.stringify(stored(next.tracker))
-      evaluate(next)
-    })
+    void recall(next)
+  }
+  /** Playback can start before the background confirms this tab, and it answers nothing until then. So each new view asks again. */
+  async function recall(target: Playback) {
+    if (target.recall === "asked" || current()?.private) return
+    target.recall = "asked"
+    const earlier = await actions.progress.load(target.tracker.video)
+    if (scope.disposed || playback !== target) return
+    if (earlier === undefined) target.recall = "due"
+    if (!earlier) return
+    target.tracker = rememberEarlier(target.tracker, { length: earlier.len, parts: earlier.parts })
+    // What played while the answer was out isn't saved yet.
+    target.saved = JSON.stringify(stored({ ...target.tracker, parts: [] }))
+    evaluate(target)
   }
 
   function onPlayer(data: PlayerData) {
@@ -335,6 +344,7 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     if (active) {
       const settings = settingsFor(current(), active.tracker.video, active.skippedHere)
       if (settings) {
+        void recall(active)
         const changed = JSON.stringify(settings) !== JSON.stringify(active.tracker.settings)
         if (changed) active.tracker = updateTracker(active.tracker, { settings })
         evaluate(active)
@@ -360,10 +370,8 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
   }))
   view.subscribe(onView)
   scope.on(document, "visibilitychange", () => { if (document.visibilityState === "hidden" && playback) save(playback, "pause") })
-  if (document.defaultView) scope.on(document.defaultView, "pagehide", event => {
-    if (!event.persisted) leave()
-    else if (playback) save(playback, "pause")
-  })
+  // On a busy computer Firefox can end a closing page before its pagehide message leaves, so the save goes out at beforeunload where that fires.
+  if (document.defaultView) for (const event of ["beforeunload", "pagehide"] as const) scope.on(document.defaultView, event, checkpoint)
   scope.add(() => { stopNav(); stopNav = nothing; const stop = stopPlayer; stopPlayer = nothing; stop(); stopPrompt(); leave(); context.thisVideo?.(null) })
   publish()
 }

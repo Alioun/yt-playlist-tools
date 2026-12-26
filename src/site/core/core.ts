@@ -85,6 +85,8 @@ const timerDeadline: Deadline = (ms, expire) => {
   return () => clearTimeout(timer)
 }
 const ignore = () => {}
+/** Every element Perchling puts in a page. */
+const ownElements = "pp-music-actions,pp-music-tip,pp-overlay,pp-picker,pp-toast-layer,pp-watch-button,pp-watch-menu"
 
 function blockers(document: Document): KeyBlockers {
   return {
@@ -106,6 +108,8 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     return trusted.kind !== "ready" ? undefined : trusted.snapshot.signedIn ? trusted.snapshot.acct : null
   } })
   const link_ = createPageLink({ site, build, vocabulary: options.vocabulary, loadJobs: actions.loadJobs }, options.channel)
+  // In Chromium an older core has just retired itself. Firefox destroys it during an update, so its elements are still here.
+  for (const element of document.querySelectorAll(ownElements)) element.remove()
   const health = createSiteHealth({ site, page: link_, send: reports => actions.health(reports), now: () => Date.now(),
     checkAccount: () => page.run({ job: { kind: "account" } }),
     async checkMembership(video) {
@@ -118,8 +122,7 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     },
     online: () => typeof navigator === "undefined" || navigator.onLine !== false, later: (run, ms) => root.timeout(run, ms) })
   // Every job answered here, the background's included, can clear its earlier signals in this tab (HEALTH-12).
-  const page: PageLink = Object.create(link_, { run: { value: async (...args: Parameters<PageLink["run"]>) => {
-    if (!link.confirmed) return { ok: false, reason: "unavailable" }
+  const answering: PageLink = Object.create(link_, { run: { value: async (...args: Parameters<PageLink["run"]>) => {
     const at = Date.now()
     const answer = await link_.run(...args)
     const job = args[0].job
@@ -130,8 +133,11 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     }
     return answer
   } } })
+  // Features wait for settings the background confirmed. The background's own jobs don't, so claiming can run before it answers the hello (ACC-30).
+  const page: PageLink = Object.create(answering, { run: { value: async (...args: Parameters<PageLink["run"]>) =>
+    link.confirmed ? answering.run(...args) : { ok: false, reason: "unavailable" } } })
   const link = createExtLink<TabView, Sender>({
-    build, site, page, runtime: options.runtime, deadline: options.deadline ?? timerDeadline,
+    build, site, page: answering, runtime: options.runtime, deadline: options.deadline ?? timerDeadline,
     recovery: options.recovery, privateTab: options.privateTab, hiddenAtStart: document.visibilityState === "hidden", isView: isTabView
   })
   const pointer = new Pointer({ document, onError })

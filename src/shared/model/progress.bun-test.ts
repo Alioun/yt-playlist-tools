@@ -66,7 +66,16 @@ test("beyond 100 stretches the shortest are dropped", () => {
   expect(kept[0]).toEqual([0, 5])
 })
 
-test("a save replaces the video's entry, and an empty save forgets it", () => {
+test("a save keeps the stretches of an earlier visit while they still count", () => {
+  const save = (previous: { len: number; at: number }, len: number, now = 2_000) =>
+    rememberProgress({ [video(1)]: { len: previous.len, parts: [[0, 40]], at: previous.at } }, video(1), { len, parts: [[40, 60]] }, now)[video(1)]?.parts
+  expect(save({ len: 300, at: 1_000 }, 300)).toEqual([[0, 60]])
+  expect(save({ len: 300, at: 1_000 }, 302)).toEqual([[0, 60]])
+  expect(save({ len: 300, at: 1_000 }, 303)).toEqual([[40, 60]])
+  expect(save({ len: 300, at: 1_000 }, 300, 1_000 + PROGRESS_KEEP_MS)).toEqual([[40, 60]])
+})
+
+test("a save adds to the video's entry, and an empty save forgets it", () => {
   const first = rememberProgress({}, video(1), { len: 300, parts: [[0, 40]] }, 1_000)
   expect(first).toEqual({ [video(1)]: { len: 300, parts: [[0, 40]], at: 1_000 } })
   const second = rememberProgress(

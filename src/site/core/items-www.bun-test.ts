@@ -284,7 +284,8 @@ test("two owners share resources, last release cancels, and reacquisition is fre
   expect(h.navStarts).toBe(2)
   events.stale("yt-navigate-finish", new Event("yt-navigate-finish"))
   h.timers.advance(3000)
-  expect(h.observations).toEqual([])
+  // Only the page open now is checked, never the navigation of the earlier owners.
+  expect(h.observations).toHaveLength(1)
   const row = card(); h.point(row.button)
   expect(await h.items.resolve()).toHaveProperty("kind", "pointed-item")
   again()

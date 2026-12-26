@@ -407,7 +407,7 @@ test("the unclaimed 1.x setup offers Switch account and Discard, which deletes i
       }
     }
   )
-  expect(await screen.findByText("Your playlists from 1.x belong to another YouTube account.", {}, { timeout: 5000 })).toBeTruthy()
+  expect(await screen.findByText("Your playlists from 1.x are waiting for their YouTube account.", {}, { timeout: 5000 })).toBeTruthy()
   await userEvent.click(screen.getByRole("button", { name: "Switch account" }))
   expect(opened).toEqual(["https://www.youtube.com/channel_switcher"])
   await userEvent.click(screen.getByRole("button", { name: "Discard" }))
