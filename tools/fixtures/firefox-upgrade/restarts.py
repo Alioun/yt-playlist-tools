@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 from pathlib import Path
 
-from open_tabs import Tabs, agree, install_legacy
+from open_tabs import Tabs, agree, claimed, install_legacy
 from run import ID, PLAYLIST, TARGET, check_migration, profile, public_package, require, wait
 from youtube import UPDATES, YouTube
 
@@ -117,6 +117,7 @@ def flags(records):
 
 def no_access(b, legacy, candidate):
     """S5: YouTube access was removed before the update."""
+    main = b.firefox.current_window_handle
     install_legacy(b.p, legacy)
     access = """
         const { ExtensionPermissions } = ChromeUtils.importESModule("resource://gre/modules/ExtensionPermissions.sys.mjs")
@@ -137,7 +138,9 @@ def no_access(b, legacy, candidate):
     require(not b.p.scripts(), "Content scripts before Agree")
     # 1.4.5's access covered YouTube Music, so its shortcut's Agree asks for that site again.
     agree(b.p, note, b.allow)
-    b.tabs.works(b.tabs.open("/watch?v=synthvideo1"), None, "synthvideo1", "After access and Agree")
+    watch = b.tabs.open("/watch?v=synthvideo1")
+    claimed(b.p, candidate, main)
+    b.tabs.works(watch, None, "synthvideo1", "After access and Agree")
     print("PASS an update without YouTube access asks for it, then Agree works")
 
 
@@ -180,7 +183,10 @@ def restarts(b, legacy, candidate):
             "The second restart changed consent, settings or 1.x playlists")
     expected = {s["id"]: s for s in scripts}
     wait(lambda: {s["id"]: s for s in b.p.scripts()} == expected, "The restart lost content scripts")
-    b.tabs.works(b.tabs.open("/watch?v=synthvideo1"), None, "synthvideo1", "After Agree and a restart")
+    main = b.firefox.current_window_handle
+    watch = b.tabs.open("/watch?v=synthvideo1")
+    claimed(b.p, candidate, main)
+    b.tabs.works(watch, None, "synthvideo1", "After Agree and a restart")
     print("PASS a seen note stays closed across restarts, and Agree survives one")
 
 
