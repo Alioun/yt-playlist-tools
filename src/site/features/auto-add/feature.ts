@@ -370,7 +370,7 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
   }))
   view.subscribe(onView)
   scope.on(document, "visibilitychange", () => { if (document.visibilityState === "hidden" && playback) save(playback, "pause") })
-  // Firefox no longer names the tab of a message that a closing page sends from pagehide, so the background refuses it.
+  // On a busy computer Firefox can end a closing page before its pagehide message leaves, so the save goes out at beforeunload where that fires.
   if (document.defaultView) for (const event of ["beforeunload", "pagehide"] as const) scope.on(document.defaultView, event, checkpoint)
   scope.add(() => { stopNav(); stopNav = nothing; const stop = stopPlayer; stopPlayer = nothing; stop(); stopPrompt(); leave(); context.thisVideo?.(null) })
   publish()

@@ -491,9 +491,10 @@ flowchart TD
   - the store refuses such writes ([§6.9](#69-the-store-module-interface); the table is [04 §4.7](04-features-accounts-data.md#47-the-private-window-write-guard)). Shared-settings changes made in a private window are saved, because they carry nothing about the window's browsing ([DATA-32](04-features-accounts-data.md#47-the-private-window-write-guard); R58, R83);
   - a private tab's registry entry, breakage signals, session skips, watch progress and the rest of [DATA-33](04-features-accounts-data.md#47-the-private-window-write-guard)'s list live in memory only: the tab's own, or the background's variables, never `storage.session`;
   - fetched playlist lists, membership and undo entries live only in that tab's memory.
-- **ARC-ACC-65.** Origin is computed by the background from the sender. The one value a message supplies, the popup's window ID, is checked against the sender before it's used:
+- **ARC-ACC-65.** Origin is computed by the background from the sender. A message supplies only two values, the popup's window ID and a closing tab's number, and each is checked before it's used:
   - **content scripts and the settings tab:** `sender.tab.incognito`;
   - **the popup:** it has no `sender.tab`, so it sends its window ID (ARC-MSG-06). The background accepts it only when the sender is the popup's own page (`sender.url` is the popup's, and there's no `sender.tab`); from any other sender the message is refused. It then reads `windows.get(id).incognito`. A window that can't be found counts as private.
+  - **a closing Firefox tab's progress save:** Firefox leaves out `sender.tab` or has already closed the window, so the save names the tab. The background accepts it only for a normal tab that the tab registry holds with the save's account ([DATA-30](04-features-accounts-data.md#47-the-private-window-write-guard)).
   - `extension.inIncognitoContext` isn't used, because it's false in Chrome's spanning-mode incognito popup.
 - **ARC-ACC-66.** Routing never mixes window kinds (ARC-ACC-53).
 
@@ -1336,7 +1337,7 @@ sequenceDiagram
 | `tab.add { AddRequest }` | `AddReport` | `acct` must match the tab registry's (ARC-ACC-49) |
 | `tab.undo { handle }` | `UndoReport` | |
 | `tab.change { Change }` | `ChangeResult` | Pause, "Don't auto-add this video", channel filter edits from the watch-page menu |
-| `tab.progress.load { video }` / `tab.progress.save { video, len, parts }` | `Parts \| null` / — | Refused for private tabs, which keep progress in memory |
+| `tab.progress.load { video }` / `tab.progress.save { video, progress, tab? }` | `{ tab, progress }` or `null` / — | Refused for private tabs, which keep progress in memory. `tab` is the number the load answered with. It stands in for the sender when Firefox delivers a closing tab's save without its tab or window (DATA-27, DATA-30) |
 | `tab.health { acct, request: { reports[] } }` | `boolean` | Batched. True confirms that the Monitor accepted the reports. |
 | `tab.need { popovers: true }` or `tab.need { jobs: true }` | `ok` | The picker, or the page's jobs file on its first job (ARC-MAN-16, ARC-MAN-26) |
 | `tab.wouldAct { feature }` | — | A feature that isn't working was about to act in this tab ([YT-BRK-02](02-youtube.md#213-when-youtube-changes-something)) |
@@ -1400,7 +1401,7 @@ sequenceDiagram
 
 - **ARC-MSG-07. Validation at the receiver:**
   - the background accepts only `sender.id === runtime.id`;
-  - tab messages only from frame 0 of a tab;
+  - tab messages only from frame 0 of a tab, except a closing Firefox tab's progress save (ARC-ACC-65);
   - UI messages only from extension pages.
 
   Each payload must pass its contract guard. Anything else is dropped.
@@ -1459,7 +1460,7 @@ type Origin =
   - **The router normalizes them.** Each route maps its owner's answer to the one reply shape its caller reads, so a page never branches on which owner answered. The owners keep their own shapes, because each carries evidence (stages, receipts, notices) the next step of its own flow needs.
   - In the claim operation, recheck the current shared row by exact original shortcut ID and the empty account target. Never recreate a deleted row or guess missing provenance (R150, R152).
   - Consent withdrawal sets `device.consent` to `null` and stops features even when unfinished migration, account-removal or sync records bind the old agreement. Keep those records intact and inactive, with their original evidence, accepted effects and tombstones. A new Agree never resumes them by itself. Only explicit recovery does. Never report immediate shutdown that rests on an unconfirmed write. The recovery representation and its operations remain engineering work, and no schema is selected (R167; [FT-35](04-features-accounts-data.md#15-the-consent-gate)).
-- **ARC-MOD-20.** `Origin` is computed by the router from `sender`. The popup's window ID is the one value a message supplies, and it's checked against the sender first (ARC-ACC-65).
+- **ARC-MOD-20.** `Origin` is computed by the router from `sender`. A message supplies only the popup's window ID or a closing tab's number, and each is checked first (ARC-ACC-65).
 - **ARC-MOD-33. `update-needed`** refuses only an edit to a synced document that a newer version wrote and this browser can't read. Every other edit goes through ([SYNC-23](04-features-accounts-data.md#37-different-2x-versions-update-needed)). The sync status reads `waiting` while the join question hasn't been answered. (R13)
 - **ARC-MOD-21. What the store's owners hide** (R180)**:**
   - the storage layout and its prefixes, codecs and stamps;

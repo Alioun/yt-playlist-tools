@@ -78,6 +78,7 @@ export function createTabActions(options: {
   const rpc = createRpcCaller<Messages>(options.transport, { build: options.build, deadline: options.deadline,
     contract: { ...tabActionContract, ...tabProgressContract, ...tabGatherContract, ...tabHealthContract } })
   const unanswered: Unanswered = { kind: "unanswered" }
+  let tab: number | undefined
   async function call<K extends keyof Messages, F>(kind: K, request: Messages[K]["payload"] extends { request: infer R } ? R : never, fallback: F):
     Promise<Messages[K]["result"] | F> {
     const acct = options.account()
@@ -126,8 +127,13 @@ export function createTabActions(options: {
       return answer.kind === "answered" ? answer.result : { kind: "refused", reason: "unavailable" }
     },
     progress: {
-      load: video => call("tab.progress.load", { video }, undefined),
-      async save(video, progress) { await call("tab.progress.save", { video, progress }, null) }
+      async load(video) {
+        const answer = await call("tab.progress.load", { video }, null)
+        if (!answer) return undefined
+        tab = answer.tab
+        return answer.progress
+      },
+      async save(video, progress) { await call("tab.progress.save", { video, progress, ...(tab === undefined ? {} : { tab }) }, null) }
     },
     async cantMeasure() {
       const answer = await call("tab.cantMeasure", null, null)

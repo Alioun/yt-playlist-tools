@@ -1,6 +1,7 @@
 import type { ExplicitFailure, Outcome, ToastPlan } from "../rules/outcomes"
 import { isAccountKey, isChannelId, isPlaylistId, isShortcutId, isVideoId, type AccountKey, type ChannelId, type PlaylistId, type ShortcutId, type VideoId } from "../model/validation"
 import type { RpcContract } from "../rpc/rpc"
+import { isNatural } from "../model/codec"
 import { isDestinationExpectation, isSetupDestination, isDestinationAnswer, type DestinationAnswer, type DestinationExpectation, type SetupDestination } from "./first-run"
 import { isMembershipRow, type MembershipRow, type PlaylistRow } from "./jobs"
 import { objectShape } from "./object-shape"
@@ -138,11 +139,12 @@ export type TabActionMessages = {
 export type TabChannelLabel = readonly [id: ChannelId, title: string, handle?: string]
 /**
  * Auto-add's routes besides `tab.add`. YT-AA-41: only the first playback per browser session that can't be measured gets a toast.
+ * A load names the tab, because Firefox leaves the tab out of a closing page's last save (DATA-27).
  * `tab.videoChanged` clears this tab's toolbar tick, sent once when the video it ticked for changes in-app (ARC-MOD-38).
  */
 export type TabProgressMessages = {
-  "tab.progress.load": { payload: Pinned<{ readonly video: VideoId }>; result: TabProgress | null }
-  "tab.progress.save": { payload: Pinned<{ readonly video: VideoId; readonly progress: TabProgress }>; result: null }
+  "tab.progress.load": { payload: Pinned<{ readonly video: VideoId }>; result: { readonly tab: number; readonly progress: TabProgress | null } | null }
+  "tab.progress.save": { payload: Pinned<{ readonly video: VideoId; readonly progress: TabProgress; readonly tab?: number }>; result: null }
   "tab.cantMeasure": { payload: Pinned<null>; result: { readonly show: boolean } }
   "tab.videoChanged": { payload: Pinned<null>; result: null }
 }
@@ -350,11 +352,11 @@ export function isTabProgress(value: unknown): value is TabProgress {
 export const tabProgressContract: RpcContract<TabProgressMessages> = {
   "tab.progress.load": {
     payload: (v): v is TabProgressMessages["tab.progress.load"]["payload"] => pinned(r => objectShape(r, { video: isVideoId }))(v),
-    result: (v): v is TabProgress | null => v === null || isTabProgress(v),
+    result: (v): v is TabProgressMessages["tab.progress.load"]["result"] => v === null || objectShape(v, { tab: isNatural, progress: p => p === null || isTabProgress(p) }),
     timeoutMs: 5_000
   },
   "tab.progress.save": {
-    payload: (v): v is TabProgressMessages["tab.progress.save"]["payload"] => pinned(r => objectShape(r, { video: isVideoId, progress: isTabProgress }))(v),
+    payload: (v): v is TabProgressMessages["tab.progress.save"]["payload"] => pinned(r => objectShape(r, { video: isVideoId, progress: isTabProgress }, { tab: isNatural }))(v),
     result: (v): v is null => v === null,
     timeoutMs: 5_000
   },

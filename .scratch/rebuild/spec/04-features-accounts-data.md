@@ -854,6 +854,8 @@ The recognized interim path additionally requires lossless inactive retention of
   - when playback pauses or ends, or the tab is hidden, unless the last save was under a minute ago;
   - after 5 minutes of continuous playback since the last save.
 
+  A closing tab saves at `beforeunload`, because Firefox can end the page's process before a message from `pagehide` leaves. `pagehide` covers a page kept for Back. In Firefox the save can still reach the background without its tab, or after its window is gone. So the background tells the tab its number when it loads progress, and each save names that number.
+
   A save adds to the stretches already stored for the video, unless one of DATA-25's limits has dropped them. Nothing is written when nothing new was played. So a playing tab saves at most once a minute, and about once every 5 minutes while a video simply plays; a crash loses at most 5 minutes of counting. (R105)
 - **DATA-28** It never syncs and is never written from a private tab; there, progress lives in the tab.
 - **DATA-29** It's deleted when auto-add is switched off (every account), when a setup is removed (that account), and by Clear all data.
@@ -861,7 +863,7 @@ The recognized interim path additionally requires lossless inactive retention of
 
 ### 4.7 The private-window write guard
 
-- **DATA-30** One write path. Only the background writes, and it decides where a write comes from from the sender, never from the message. A write whose window can't be found counts as private.
+- **DATA-30** One write path. Only the background writes, and it decides where a write comes from from the sender, never from the message. A write whose window can't be found counts as private. One exception: a watch-progress save from a closing Firefox tab ([DATA-27](#46-watch-progress)) may name its tab. The background takes it only from a YouTube page that Firefox names no tab or no open window for, and only when it knows that tab as a normal tab of the save's account.
 - **DATA-31** A write from a private window is refused if it would store anything that comes from the private session. The user's own configuration carries nothing from the session, so it's allowed.
 - **DATA-32** Allowed from a private window:
   - shared settings: switches, options, keys, labels, Watch later on every account, the theme, the default percentage (ACC-38; R58, R83);

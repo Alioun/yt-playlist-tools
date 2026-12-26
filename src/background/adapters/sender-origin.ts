@@ -50,6 +50,13 @@ async function windowPrivacy(deps: SenderOriginPorts, windowId: number): Promise
   } catch {}
 }
 
+/** Firefox delivers a closing page's messages without their tab, or after the tab's window is gone. The caller must know the tab another way. */
+export async function closingTab(deps: SenderOriginPorts, sender: NativeSender): Promise<boolean> {
+  if (sender.id !== deps.runtime.id || (sender.frameId ?? 0) !== 0 || callerAt(deps, sender.url)?.kind !== "site") return false
+  const { tab } = sender
+  return !tab || (tab.incognito === false && isNativeId(tab.windowId) && (await windowPrivacy(deps, tab.windowId)) === undefined)
+}
+
 export async function resolveSenderOrigin(
   deps: SenderOriginPorts,
   input: {
