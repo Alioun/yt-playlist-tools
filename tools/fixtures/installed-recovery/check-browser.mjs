@@ -1,6 +1,6 @@
 import { once } from "node:events"
 import assert from "node:assert/strict"
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { chromium, firefox } from "playwright"
@@ -8,9 +8,10 @@ import { unexpectedMotion } from "../installed-accessibility/motion.mjs"
 
 const html = await readFile(new URL("site.html", import.meta.url), "utf8")
 const accessibility = process.argv.includes("--accessibility")
+const update = process.argv.includes("--update")
 const sites = {
-  www: { host: "pp-watch-button", video: "synthetic01" },
-  music: { host: "pp-music-actions[data-kind=bar]", video: "synthetic02" }
+  www: { host: "pp-watch-button", video: "synthetic01", fresh: "synthetic03" },
+  music: { host: "pp-music-actions[data-kind=bar]", video: "synthetic02", fresh: "synthetic04" }
 }
 
 // Runs in the installed extension's onboarding tab. Only the disposable profile sees these settings.
@@ -22,7 +23,12 @@ async function configure(mode) {
   if (ready?.result?.kind !== "not-held") throw Error("Profile not ready")
   const picker = { code: "KeyP", char: "p", ctrl: false, alt: true, shift: false, meta: false }
   const data = {
-    shortcuts: { preset: true, music: true, picker },
+    shortcuts: {
+      preset: true,
+      music: true,
+      picker,
+      list: mode === "update" ? [{ id: "save01", key: { code: "KeyS", char: "s", ctrl: false, alt: false, shift: true, meta: false }, label: "", watchLaterOnEveryAccount: false }] : []
+    },
     musicKeys: { preset: true, keys: { picker } },
     musicActions: { preset: true, buttons: { bar: true, ...(mode === "accessibility" ? { next: true } : {}) } }
   }
@@ -63,15 +69,20 @@ async function configure(mode) {
   })
 }
 
-async function exercise(page, site, stage, cycle, { select = false, started = performance.now() } = {}) {
+async function exercise(page, site, stage, cycle, { select = false, started = performance.now(), cached = false } = {}) {
   const button = page.locator(sites[site].host).locator("button")
   await button.waitFor()
   const ready = {}
   const picker = page.locator("pp-picker")
   const row = picker.getByText("Fixture list", { exact: true })
   const counts = () => page.evaluate(() => window.fixture.counts)
+  // After a save the background may answer membership from its cache, so the page can't say how often it is asked.
+  const compare = async message => {
+    const actual = await counts()
+    assert.deepEqual(cached ? { ...actual, membership: expected.membership } : actual, expected, message)
+  }
   const expected = { menus: site === "www" ? cycle : 0, pickers: cycle * 2, writes: 0, adds: 0, wrongItem: 0, playback: 0, membership: cycle * 2 }
-  assert.deepEqual(await counts(), expected, "recovery left the document unchanged")
+  await compare("recovery left the document unchanged")
   for (const input of ["button", "key"]) {
     if (input === "button") {
       await button.click()
@@ -102,7 +113,7 @@ async function exercise(page, site, stage, cycle, { select = false, started = pe
     await picker.waitFor({ state: "detached" })
     expected.pickers++
     expected.membership++
-    assert.deepEqual(await counts(), expected, stage + " " + input)
+    await compare(stage + " " + input)
   }
   console.log(site, stage, { buttonReadyMs: ready.button, keyReadyMs: ready.key, clicks: 1, keys: 1, pickers: 2, simulatedAdds: expected.writes })
 }
@@ -241,6 +252,92 @@ async function check(context, site, marker, mode) {
     await page.close()
   }
 }
+
+/** Replaces the installed files with a later build and has the browser update to it. */
+async function updateTo(context, engine, path, profile) {
+  const file = join(path, "manifest.json")
+  const manifest = JSON.parse(await readFile(file))
+  const old = manifest.version + "-production"
+  manifest.version = manifest.version.replace(/\d+$/, patch => Number(patch) + 1)
+  await writeFile(file, JSON.stringify(manifest))
+  for (const name of await readdir(path, { recursive: true })) {
+    if (!name.endsWith(".js")) continue
+    const code = await readFile(join(path, name), "utf8")
+    if (code.includes(old)) await writeFile(join(path, name), code.replaceAll(old, manifest.version + "-production"))
+  }
+  if (engine === firefox) return installFirefox(profile, path)
+  // Chromium disables an unpacked extension on reload unless developer mode is on.
+  const settings = await context.newPage()
+  await settings.goto("chrome://extensions")
+  await settings.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }))
+  await settings.close()
+  const started = context.waitForEvent("serviceworker")
+  await context
+    .serviceWorkers()[0]
+    .evaluate(() => chrome.runtime.reload())
+    .catch(() => {})
+  assert.equal(await (await started).evaluate(() => chrome.runtime.getManifest().version), manifest.version)
+}
+
+async function checkUpdate(context, engine, path, profile) {
+  const open = async (site, video = sites[site].video) => {
+    const page = await context.newPage()
+    const url = "https://" + site + ".youtube.com/watch?v=" + video
+    let documents = 0
+    await page.route("**/*", route => {
+      if (route.request().url() !== url) return route.abort()
+      documents++
+      return route.fulfill({ contentType: "text/html", body: html })
+    })
+    await page.goto(url)
+    // Controls drawn from the remembered settings turn input down until the background confirms them.
+    await page.waitForTimeout(1000)
+    return { site, page, documents: () => documents }
+  }
+  const consent = () => context.serviceWorkers()[0]?.evaluate(async () => (await chrome.storage.local.get("device")).device.consent)
+  // The shortcut asks for its playlist on first use and keeps it for the rest of the check.
+  const { page: chooser } = await open("www")
+  await chooser.locator(sites.www.host).locator("button").waitFor()
+  await chooser.keyboard.press("Shift+S")
+  await chooser.locator("pp-toast-layer").getByRole("button", { name: "Choose" }).click()
+  await chooser.locator("pp-picker").getByText("Fixture list", { exact: true }).click()
+  await chooser.locator("pp-picker").waitFor({ state: "detached" })
+  await chooser.close()
+  const saves = async (page, stage) => {
+    const before = await page.evaluate(() => window.fixture.counts.writes)
+    await page.keyboard.press("Shift+S")
+    await page.locator("pp-toast-layer").waitFor({ state: "attached" })
+    await page.waitForTimeout(1000)
+    assert.equal(await page.evaluate(() => window.fixture.counts.writes), before + 1, stage + " saved more than once")
+    assert.equal(await page.locator("pp-toast-layer").count(), 1, stage + " doubled the message")
+  }
+  const tabs = [await open("www"), await open("music")]
+  for (const { site, page } of tabs) {
+    await page.bringToFront()
+    await exercise(page, site, "before the update", 0, { cached: true })
+  }
+  const agreed = await consent()
+  // Playwright can't read Firefox's extension storage. There, features that still work are the proof that consent stayed.
+  if (engine === chromium) assert.ok(agreed)
+  await updateTo(context, engine, path, profile)
+  for (const { site, page, documents } of tabs) {
+    await page.bringToFront()
+    const started = performance.now()
+    await page.waitForFunction(() => window.fixture.hellos.length > 1)
+    await page.waitForTimeout(1000)
+    await exercise(page, site, "open tab after the update", 1, { started, cached: true })
+    await saves(page, site + " open tab")
+    assert.equal(documents(), 1, "the update must preserve the document")
+  }
+  for (const site of Object.keys(sites)) {
+    // The open tabs already saved their own videos.
+    const { page } = await open(site, sites[site].fresh)
+    await exercise(page, site, "fresh tab after the update", 0, { cached: true })
+    await saves(page, site + " fresh tab")
+  }
+  assert.deepEqual(await consent(), agreed)
+}
+
 async function installFirefox(profile, path) {
   const { ws_port: port } = JSON.parse(await readFile(join(profile, "WebDriverBiDiServer.json"), "utf8"))
   const socket = new WebSocket("ws://127.0.0.1:" + port + "/session")
@@ -256,6 +353,7 @@ async function installFirefox(profile, path) {
     }
     await command(1, "session.new", { capabilities: {} })
     await command(2, "webExtension.install", { extensionData: { type: "path", path } })
+    await command(3, "session.end", {})
   } finally {
     socket.close()
   }
@@ -313,6 +411,7 @@ async function run(engine, mode) {
     await marker.waitForURL(url => url.hostname === "setup.invalid")
     assert.equal(new URL(marker.url()).pathname, "/ready", "extension setup failed")
     assert.deepEqual(messages(marker), { starts: 0, recoveries: 0, loads: 0 })
+    if (mode === "update") return await checkUpdate(context, engine, path, profile)
     for (const site of mode === "music" ? [mode] : Object.keys(sites)) {
       try {
         await check(context, site, marker, mode)
@@ -328,6 +427,7 @@ async function run(engine, mode) {
 function reportFailure(engine, mode, site, error) {
   const line = error.stack?.match(/check-browser\.mjs:(\d+)/)?.[1]
   console.error("FAIL", engine.name(), mode, site, error.name, "line", line)
+  if (mode === "update") console.error(error.message)
   if (error.message === "extension setup failed" || error.expected === "/ready") console.error("Setup step", error.actual)
   process.exitCode = 1
 }
@@ -412,7 +512,7 @@ async function checkControls(page, site, inline) {
 }
 
 for (const engine of [chromium, firefox]) {
-  for (const mode of accessibility ? ["accessibility"] : ["www", "music", "missing", "disabled"]) {
+  for (const mode of accessibility ? ["accessibility"] : update ? ["update"] : ["www", "music", "missing", "disabled"]) {
     try {
       await run(engine, mode)
     } catch (error) {

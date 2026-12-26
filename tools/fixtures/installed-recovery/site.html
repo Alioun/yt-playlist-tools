@@ -16,7 +16,7 @@
 <main></main>
 <script>
   const music = location.hostname === "music.youtube.com"
-  const videoId = music ? "synthetic02" : "synthetic01"
+  const videoId = new URLSearchParams(location.search).get("v")
   const row = music
     ? '<ytmusic-player-bar><button id="like-button-renderer">Like</button></ytmusic-player-bar>'
     : '<ytd-watch-metadata><ytd-menu-renderer><div id="top-level-buttons-computed"></div></ytd-menu-renderer></ytd-watch-metadata>'

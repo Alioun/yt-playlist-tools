@@ -28,4 +28,20 @@ Playwright serves local pages at the two site origins and blocks other page requ
 - Check disabled controls and missing Music access. After an account switch, the page guard must reject the first membership check or a pending YouTube playlist refresh before any service request. The loading picker must close and a second shortcut must do nothing.
 - In Chromium, stop the extension worker and verify its next instance handles fresh input. Remove both registrations for one site, reload with no handshake, open the popup and verify the registrations and controls return.
 
+## Update with both sites open
+
+Build both browsers as above, then run the check with `--update`.
+
+```sh
+node tools/fixtures/installed-recovery/check-browser.mjs --update
+```
+
+The runner opens a YouTube and a YouTube Music page with the button, the picker key and a Shift+S shortcut turned on. It then installs a later build over the first one. Chromium reloads the unpacked extension from changed files. Firefox gets a second temporary install.
+
+Both open pages must keep their document and pass the button and key checks again. Shift+S must save once and show one message. New pages on both sites must pass the same checks. In Chromium, the runner also compares the saved consent. It cannot read Firefox's extension storage, so there the working controls stand in for it. The [Firefox upgrade rehearsal](../firefox-upgrade/README.md#update-with-youtube-tabs-open) reads the record itself.
+
+A store update replaces the package through the browser's updater. This check starts the new version the way a developer reload does.
+
+## What this leaves open
+
 This measures forced failures in headless browsers. Native Windows lock and sleep cycles, private windows, revocation during pending work, stalled background settings, stale handlers and Firefox popup and background restarts still need separate checks. The player double detects playback calls. It does not play media.
