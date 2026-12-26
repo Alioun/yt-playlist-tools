@@ -700,9 +700,10 @@ Page code is WXT **unlisted scripts** (`defineUnlistedScript`), registered by th
   - Jobs that arrive meanwhile wait, and none runs before both the file and that confirmation arrive. Each keeps what is left of its 10 s, so expired work never starts. A refusal, or no answer within 10 s, fails the waiting jobs as never sent (`unavailable`), and the next job asks again.
   - The jobs half uses the account the page half pinned at load. A jobs file that arrives after an account switch answers `accountChanged` and sends nothing.
   - Nothing is written into the page: the offer and the presence check are events on `document`, like the page channel. A retire disposes the jobs with the page half. After Clear all disposes the Registrar, `ensure` refuses, so the file can't load again until the page reloads under a new consent.
-- **ARC-MAN-17. After an extension update** (PROVISIONAL until the real-browser layer runs an update in both browsers):
+- **ARC-MAN-17. After an extension update:**
   - the start-up reconcile registers everything again and injects the current files into open tabs;
   - the new core announces itself with a `ppt:retire { build }` event on `document`, and every older core and gateway in the tab disposes itself;
+  - Firefox destroys the old core during the update, before it can dispose itself, so the new core removes the `pp-*` elements it finds;
   - an orphaned core also disposes itself the first time `browser.runtime.id` is gone.
 - **ARC-MAN-18.** Scripts are registered per browser, never per account. An account with no choices keeps its features idle.
 - **ARC-MAN-22. Injecting into open tabs is paced.** When a feature goes on (ARC-MAN-13), or after an update (ARC-MAN-17), the registrar injects into open matching tabs:
