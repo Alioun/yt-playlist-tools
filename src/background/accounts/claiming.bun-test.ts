@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { defaultDevice, isPlaylistId, type AccountKey, type PlaylistId } from "../../shared/model"
-import type { ClaimAuthority } from "../store/local-claim-writer"
-import { claimLookupsKey, readOwnedPlaylists, type OwnedPlaylistsRead } from "./claiming"
+import type { ClaimAuthority, ClaimTransactionResult } from "../store/local-claim-writer"
+import { claimLookupsKey, createClaiming, readOwnedPlaylists, type OwnedPlaylistsRead } from "./claiming"
 import { seeOpenTabs } from "./open-tabs"
 import { a, b, object, seed, signedIn, success, world } from "../../../tools/fixtures/accounts-label/harness"
 import { identity, recorded, response } from "../../../tools/fixtures/gateway-playlists/specimens"
@@ -145,7 +145,7 @@ test("a committed claim tells open tabs that the account's setup changed, and a 
   }
 })
 
-test("each account gets one ownership lookup per browser session, and a worker restart keeps the budget", async () => {
+test("an account whose lookups bring no answer gets two per browser session, and a worker restart keeps the budget", async () => {
   const looked: AccountKey[] = []
   const counting: OwnedPlaylistsRead = async authority => {
     looked.push(authority.acct)
@@ -154,7 +154,7 @@ test("each account gets one ownership lookup per browser session, and a worker r
   const h = world(claimable())
   h.ownership(counting)
   try {
-    expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
+    for (let lookup = 0; lookup < 2; lookup++) expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
     expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "checked-this-session" } })
     const context = h.context(),
       calls = h.calls.length,
@@ -164,7 +164,7 @@ test("each account gets one ownership lookup per browser session, and a worker r
     expect(h.calls, "a looked-up account's hello pings no tab").toHaveLength(calls)
     expect(reads() - before, "and reads only the unclaimed key").toBe(1)
     expect(await claimOf(h, h.context(b, 2))).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
-    expect(looked).toEqual([a, b])
+    expect(looked).toEqual([a, a, b])
   } finally {
     await h.dispose()
   }
@@ -172,16 +172,142 @@ test("each account gets one ownership lookup per browser session, and a worker r
   restarted.ownership(counting)
   try {
     expect(await claimOf(restarted)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "checked-this-session" } })
-    expect(looked).toEqual([a, b])
+    expect(looked).toEqual([a, a, b])
     // A new browser session starts with empty session storage, so the budget starts over.
     restarted.removal.foreign(state => {
       delete state.session[claimLookupsKey]
     })
     expect(await claimOf(restarted)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
-    expect(looked).toEqual([a, b, a])
+    expect(looked).toEqual([a, a, b, a])
     expect(restarted.stored().unclaimed).toEqual(source)
   } finally {
     await restarted.dispose()
+  }
+})
+
+test("a claim whose first lookup brought no answer commits on the next hello, also after a worker restart", async () => {
+  const h = world(claimable())
+  ownedPlaylistsAnswer(h, async () => ({ ok: false, reason: "unavailable" }))
+  try {
+    expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "ownership" } })
+  } finally {
+    await h.dispose()
+  }
+  const restarted = world(h.removal.state())
+  restarted.ownership(ownsClaimed)
+  try {
+    expect(await claimOf(restarted)).toMatchObject({ kind: "owner", result: { kind: "committed" } })
+  } finally {
+    await restarted.dispose()
+  }
+})
+
+test("a complete answer without a match is final for the browser session", async () => {
+  const h = world(claimable())
+  let lookups = 0
+  h.ownership(async authority => {
+    lookups++
+    return { kind: "owned", authority, ownedPlaylistIds: new Set([playlist("PLsomeoneElse")]) }
+  })
+  try {
+    expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "no-match" } })
+    expect(await claimOf(h)).toEqual({ kind: "owner", result: { kind: "unavailable", reason: "checked-this-session" } })
+    expect(lookups).toBe(1)
+    expect(h.stored().unclaimed).toEqual(source)
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("two tabs of one account look once at the same time, and the later hello can still use the second lookup", async () => {
+  const h = world(claimable()),
+    answers: (() => void)[] = []
+  h.ownership(() => new Promise(resolve => answers.push(() => resolve({ kind: "unavailable" }))))
+  try {
+    const first = h.claiming.onSeen(h.context()),
+      second = h.claiming.onSeen(h.context(a, 2))
+    expect(await second).toEqual({ kind: "unavailable", reason: "checked-this-session" })
+    expect(answers).toHaveLength(1)
+    answers[0]?.()
+    expect(await first).toEqual({ kind: "unavailable", reason: "ownership" })
+    h.ownership(ownsClaimed)
+    expect(await h.claiming.onSeen(h.context(a, 2))).toMatchObject({ kind: "committed" })
+  } finally {
+    await h.dispose()
+  }
+})
+
+test("two accounts that finish at the same time both keep their used lookups", async () => {
+  const h = world(claimable())
+  let stored: Readonly<Record<string, unknown>> = { [claimLookupsKey]: { session: "one", looked: [] } }
+  const claiming = createClaiming({
+    // Both claims run side by side here, so every budget write can meet the other account's.
+    owner: {
+      async claim(host) {
+        const read = await host.authority.read()
+        if (read.kind !== "ready") return { kind: "unavailable", reason: "authority" }
+        if (!(await host.session.takeLookup(read.authority))) return { kind: "unavailable", reason: "checked-this-session" }
+        return (await host.ownership.lookup(read.authority)).kind === "owned" ? { kind: "no-match" } : { kind: "unavailable", reason: "ownership" }
+      }
+    },
+    native: h.native,
+    local: { get: async keys => Object.fromEntries(keys.filter(key => Object.hasOwn(h.stored(), key)).map(key => [key, h.stored()[key]])) },
+    session: {
+      async get() {
+        const now = stored
+        await Bun.sleep(1)
+        return now
+      },
+      async set(items) {
+        stored = items
+      }
+    },
+    ownership: ownsClaimed,
+    newSession: () => "unused"
+  })
+  try {
+    const results = await Promise.all([claiming.onSeen(h.context(a, 1)), claiming.onSeen(h.context(b, 2))])
+    expect(results).toEqual([{ kind: "no-match" }, { kind: "no-match" }])
+    const { looked } = object(stored[claimLookupsKey])
+    expect([...(looked as AccountKey[])].sort()).toEqual([a, a, b, b].sort())
+  } finally {
+    claiming.dispose()
+    await h.dispose()
+  }
+})
+
+const changedMeanwhile: readonly (readonly [string, (state: ReturnType<typeof seed>) => void, ClaimTransactionResult])[] = [
+  ["the 1.x setup is discarded", state => (state.local.unclaimed = null), { kind: "consumed" }],
+  ["sync is turned on", state => (object(state.local.device).syncOn = true), { kind: "unavailable", reason: "sync-on" }]
+]
+for (const [change, apply, result] of changedMeanwhile)
+  test(`a claim writes nothing when ${change} during the ownership lookup`, async () => {
+    const h = world(claimable()),
+      setup = structuredClone(h.stored()[`doc:setup:${a}`])
+    h.ownership(async (authority, tab, signal) => {
+      h.removal.foreign(apply)
+      return ownsClaimed(authority, tab, signal)
+    })
+    try {
+      expect(await claimOf(h)).toEqual({ kind: "owner", result })
+      expect(object(h.stored().device).claimNotice).toBeNull()
+      expect(h.stored()[`doc:setup:${a}`]).toEqual(setup)
+    } finally {
+      await h.dispose()
+    }
+  })
+
+test("claiming that stops during the ownership lookup leaves the 1.x setup unclaimed", async () => {
+  const h = world(claimable())
+  h.ownership(async (authority, tab, signal) => {
+    h.claiming.dispose()
+    return ownsClaimed(authority, tab, signal)
+  })
+  try {
+    expect(await claimOf(h)).toMatchObject({ kind: "owner", result: { kind: "unavailable" } })
+    expect(h.stored().unclaimed).toEqual(source)
+  } finally {
+    await h.dispose()
   }
 })
 

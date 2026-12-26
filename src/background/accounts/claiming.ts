@@ -9,6 +9,7 @@ import { CANDIDATE_MS, JOB_MS } from "../tabs/tabs"
  * Session storage outlives a service-worker restart and ends with the browser, so the budget does too.
  */
 export const claimLookupsKey = "claimLookups"
+/** `looked` names an account once per lookup it used. A complete answer without a match fills the account up to `maxLookups`. */
 type ClaimLookups = { readonly session: string; readonly looked: readonly AccountKey[] }
 
 /**
@@ -36,6 +37,8 @@ export function readOwnedPlaylists(native: Pick<TabNativePort, "run">): OwnedPla
   }
 }
 
+/** One lookup, and one more when the first brought no answer, as on a slow computer (ACC-46). */
+const maxLookups = 2
 const authorityParts = ["acct", "lease", "browserSession", "consentGeneration"] as const
 
 export type ClaimingPorts = {
@@ -85,7 +88,7 @@ export function createClaiming(ports: ClaimingPorts): ClaimingRun {
   }
   async function authority(context: TabContext): Promise<ClaimAuthorityState> {
     const { tab, info } = context
-    // Only YouTube's www pages answer the ownership read, so a Music tab never spends the account's one lookup (ACC-46).
+    // Only YouTube's www pages answer the ownership read, so a Music tab never spends one of the account's lookups (ACC-46).
     if (stopped.signal.aborted || !info.signedIn || tab.incognito || tab.site !== "www") return none
     const consent = await consentGeneration()
     if (!consent) return none
@@ -96,14 +99,22 @@ export function createClaiming(ports: ClaimingPorts): ClaimingRun {
     const session = await browserSession()
     return { kind: "ready", authority: { acct: info.acct, lease: `tab:${tab.tabId}`, browserSession: session, consentGeneration: consent, signedIn: true, incognito: false } }
   }
-  const session: ClaimHost["session"] = {
-    async takeLookup(claim) {
-      const saved = await readLookups()
-      if (!saved || saved.session !== claim.browserSession || saved.looked.includes(claim.acct)) return false
-      await ports.session.set({ [claimLookupsKey]: { session: saved.session, looked: [...saved.looked, claim.acct] } })
-      return true
-    }
+  const spent = (saved: ClaimLookups | undefined, acct: AccountKey) => (saved?.looked.filter(looked => looked === acct).length ?? 0) >= maxLookups
+  async function writeLookup(claim: ClaimAuthority): Promise<boolean> {
+    const saved = await readLookups()
+    if (!saved || saved.session !== claim.browserSession || spent(saved, claim.acct)) return false
+    await ports.session.set({ [claimLookupsKey]: { session: saved.session, looked: [...saved.looked, claim.acct] } })
+    return true
   }
+  let lastSpend: Promise<unknown> = Promise.resolve()
+  /** One write at a time, since a finished claim marks its account while another account's claim spends a lookup. */
+  function spendLookup(claim: ClaimAuthority): Promise<boolean> {
+    const spend = lastSpend.then(() => writeLookup(claim))
+    lastSpend = spend.catch(() => undefined)
+    return spend
+  }
+  /** Accounts with a claim under way, so a second tab's hello doesn't spend the other lookup beside it. */
+  const claimingNow = new Set<AccountKey>()
   return {
     async onSeen(supplied) {
       const context: TabContext = { tab: { ...supplied.tab }, info: { ...supplied.info } }
@@ -111,8 +122,8 @@ export function createClaiming(ports: ClaimingPorts): ClaimingRun {
       const unclaimed = (await ports.local.get(["unclaimed"])).unclaimed
       if (unclaimed === undefined) return { kind: "absent" }
       if (unclaimed === null) return { kind: "consumed" }
-      // An account this browser session already looked up can't look again, so its later hellos skip the lane's full read too.
-      if (context.info.signedIn && (await readLookups())?.looked.includes(context.info.acct)) return { kind: "unavailable", reason: "checked-this-session" }
+      // An account that can't look again skips the lane's full read too.
+      if (context.info.signedIn && spent(await readLookups(), context.info.acct)) return { kind: "unavailable", reason: "checked-this-session" }
       const seen: ClaimHost["authority"] = {
         async read() {
           try {
@@ -122,24 +133,38 @@ export function createClaiming(ports: ClaimingPorts): ClaimingRun {
           }
         }
       }
+      let held: AccountKey | undefined
       // The first run checks that there is something to claim and spends the lookup. The second checks it all again and commits.
       let due: ClaimAuthority | undefined
-      const checked = await ports.owner.claim({
-        authority: seen,
-        session,
-        ownership: {
-          async lookup(claim) {
-            due = claim
-            return { kind: "unavailable" }
+      try {
+        const checked = await ports.owner.claim({
+          authority: seen,
+          session: {
+            async takeLookup(claim) {
+              if (claimingNow.has(claim.acct)) return false
+              claimingNow.add((held = claim.acct))
+              return spendLookup(claim)
+            }
+          },
+          ownership: {
+            async lookup(claim) {
+              due = claim
+              return { kind: "unavailable" }
+            }
           }
-        }
-      })
-      if (!due) return checked
-      const claim = due
-      const owned = await ports.ownership(claim, context.tab, stopped.signal)
-      const current = await seen.read()
-      if (current.kind !== "ready" || authorityParts.some(part => current.authority[part] !== claim[part])) return { kind: "unavailable", reason: "stale" }
-      return ports.owner.claim({ authority: seen, session: { takeLookup: async () => true }, ownership: { lookup: async () => owned } })
+        })
+        if (!due) return checked
+        const claim = due
+        const owned = await ports.ownership(claim, context.tab, stopped.signal)
+        const current = await seen.read()
+        if (current.kind !== "ready" || authorityParts.some(part => current.authority[part] !== claim[part])) return { kind: "unavailable", reason: "stale" }
+        const result = await ports.owner.claim({ authority: seen, session: { takeLookup: async () => true }, ownership: { lookup: async () => owned } })
+        // A complete answer without a match is final.
+        if (result.kind === "no-match") await spendLookup(claim)
+        return result
+      } finally {
+        if (held) claimingNow.delete(held)
+      }
     },
     dispose() {
       stopped.abort()

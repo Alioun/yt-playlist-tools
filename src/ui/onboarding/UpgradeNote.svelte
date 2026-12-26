@@ -93,8 +93,8 @@
     return text ? `${lead} ${text}` : lead
   }
   // REL-CON-10's outcomes after Agree. Claiming leaves the 1.x setup unclaimed while the signed-in account doesn't own
-  // its playlists, so a pending unclaimed setup with no claim result, and no setup of this account's, means another
-  // account (ACC-33), as the popup's banner reads it.
+  // its playlists or its lookup brought no answer. So a pending unclaimed setup with no claim result, and no setup of this
+  // account's, still waits for its account (ACC-33), as the popup's banner says.
   const outcome = $derived.by((): { readonly text: string; readonly switchAccount?: true } => {
     if (!keptAutoAdd && !keptShortcut) return { text: i18n.message("note_outcome_nothing") }
     if (claim) return { text: claimed(claim) }

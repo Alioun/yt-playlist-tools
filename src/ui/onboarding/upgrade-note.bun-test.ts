@@ -238,7 +238,7 @@ test("when the signed-in account doesn't own the 1.x playlists, the note says so
     opened,
     records: { unclaimed: { from: "1.4.5", autoAdd: ["PLideas"], shortcutPlaylist: null, filters: {}, at: 1 } }
   })
-  expect(await screen.findByText("Your playlists from 1.x belong to another YouTube account. Switch to it on YouTube to use them.", {}, { timeout: 5000 })).toBeTruthy()
+  expect(await screen.findByText("Your playlists from 1.x are waiting for the YouTube account that owns them. If that's another account, switch to it on YouTube.", {}, { timeout: 5000 })).toBeTruthy()
   await userEvent.click(screen.getByRole("button", { name: "Switch account" }))
   expect(opened).toEqual(["https://www.youtube.com/channel_switcher"])
 })

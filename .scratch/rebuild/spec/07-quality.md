@@ -789,7 +789,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 - **Q-PERF-55. Requests nobody asked for.** 2.0 sends a request to YouTube or YouTube Music only for a user action, with these exceptions, each bounded:
   1. auto-add, when a goal is reached: one membership read for every due playlist, then the adds ([YT-ADD-06](02-youtube.md#251-order-and-membership)), at most once per playlist per playback;
   2. the account label check: at most once per account per 24 h ([ACC-18](04-features-accounts-data.md#23-which-account-is-shown));
-  3. claiming the unclaimed 1.x setup: one playlist-list read per account, at most once per browser session ([ACC-46](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming));
+  3. claiming the unclaimed 1.x setup: one playlist-list read per account and browser session, and one more if the first brings no answer ([ACC-46](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming));
   4. automatic gathering into the gather playlist ([02 §2.16.5](02-youtube.md#2165-automatic-gathering)), within Q-PERF-58 and Q-PERF-66: at most 50 membership reads and two batched adds a round (R128).
 
   Nothing else fetches by itself: no prefetch, no cache refreshed on a timer, nothing read from YouTube to keep something current. Refreshing a stale list when a view opens follows the user's open (ARC-ACC-43). (R116)

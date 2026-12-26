@@ -275,7 +275,7 @@ The full rules are in [04 §2.6](04-features-accounts-data.md#26-the-unclaimed-s
   - The shortcut playlist fills only the empty account target of the original migration-created row, after checking the current shared row by exact original ID. Name/key edits preserve that ID. A deleted row is never recreated, and its playlist is never rebound to a replacement. Missing or invalid provenance takes the same no-guess skip path. Other eligible choices still claim (R150, R152).
 - **REL-MIG-37** The outcome shows in the note if the note is still open ([3.4](#34-agree-and-not-now)). Otherwise it shows as the one-time popup notice ([ACC-32](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming)). It names only choices actually claimed. When the shortcut is skipped, use "Perchling checked your choices from 1.x for {Account}." and state the reason separately: "Your 1.x shortcut was deleted, so Perchling left it out." or "Perchling couldn't identify your original 1.x shortcut, so it left it out." Existing chosen targets are kept and reported as such. Only ownership drops add "Perchling left out {N} of them, because they weren't on this account." A deleted or unproven shortcut is not an ownership drop. When nothing was skipped, the existing "Your auto-add playlists and shortcut from 1.x are now set up for {Account}." remains (R150, R152).
 - **REL-MIG-38** An unclaimed setup is never used.
-  - On an account that doesn't own its playlists, the popup says "Your playlists from 1.x belong to another YouTube account. Switch to it on YouTube to use them, or set up {Account} below.", with **Switch account** and **Discard**.
+  - On an account that hasn't claimed them, because it doesn't own them or its lookup brought no answer, the popup says "Your playlists from 1.x are waiting for their YouTube account. If another account owns them, switch to it on YouTube. Or set up {Account} below.", with **Switch account** and **Discard**.
   - Claiming is refused from private windows.
 
 ### 2.11 Edge cases
@@ -444,7 +444,7 @@ Then one of these, from ticket 11's outcomes:
 - Your auto-add playlists and shortcut from 1.x are now set up for {Account}: {titles}. Only choices actually claimed are named. If the shortcut was skipped, REL-MIG-37's line for checked choices and separate reason replace this line; titles list only claimed choices. Only ownership drops add "Perchling left out {M} of them, because they weren't on this account." (R150, R152)
 - Sign in to YouTube, and Perchling picks up your 1.x playlists. *(Signed out.)*
 - Open YouTube, and Perchling picks up your 1.x playlists. *(No YouTube tab open.)*
-- Your playlists from 1.x belong to another YouTube account. Switch to it on YouTube to use them. **[Switch account]**
+- Your playlists from 1.x are waiting for the YouTube account that owns them. If that's another account, switch to it on YouTube. **[Switch account]**
 - Your features are on. *(Nothing carried over.)*
 
 Then **[Open YouTube]** **[Open Settings]**.
