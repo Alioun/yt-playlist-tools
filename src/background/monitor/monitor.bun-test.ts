@@ -740,6 +740,40 @@ test("producer authority, context changes, notice changes and disposal revoke ca
   }
 })
 
+for (const stage of ["capture", "health"] as const)
+  test(`a report that lands during the ${stage} read doesn't cost a tab its view`, async () => {
+    const { h, c } = seeded()
+    let reports = 3
+    // Each of these reports arrives while the view reads the monitor, as a page sends them once it stops being busy.
+    const report = async () => {
+      if (!reports) return
+      reports--
+      await h.monitor.succeeded(c, "add")
+    }
+    if (stage === "capture") h.beforeCapture(report)
+    else h.beforeHealth(report)
+    try {
+      expect((await h.producer.produce(c)).kind).toBe("view")
+      expect(reports).toBe(0)
+    } finally {
+      await h.dispose()
+    }
+  })
+
+test("reports that never stop end a status read", async () => {
+  const { h, c } = seeded()
+  let reads = 0
+  h.beforeHealth(async () => {
+    if (++reads < 100) await h.monitor.succeeded(c, "add")
+  })
+  try {
+    expect(await h.monitor.statusProducer.read(c, [pageFeature("auto-add")])).toEqual({ kind: "unavailable" })
+    expect(reads).toBeLessThan(100)
+  } finally {
+    await h.dispose()
+  }
+})
+
 test("background-only registry features use the wider union without entering the page union", async () => {
   const { h, c } = seeded()
   try {

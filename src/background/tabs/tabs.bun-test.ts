@@ -727,6 +727,62 @@ test("a known handle belongs to one Tabs lifetime and cancellation stops late na
   }
 })
 
+for (const step of ["first ping", "second ping", "view"] as const)
+  test(`a page too busy to answer the ${step} for five seconds still gets its changed view`, async () => {
+    const h = tabsFixture(),
+      idle = deferred<void>()
+    try {
+      h.seedTab(nativeTab(1), signedIn(a))
+      await h.engine.seen(1, hello(signedIn(a)), fixtureView)
+      const [tab] = await h.engine.known({ kind: "tab", tabId: 1 })
+      if (!tab) throw Error("Missing actual known target")
+      h.calls.length = 0
+      const { ping, view } = h.hooks,
+        pings = () => h.calls.filter(call => call.kind === "ping").length
+      h.hooks.ping = async tabId => {
+        if (pings() === (step === "first ping" ? 1 : step === "second ping" ? 2 : 0)) await idle.promise
+        return ping(tabId)
+      }
+      h.hooks.view = async tabId => {
+        if (step === "view") await idle.promise
+        return view(tabId)
+      }
+      const publishing = h.engine.publish(tab, fixtureView, new AbortController().signal, () => true)
+      await settle()
+      h.clock.advance(5_000)
+      idle.resolve()
+      expect(await publishing).toEqual({ kind: "sent" })
+      // The browser drops an answer that comes after a call's own limit.
+      expect(h.calls.flatMap(call => (call.kind === "ping" || call.kind === "view" ? [call.milliseconds] : []))).toEqual([10_000, 10_000, 10_000])
+    } finally {
+      idle.resolve()
+      await h.dispose()
+    }
+  })
+
+test("a page that stays busy ends publication at the job limit", async () => {
+  const h = tabsFixture()
+  try {
+    h.seedTab(nativeTab(1), signedIn(a))
+    await h.engine.seen(1, hello(signedIn(a)), fixtureView)
+    const [tab] = await h.engine.known({ kind: "tab", tabId: 1 })
+    if (!tab) throw Error("Missing actual known target")
+    h.hooks.ping = () => new Promise(() => {})
+    let result: unknown
+    void h.engine.publish(tab, fixtureView, new AbortController().signal, () => true).then(value => (result = value))
+    await settle()
+    h.clock.advance(9_999)
+    await settle()
+    expect(result).toBeUndefined()
+    h.clock.advance(1)
+    await settle()
+    expect(result).toEqual({ kind: "skipped" })
+    expect(h.clock.pending).toBe(0)
+  } finally {
+    await h.dispose()
+  }
+})
+
 test("a tab the browser no longer shows on its site leaves the registry, and a tab still on it stays", async () => {
   const h = tabsFixture()
   try {

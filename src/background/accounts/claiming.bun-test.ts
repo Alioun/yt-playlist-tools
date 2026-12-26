@@ -311,6 +311,27 @@ test("claiming that stops during the ownership lookup leaves the 1.x setup uncla
   }
 })
 
+test("a page that is busy for five seconds after the ownership lookup still gets its claim", async () => {
+  const h = world(claimable()),
+    ping = h.native.ping
+  let busy = 0
+  h.native.ping = async (tabId, milliseconds, signal) => {
+    if (milliseconds < busy) return { kind: "failed", failure: "timeout" }
+    busy = 0
+    return ping(tabId, milliseconds, signal)
+  }
+  h.ownership(async (authority, tab, signal) => {
+    busy = 5_000
+    return ownsClaimed(authority, tab, signal)
+  })
+  try {
+    expect(await claimOf(h)).toMatchObject({ kind: "owner", result: { kind: "committed" } })
+    expect(h.stored().unclaimed).toBeNull()
+  } finally {
+    await h.dispose()
+  }
+})
+
 const midLookup: readonly (readonly [string, (h: World) => void])[] = [
   ["the tab switches account", h => h.pings.set(1, signedIn(b))],
   ["the tab closes", h => h.tabs.delete(1)],

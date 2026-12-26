@@ -473,8 +473,9 @@ export function createTabs(ports: TabsPorts): Tabs {
     const record = live.get(handle.tabId)
     const valid = () => !signal.aborted && !guard() && live.get(handle.tabId) === record && record?.handle === handle
     if (!record || !valid()) return { kind: "skipped" }
+    // Nothing sends a dropped view again, so a busy page gets the job's limit to answer.
     const answer = await bounded(
-      CANDIDATE_MS,
+      JOB_MS,
       async (cancellation): Promise<PublicationResult> => {
         const stopped = () => cancellation.aborted || !valid()
         const captured = await snapshot(cancellation)
@@ -487,7 +488,7 @@ export function createTabs(ports: TabsPorts): Tabs {
         const eligibleCore = (tab: NativeTab) =>
           tab.site === record.row.site && tab.incognito === handle.privateTab && !tab.discarded && !tab.frozen && (record.windowId === null || record.windowId === tab.windowId)
         if (!eligibleCore(native.tab) || native.tab.site === null) return { kind: "skipped" }
-        const ping = await ports.native.ping(handle.tabId, CANDIDATE_MS, cancellation)
+        const ping = await ports.native.ping(handle.tabId, JOB_MS, cancellation)
         if (stopped() || ping.kind !== "answered" || ping.result.site !== native.tab.site || !sameTabAccount(ping.result, record.row) || (record.build !== null && record.build !== ping.result.build))
           return { kind: "skipped" }
         const context: TabContext = { tab: { ...native.tab, site: native.tab.site }, info: ping.result }
@@ -501,7 +502,7 @@ export function createTabs(ports: TabsPorts): Tabs {
           !sameTabAccount(projected.view, context.info)
         )
           return { kind: "skipped" }
-        const latestPing = await ports.native.ping(handle.tabId, CANDIDATE_MS, cancellation)
+        const latestPing = await ports.native.ping(handle.tabId, JOB_MS, cancellation)
         if (
           stopped() ||
           latestPing.kind !== "answered" ||
@@ -514,7 +515,7 @@ export function createTabs(ports: TabsPorts): Tabs {
         if (stopped() || revision.kind !== "memory" || !sessionAccountCurrent(captured.revision, revision.revision, context.info.acct)) return { kind: "skipped" }
         const latest = await ports.native.get(handle.tabId)
         if (stopped() || latest.kind !== "tab" || !eligibleCore(latest.tab) || latest.tab.windowId !== native.tab.windowId || !beforeSend() || stopped()) return { kind: "skipped" }
-        const reply = await ports.native.view(handle.tabId, projected.view, producer.isView, CANDIDATE_MS, cancellation)
+        const reply = await ports.native.view(handle.tabId, projected.view, producer.isView, JOB_MS, cancellation)
         if (reply.kind === "gone" && valid()) live.delete(handle.tabId)
         return { kind: !stopped() && reply.kind === "answered" ? "sent" : "skipped" }
       },

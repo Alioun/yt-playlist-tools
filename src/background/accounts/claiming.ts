@@ -86,7 +86,7 @@ export function createClaiming(ports: ClaimingPorts): ClaimingRun {
     if (read.kind !== "supported" || read.device.consent === null || (read.control !== null && read.control.state.kind !== "agreed")) return
     return `${read.control?.generation ?? 0}:${read.device.consent.v}:${read.device.consent.at}`
   }
-  async function authority(context: TabContext): Promise<ClaimAuthorityState> {
+  async function authority(context: TabContext, pingMs = CANDIDATE_MS): Promise<ClaimAuthorityState> {
     const { tab, info } = context
     // Only YouTube's www pages answer the ownership read, so a Music tab never spends one of the account's lookups (ACC-46).
     if (stopped.signal.aborted || !info.signedIn || tab.incognito || tab.site !== "www") return none
@@ -94,7 +94,7 @@ export function createClaiming(ports: ClaimingPorts): ClaimingRun {
     if (!consent) return none
     const current = await ports.native.get(tab.tabId)
     if (current.kind !== "tab" || current.tab.incognito || current.tab.site !== tab.site) return none
-    const ping = await ports.native.ping(tab.tabId, CANDIDATE_MS, stopped.signal)
+    const ping = await ports.native.ping(tab.tabId, pingMs, stopped.signal)
     if (ping.kind !== "answered" || ping.result.site !== tab.site || !ping.result.signedIn || ping.result.acct !== info.acct) return none
     const session = await browserSession()
     return { kind: "ready", authority: { acct: info.acct, lease: `tab:${tab.tabId}`, browserSession: session, consentGeneration: consent, signedIn: true, incognito: false } }
@@ -156,7 +156,8 @@ export function createClaiming(ports: ClaimingPorts): ClaimingRun {
         if (!due) return checked
         const claim = due
         const owned = await ports.ownership(claim, context.tab, stopped.signal)
-        const current = await seen.read()
+        // The page may still be busy with its first load. This check runs outside the store's lane, so it can wait as long as a job.
+        const current = await authority(context, JOB_MS).catch(() => none)
         if (current.kind !== "ready" || authorityParts.some(part => current.authority[part] !== claim[part])) return { kind: "unavailable", reason: "stale" }
         const result = await ports.owner.claim({ authority: seen, session: { takeLookup: async () => true }, ownership: { lookup: async () => owned } })
         // A complete answer without a match is final.

@@ -36,6 +36,9 @@ export type TabViewPorts = {
   readonly build: BuildId
 }
 
+/** How many reports may land in a row while one view is read. The limit only guards against a source that never settles. */
+const RESTARTS = 20
+
 export function tabViewFacts(context: TabContext): TabViewFacts {
   const common = { site: context.tab.site, build: context.info.build, tabId: context.tab.tabId, windowId: context.tab.windowId, private: context.tab.incognito }
   return context.info.signedIn ? { ...common, signedIn: true, acct: context.info.acct } : { ...common, signedIn: false, acct: null }
@@ -53,8 +56,17 @@ export function enabledTabFeatures(settings: Settings, site: Site): TabFeature[]
 }
 export function createTabViewProducer(ports: TabViewPorts): TabViewProducer<TabView> & { dispose(): void } {
   let disposed = false
-  const unavailable = { kind: "unavailable" } as const
+  const unavailable = { kind: "unavailable" } as const,
+    outdated = { kind: "outdated" } as const
+  /** Nothing asks again for a view that a report interrupted, so production starts over with what the report changed. */
   async function produce(input: TabContext): ReturnType<TabViewProducer<TabView>["produce"]> {
+    for (let restart = 0; restart < RESTARTS; restart++) {
+      const result = await produceOnce(input)
+      if (result.kind !== "outdated") return result
+    }
+    return unavailable
+  }
+  async function produceOnce(input: TabContext): Promise<Awaited<ReturnType<TabViewProducer<TabView>["produce"]>> | { readonly kind: "outdated" }> {
     try {
       const info: unknown = { signedIn: input.info.signedIn, acct: input.info.acct, site: input.info.site, build: input.info.build }
       if (disposed || !isTabPing(info) || info.site !== input.tab.site || info.build !== ports.build) return unavailable
@@ -79,7 +91,8 @@ export function createTabViewProducer(ports: TabViewPorts): TabViewProducer<TabV
       const enabled = enabledTabFeatures(settings, facts.site)
       if (!enabled) return unavailable
       const health = await ports.statuses.read(structuredClone(context), structuredClone(enabled))
-      if (disposed || health.kind !== "statuses" || !isTabViewFacts(health.facts) || !sameTabViewFacts(facts, health.facts) || !health.current()) return unavailable
+      if (disposed || health.kind !== "statuses" || !isTabViewFacts(health.facts) || !sameTabViewFacts(facts, health.facts)) return unavailable
+      if (!health.current()) return outdated
       const statuses = structuredClone(health.statuses)
       if (
         !statuses.every(status => isFeatureStatusFor(facts.site, status)) ||
@@ -89,7 +102,8 @@ export function createTabViewProducer(ports: TabViewPorts): TabViewProducer<TabV
       )
         return unavailable
       const due = await ports.notices.read(structuredClone(context), structuredClone(statuses))
-      if (disposed || due.kind !== "notices" || !isTabViewFacts(due.facts) || !sameTabViewFacts(facts, due.facts) || !due.current()) return unavailable
+      if (disposed || due.kind !== "notices" || !isTabViewFacts(due.facts) || !sameTabViewFacts(facts, due.facts)) return unavailable
+      if (!due.current()) return outdated
       const notices = structuredClone(due.notices)
       let setup: unknown = null,
         filters: unknown = [],
@@ -138,7 +152,8 @@ export function createTabViewProducer(ports: TabViewPorts): TabViewProducer<TabV
         ...(health.pendingJobs ? { pendingJobs: [...health.pendingJobs] } : {}),
         notices
       }
-      return !disposed && health.current() && due.current() && isTabViewFor(facts, view) ? { kind: "view", view } : unavailable
+      if (!disposed && !(health.current() && due.current())) return outdated
+      return !disposed && isTabViewFor(facts, view) ? { kind: "view", view } : unavailable
     } catch {
       return unavailable
     }

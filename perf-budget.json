@@ -155,9 +155,9 @@
     },
     {
       "row": "background",
-      "kb": 235.3,
+      "kb": 235.5,
       "since": "2026-12-23",
-      "why": "The background verifies script registrations per site, isolates Gather retries by destination, checks playlist assignments and keeps recovery evidence for each tab. The registrar checks the requesting document for missing files. Gather restores unresolved attempts by video after navigation or a worker restart. The 1.x setup claim reads the account's playlists outside the store's lane and tells open tabs when it commits, which adds 0.09 KB. A second lookup after one with no answer adds 0.1 KB. Accepting a watch-progress save from a closing Firefox tab, which arrives without its tab or window, adds 0.09 KB."
+      "why": "The background verifies script registrations per site, isolates Gather retries by destination, checks playlist assignments and keeps recovery evidence for each tab. The registrar checks the requesting document for missing files. Gather restores unresolved attempts by video after navigation or a worker restart. The 1.x setup claim reads the account's playlists outside the store's lane and tells open tabs when it commits, which adds 0.09 KB. A second lookup after one with no answer adds 0.1 KB. Accepting a watch-progress save from a closing Firefox tab, which arrives without its tab or window, adds 0.09 KB. Registration after an update waits longer than a repair, a claim waits for a busy page, and a view that a page's report interrupts is built again, which adds 0.16 KB."
     }
   ]
 }

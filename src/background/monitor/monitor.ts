@@ -15,6 +15,8 @@ import { MONITOR_BATCH_MS, MONITOR_DELIVERY_LEASE_MS, MONITOR_SIGNALS, MONITOR_W
 
 type MemoryRead = Extract<SessionRead, { kind: "memory" }>
 type ContextLease = Extract<ContextRead, { kind: "context" }>
+/** How many reports may interrupt one read before it gives up. */
+const REREADS = 20
 type Capture = { readonly context: TabContext; readonly lease: ContextLease; readonly read: MemoryRead; readonly generation: number; readonly noticeExpiry: number | null }
 type Pending = { readonly acct: AccountKey | null; readonly revision: SessionRevision; readonly operation: MonitorOperation }
 type Acknowledged = { readonly acct: AccountKey | null; readonly revision: SessionRevision; readonly key: string }
@@ -135,7 +137,15 @@ export function createMonitor(ports: MonitorPorts) {
     const storedTime = read.memory.breakage.global.monitorWrittenAt
     if (typeof storedTime === "number") lastWrittenAt = storedTime
   }
+  /** A report that lands while a caller reads its tab and session is no reason to fail that caller, so this reads again. */
   async function capture(input: TabContext): Promise<Capture | undefined> {
+    for (let read = 0; read < REREADS; read++) {
+      const began = generation,
+        captured = await captureOnce(input)
+      if (captured || disposed || began === generation) return captured
+    }
+  }
+  async function captureOnce(input: TabContext): Promise<Capture | undefined> {
     if (disposed) return
     const initial = generation,
       context = structuredClone(input),
@@ -216,12 +226,7 @@ export function createMonitor(ports: MonitorPorts) {
     create: (base: { instance: MonitorPorts["instance"]; sequence: number; tabId: number; site: "www" | "music" }) => MonitorOperation,
     stands?: () => boolean
   ): Promise<RecordResult> {
-    // A change that lands while this record reads its tab and session is no reason to lose the record, so it reads again.
-    let captured: Capture | undefined, began: number
-    do {
-      began = generation
-      captured = await capture(input)
-    } while (!captured && !disposed && began !== generation)
+    const captured = await capture(input)
     if (!captured || !current(captured) || pending.length + acknowledged.length >= 2_000) return unavailable
     const state = journal(captured)
     if (!state || (!Object.hasOwn(state.seen, ports.instance) && Object.keys(state.seen).length >= MONITOR_SIGNALS)) return unavailable
@@ -262,14 +267,18 @@ export function createMonitor(ports: MonitorPorts) {
     return record(context, base => ({ ...base, kind: "signal", signal: safe, evidence: { kind: "anchor", anchor: input.anchor } }))
   }
   async function statuses(context: TabContext, enabled: readonly EnabledMonitorFeature[]) {
-    const captured = await capture(context)
-    if (!captured) return unavailable
-    let health
-    try {
-      health = await ports.authority.health(structuredClone(captured.context))
-    } catch {
-      return unavailable
-    }
+    let captured: Capture | undefined,
+      health,
+      reads = 0
+    do {
+      captured = await capture(context)
+      if (!captured) return unavailable
+      try {
+        health = await ports.authority.health(structuredClone(captured.context))
+      } catch {
+        return unavailable
+      }
+    } while (!disposed && captured.generation !== generation && ++reads < REREADS)
     if (!current(captured) || health.kind !== "health" || !health.current() || health.facts.site !== captured.lease.facts.site) return unavailable
     const state = journal(captured)
     if (!state) return unavailable
