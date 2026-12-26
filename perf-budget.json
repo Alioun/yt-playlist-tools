@@ -131,7 +131,7 @@
     },
     {
       "row": "www/auto-add",
-      "kb": 5.85,
+      "kb": 5.9,
       "since": "2026-12-23",
       "why": "Restoring a page preserves progress. Auto-add waits for a new playback sample before acting on a restored goal. Auto-add checks the goal after reading the channel and releases a canceled reservation. It asks for earlier progress again once the background has confirmed the tab, which adds 0.04 KB."
     },

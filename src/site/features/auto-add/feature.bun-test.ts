@@ -337,6 +337,19 @@ test("leaving right after the background confirms the tab saves the earlier prog
   expect(h.saves).toEqual([{ video: first, progress: { len: 100, parts: [[0, 43]] } }])
 })
 
+test("closing the tab saves before the page goes away, and a page kept for Back saves without waiting a minute", async () => {
+  const h = world()
+  h.navigate(first)
+  await h.play(0, 10)
+  window.dispatchEvent(new Event("beforeunload"))
+  expect(h.saves).toEqual([{ video: first, progress: { len: 100, parts: [[0, 10]] } }])
+  await h.play(11, 20)
+  window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }))
+  expect(h.saves.at(-1)).toEqual({ video: first, progress: { len: 100, parts: [[0, 20]] } })
+  await h.play(21, 50)
+  expect(h.adds.map(add => add.video)).toEqual([first])
+})
+
 test("a tab asks for earlier progress once per playback and saves nothing when nothing new played", async () => {
   const h = world(wwwView(), { stored: { len: 100, parts: [[0, 40]] } })
   h.navigate(first)

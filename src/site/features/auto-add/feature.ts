@@ -162,10 +162,10 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     }
     void actions.progress.save(target.tracker.video, entry)
   }
+  function checkpoint() { if (playback) save(playback, "leave") }
   function leave() {
-    const left = playback
+    checkpoint()
     playback = null
-    if (left) save(left, "leave")
   }
 
   // One message clears the tick when this tab's video changes in-app; a new page load clears it in the browser (ARC-MOD-38).
@@ -370,10 +370,8 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
   }))
   view.subscribe(onView)
   scope.on(document, "visibilitychange", () => { if (document.visibilityState === "hidden" && playback) save(playback, "pause") })
-  if (document.defaultView) scope.on(document.defaultView, "pagehide", event => {
-    if (!event.persisted) leave()
-    else if (playback) save(playback, "pause")
-  })
+  // Firefox no longer names the tab of a message that a closing page sends from pagehide, so the background refuses it.
+  if (document.defaultView) for (const event of ["beforeunload", "pagehide"] as const) scope.on(document.defaultView, event, checkpoint)
   scope.add(() => { stopNav(); stopNav = nothing; const stop = stopPlayer; stopPlayer = nothing; stop(); stopPrompt(); leave(); context.thisVideo?.(null) })
   publish()
 }
