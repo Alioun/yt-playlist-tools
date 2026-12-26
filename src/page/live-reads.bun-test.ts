@@ -172,9 +172,9 @@ test("a tab whose navigation event has passed reports its video to every new wat
   let state = "loading"
   Object.defineProperty(doc, "readyState", { get: () => state })
   window.history.replaceState(null, "", `https://www.youtube.com/watch?v=${syntheticVideo}`)
-  const player = installRawPlayer(doc)
   const page = createLiveReadPort({ site: wwwLiveReads, window, document: doc }),
-    gateway = createGateway({ site: wwwGateway(), page, now: () => 10 })
+    signals: unknown[] = [],
+    gateway = createGateway({ site: wwwGateway(), page, now: () => 10, signals: value => signals.push(value.job) })
   cleanups.push(
     () => window.history.replaceState(null, "", oldUrl),
     () => page.dispose(),
@@ -186,6 +186,11 @@ test("a tab whose navigation event has passed reports its video to every new wat
   gateway.watch("nav", value => early.push(value))
   expect(early).toEqual([])
   state = "complete"
+  // A page that loads before its player exists reports nothing, and no missing player either.
+  window.dispatchEvent(new Event("load"))
+  expect(early).toEqual([])
+  const player = installRawPlayer(doc)
+  installRawPlayer(doc, "shorts-player")
   window.dispatchEvent(new Event("load"))
   expect(early).toMatchObject([{ navigation: { kind: "watch", videoId: syntheticVideo }, video: { videoId: syntheticVideo } }])
   gateway.watch("nav", value => late.push(value))
@@ -204,6 +209,7 @@ test("a tab whose navigation event has passed reports its video to every new wat
     gateway.watch("nav", value => values.push(value))()
     expect(values.map(value => value.navigation)).toEqual(navigation ? [navigation] : [])
   }
+  expect(signals).not.toContain("videoInfo")
 })
 
 test("ad classes and native ad events suppress content API reads and resume after onAdEnd", () => {
