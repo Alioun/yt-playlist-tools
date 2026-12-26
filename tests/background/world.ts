@@ -96,11 +96,11 @@ function strip() {
       if (!tab) throw new Error(`No tab with id: ${tabId}.`)
       return { ...tab }
     },
-    async create(props: { windowId: number; url: string; active: boolean; index?: number }) {
-      if (!windows.has(props.windowId)) throw new Error(`No window with id: ${props.windowId}.`)
-      const index = props.index ?? inWindow(props.windowId).length
-      for (const tab of inWindow(props.windowId)) if (tab.index >= index) tab.index++
-      const tab = open(++serial, props.url, { windowId: props.windowId, index, active: props.active })
+    async create({ windowId = 1, ...props }: { windowId?: number; url: string; active: boolean; index?: number }) {
+      if (!windows.has(windowId)) throw new Error(`No window with id: ${windowId}.`)
+      const index = props.index ?? inWindow(windowId).length
+      for (const tab of inWindow(windowId)) if (tab.index >= index) tab.index++
+      const tab = open(++serial, props.url, { windowId, index, active: props.active })
       return { ...tab }
     },
     async remove(tabIds: number[]) {

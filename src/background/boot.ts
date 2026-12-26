@@ -50,12 +50,14 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
   const checkNote = () => {
     const state = lifecycle.state()
     if (state.kind !== "active" || (noteChecked && !browserStart)) return
+    // `ready` can check again before the note's mark is saved, so one start is spent on one check.
+    const atBrowserStart = browserStart
+    browserStart = false
     noteChecked = true
-    void openUpgradeNote({ device: async () => (await native.storage.local.get("device")).device, mark: flag => state.owner.markUpgradeNote(flag), open: () => openNoteTab(native) }, browserStart)
-      .catch(() => {})
-      .finally(() => {
-        browserStart = false
-      })
+    void openUpgradeNote(
+      { device: async () => (await native.storage.local.get("device")).device, mark: flag => state.owner.markUpgradeNote(flag), open: () => openNoteTab(native) },
+      atBrowserStart
+    ).catch(() => {})
   }
   // A browser start is also when automatic gathering looks for unvisited tabs, and the minute trigger 2 ignores begins (ARC-MOD-39).
   native.runtime.onStartup.addListener(() => {
