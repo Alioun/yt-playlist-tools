@@ -46,18 +46,22 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
   })
   // The upgrade note reopens only at a browser start, which this first-turn listener is the one witness of (REL-CON-25).
   let browserStart = false,
-    noteChecked = false
+    noteChecked = false,
+    noteCheck: Promise<"opened" | "reopened" | "none"> = Promise.resolve("none")
   const checkNote = () => {
     const state = lifecycle.state()
     if (state.kind !== "active" || (noteChecked && !browserStart)) return
-    // `ready` can check again before the note's mark is saved, so one start is spent on one check.
     const atBrowserStart = browserStart
     browserStart = false
     noteChecked = true
-    void openUpgradeNote(
-      { device: async () => (await native.storage.local.get("device")).device, mark: flag => state.owner.markUpgradeNote(flag), open: () => openNoteTab(native) },
-      atBrowserStart
-    ).catch(() => {})
+    // Checks run one after another, and a background that has opened the note doesn't open it again.
+    noteCheck = noteCheck
+      .then(shown =>
+        shown !== "none"
+          ? shown
+          : openUpgradeNote({ device: async () => (await native.storage.local.get("device")).device, mark: flag => state.owner.markUpgradeNote(flag), open: () => openNoteTab(native) }, atBrowserStart)
+      )
+      .catch(() => "none")
   }
   // A browser start is also when automatic gathering looks for unvisited tabs, and the minute trigger 2 ignores begins (ARC-MOD-39).
   native.runtime.onStartup.addListener(() => {
