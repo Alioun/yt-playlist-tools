@@ -53,9 +53,9 @@
   "exceptions": [
     {
       "row": "www/page",
-      "kb": 14.62,
+      "kb": 14.73,
       "since": "2026-12-10",
-      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery."
+      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery. A tab that was open before the features started reports its current video, which adds 0.1 KB."
     },
     {
       "row": "www/core",
@@ -65,9 +65,9 @@
     },
     {
       "row": "music/core",
-      "kb": 33.33,
+      "kb": 33.35,
       "since": "2026-12-10",
-      "why": "The Music picker asks the background for membership so the fallback uses a tab with the same account and privacy mode. It asks in two parts, so the rows show before the YouTube tab answers. The core delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them. The read schema keys gained the nine names nowPlaying parses, which adds 0.01 KB. On return, the tab checks its connection, settings, feature starts and key handlers. It shares one bounded recovery attempt and a delayed recheck. Health reports now identify the recovered job or control. A missing feature definition triggers one check of the files in the current document."
+      "why": "The Music picker asks the background for membership so the fallback uses a tab with the same account and privacy mode. It asks in two parts, so the rows show before the YouTube tab answers. The core delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them. The read schema keys gained the nine names nowPlaying parses, which adds 0.01 KB. On return, the tab checks its connection, settings, feature starts and key handlers. It shares one bounded recovery attempt and a delayed recheck. Health reports now identify the recovered job or control. A missing feature definition triggers one check of the files in the current document. A new build removes the elements an updated one left in the page, and answers the background before its settings arrive, which adds 0.02 KB."
     },
     {
       "row": "popup/www/js",
@@ -155,9 +155,9 @@
     },
     {
       "row": "background",
-      "kb": 234.91,
+      "kb": 235,
       "since": "2026-12-23",
-      "why": "The background verifies script registrations per site, isolates Gather retries by destination, checks playlist assignments and keeps recovery evidence for each tab. The registrar checks the requesting document for missing files. Gather restores unresolved attempts by video after navigation or a worker restart."
+      "why": "The background verifies script registrations per site, isolates Gather retries by destination, checks playlist assignments and keeps recovery evidence for each tab. The registrar checks the requesting document for missing files. Gather restores unresolved attempts by video after navigation or a worker restart. The 1.x setup claim reads the account's playlists outside the store's lane and tells open tabs when it commits, which adds 0.09 KB."
     }
   ]
 }
