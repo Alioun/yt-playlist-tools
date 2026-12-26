@@ -101,6 +101,7 @@ function world(initial: SiteView<"www"> = wwwView(), options: { stored?: TabProg
       streams.player?.({ ad: false, at: now, player: "watch", videoId: first, pos, len: 100, listedLength: 100, rate: 1, playing: true, seeking: false,
         content: "video", isPostLiveDvr: false, isLive: false, isUpcoming: false, isLiveContent: false, ...extra })
     },
+    ad() { streams.player?.({ ad: true, at: now, player: "watch" }) },
     async play(from: number, to: number, extra: Partial<Extract<PlayerData, { ad: false }>> = {}) {
       for (let pos = from; pos <= to; pos++) { result.reading(pos, extra); now += 1000; await settle() }
     },
@@ -335,6 +336,20 @@ test("leaving right after the background confirms the tab saves the earlier prog
   await settle()
   h.navigate(second)
   expect(h.saves).toEqual([{ video: first, progress: { len: 100, parts: [[0, 43]] } }])
+})
+
+test.each([[60, 0], [48, 47]])("earlier progress of %p s that arrives during an ad still adds the video after it", async (watched, from) => {
+  const h = world(wwwView(), { stored: { len: 100, parts: [[0, watched]] }, confirmed: false })
+  h.navigate(first)
+  h.reading(from)
+  await settle()
+  h.ad()
+  h.confirm()
+  await settle()
+  expect(h.watching).toBe(true)
+  expect(h.adds).toEqual([])
+  await h.play(from, from + 3)
+  expect(h.adds.map(add => add.video)).toEqual([first])
 })
 
 test("closing the tab saves before the page goes away, and a page kept for Back saves without waiting a minute", async () => {

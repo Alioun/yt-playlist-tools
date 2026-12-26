@@ -111,12 +111,12 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     const kind = nav?.navigation.kind === "shorts" ? "shorts" : "videos"
     return settings.playlists.some(playlist => playlist.takes === "both" || playlist.takes === kind)
   }
-  /** YT-AA-44: follow the player only while a goal is left, and on the miniplayer, where a new video arrives without a navigation. */
+  /** YT-AA-44: follow the player only while a goal is left, also one that an ad holds up, and on the miniplayer, where a new video arrives without a navigation. */
   function wanted(): boolean {
     if (!ready) return false
     const settings = settingsFor(current(), playback?.tracker.video ?? null, playback?.skippedHere ?? new Set())
     if (!settings || settings.paused || !kindsWanted(settings)) return false
-    if (playback === null || progress(playback.tracker).needsSamples || evaluateGoals(playback.tracker).due.length > 0 || nav?.navigation.kind === "other") return true
+    if (playback === null || progress(playback.tracker).needsSamples || evaluateGoals({ ...playback.tracker, last: null }).due.length > 0 || nav?.navigation.kind === "other") return true
     const facts = playback.tracker.facts
     return facts.isLive === true || facts.isUpcoming === true || facts.isPostLiveDvr === true
   }
