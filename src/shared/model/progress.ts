@@ -84,10 +84,15 @@ export function storedParts(parts: ProgressParts, len: number): ProgressParts {
   return merged.filter(part => kept.has(part))
 }
 
-/** A save: the video's new length and stretches, or none at all once auto-add has run for it (DATA-25). */
+/**
+ * A save: the video's new length and stretches, or none at all once auto-add has run for it (DATA-25). A tab can save
+ * before it has read the earlier stretches, so they are kept while the length still matches.
+ */
 export function rememberProgress(shard: Progress, video: VideoId, saved: { readonly len: number; readonly parts: ProgressParts }, now: number): Progress {
-  const { [video]: _previous, ...rest } = shard
-  const parts = saved.len > 0 && finite(saved.len) ? storedParts(saved.parts, saved.len) : []
+  const { [video]: previous, ...rest } = shard
+  const played = saved.len > 0 && finite(saved.len) ? storedParts(saved.parts, saved.len) : []
+  const kept = played.length > 0 && previous && progressLive(previous, now) && Math.abs(previous.len - saved.len) <= 2
+  const parts = kept ? storedParts([...previous.parts, ...played], saved.len) : played
   return parts.length === 0 ? rest : { ...rest, [video]: { len: saved.len, parts, at: now } }
 }
 

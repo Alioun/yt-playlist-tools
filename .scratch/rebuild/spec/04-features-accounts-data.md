@@ -854,7 +854,7 @@ The recognized interim path additionally requires lossless inactive retention of
   - when playback pauses or ends, or the tab is hidden, unless the last save was under a minute ago;
   - after 5 minutes of continuous playback since the last save.
 
-  Nothing is written when nothing new was played. So a playing tab saves at most once a minute, and about once every 5 minutes while a video simply plays; a crash loses at most 5 minutes of counting. (R105)
+  A save adds to the stretches already stored for the video, unless one of DATA-25's limits has dropped them. Nothing is written when nothing new was played. So a playing tab saves at most once a minute, and about once every 5 minutes while a video simply plays; a crash loses at most 5 minutes of counting. (R105)
 - **DATA-28** It never syncs and is never written from a private tab; there, progress lives in the tab.
 - **DATA-29** It's deleted when auto-add is switched off (every account), when a setup is removed (that account), and by Clear all data.
 - **DATA-56** **A save rewrites one shard.** Each account's progress is split into 16 shards by a small hash of the video ID. Loading a video's progress reads its shard, and saving rewrites only that shard, so a save doesn't grow with the history: a shard holds about a sixteenth of the account's videos. The daily prune and the 2,000-video cap (DATA-26) read the account's 16 shards in one call and rewrite only the shards that changed. (R105, R107)
