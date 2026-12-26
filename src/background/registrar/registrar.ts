@@ -17,6 +17,13 @@ import {
 
 export const ownedRegistrationIds = ["pp-www-page", "pp-www", "pp-music-page", "pp-music"] as const satisfies readonly RegisteredScript["id"][]
 const sites: readonly Site[] = ["www", "music"]
+/** A repair the user waits for, and any single browser call that has no limit of its own. */
+const REPAIR_MS = 2000
+/**
+ * Registration after an update, Agree or a changed switch. Nothing tries it again before the next browser start, so it
+ * outlasts a slow computer: Firefox alone took up to 4.4 s to open the store after a wake.
+ */
+const REGISTRATION_MS = 30_000
 type Snapshot = {
   readonly until: number
   readonly activeOnly?: boolean
@@ -89,6 +96,10 @@ function beforeDeadline<T>(until: number, work: Promise<T>): Promise<T> {
     void work.then(resolve, reject).finally(() => clearTimeout(timer))
   })
 }
+/** When one browser call has to answer: with its snapshot, or after a repair's time when the snapshot has no limit. */
+function callUntil(snapshot: Snapshot): number {
+  return snapshot.until === Infinity ? Date.now() + REPAIR_MS : snapshot.until
+}
 async function boundary<T>(operation: Extract<FailureFact, { kind: "port" }>["operation"], call: () => Promise<T>): Promise<T> {
   try {
     return await call()
@@ -124,7 +135,7 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
     current(snapshot)
     if (!snapshot.owner.consent) refuse("consent")
     if (!snapshot.owner.schemaOk) refuse("schema")
-    const access = await boundary("access", () => beforeDeadline(Math.min(snapshot.until, Date.now() + 2000), ports.access.contains(site)))
+    const access = await boundary("access", () => beforeDeadline(callUntil(snapshot), ports.access.contains(site)))
     current(snapshot)
     if (!access) refuse("access")
   }
@@ -204,7 +215,7 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
   }
   async function probe(snapshot: Snapshot, tab: TabFact): Promise<Extract<ProbeObservation, { kind: "observed" }>> {
     await authority(snapshot, tab.site)
-    const after = await boundary("probe", () => beforeDeadline(Math.min(snapshot.until, Date.now() + 2000), ports.probe.inspect({ tabId: tab.id, site: tab.site, build: ports.build })))
+    const after = await boundary("probe", () => beforeDeadline(Math.min(snapshot.until, Date.now() + REPAIR_MS), ports.probe.inspect({ tabId: tab.id, site: tab.site, build: ports.build })))
     current(snapshot)
     if (after.kind === "unavailable") return failed({ kind: "probe-unavailable", after })
     if (snapshot.requestingDocument && snapshot.requestingDocument !== (after.isolatedDocumentId ?? after.documentId)) refuse("document-changed")
@@ -212,7 +223,7 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
   }
   async function tab(snapshot: Snapshot, tabId: number, site?: Site, script?: RegisteredScript): Promise<TabFact> {
     current(snapshot)
-    const found = await boundary("tabs", () => beforeDeadline(Math.min(snapshot.until, Date.now() + 2000), ports.tabs.get(tabId)))
+    const found = await boundary("tabs", () => beforeDeadline(Math.min(snapshot.until, Date.now() + REPAIR_MS), ports.tabs.get(tabId)))
     current(snapshot)
     if (found.kind !== "found" || !eligible(found.tab) || (site !== undefined && found.tab.site !== site) || (script && !matches(found.tab, script))) refuse("tab-unavailable")
     return found.tab
@@ -266,7 +277,7 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
   async function registerSite(state: Snapshot, site: Site) {
     current(state)
     confirmed.delete(site)
-    let actual = await boundary("list", () => beforeDeadline(Math.min(state.until, Date.now() + 2000), ports.scripting.list()))
+    let actual = await boundary("list", () => beforeDeadline(callUntil(state), ports.scripting.list()))
     current(state)
     const wanted = state.scripts.filter(script => siteOfId(script.id) === site)
     const remove = ownedRegistrationIds.filter(id => siteOfId(id) === site && actual.some(script => script.id === id) && !wanted.some(script => script.id === id))
@@ -279,7 +290,7 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
     confirmed.set(site, JSON.stringify(wanted))
   }
 
-  const recover: Registrar["recover"] = (tabId, site, until = Date.now() + 2000, checking) => {
+  const recover: Registrar["recover"] = (tabId, site, until = Date.now() + REPAIR_MS, checking) => {
     return beforeDeadline(until, repair(tabId, site, until, checking))
   }
   async function repair(tabId: number, site: Site, until: number, checking: Parameters<Registrar["recover"]>[3]): Promise<boolean> {
@@ -309,7 +320,7 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
     const verified: Snapshot[] = []
     const results = await Promise.allSettled(
       sites.map(site => {
-        const until = Date.now() + 2000
+        const until = Date.now() + REGISTRATION_MS
         return beforeDeadline(
           until,
           serialize(site, async () => {
@@ -338,13 +349,13 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
     }
     const state = verified[0]
     if (state && (eager.length || missingAccess.length)) {
-      const tabs = paced(await boundary("tabs", () => beforeDeadline(Date.now() + 2000, ports.tabs.list())))
+      const tabs = paced(await boundary("tabs", () => beforeDeadline(Date.now() + REGISTRATION_MS, ports.tabs.list())))
       current(state)
       for (const candidate of tabs) {
         const wanted = eager.find(script => siteOfId(script.id) === candidate.site && matches(candidate, script))
         if (wanted) {
           try {
-            const attempt = { ...state, until: Date.now() + 2000 }
+            const attempt = { ...state, until: Date.now() + REPAIR_MS }
             await beforeDeadline(
               attempt.until,
               serialize(candidate.id, async () => {
@@ -361,7 +372,7 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
           }
         } else if (missingAccess.includes(candidate.site)) {
           current(state)
-          await boundary("offer", () => beforeDeadline(Date.now() + 2000, ports.access.offer(candidate.id, candidate.site)))
+          await boundary("offer", () => beforeDeadline(Date.now() + REPAIR_MS, ports.access.offer(candidate.id, candidate.site)))
           current(state)
         }
       }
@@ -397,7 +408,7 @@ export function createRegistrar(ports: RegistrarPorts): Registrar {
   async function ensure(tabId: number, what: EnsureWhat): Promise<void> {
     if (what.features) {
       const { site, documentId } = what.features
-      const until = Math.min(what.features.until, Date.now() + 2000)
+      const until = Math.min(what.features.until, Date.now() + REPAIR_MS)
       return beforeDeadline(
         until,
         serialize(tabId, async () => {
