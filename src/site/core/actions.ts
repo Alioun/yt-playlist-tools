@@ -53,7 +53,8 @@ export type TabActions = {
   device(change: TabDeviceChange): Promise<TabDeviceAnswer>
   /** Auto-add's watch progress at DATA-27's checkpoints, kept per account by the background. */
   readonly progress: {
-    load(video: VideoId): Promise<TabProgress | null>
+    /** Undefined means no answer, as while the background hasn't confirmed this tab. */
+    load(video: VideoId): Promise<TabProgress | null | undefined>
     save(video: VideoId, progress: TabProgress): Promise<void>
   }
   /** Whether this playback that can't be measured is the browser session's first, which alone gets a toast (YT-AA-41). */
@@ -125,7 +126,7 @@ export function createTabActions(options: {
       return answer.kind === "answered" ? answer.result : { kind: "refused", reason: "unavailable" }
     },
     progress: {
-      load: video => call("tab.progress.load", { video }, null),
+      load: video => call("tab.progress.load", { video }, undefined),
       async save(video, progress) { await call("tab.progress.save", { video, progress }, null) }
     },
     async cantMeasure() {

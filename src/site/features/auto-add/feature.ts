@@ -54,6 +54,8 @@ type Playback = {
   savedAt: number
   playingSince: number | null
   cantMeasureNoted: boolean
+  /** Whether the progress from an earlier visit still has to be asked for. */
+  recall: "due" | "asked"
   readonly failures: Map<string, Failure>
   /** Playlists the add flow reported skipped before this tab's view caught up with the skip. */
   readonly skippedHere: Set<string>
@@ -181,15 +183,22 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     const remembered = current()?.private ? privateMemory.get(data.videoId) : undefined
     const tracker = createTracker({ video: data.videoId, kind: data.player === "shorts" ? "shorts" : "videos", facts: factsOf(data), settings, ...(remembered ? { remembered } : {}) })
     const next: Playback = { tracker, player: data.player, title, saved: JSON.stringify(stored(tracker)), savedAt: clock.now(), playingSince: null,
-      cantMeasureNoted: false, failures: new Map(), skippedHere: new Set() }
+      cantMeasureNoted: false, recall: "due", failures: new Map(), skippedHere: new Set() }
     playback = next
-    if (current()?.private) return
-    void actions.progress.load(data.videoId).then(earlier => {
-      if (scope.disposed || playback !== next || !earlier) return
-      next.tracker = rememberEarlier(next.tracker, { length: earlier.len, parts: earlier.parts })
-      next.saved = JSON.stringify(stored(next.tracker))
-      evaluate(next)
-    })
+    void recall(next)
+  }
+  /** Playback can start before the background confirms this tab, and it answers nothing until then. So each new view asks again. */
+  async function recall(target: Playback) {
+    if (target.recall === "asked" || current()?.private) return
+    target.recall = "asked"
+    const earlier = await actions.progress.load(target.tracker.video)
+    if (scope.disposed || playback !== target) return
+    if (earlier === undefined) target.recall = "due"
+    if (!earlier) return
+    target.tracker = rememberEarlier(target.tracker, { length: earlier.len, parts: earlier.parts })
+    // What played while the answer was out isn't saved yet.
+    target.saved = JSON.stringify(stored({ ...target.tracker, parts: [] }))
+    evaluate(target)
   }
 
   function onPlayer(data: PlayerData) {
@@ -335,6 +344,7 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     if (active) {
       const settings = settingsFor(current(), active.tracker.video, active.skippedHere)
       if (settings) {
+        void recall(active)
         const changed = JSON.stringify(settings) !== JSON.stringify(active.tracker.settings)
         if (changed) active.tracker = updateTracker(active.tracker, { settings })
         evaluate(active)
