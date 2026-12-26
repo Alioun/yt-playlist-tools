@@ -186,9 +186,11 @@ test("a tab whose navigation event has passed reports its video to every new wat
   gateway.watch("nav", value => early.push(value))
   expect(early).toEqual([])
   state = "complete"
+  window.dispatchEvent(new Event("load"))
+  expect(early).toMatchObject([{ navigation: { kind: "watch", videoId: syntheticVideo }, video: { videoId: syntheticVideo } }])
   gateway.watch("nav", value => late.push(value))
   expect(late).toMatchObject([{ navigation: { kind: "watch", videoId: syntheticVideo }, video: { videoId: syntheticVideo } }])
-  expect(early).toEqual([])
+  expect(early).toHaveLength(1)
   gateway.watch("player", value => playing.push(value))
   player.video.dispatchEvent(new Event("timeupdate"))
   expect(playing).toMatchObject([{ ad: false, videoId: syntheticVideo }])

@@ -83,6 +83,8 @@ const timerDeadline: Deadline = (ms, expire) => {
   return () => clearTimeout(timer)
 }
 const ignore = () => {}
+/** Every element Perchling puts in a page. */
+const ownElements = "pp-music-actions,pp-music-tip,pp-overlay,pp-picker,pp-toast-layer,pp-watch-button,pp-watch-menu"
 
 function blockers(document: Document): KeyBlockers {
   return {
@@ -105,7 +107,7 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   } })
   const link_ = createPageLink({ site, build, vocabulary: options.vocabulary, loadJobs: actions.loadJobs }, options.channel)
   // In Chromium an older core has just retired itself. Firefox destroys it during an update, so its elements are still here.
-  for (const element of document.querySelectorAll("*")) if (element.localName.startsWith("pp-")) element.remove()
+  for (const element of document.querySelectorAll(ownElements)) element.remove()
   const health = createSiteHealth({ site, page: link_, send: reports => actions.health(reports), now: () => Date.now(),
     checkAccount: () => page.run({ job: { kind: "account" } }),
     async checkMembership(video) {

@@ -591,9 +591,10 @@ test("a core that replaces a retired one gets a kit of its own", async () => {
 test("a core clears the elements of an older one that the browser destroyed before it could retire", async () => {
   const row = document.createElement("ytd-menu-renderer")
   for (const name of ["pp-watch-button", "pp-music-actions", "span"]) row.append(document.createElement(name))
-  document.body.append(row, document.createElement("pp-toast-layer"), document.createElement("pp-picker"))
+  for (const name of ["pp-toast-layer", "pp-picker", "pp-watch-menu", "pp-music-tip", "pp-overlay", "pp-other-extension"]) document.body.append(document.createElement(name))
+  document.body.prepend(row)
   await startTab(queueView())
-  expect([...document.body.querySelectorAll("*")].map(element => element.localName)).toEqual(["ytd-menu-renderer", "span"])
+  expect([...document.body.querySelectorAll("*")].map(element => element.localName)).toEqual(["ytd-menu-renderer", "span", "pp-other-extension"])
 })
 
 test("the background's jobs run before it answers the hello, and a feature's jobs wait for that answer (ACC-30)", async () => {

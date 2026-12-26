@@ -191,6 +191,10 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
           rawNavigation = "detail" in event ? event.detail : undefined
           reconcileRoots()
           emit("navigation", rawNavigation)
+        }),
+        // A page half that came after the event but before the page finished loading reports the video once it has.
+        listen(win, "load", () => {
+          if (!rawNavigation && siteReads.opened?.()) emit("navigation")
         })
       )
     } else if (!needsNavigation) {
