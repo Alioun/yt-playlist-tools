@@ -116,6 +116,19 @@ test("an owned-set read commits the claim through the production host", async ()
   }
 })
 
+test("the ownership read may wait for the store's lane, as loading a tab's jobs file does", async () => {
+  const h = world(claimable())
+  h.ownership(async (authority, tab, signal) => {
+    await h.owner.readSetup(authority.acct)
+    return ownsClaimed(authority, tab, signal)
+  })
+  try {
+    expect(await claimOf(h)).toMatchObject({ kind: "owner", result: { kind: "committed" } })
+  } finally {
+    await h.dispose()
+  }
+}, 5000)
+
 test("each account gets one ownership lookup per browser session, and a worker restart keeps the budget", async () => {
   const looked: AccountKey[] = []
   const counting: OwnedPlaylistsRead = async authority => {

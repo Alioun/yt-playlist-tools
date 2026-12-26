@@ -12,8 +12,8 @@ export const claimLookupsKey = "claimLookups"
 type ClaimLookups = { readonly session: string; readonly looked: readonly AccountKey[] }
 
 /**
- * Reads which of its playlists the account signed in to `tab` owns. It runs inside the store's lane, so it reaches the tab
- * through the native tab port only. Tabs and the owner read through that same lane, so a call to either would wait for this one.
+ * Reads which of its playlists the account signed in to `tab` owns. It runs outside the store's lane, because the tab's first job
+ * loads the jobs file, and the registrar reads consent through that lane before it loads one.
  */
 export type OwnedPlaylistsRead = (authority: ClaimAuthority, tab: TabContext["tab"], signal: AbortSignal) => Promise<ClaimOwnership>
 
@@ -35,6 +35,8 @@ export function readOwnedPlaylists(native: Pick<TabNativePort, "run">): OwnedPla
     }
   }
 }
+
+const authorityParts = ["acct", "lease", "browserSession", "consentGeneration"] as const
 
 export type ClaimingPorts = {
   readonly owner: { claim(host: ClaimHost): Promise<ClaimTransactionResult> }
@@ -111,19 +113,33 @@ export function createClaiming(ports: ClaimingPorts): ClaimingRun {
       if (unclaimed === null) return { kind: "consumed" }
       // An account this browser session already looked up can't look again, so its later hellos skip the lane's full read too.
       if (context.info.signedIn && (await readLookups())?.looked.includes(context.info.acct)) return { kind: "unavailable", reason: "checked-this-session" }
-      return ports.owner.claim({
-        authority: {
-          async read() {
-            try {
-              return await authority(context)
-            } catch {
-              return none
-            }
+      const seen: ClaimHost["authority"] = {
+        async read() {
+          try {
+            return await authority(context)
+          } catch {
+            return none
           }
-        },
+        }
+      }
+      // The first run checks that there is something to claim and spends the lookup. The second checks it all again and commits.
+      let due: ClaimAuthority | undefined
+      const checked = await ports.owner.claim({
+        authority: seen,
         session,
-        ownership: { lookup: claim => ports.ownership(claim, context.tab, stopped.signal) }
+        ownership: {
+          async lookup(claim) {
+            due = claim
+            return { kind: "unavailable" }
+          }
+        }
       })
+      if (!due) return checked
+      const claim = due
+      const owned = await ports.ownership(claim, context.tab, stopped.signal)
+      const current = await seen.read()
+      if (current.kind !== "ready" || authorityParts.some(part => current.authority[part] !== claim[part])) return { kind: "unavailable", reason: "stale" }
+      return ports.owner.claim({ authority: seen, session: { takeLookup: async () => true }, ownership: { lookup: async () => owned } })
     },
     dispose() {
       stopped.abort()
