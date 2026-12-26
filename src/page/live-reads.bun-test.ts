@@ -189,6 +189,11 @@ test("a tab whose navigation event has passed reports its video to every new wat
   // A page that loads before its player exists reports nothing, and no missing player either.
   window.dispatchEvent(new Event("load"))
   expect(early).toEqual([])
+  const empty = doc.body.appendChild(doc.createElement("div"))
+  empty.id = "movie_player"
+  window.dispatchEvent(new Event("load"))
+  expect(early).toEqual([])
+  empty.remove()
   const player = installRawPlayer(doc)
   installRawPlayer(doc, "shorts-player")
   window.dispatchEvent(new Event("load"))

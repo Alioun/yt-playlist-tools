@@ -54,8 +54,8 @@ export const wwwLiveReads: LiveSite = ({ window: win, document: doc, player }) =
       const { pathname, search } = win.location
       const shorts = pathname.startsWith("/shorts/")
       const videoId = shorts ? pathname.split("/")[2] : pathname === "/watch" ? new URLSearchParams(search).get("v") : undefined
-      // Without its player the page isn't ready, and reading it would report a missing player.
-      if (!isVideoId(videoId) || !doc.getElementById(shorts ? "shorts-player" : "movie_player")) return undefined
+      // Without its player's data the page isn't ready, and reading it would report a missing player.
+      if (!isVideoId(videoId) || !invoke(doc.getElementById(shorts ? "shorts-player" : "movie_player"), "getPlayerResponse")) return undefined
       return shorts ? { pageType: "WEB_PAGE_TYPE_SHORTS", endpoint: { reelWatchEndpoint: { videoId } } } : { pageType: "WEB_PAGE_TYPE_WATCH", endpoint: { watchEndpoint: { videoId } } }
     },
     read(what, target) {
