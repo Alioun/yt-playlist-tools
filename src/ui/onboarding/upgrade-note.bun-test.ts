@@ -24,14 +24,18 @@ const details = {
   credentialsDeleted: true
 }
 
-type NoteOptions = { readonly browser?: "chrome" | "firefox"; readonly records?: Record<string, unknown>; readonly respond?: ScriptedResponders; readonly opened?: string[] }
+type NoteOptions = { readonly browser?: "chrome" | "firefox"; readonly records?: Record<string, unknown>; readonly respond?: ScriptedResponders; readonly found?: object; readonly opened?: string[] }
 
 function note(sent: unknown[], options: NoteOptions = {}) {
   const scripted = createScriptedBackend({
     build,
     deadline: () => () => {},
     answers: [],
-    records: { schema: 1, device: { id: "d", consent: null, syncOn: false, upgradeNote: { state: "pending", details, opened: true, seen: false, reopened: false } }, ...options.records } as never,
+    records: {
+      schema: 1,
+      device: { id: "d", consent: null, syncOn: false, upgradeNote: { state: "pending", details: { ...details, ...options.found }, opened: true, seen: false, reopened: false } },
+      ...options.records
+    } as never,
     respond: {
       "ui.noteSeen": () => {
         sent.push("seen")
@@ -86,6 +90,27 @@ test("Agree turns on the kept features with the question's answer, then shows th
   await userEvent.click(screen.getByRole("button", { name: "Agree and turn on 2 features" }))
   expect(await screen.findByText(/You're all set\./, {}, { timeout: 5000 })).toBeTruthy()
   expect(sent[1]).toEqual({ displayedVersion: 1, attempt: 1, selected: ["auto-add", "shortcuts"], syncOn: false, percentage: "half" })
+})
+
+test("a percentage set in 1.x asks no question, and a Ctrl key that never fired is explained", async () => {
+  const sent: unknown[] = []
+  const key = { code: "KeyS", char: "s", ctrl: true, alt: false, shift: true, meta: false }
+  note(sent, { found: { pct: { value: 75, wasUnset: false, authorised: true }, shortcut: { raw: "Control+Shift+S", key, playlist: true, note: "ctrl-never-fired" } } })
+  expect(await screen.findByText("Adds a video once you've watched 75 % of it.", {}, { timeout: 5000 })).toBeTruthy()
+  expect(screen.queryByRole("radio")).toBeNull()
+  expect(screen.getByText("Ctrl+Shift+S never worked in 1.4.5 because of a bug. It works now.")).toBeTruthy()
+  await userEvent.click(screen.getByRole("button", { name: "Agree and turn on 2 features" }))
+  expect(await screen.findByText(/You're all set\./, {}, { timeout: 5000 })).toBeTruthy()
+  expect(sent[1]).toMatchObject({ selected: ["auto-add", "shortcuts"], percentage: "keep" })
+})
+
+test("a 1.x key that 2.0 can't use is named, and its shortcut stays off", async () => {
+  const sent: unknown[] = []
+  note(sent, { found: { shortcut: { raw: "Control+Alt+K", key: null, playlist: true, note: "unconvertible" } } })
+  expect(await screen.findByText(/Control\+Alt\+K.*can't be used in 2\.0/, {}, { timeout: 5000 })).toBeTruthy()
+  await userEvent.click(screen.getByRole("button", { name: "Agree and turn on 1 feature" }))
+  expect(await screen.findByText(/You're all set\./, {}, { timeout: 5000 })).toBeTruthy()
+  expect(sent[1]).toMatchObject({ selected: ["auto-add"] })
 })
 
 test("New in 2.0 ends with Settings sync, named for this browser, and a ticked sync row counts toward Agree and reaches the note's Agree (REL-CON-04)", async () => {
