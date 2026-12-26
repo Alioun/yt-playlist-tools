@@ -104,6 +104,8 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     return trusted.kind !== "ready" ? undefined : trusted.snapshot.signedIn ? trusted.snapshot.acct : null
   } })
   const link_ = createPageLink({ site, build, vocabulary: options.vocabulary, loadJobs: actions.loadJobs }, options.channel)
+  // In Chromium an older core has just retired itself. Firefox destroys it during an update, so its elements are still here.
+  for (const element of document.querySelectorAll("*")) if (element.localName.startsWith("pp-")) element.remove()
   const health = createSiteHealth({ site, page: link_, send: reports => actions.health(reports), now: () => Date.now(),
     checkAccount: () => page.run({ job: { kind: "account" } }),
     async checkMembership(video) {
