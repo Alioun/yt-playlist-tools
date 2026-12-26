@@ -38,7 +38,7 @@ node tools/fixtures/installed-recovery/check-browser.mjs --update
 
 The runner opens a YouTube and a YouTube Music page with the button, the picker key and a Shift+S shortcut turned on. It then installs a later build over the first one. Chromium reloads the unpacked extension from changed files. Firefox gets a second temporary install.
 
-Both open pages must keep their document and pass the button and key checks again. Shift+S must save once and show one message. New pages on both sites must pass the same checks. In Chromium, the runner also compares the saved consent. It cannot read Firefox's extension storage, so there the working controls stand in for it. The [Firefox upgrade rehearsal](../firefox-upgrade/README.md#update-with-youtube-tabs-open) reads the record itself.
+Both open pages must keep their document and pass the button and key checks again. Shift+S must save once and show one message. New pages on both sites must pass the same checks. In Chromium, the runner also compares the saved consent. There, a video that was half watched and closed before the update must need only the other half for auto-add. The runner cannot read Firefox's extension storage, so there the working controls stand in for it. The [Firefox upgrade rehearsal](../firefox-upgrade/README.md#update-with-youtube-tabs-open) reads the record itself and checks the progress.
 
 A store update replaces the package through the browser's updater. This check starts the new version the way a developer reload does.
 

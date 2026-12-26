@@ -11,7 +11,7 @@ Omit the channel arguments to run Firefox Release alone. The script downloads th
 
 Each case starts headless Firefox with a new profile. The driver installs the signed predecessor for upgrade cases. It loads the ZIP and both recovery packages as temporary replacements under the production ID. It verifies the active ID and version after each install.
 
-- The configured profile starts with synthetic values in 1.4.5's local storage. The test checks playlist cleanup, shortcut ownership, settings and credential deletion. It clicks **Not now**, checks that no scripts registered, then agrees to auto-add alone. Both playlist targets must stay unclaimed without an account.
+- The configured profile gets synthetic values through 1.4.5's own options page and popup. Only the tokens are written directly, because Google issues them. What the pages save must equal the values that the other profiles start from. The test checks playlist cleanup, shortcut ownership, settings and credential deletion. It clicks **Not now**, checks that no scripts registered, then agrees to auto-add alone. Both playlist targets must stay unclaimed without an account.
 - In the same profile, the rollback runs 1.4.5's files at the next patch number. The test sends both add messages and observes the background page's missing-token errors and fetch attempts. The repair uses the candidate's files one patch higher again. It must restore the same script registrations and preserve all local records.
 - A second profile simulates an interruption after the migration wrote its three records. The test restores the old keys alongside those records before cleanup and schema creation. Startup must finish without regenerating the records.
 - An untouched update and a fresh install must both wait for consent. Only the fresh install should open onboarding.
@@ -27,9 +27,9 @@ timeout -k 10 540 remote-job --linux -- tools/fixtures/firefox-upgrade/run-linux
 A local proxy answers for `www.youtube.com` with the [live-check page](../live-check/README.md) and two made-up playlists. It refuses every other host, so nothing reaches YouTube or Google. The 1.4.5 profile starts with auto-add, a Shift+S shortcut and one playlist for each.
 
 - In the first profile, the update and **Agree** come before any YouTube tab. The first watch page must take over the 1.x playlists and use them.
-- In the second profile, a watch page and the home page are open when the update arrives. Shift+S must reach 1.4.5 in both tabs before the update. Until **Agree**, the pages must see no element, event or request of Perchling's and no handled key.
+- In the second profile, a watch page with a playing video and the home page are open when the update arrives. Shift+S must reach 1.4.5 in both tabs before the update. Until **Agree**, the pages must see no element, event or request of Perchling's and no handled key.
 - After **Agree**, the same documents must show one watch button. Alt+Shift+P must open one picker. Shift+S and auto-add must each save once and show one message. Shift+S must also save the home page card under the pointer.
-- A later build then replaces the candidate while a message is on screen. The same checks must pass in both open tabs and in a new one. Consent and settings must not change.
+- A later build then replaces the candidate while a message is on screen. The same checks must pass in both open tabs and in a new one. Consent and settings must not change. A video that was half watched and closed before the update must need only the other half afterwards.
 
 The later build is the candidate with a higher patch number and its own build name in the scripts. Both updates are temporary replacements. The [recovery check](../installed-recovery/README.md#update-with-both-sites-open) repeats the second update in Chromium and Firefox with YouTube Music open too.
 
@@ -53,7 +53,7 @@ This differs from a real update in four ways:
 - The driver calls the functions behind the add-ons manager to remove access and to disable or enable the add-on. It clicks nothing there.
 - The driver presses **Allow** through the prompt's own button, not with the mouse.
 
-Two scenarios run at a time. The extension gives each step of its script setup two seconds, so a busy machine can fail this check. Repeat a failure on an idle one before you look for a bug.
+Two scenarios run at a time. Treat a failure on a busy machine as a bug until its cause is known. A slow start once opened the upgrade note twice.
 
 ## Check an already migrated development profile
 

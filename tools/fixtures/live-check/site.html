@@ -43,7 +43,7 @@
     history.replaceState(null, "", "/shorts/" + videoId)
   }
   const video = document.querySelector("video")
-  let position = 0
+  let position = Number(new URLSearchParams(location.search).get("t"))
   let paused = true
   Object.assign(player, {
     getPlayerResponse: () => response,

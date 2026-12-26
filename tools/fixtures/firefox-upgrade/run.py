@@ -216,10 +216,29 @@ def check_resume(p, legacy, candidate, pending):
     print("PASS simulated interruption after the canonical batch")
 
 
+def use_legacy_pages(p):
+    """Saves SEED through 1.4.5's own options page and popup. Only the tokens need a write, since Google issues them."""
+    enter = "((e, value) => { e.value = value; e.dispatchEvent(new Event('input', { bubbles: true })) })"
+    for field in ("clientID", "clientSecret"):
+        p.js(f"{enter}(document.getElementById(arguments[0]), arguments[1])", field, SEED[field])
+    p.js("browser.storage.local.set(arguments[0])", {name: SEED[name] for name in ("accessToken", "refreshToken")})
+    p.firefox.navigate(p.origin + "src/popup/popup.html")
+    wait(lambda: p.js("document.querySelector('.playlist')"), "1.4.5's popup didn't load")
+    p.js("document.getElementById('addButton').click()")
+    for index, playlist in enumerate(SEED["playlists"]):
+        p.js(f"{enter}(document.querySelectorAll('.playlist')[arguments[0]], arguments[1])", index, playlist)
+    p.js(f"{enter}(document.getElementById('addToPlaylistShortcutField'), arguments[0])", SEED["addToPlaylistID"])
+    p.js(f"{enter}(document.getElementById('watchPercentageSlider'), arguments[0])", SEED["requiredWatchPercentage"])
+    p.js("document.getElementById('toastToggle').click()")
+    p.js("document.getElementById('recordShortcutButton').click()")
+    for key in ("Shift", "S"):
+        p.js("document.dispatchEvent(new KeyboardEvent('keydown', { key: arguments[0], bubbles: true }))", key)
+    wait(lambda: p.storage() == SEED, "1.4.5's pages saved something else than the seed")
+
+
 def pause_upgrade(p, legacy, candidate, signed_version=None):
     p.install(legacy, signed_version="1.4.5", old=True)
-    p.js("browser.storage.local.set(arguments[0])", SEED)
-    require(p.storage() == SEED, "Could not seed 1.4.5")
+    use_legacy_pages(p)
     p.install(candidate, signed_version=signed_version)
     wait(lambda: p.storage().get("device", {}).get("upgradeNote", {}).get("opened"), "No upgrade note")
     pending = p.storage()

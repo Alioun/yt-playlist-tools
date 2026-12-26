@@ -10,6 +10,7 @@ from youtube import YouTube
 
 # Five percent of the page's two-minute video keeps the auto-add check short.
 OPEN_SEED = {**SEED, "requiredWatchPercentage": "5"}
+GOAL = 6
 PERCHLING = "[...document.querySelectorAll('*')].filter(e => e.localName.startsWith('pp-')).map(e => e.localName)"
 # WebDriver key codes.
 SHIFT, ALT, ESCAPE = "\ue008", "\ue00a", "\ue00c"
@@ -75,9 +76,14 @@ class Tabs:
         require(self.youtube.adds[before:] == [(playlist, video)], f"{stage}: wrong adds {self.youtube.adds[before:]}")
         require(self.hosts("pp-toast-layer") == 1, f"{stage}: doubled message")
 
-    def works(self, watch, home, video, stage):
+    def works(self, watch, home, video, stage, playing=False):
         """Every control works once in the watch page and the home page, without a reload."""
+        def auto_adds():
+            self.saves(video, PLAYLIST, lambda: self.p.js("document.querySelector('video').play()"), f"{stage}, auto-add")
+
         self.show(watch)
+        if playing:
+            auto_adds()
         wait(lambda: self.hosts("pp-watch-button"), f"{stage}: no button")
         opened = self.p.js("traces.filter(t => t === 'pp-picker').length")
         self.press("P", ALT, SHIFT)
@@ -88,12 +94,39 @@ class Tabs:
         self.press(ESCAPE)
         wait(lambda: not self.hosts("pp-picker"), f"{stage}: the picker stayed")
         self.saves(video, TARGET, lambda: self.press("S", SHIFT), f"{stage}, shortcut")
-        self.saves(video, PLAYLIST, lambda: self.p.js("document.querySelector('video').play()"), f"{stage}, auto-add")
+        if not playing:
+            auto_adds()
         if home:
             self.show(home)
             card = self.firefox.find_element("css selector", "ytd-video-renderer")
             self.firefox.actions.sequence("pointer", "mouse", {"pointerType": "mouse"}).pointer_move(0, 0).pointer_move(5, 5, origin=card).perform()
             self.saves("synthcard01", TARGET, lambda: self.press("S", SHIFT), f"{stage}, home page")
+
+    def position(self):
+        return self.p.js("document.querySelector('video').currentTime")
+
+    def watch_partly(self, video):
+        """Plays half of what auto-add needs, then closes the tab. Returns where the video stopped."""
+        self.open(f"/watch?v={video}")
+        self.p.js("document.querySelector('video').play()")
+        wait(lambda: self.position() >= GOAL / 2, "The video didn't play")
+        position = self.position()
+        self.firefox.close()
+        return position
+
+    def resumes(self, video, position):
+        """The rest of the video, and no more, brings one add."""
+        self.open(f"/watch?v={video}&t={position}")
+        self.p.js("document.querySelector('video').play()")
+        while True:
+            at = self.position()
+            if (PLAYLIST, video) in self.youtube.adds:
+                break
+            require(at < position + GOAL - 1, "Auto-add forgot the saved progress")
+            time.sleep(0.1)
+        require(self.position() >= GOAL - 0.5, "Auto-add came before its goal")
+        time.sleep(1)
+        require(self.youtube.adds.count((PLAYLIST, video)) == 1, "Auto-add added the video twice")
 
 
 def install_legacy(p, legacy):
@@ -146,6 +179,7 @@ def update_legacy(p, tabs, youtube, legacy, candidate):
         tabs.press("S", SHIFT)
         wait(lambda: "www.googleapis.com" in youtube.refused, "1.4.5 wasn't running in the open tab")
     tabs.show(watch)
+    p.js("document.querySelector('video').play()")
     p.js("traces.length = 0")
     youtube.refused.clear()
     note = update(p, candidate, main)
@@ -156,7 +190,7 @@ def update_legacy(p, tabs, youtube, legacy, candidate):
     print("PASS open tabs stay untouched until Agree")
 
     agree(p, note)
-    tabs.works(watch, home, "synthvideo1", "After Agree")
+    tabs.works(watch, home, "synthvideo1", "After Agree", playing=True)
     print("PASS open tabs work after Agree without a reload")
     return main, watch, home
 
@@ -164,8 +198,10 @@ def update_legacy(p, tabs, youtube, legacy, candidate):
 def update_build(p, tabs, youtube, candidate, later, main, watch, home):
     from marionette_driver.addons import Addons
 
+    stopped = tabs.watch_partly("synthvideo3")
     p.firefox.switch_to_window(main)
     p.open(candidate.stem)
+    wait(lambda: any(name.startswith("progress:") and "synthvideo3" in videos for name, videos in p.storage().items()), "No saved progress")
     before = p.storage()
     p.firefox.navigate("about:blank")
     tabs.show(watch)
@@ -176,15 +212,16 @@ def update_build(p, tabs, youtube, candidate, later, main, watch, home):
     tabs.press("S", SHIFT)
     wait(lambda: tabs.hosts("pp-toast-layer") == 1, "No message before the update")
     Addons(p.firefox).install(str(later), temp=True)
+    # The open video plays on, so auto-add can add it again a few seconds from now.
+    for videos in youtube.playlists.values():
+        videos.clear()
+    youtube.adds.clear()
     retired = f"JSON.stringify(traces).includes('{later.stem}-production')"
     for tab in (watch, home):
         tabs.show(tab)
         wait(lambda: p.js(retired), "The later build didn't start in the open tab")
-        time.sleep(1)
-    for videos in youtube.playlists.values():
-        videos.clear()
-    youtube.adds.clear()
-    tabs.works(watch, home, "synthvideo1", "After the 2.x update")
+    tabs.works(watch, home, "synthvideo1", "After the 2.x update", playing=True)
+    tabs.resumes("synthvideo3", stopped)
     tabs.works(tabs.open("/watch?v=synthvideo2"), None, "synthvideo2", "Fresh tab after the 2.x update")
     p.firefox.switch_to_window(main)
     p.open(later.stem)

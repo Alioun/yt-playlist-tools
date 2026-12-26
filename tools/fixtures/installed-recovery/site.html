@@ -35,17 +35,26 @@
   const signedIn = !new URLSearchParams(location.search).has("signedout")
   window.ytcfg = { get: key => ({ LOGGED_IN: signedIn, DATASYNC_ID: signedIn ? "synthetic-account" : null })[key] }
   const response = { videoDetails: { videoId, title: "Test track", lengthSeconds: "120" } }
+  let position = 15
+  window.fixture.position = () => position
+  window.fixture.play = from => {
+    position = from
+    setInterval(() => {
+      position += 0.25
+      document.querySelector("video").dispatchEvent(new Event("timeupdate"))
+    }, 250)
+  }
   Object.assign(document.querySelector("#movie_player"), {
     getPlayerResponse: () => response,
     getVideoData: () => ({ video_id: videoId }),
     getPresentingPlayerType: () => 1,
     getDuration: () => 120,
-    getCurrentTime: () => 15
+    getCurrentTime: () => position
   })
   Object.defineProperties(document.querySelector("video"), {
     duration: { value: 120 },
     paused: { value: false },
-    currentTime: { get: () => 15, set: () => counts.playback++ },
+    currentTime: { get: () => position, set: () => counts.playback++ },
     pause: { value: () => counts.playback++ },
     play: {
       value: async () => {

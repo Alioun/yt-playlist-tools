@@ -1328,7 +1328,7 @@ FIREFOX_AMO_METADATA_FILE=.output/amo-metadata.json
   - [`tools/fixtures/firefox-upgrade`](../../../tools/fixtures/firefox-upgrade/README.md) starts from Mozilla's signed 1.4.5 XPI, checked by its SHA-256, and installs the release candidate's Firefox build under the same ID, unsigned. S5, S6, S7 and S14 use Firefox's own update check against a local HTTPS update manifest. The other rows replace the add-on in place;
   - [`tools/fixtures/installed-recovery`](../../../tools/fixtures/installed-recovery/README.md#update-with-both-sites-open) updates 2.x to a later build in Chromium and Firefox.
 - **REL-CHK-12** The matrix runs on Firefox ESR 140 (the floor), ESR 153 and Developer Edition. All three honour `xpinstall.signatures.required = false`. Release builds don't, so there only the rows that replace the add-on in place run.
-- **REL-CHK-13** Each scenario runs in a fresh profile, seeded with 1.4.5's own storage keys.
+- **REL-CHK-13** Each scenario runs in a fresh profile. The configured upgrade is seeded through 1.4.5's own options page and popup, and must save exactly the values that the other scenarios write to storage directly.
 
 ### 17.2 Scenarios
 
@@ -1347,7 +1347,7 @@ FIREFOX_AMO_METADATA_FILE=.output/amo-metadata.json
 | S9 | S1 on ESR 140, ESR 153 and DevEdition | The same results |
 | S10 | (Optional) the AMO rollback drill: serve "1.4.5's code as 2.0.1", then a fixed 2.0.2 | 1.4.5 stays inert; 2.0.2 finds `schema: 1` and keeps the data |
 | S11 | S1, with a YouTube watch page and the home page already open (a video playing) when the update lands | Before Agree: 1.4.5's leftover script in those tabs does nothing visible (its extension context is gone, so its sends fail), and nothing of 2.0 is injected. After Agree: the registrar injects into those open tabs **without a reload**, and auto-add and the shortcut work there. |
-| S12 | A 2.x → 2.x update in both browsers, with features on and YouTube and YouTube Music tabs open | Both browsers clear registrations on update. The start-up reconcile registers them again and injects into the open tabs. The new core's `ppt:retire` makes the old core and gateway dispose of themselves. Firefox destroys the old core before that, so the new one removes the elements it left. No doubled buttons, toasts or key handling; auto-add keeps counting; fresh tabs get the scripts. |
+| S12 | A 2.x → 2.x update in both browsers, with features on and YouTube and YouTube Music tabs open | Both browsers clear registrations on update. The start-up reconcile registers them again and injects into the open tabs. The new core's `ppt:retire` makes the old core and gateway dispose of themselves. Firefox destroys the old core before that, so the new one removes the elements it left. No doubled buttons, toasts or key handling; auto-add keeps the progress it saved, so a half-watched video needs only its other half. A video that is playing during the update can lose what it played since the last save, at most five minutes (DATA-27); fresh tabs get the scripts. |
 | S13 | S1, plus a `refreshToken` written into `storage.local` (1.4.5 had got access) | `pct 0` with `wasUnset` and `authorised: true`; the Kept row says "Adds to 1 playlist you chose in 1.x."; the question defaults to "As soon as a video starts playing" (R96) |
 | S14 | S1, with the note's background tab closed without ever being shown; then two browser restarts | At the first restart the note opens again, once, in the background, and `reopened` is set; at the second it doesn't. The badge and **Review** stay (R97) |
 

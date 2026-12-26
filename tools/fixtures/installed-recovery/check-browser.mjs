@@ -13,6 +13,8 @@ const sites = {
   www: { host: "pp-watch-button", video: "synthetic01", fresh: "synthetic03" },
   music: { host: "pp-music-actions[data-kind=bar]", video: "synthetic02", fresh: "synthetic04" }
 }
+/** The video that is half watched when the update arrives. */
+const partly = "synthetic05"
 
 // Runs in the installed extension's onboarding tab. Only the disposable profile sees these settings.
 async function configure(mode) {
@@ -29,11 +31,15 @@ async function configure(mode) {
       picker,
       list: mode === "update" ? [{ id: "save01", key: { code: "KeyS", char: "s", ctrl: false, alt: false, shift: true, meta: false }, label: "", watchLaterOnEveryAccount: false }] : []
     },
+    ...(mode === "update" ? { autoAdd: { pct: 5 } } : {}),
     musicKeys: { preset: true, keys: { picker } },
     musicActions: { preset: true, buttons: { bar: true, ...(mode === "accessibility" ? { next: true } : {}) } }
   }
   await api.storage.local.set({ "doc:settings": { v: 1, gen: "seed", by: "fixture", at: 1, data } })
-  const selected = mode === "disabled" ? ["queue-button"] : ["watch-button", ...(mode === "accessibility" ? ["queue-button"] : []), "shortcuts", "music-actions", "music-keys"]
+  const selected =
+    mode === "disabled"
+      ? ["queue-button"]
+      : ["watch-button", ...(mode === "accessibility" ? ["queue-button"] : []), "shortcuts", "music-actions", "music-keys", ...(mode === "update" ? ["auto-add"] : [])]
   const change = { kind: "first-run-agree", displayedVersion: 1, selected, syncOn: false, attempt: 1 }
   const answer = await api.runtime.sendMessage({ v: 1, build, id: crypto.randomUUID(), kind: "ui.change", payload: { change } })
   if (answer?.result?.outcome?.kind !== "agreed") throw Error("Agreement failed")
@@ -279,6 +285,40 @@ async function updateTo(context, engine, path, profile) {
   assert.equal(await (await started).evaluate(() => chrome.runtime.getManifest().version), manifest.version)
 }
 
+/** Auto-add needs 6 of the video's 120 seconds. This watches 3 of them, then closes the page. */
+async function watchPartly(context, open) {
+  await context.serviceWorkers()[0].evaluate(async () => {
+    const [name, setup] = Object.entries(await chrome.storage.local.get(null)).find(([name]) => name.startsWith("doc:setup:"))
+    setup.data.autoAdd = [{ pl: "PL_synthetic", takes: "both" }]
+    await chrome.storage.local.set({ [name]: setup })
+  })
+  const { page } = await open("www", partly)
+  await page.evaluate(() => window.fixture.play(0))
+  await page.waitForFunction(() => window.fixture.position() >= 3)
+  const position = await page.evaluate(() => window.fixture.position())
+  assert.equal(await page.evaluate(() => window.fixture.counts.writes), 0)
+  const closed = page.waitForEvent("close")
+  await page.close({ runBeforeUnload: true })
+  await closed
+  for (let i = 0; ; i++) {
+    const stored = await context.serviceWorkers()[0].evaluate(() => chrome.storage.local.get(null))
+    if (Object.entries(stored).some(([name, videos]) => name.startsWith("progress:") && partly in videos)) return position
+    assert.ok(i < 100, "no saved progress")
+    await new Promise(resolve => setTimeout(resolve, 30))
+  }
+}
+
+/** The other 3 seconds bring the one add. Without the saved progress it would come 3 seconds later. */
+async function resumes(open, position) {
+  const { page } = await open("www", partly)
+  await page.evaluate(from => window.fixture.play(from), position)
+  await page.waitForFunction(end => window.fixture.counts.writes > 0 || window.fixture.position() >= end, position + 5)
+  assert.equal(await page.evaluate(() => window.fixture.counts.writes), 1, "auto-add forgot the saved progress")
+  assert.ok((await page.evaluate(() => window.fixture.position())) >= 5.5, "auto-add came before its goal")
+  await page.waitForTimeout(1000)
+  assert.equal(await page.evaluate(() => window.fixture.counts.writes), 1, "auto-add added the video twice")
+}
+
 async function checkUpdate(context, engine, path, profile) {
   const open = async (site, video = sites[site].video) => {
     const page = await context.newPage()
@@ -319,6 +359,8 @@ async function checkUpdate(context, engine, path, profile) {
   const agreed = await consent()
   // Playwright can't read Firefox's extension storage. There, features that still work are the proof that consent stayed.
   if (engine === chromium) assert.ok(agreed)
+  // Firefox's upgrade rehearsal checks auto-add's progress there.
+  const position = engine === chromium ? await watchPartly(context, open) : null
   await updateTo(context, engine, path, profile)
   for (const { site, page, documents } of tabs) {
     await page.bringToFront()
@@ -335,6 +377,7 @@ async function checkUpdate(context, engine, path, profile) {
     await exercise(page, site, "fresh tab after the update", 0, { cached: true })
     await saves(page, site + " fresh tab")
   }
+  if (position !== null) await resumes(open, position)
   assert.deepEqual(await consent(), agreed)
 }
 
