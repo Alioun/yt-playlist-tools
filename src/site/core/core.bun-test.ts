@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { isTabView, type TabView } from "../../shared/contracts/tab-view"
-import { tabHelloMessages, tabMessages, type TabHelloMessages, type TabMessages } from "../../shared/contracts/tabs"
+import type { JobOf } from "../../shared/contracts/jobs"
+import { tabHelloMessages, tabJobMessages, tabMessages, type TabHelloMessages, type TabJobMessages, type TabMessages } from "../../shared/contracts/tabs"
 import { tabActionContract, tabAskContract, type TabActionMessages, type TabAskMessages } from "../../shared/contracts/tab-actions"
 import { tabHealthContract, type TabHealthMessages, type TabNoticeClaim } from "../../shared/contracts/tab-health"
 import { createMemoryNetwork } from "../../shared/rpc/memory"
@@ -60,7 +61,7 @@ function shadowText(): string {
   return [...document.querySelectorAll("*")].map(element => element.shadowRoot?.textContent ?? "").join(" ")
 }
 
-async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | null | Promise<TabNoticeClaim | null>; heard: string[]; released?(token: string): Promise<void> }) {
+async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | null | Promise<TabNoticeClaim | null>; heard: string[]; released?(token: string): Promise<void> }, answer?: Promise<void>) {
   Object.assign(window, { ytcfg: { get: (key: string) => ({ LOGGED_IN: true, DATASYNC_ID: rawIdentity } as Record<string, unknown>)[key] } })
   const channel = createDirectPageChannel()
   const page = startPage({ site: "www", build, window, document, channel, createReads: createLiveWwwReads })
@@ -70,7 +71,7 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
   const deadline = (ms: number, expire: () => void) => { const timer = setTimeout(expire, ms); return () => clearTimeout(timer) }
   let current = view, hellos = 0, sent = 0
   const hello = createRpc<TabHelloMessages<TabView>, Sender>(background, { build, deadline, contract: tabHelloMessages(isTabView) })
-  hello.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: { "tab.hello": () => { hellos++; return current } } })
+  hello.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: { "tab.hello": async () => { hellos++; await answer; return current } } })
   // The background's tab.need: Registrar.ensure injects the jobs file unless the probe finds it, then confirms with the probe.
   let needs = 0, injections = 0
   const here = () => !document.dispatchEvent(new CustomEvent(pageJobsPresenceEvent, { detail: build, cancelable: true }))
@@ -110,9 +111,10 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
   await core.page.hello
   await settle()
   const asks = createRpcCaller<TabAskMessages>(background, { build, deadline, contract: tabAskContract })
-  cleanups.push(() => asks.dispose())
+  const jobs = createRpcCaller<TabJobMessages<JobOf<"account">>>(background, { build, deadline, contract: tabJobMessages({ job: { kind: "account" } }, 10_000) })
+  cleanups.push(() => asks.dispose(), () => jobs.dispose())
   return {
-    core, stack, asks, sent: () => sent, hellos: () => hellos, needs: () => needs, injections: () => injections, here,
+    core, stack, asks, jobs, sent: () => sent, hellos: () => hellos, needs: () => needs, injections: () => injections, here,
     async publish(next: TabView) { current = next; await push.call("bg.view", next); await settle() },
     button() {
       const found = document.querySelector("pp-overlay")?.shadowRoot?.querySelector("[data-slot=queue] button")
@@ -592,6 +594,17 @@ test("a core clears the elements of an older one that the browser destroyed befo
   document.body.append(row, document.createElement("pp-toast-layer"), document.createElement("pp-picker"))
   await startTab(queueView())
   expect([...document.body.querySelectorAll("*")].map(element => element.localName)).toEqual(["ytd-menu-renderer", "span"])
+})
+
+test("the background's jobs run before it answers the hello, and a feature's jobs wait for that answer (ACC-30)", async () => {
+  const hello = Promise.withResolvers<void>()
+  const tab = await startTab(queueView(), undefined, hello.promise)
+  const invocation = { job: { kind: "account" } } as const
+  expect(await tab.core.page.run(invocation)).toEqual({ ok: false, reason: "unavailable" })
+  expect(await tab.jobs.call("bg.job", invocation)).toMatchObject({ kind: "answered", result: { ok: true, data: { signedIn: true } } })
+  hello.resolve()
+  await settle()
+  expect(await tab.core.page.run(invocation)).toMatchObject({ ok: true })
 })
 
 test("the assembled core keeps ten focus and visibility returns local", async () => {
