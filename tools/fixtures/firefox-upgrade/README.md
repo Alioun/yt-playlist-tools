@@ -29,7 +29,7 @@ A local proxy answers for `www.youtube.com` with the [live-check page](../live-c
 - In the first profile, the update and **Agree** come before any YouTube tab. The first watch page must take over the 1.x playlists and use them.
 - In the second profile, a watch page with a playing video and the home page are open when the update arrives. Shift+S must reach 1.4.5 in both tabs before the update. Until **Agree**, the pages must see no element, event or request of Perchling's and no handled key.
 - After **Agree**, the same documents must show one watch button. Alt+Shift+P must open one picker. Shift+S and auto-add must each save once and show one message. Shift+S must also save the home page card under the pointer.
-- A later build then replaces the candidate while a message is on screen. The same checks must pass in both open tabs and in a new one. Consent and settings must not change. A video that was half watched and closed before the update must need only the other half afterwards.
+- A later build then replaces the candidate while a message is on screen. The same checks must pass in both open tabs and in a new one. Consent and settings must not change. A video that was half watched and closed before the update must need only the other half afterwards. Before that, closing a tab must save its progress also while the background is stopped and when the tab is its window's last.
 
 The later build is the candidate with a higher patch number and its own build name in the scripts. Both updates are temporary replacements. The [recovery check](../installed-recovery/README.md#update-with-both-sites-open) repeats the second update in Chromium and Firefox with YouTube Music open too.
 

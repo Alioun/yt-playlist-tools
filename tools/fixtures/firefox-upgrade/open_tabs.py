@@ -70,7 +70,10 @@ class Tabs:
         require((playlist, video) not in self.youtube.adds, "The video was already added")
         before = len(self.youtube.adds)
         act()
-        wait(lambda: (playlist, video) in self.youtube.adds, f"{stage}: nothing was added")
+        wait(lambda: (playlist, video) in self.youtube.adds,
+             lambda: f"{stage}: nothing was added. " + self.p.js("""JSON.stringify({
+                 messages: [...document.querySelectorAll('pp-toast-layer')].map(e => e.shadowRoot.textContent),
+                 position: document.querySelector('video')?.currentTime })"""))
         wait(lambda: self.hosts("pp-toast-layer") == 1, f"{stage}: expected one message")
         time.sleep(1)
         require(self.youtube.adds[before:] == [(playlist, video)], f"{stage}: wrong adds {self.youtube.adds[before:]}")
@@ -105,12 +108,28 @@ class Tabs:
     def position(self):
         return self.p.js("document.querySelector('video').currentTime")
 
-    def watch_partly(self, video):
+    def stop_background(self):
+        """Stops the background as Firefox does after 30 idle seconds."""
+        with self.firefox.using_context("chrome"):
+            state = self.firefox.execute_async_script("""
+                const [id, done] = arguments, { extension } = WebExtensionPolicy.getByID(id)
+                extension.terminateBackground().then(() => done(extension.backgroundState))
+            """, script_args=(self.p.addon_id,))
+        require(state == "stopped", f"The background is {state}")
+
+    def watch_partly(self, video, window=False, asleep=False):
         """Plays half of what auto-add needs, then closes the tab. Returns where the video stopped."""
-        self.open(f"/watch?v={video}")
+        if window:
+            self.firefox.switch_to_window(self.firefox.open(type="window", focus=True)["handle"])
+            self.firefox.navigate(f"https://www.youtube.com/watch?v={video}")
+            time.sleep(1)
+        else:
+            self.open(f"/watch?v={video}")
         self.p.js("document.querySelector('video').play()")
         wait(lambda: self.position() >= GOAL / 2, "The video didn't play")
         position = self.position()
+        if asleep:
+            self.stop_background()
         self.firefox.close()
         return position
 
@@ -158,12 +177,22 @@ def agree(p, note, answer_prompt=lambda: None):
     wait(p.scripts, "No scripts after Agree")
 
 
+def claimed(p, candidate, main):
+    """Waits for the 1.x setup. Until then the key has no playlist, and a picker's titles aren't kept for the note."""
+    p.firefox.switch_to_window(main, focus=False)
+    p.open(candidate.stem)
+    wait(lambda: p.storage()["unclaimed"] is None, "The 1.x setup wasn't claimed")
+    p.firefox.navigate("about:blank")
+
+
 def update_then_open(p, tabs, legacy, candidate):
     main = p.firefox.current_window_handle
     install_legacy(p, legacy)
     note = update(p, candidate, main)
     agree(p, note)
-    tabs.works(tabs.open("/watch?v=synthvideo1"), None, "synthvideo1", "First page after Agree")
+    watch = tabs.open("/watch?v=synthvideo1")
+    claimed(p, candidate, main)
+    tabs.works(watch, None, "synthvideo1", "First page after Agree")
     p.firefox.switch_to_window(note)
     wait(lambda: "are now set up for Synthetic tester: List a, List b" in p.js("document.body.innerText"),
          lambda: "The note didn't report the claim. It says: " + p.js("document.body.innerText")[:600])
@@ -199,10 +228,14 @@ def update_legacy(p, tabs, youtube, legacy, candidate):
 def update_build(p, tabs, youtube, candidate, later, main, watch, home):
     from marionette_driver.addons import Addons
 
-    stopped = tabs.watch_partly("synthvideo3")
-    p.firefox.switch_to_window(main)
+    # Firefox names no tab for a closing page's last message, and no window either when it was the window's last tab.
+    for video, how in (("synthvideo4", {"asleep": True}), ("synthvideo5", {"window": True}), ("synthvideo6", {"window": True, "asleep": True}), ("synthvideo3", {})):
+        stopped = tabs.watch_partly(video, **how)
+        p.firefox.switch_to_window(main)
+        p.open(candidate.stem)
+        wait(lambda: any(name.startswith("progress:") and video in videos for name, videos in p.storage().items()), f"No saved progress after closing a tab {how}")
+        p.firefox.navigate("about:blank")
     p.open(candidate.stem)
-    wait(lambda: any(name.startswith("progress:") and "synthvideo3" in videos for name, videos in p.storage().items()), "No saved progress")
     before = p.storage()
     p.firefox.navigate("about:blank")
     tabs.show(watch)
@@ -217,10 +250,11 @@ def update_build(p, tabs, youtube, candidate, later, main, watch, home):
     for videos in youtube.playlists.values():
         videos.clear()
     youtube.adds.clear()
-    retired = f"JSON.stringify(traces).includes('{later.stem}-production')"
+    # The core watches the page once and its features watch it again. A tab hidden before they start waits until it's shown.
+    started = f"traces.filter(t => t.includes('{later.stem}-production') && t.includes('\"watch\"')).length > 1"
     for tab in (watch, home):
         tabs.show(tab)
-        wait(lambda: p.js(retired), "The later build didn't start in the open tab")
+        wait(lambda: p.js(started), "The later build didn't start in the open tab")
     tabs.works(watch, home, "synthvideo1", "After the 2.x update", playing=True)
     tabs.resumes("synthvideo3", stopped)
     tabs.works(tabs.open("/watch?v=synthvideo2"), None, "synthvideo2", "Fresh tab after the 2.x update")
