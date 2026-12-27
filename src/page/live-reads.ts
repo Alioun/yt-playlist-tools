@@ -232,6 +232,8 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
     return {
       adShowing: root.classList.contains("ad-showing"),
       adActive: roots.get(id)?.node === root && roots.get(id)?.ad === true,
+      // YouTube moves its one player here while a page other than the video's is open.
+      miniplayer: root.closest("ytd-miniplayer") !== null,
       get presentingPlayerType() {
         return invoke(root, "getPresentingPlayerType")
       },

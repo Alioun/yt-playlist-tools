@@ -169,7 +169,7 @@ export function parseTargetVideo(raw: unknown): VideoInfo | undefined {
   return isVideoInfo(value) ? value : undefined
 }
 
-export function parsePlayer(args: { raw: unknown; navigation: Navigation | undefined; player: "watch" | "shorts"; at: number; miniplayerConfirmed: boolean }): PlayerData | undefined {
+export function parsePlayer(args: { raw: unknown; navigation: Navigation | undefined; player: "watch" | "shorts"; at: number }): PlayerData | undefined {
   const { raw, navigation, player, at } = args
   if (field(raw, "adShowing") === true || field(raw, "adActive") === true || (player === "shorts" && navigation?.ad === true) || field(raw, "presentingPlayerType") === 2) {
     const value = { ad: true, at, player }
@@ -180,7 +180,7 @@ export function parsePlayer(args: { raw: unknown; navigation: Navigation | undef
   if (!isVideoId(videoId)) return undefined
   if (navigation?.navigation.kind === "watch" || navigation?.navigation.kind === "shorts") {
     if (navigation.navigation.videoId !== videoId || (player === "shorts") !== (navigation.navigation.kind === "shorts")) return undefined
-  } else if (player !== "watch" || !navigation || !args.miniplayerConfirmed) return undefined
+  } else if (player !== "watch" || !navigation || field(raw, "miniplayer") !== true) return undefined
   if (field(response, "videoDetails", "videoId") !== videoId) return undefined
   const details = field(response, "videoDetails")
   const flags = ["isPostLiveDvr", "isLive", "isUpcoming", "isLiveContent"]

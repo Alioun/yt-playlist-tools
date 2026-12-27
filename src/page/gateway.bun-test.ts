@@ -208,22 +208,27 @@ test("navigation disagreement suppresses both stale reads and counting; Shorts u
   g.dispose()
 })
 
-test("miniplayer IDs count only after their own watch-context identity event", () => {
+test("off a video page the player counts only while it sits in the miniplayer", async () => {
   const p = scriptedPage({ navigation: rawNavigation("other"), location: { pathname: "/", search: "" } })
   const g = createGateway({ site: wwwGateway(), page: p.port, now: () => 10 }),
     values: unknown[] = []
   const stop = g.watch("player", value => values.push(value))
   p.emit("player")
-  expect(values).toEqual([])
-  p.emit("playerIdentity", { id: "shorts-player" })
-  expect(values).toEqual([])
   p.emit("playerIdentity", { id: "movie_player" })
-  expect(values).toEqual([content])
-  p.values.watchPlayer = rawPlayer(syntheticNextVideo)
+  expect(values).toEqual([])
+  expect(await g.run({ kind: "videoInfo" })).toEqual<unknown>(unavailable)
+  // YouTube opens the miniplayer without a new identity event, and the navigation can come after it.
+  p.values.watchPlayer = { ...rawPlayer(), miniplayer: true }
+  p.emit("navigation")
   p.emit("player")
-  expect(values).toEqual([content])
-  p.emit("playerIdentity", { id: "movie_player" })
-  expect(values).toEqual([content, { ...content, videoId: syntheticNextVideo }])
+  expect(values).toEqual([content, content])
+  expect(await g.run({ kind: "videoInfo" })).toMatchObject({ ok: true, data: { videoId: content.videoId } })
+  p.values.watchPlayer = { ...rawPlayer(syntheticNextVideo), miniplayer: true }
+  p.emit("player")
+  expect(values.at(-1)).toEqual({ ...content, videoId: syntheticNextVideo })
+  p.values.watchPlayer = { ...rawPlayer(syntheticNextVideo), miniplayer: false }
+  p.emit("player")
+  expect(values).toHaveLength(3)
   stop()
   g.dispose()
 })
@@ -237,7 +242,7 @@ test("a player identity event before the player can be read records no breakage 
   p.emit("playerIdentity", { id: "movie_player" })
   expect(signals).toEqual([])
   expect(values).toEqual([])
-  p.values.watchPlayer = rawPlayer()
+  p.values.watchPlayer = { ...rawPlayer(), miniplayer: true }
   p.emit("playerIdentity", { id: "movie_player" })
   expect(values).toEqual([content])
   expect(signals).toEqual([])

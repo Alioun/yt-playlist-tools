@@ -71,6 +71,12 @@ test("the account owns exactly the playlists it made, plus Watch later", () => {
   expect(parseAddToOwnership(s.addTo)?.rows).toContainEqual({ id: collaborative, byline: true })
 })
 
+test("an entry with an empty byline names no maker", () => {
+  const s = specimen()
+  option(s, watchLater).shortBylineText = {}
+  expect(owned(s)).toEqual([...made, watchLater])
+})
+
 const disagreements: readonly (readonly [string, (s: Specimen) => void])[] = [
   ["a playlist it made loses its Delete action", s => strip(lockup(s, made[0] ?? ""), "deletePlaylistEndpoint")],
   ["a playlist it made names a maker in the add-to list", s => (option(s, made[1] ?? "").shortBylineText = option(s, collaborative).shortBylineText)],

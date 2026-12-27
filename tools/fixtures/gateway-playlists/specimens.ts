@@ -94,7 +94,7 @@ export function recorded(site: Site = "www", accountMenu?: () => unknown) {
     clock = new Clock(),
     calls: Call[] = [],
     scripts: Script[] = []
-  const available = new Set<Transport>(site === "www" ? ["command", "service", "signed", "plain"] : ["music"])
+  const available = new Set<Transport>(site === "www" ? ["command", "signed", "plain"] : ["music"])
   let cancellations = 0
   const port: GatewayRequestPort = {
     has: via => available.has(via),

@@ -7,6 +7,7 @@ import { musicLiveReads } from "./live-reads/music"
 import { wwwLiveReads } from "./live-reads/www"
 import { defineRaw, installRawPlayer, trackNativeEvents } from "./live-read.specimens"
 import { rawListRow, rawNavigation, rawPageHeader, rawPlayer, rawQueueItem, rawSong, syntheticIdentity, syntheticNextVideo, syntheticVideo } from "./gateway.specimens"
+import { field } from "./read-parsers"
 import { readRoutes, readWatches } from "./read-port"
 import { accountLabelRoute } from "./gateway/port"
 import { readLiveAccountMenu } from "./adapters/live-account-menu"
@@ -76,6 +77,18 @@ test("counting player beats an earlier inline preview and media position comes f
   ])
   expect(preview.calls).toEqual([])
   stop()
+})
+
+test("the miniplayer read follows where YouTube puts its player", () => {
+  const h = localPage(),
+    player = installRawPlayer(h.doc)
+  const mini = () => field(h.page.read("watchPlayer"), "miniplayer")
+  expect(mini()).toBe(false)
+  const miniplayer = h.doc.createElement("ytd-miniplayer")
+  h.doc.body.append(miniplayer)
+  miniplayer.append(player.root)
+  expect(mini()).toBe(true)
+  miniplayer.remove()
 })
 
 test("exact native listener counts stay shared and all release once on the last watcher", () => {
