@@ -27,6 +27,22 @@ test("the queue is read from YouTube's playlist manager where no panel holds it,
   expect(parseQueuePanel(queue.panel())).toBeUndefined()
 })
 
+test("a hidden watch page's old copy of the queue gives way to the playlist manager's", () => {
+  const list = (...ids: string[]) => ({ playlistId: "TLPQsynthetic", contents: ids.map(id => ({ playlistPanelVideoRenderer: { videoId: "queueVideoA", playlistSetVideoId: id } })) })
+  const manager = document.createElement("yt-playlist-manager")
+  Reflect.set(manager, "getPlaylistData", () => list("entry-1", "entry-2"))
+  const page = document.createElement("ytd-watch-flexy")
+  const panel = document.createElement("ytd-playlist-panel-renderer")
+  Reflect.set(panel, "data", list("entry-1"))
+  page.append(panel)
+  document.body.append(manager, page)
+  const queue = createLiveWwwQueue({ window, document, resolver: createWwwResolver(window) })
+  const held = () => parseQueuePanel(queue.panel())?.entries.map(entry => String(entry.setVideoId))
+  expect(held()).toEqual(["entry-1"])
+  page.hidden = true
+  expect(held()).toEqual(["entry-1", "entry-2"])
+})
+
 function dropdownAt(anchor: Element) {
   const dropdown = document.createElement("tp-yt-iron-dropdown")
   Reflect.set(dropdown, "positionTarget", anchor)
