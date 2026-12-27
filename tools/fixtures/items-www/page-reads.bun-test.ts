@@ -97,6 +97,39 @@ test("a channel card's shelf lockups read their own video from the card's data",
   expect(h.page.read("targetData", unlisted.button)).toBeUndefined()
 })
 
+test("lockups drawn by a grid item, a playlist page or a search button group read their own video", async () => {
+  const videos = [firstVideo, secondVideo]
+  const items = videos.map((videoId, index) => {
+    const data = lockupData(videoId)
+    return { lockupViewModel: { ...data, rendererContext: { ...data.rendererContext, loggingContext: { loggingDirectives: { trackingParams: `item-${index}` } } } } }
+  })
+  const holders: [string, (index: number) => unknown][] = [
+    ["ytd-rich-item-renderer", index => ({ content: items[index] })],
+    ["yt-section-list-renderer", () => ({ contents: [{ itemSectionRenderer: { contents: items } }] })],
+    ["video-display-compact-button-group-layout-view-model", index => ({ videoLockup: items[index] })]
+  ]
+  for (const [tag, data] of holders) {
+    const h = pageFixture()
+    for (const [index, videoId] of videos.entries()) {
+      const holder = h.doc.createElement(tag),
+        inner = h.doc.createElement("div")
+      defineRaw(holder, "rawProps", { data: () => data(index) })
+      holder.append(inner)
+      h.doc.body.append(holder)
+      const row = h.target("yt-lockup-view-model", "rawProps", {})
+      defineRaw(row.element, "data", Symbol("ui"))
+      defineRaw(row.element, "veContainer", { trackingParams: `item-${index}` })
+      inner.append(row.element)
+      expect(h.page.has(readWatches.targetData)).toBe(true)
+      expect(await h.gateway.run({ kind: "videoInfo" }, { target: row.button })).toHaveProperty("data.videoId", videoId)
+      // A lockup reused for another item names that item's params, and the holder's data no longer describes it.
+      defineRaw(row.element, "veContainer", { trackingParams: "item-9" })
+      expect(h.page.read("targetData", row.button)).toBeUndefined()
+      holder.remove()
+    }
+  }
+})
+
 test("synthetic Shorts data preserves the short kind", async () => {
   const h = pageFixture()
   for (const key of ["data", "shortsLockupViewModel"]) {
