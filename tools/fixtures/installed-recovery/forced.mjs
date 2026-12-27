@@ -42,6 +42,8 @@ function progressKey(video) {
 /** One case's profile, with everything it opened. */
 class Bench {
   tabs = []
+  /** Pages the case itself opens in a tab it didn't open with `open`. */
+  others = 0
   timing = null
   /** How long each input took, for the trace. */
   times = []
@@ -88,13 +90,15 @@ class Bench {
   }
 
   async open(site = this.site, { query = "", video = sites[site].video, incognito = false } = {}) {
-    const url = `https://${site}.youtube.com/watch?v=${video}&tab=${this.tabs.length + 1}${query}`
-    const tab = { site, url, uses: 0, expected: { documents: 1, writes: 0, adds: 0 }, ...(await this.host.open(url, incognito)) }
+    const number = String(this.tabs.length + 1)
+    const url = `https://${site}.youtube.com/watch?v=${video}&tab=${number}${query}`
+    const tab = { site, number, url, uses: 0, expected: { documents: 1, writes: 0, adds: 0 }, ...(await this.host.open(url, incognito)) }
     this.tabs.push(tab)
     return tab
   }
+  /** How often the tab loaded a page. Its number stays in the address when it moves to another video. */
   documents(tab) {
-    return this.host.documents.filter(url => url === tab.url).length
+    return this.host.documents.filter(url => new URL(url).searchParams.get("tab") === tab.number).length
   }
   counts(tab) {
     return tab.page.evaluate(() => window.fixture.counts)
@@ -354,6 +358,8 @@ class Bench {
         if (playback > 0) return "playback was changed"
         if (this.documents(tab) > tab.expected.documents) return "the page was reloaded"
       }
+      const known = this.tabs.reduce((sum, tab) => sum + this.documents(tab), this.others)
+      if (this.host.documents.length > known) return "a page was opened"
       return false
     } catch {
       return null
@@ -818,6 +824,7 @@ const cases = {
     await t.start(moved)
     await t.works(moved, "the new video")
     assert.equal(await moved.page.locator(t.facts.host).count(), 1)
+    assert.equal(t.documents(moved), 1, "the page was reloaded")
 
     // The page notices another account when YouTube answers a request. The popup's own check is out by then.
     const switched = await t.open()
@@ -940,6 +947,7 @@ const cases = {
       const before = await t.starts(tab)
       const away = `https://${t.site}.youtube.com/watch?v=${t.facts.next}&tab=away`
       tab.page = await t.host.direct(tab.url)
+      t.others = 1
       const go = work => tab.page.evaluate(work, away)
       await go(url => {
         setTimeout(() => (location.href = url), 0)
