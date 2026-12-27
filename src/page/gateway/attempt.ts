@@ -66,7 +66,8 @@ export function attempt(options: {
               try {
                 options.observe(error)
               } catch {}
-              finish({ kind: "lost" })
+              // The request went out and may have arrived. One lost reply proves no more than one timeout.
+              finish({ kind: "timeout" })
             }
           )
           if (!active) {
