@@ -863,7 +863,7 @@ export function createAddFlow(ports: Ports): AddFlow {
         reportingAccount = acct
         if (request.acct !== undefined && request.acct !== acct) {
           for (const video of videos) outcomes.set(video, { kind: "failed", failure: "account-changed" })
-          return { kind: "report", outcomes: observed(), undo: null }
+          return { kind: "report", outcomes: observed(), undo: null, ...(request.hasAlternate ? { canSwitch: true } : {}) }
         }
         if (await load()) {
           for (const video of videos) outcomes.set(video, { kind: "failed", failure: "not-sent" })
@@ -979,7 +979,10 @@ export function createAddFlow(ports: Ports): AddFlow {
               request.hasAlternate &&
               !dispatched.size &&
               batch.some(({ outcome }) => outcome.kind === "failed") &&
-              batch.every(({ outcome }) => outcome.kind === "already-in" || (outcome.kind === "failed" && ["not-sent", "account-refused", "membership-unreadable"].includes(outcome.failure)))
+              batch.every(
+                ({ outcome }) =>
+                  outcome.kind === "already-in" || (outcome.kind === "failed" && ["not-sent", "account-changed", "account-refused", "unrecognised", "membership-unreadable"].includes(outcome.failure))
+              )
             ) {
               const replace = request.sources?.tabs.filter(row => pending.has(row.video)).map(({ tabId }) => ({ tabId, video: null })) ?? []
               if (replace.length && scope === "normal") {
