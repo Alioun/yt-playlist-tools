@@ -101,13 +101,11 @@ test("Remove from queue's Undo puts the song back where it was", async () => {
   expect(w.sent("queueReinsert")).toEqual([{ kind: "queueReinsert", videoId: ladyQueued.videoId!, index: 4 }])
 })
 
-test("Like by key toasts with an Undo that restores the old state; by click the icon is the only answer", async () => {
+test("Like leaves the toast to YouTube Music, and a key still answers in words for the toolbar icon", async () => {
   const w = world()
-  await w.quick.act("like", target(), key)
+  expect(await w.quick.act("like", target(), key)).toEqual({ kind: "done", text: "Liked “Get Lucky”" })
   expect(w.jobs.find(entry => entry.job.kind === "like")).toMatchObject({ job: { kind: "like", endpoint: songRow.endpoints.like! }, acct: "AAAAAAAAAAAAAAAA" })
-  expect(w.toast()?.content.text).toBe("Liked “Get Lucky”")
-  await w.toast()?.act()
-  expect(w.sent("like")[1]).toEqual({ kind: "like", endpoint: { likeEndpoint: { status: "INDIFFERENT", target: { videoId: song } } } })
+  expect(w.toast()).toBeNull()
   const clicked = world()
   expect(await clicked.quick.act("like", target(), click)).toEqual({ kind: "done", text: null })
   expect(clicked.toast()).toBeNull()
@@ -196,13 +194,11 @@ test("Start mix and Go to album open their page with no toast, and say so when t
   expect((await stuck.quick.act("mix", target(), key)).text).toBe("Couldn't start a mix from “Get Lucky”. Try YouTube Music's ⋮ menu.")
 })
 
-test("Save to library by key names the new state, and Undo toggles back through the item's swapped endpoint", async () => {
-  const swapped = { ...songRow, endpoints: { ...songRow.endpoints, library: { inLibrary: true, endpoint: { feedbackEndpoint: { feedbackToken: "remove" } } as never } } }
-  const w = world({ answers: { itemInfo: () => swapped } })
-  await w.quick.act("library", target(), key)
-  expect(w.toast()?.content.text).toBe("Saved “Get Lucky” to your library")
-  await w.toast()?.act()
-  expect(w.sent("library")).toEqual([{ kind: "library", endpoint: songRow.endpoints.library!.endpoint }, { kind: "library", endpoint: swapped.endpoints.library.endpoint }])
+test("Save to library names the new state and leaves the toast to YouTube Music", async () => {
+  const w = world()
+  expect(await w.quick.act("library", target(), key)).toEqual({ kind: "done", text: "Saved “Get Lucky” to your library" })
+  expect(w.toast()).toBeNull()
+  expect(w.sent("library")).toEqual([{ kind: "library", endpoint: songRow.endpoints.library!.endpoint }])
 })
 
 test("the playing song is read from the page, whatever the pointer is on", async () => {

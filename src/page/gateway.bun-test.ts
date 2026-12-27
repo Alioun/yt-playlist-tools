@@ -8,6 +8,7 @@ import { wwwGateway } from "./gateway/www"
 import { musicGateway } from "./gateway/music"
 import { readRoutes, readVocabulary, readWatches } from "./read-port"
 import {
+  rawCastStatus,
   rawMusicPlayer,
   rawNavigation,
   rawPlayer,
@@ -424,11 +425,17 @@ test("Music reads metadata and largest artwork without a player bar, with select
 })
 
 test("cast primary, malformed and throwing hooks fall back safely under supported test encodings", async () => {
-  const p = scriptedPage({ musicState: { castStatus: true }, castPlayer: false })
+  const p = scriptedPage({ musicState: { castStatus: rawCastStatus("CONNECTED") }, castPlayer: false })
   const signals: BreakageSignal[] = [],
     g = createGateway({ site: musicGateway(), page: p.port, signals: value => signals.push(value), now: () => 10 })
   expect(await g.run({ kind: "castState" })).toEqual<unknown>(success({ casting: true }, readRoutes.castState))
-  p.values.musicState = { castStatus: "unqualified-enum" }
+  p.values.musicState = { castStatus: rawCastStatus("CONNECTING") }
+  expect(await g.run({ kind: "castState" })).toEqual<unknown>(success({ casting: true }, readRoutes.castState))
+  p.values.castPlayer = true
+  p.values.musicState = { castStatus: rawCastStatus() }
+  expect(await g.run({ kind: "castState" })).toEqual<unknown>(success({ casting: false }, readRoutes.castState))
+  p.values.castPlayer = false
+  p.values.musicState = { castStatus: rawCastStatus("unqualified-enum") }
   expect(await g.run({ kind: "castState" })).toEqual<unknown>(success({ casting: false }, readRoutes.castState))
   p.faults.add("musicState")
   expect(await g.run({ kind: "castState" })).toEqual<unknown>(success({ casting: false }, readRoutes.castState))

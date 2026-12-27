@@ -1,5 +1,6 @@
 import { test } from "bun:test"
 import { isBreakageSignal } from "../../../src/shared/contracts"
+import type { Job } from "../../../src/shared/contracts"
 import { createGateway } from "../../../src/page/gateway"
 import { wwwGateway } from "../../../src/page/gateway/www"
 import { createLanes } from "../../../src/page/gateway/lanes"
@@ -30,10 +31,7 @@ import {
 
 test("www routes preserve command signed order and exact edit fields", async () => {
   const p = recorded()
-  p.scripts.push(
-    () => ({ kind: "not-sent", cause: "missing" }),
-    response(added())
-  )
+  p.scripts.push(() => ({ kind: "not-sent", cause: "missing" }), response(added()))
   const result = await p.gateway.run({ kind: "add", playlistId: playlist, videoId: video })
   same(
     p.calls.map(call => call.via),
@@ -471,11 +469,12 @@ test("an add YouTube calls a success but lists no result for is unconfirmed", as
 })
 
 test("an edit of a deleted playlist names the missing playlist and isn't breakage", async () => {
-  for (const job of [
+  const jobs: Job[] = [
     { kind: "add", playlistId: playlist, videoId: video },
     { kind: "addBatch", playlistId: playlist, videoIds: [video] },
     { kind: "removeBatch", playlistId: playlist, setVideoIds: [entry] }
-  ] as const) {
+  ]
+  for (const job of jobs) {
     const p = recorded()
     p.scripts.push(response({ ...identity(), error: { code: 404, message: "Requested entity was not found.", status: "NOT_FOUND" } }, 404))
     same(await p.gateway.run(job), { ok: false, reason: "failed", http: 404, status: "STATUS_PLAYLIST_NOT_FOUND" }, `${job.kind} lost the missing playlist`)

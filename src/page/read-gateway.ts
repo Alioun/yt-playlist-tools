@@ -206,8 +206,8 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
       read() {
         const state = read("musicState", "castState")
         const primary = parsed(readWatches.musicState, state, "castState", () => {
-          const casting = field(state, "castStatus")
-          return typeof casting === "boolean" ? { casting } : undefined
+          const connection = field(state, "castStatus", "castConnectionData", "castConnectionState")
+          return connection === "DISCONNECTED" ? { casting: false } : connection === "CONNECTING" || connection === "CONNECTED" ? { casting: true } : undefined
         })
         if (primary !== undefined) return primary
         const fallback = read("castPlayer", "castState")

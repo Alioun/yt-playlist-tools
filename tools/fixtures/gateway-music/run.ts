@@ -1,6 +1,6 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { servePage } from "../../../src/page/channel"
-import { syntheticIdentity, syntheticVideo } from "../../../src/page/gateway.specimens"
+import { rawCastStatus, syntheticIdentity, syntheticVideo } from "../../../src/page/gateway.specimens"
 import { albumId, insertEndpoint, musicWorld, settle } from "../../../src/page/music-gateway.specimens"
 import { isBuildId, isJobInvocation, isPageType } from "../../../src/shared/contracts"
 import type { PageHelloSnapshot } from "../../../src/shared/contracts/page-messages"
@@ -52,7 +52,7 @@ export async function runGatewayMusicConsumer(dom: boolean): Promise<string> {
     await step("like", { kind: "like", endpoint: { likeEndpoint: { status: "LIKE", target: { videoId: syntheticVideo } } } }, true)
     await step("save-album-to-library", { kind: "library", endpoint: { likeEndpoint: { status: "LIKE", target: { playlistId: albumId } } } }, true)
     await step("go-to-album", { kind: "navigate", endpoint: { browseEndpoint: { browseId: "MPREb_synthetic" } } })
-    w.page.values.musicState = { castStatus: true }
+    w.page.values.musicState = { castStatus: rawCastStatus("CONNECTED") }
     await step("insert-while-casting", { kind: "queueInsert", endpoint: insertEndpoint("end"), position: "end" })
     records.push({ step: "queue", answer: w.videos() })
     records.push({ step: "handler-calls", answer: w.calls.map(call => call.kind) })

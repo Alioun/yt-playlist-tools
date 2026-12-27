@@ -6,7 +6,20 @@ import { createLiveReadPort } from "./live-reads"
 import { musicLiveReads } from "./live-reads/music"
 import { wwwLiveReads } from "./live-reads/www"
 import { defineRaw, installRawPlayer, trackNativeEvents } from "./live-read.specimens"
-import { rawListRow, rawNavigation, rawPageHeader, rawPlayer, rawQueueItem, rawSong, syntheticIdentity, syntheticNextVideo, syntheticVideo } from "./gateway.specimens"
+import {
+  feedback,
+  rawCastStatus,
+  rawListRow,
+  rawNavigation,
+  rawPageHeader,
+  rawPlayer,
+  rawQueueItem,
+  rawSong,
+  rawToggle,
+  syntheticIdentity,
+  syntheticNextVideo,
+  syntheticVideo
+} from "./gateway.specimens"
 import { field } from "./read-parsers"
 import { readRoutes, readWatches } from "./read-port"
 import { accountLabelRoute } from "./gateway/port"
@@ -277,6 +290,26 @@ test("a list row's song comes from its title column, with its queue and library 
   expect(signedOut.ok && signedOut.data.endpoints.library).toBeUndefined()
 })
 
+test("a row's library toggle is the one with a library icon, whatever else its menu toggles", async () => {
+  const h = localPage("music"),
+    row = h.doc.createElement("ytmusic-responsive-list-item-renderer")
+  h.doc.body.append(row)
+  const library = async (...toggles: unknown[]) => {
+    const raw = rawListRow()
+    raw.menu.menuRenderer.items.splice(3, 1, ...(toggles as typeof raw.menu.menuRenderer.items))
+    defineRaw(row, "data", raw)
+    const read = await h.gateway.run({ kind: "itemInfo" }, { target: row })
+    return read.ok ? read.data.endpoints.library : "unreadable"
+  }
+  const pin = rawToggle("KEEP", "KEEP_OFF", feedback("pin"), feedback("unpin"))
+  const save = (isToggled?: boolean) => rawToggle("BOOKMARK_BORDER", "BOOKMARK", feedback("save"), feedback("forget"), isToggled)
+  expect(await library(save(), pin)).toEqual<unknown>({ inLibrary: false, endpoint: feedback("save") })
+  expect(await library(pin, save(true))).toEqual<unknown>({ inLibrary: true, endpoint: feedback("forget") })
+  // A toggle that starts from the saved state reads the other way round.
+  expect(await library(rawToggle("BOOKMARK", "BOOKMARK_BORDER", feedback("forget"), feedback("save")), pin)).toEqual<unknown>({ inLibrary: true, endpoint: feedback("forget") })
+  expect(await library(pin)).toBeUndefined()
+})
+
 test("an album or playlist page header reads as its page, with the queue actions from its own ⋮ (YM-QA-9)", async () => {
   const h = localPage("music"),
     header = h.doc.createElement("ytmusic-responsive-header-renderer")
@@ -480,7 +513,7 @@ function bothSitesFurniture(doc: Document) {
     defineRaw(window, "ytcfg", { get: (key: string) => (key === "LOGGED_IN" ? false : undefined) })
   )
   return {
-    musicState: { read: () => ({ castStatus: false }) },
+    musicState: { read: () => ({ castStatus: rawCastStatus() }) },
     castPlayer: { read: () => false },
     queueChanges: { onChange: () => () => {} }
   }
@@ -540,7 +573,7 @@ test("a YouTube Music page answers its own reads, and no Shorts player or modern
   expect(page.read("targetContext", row)).toEqual({ inAutomix: false })
   expect(page.read("mediaMetadata")).toEqual({ title: "Song", artist: "Artist", artwork: [] })
   expect(page.read("musicQueue")).toEqual([rawQueueItem()])
-  expect(page.read("musicState")).toEqual({ castStatus: false })
+  expect(page.read("musicState")).toEqual({ castStatus: rawCastStatus() })
   expect(page.read("castPlayer")).toBe(false)
   row.remove()
   const lockup = doc.createElement("yt-lockup-view-model")

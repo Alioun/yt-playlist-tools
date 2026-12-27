@@ -3,7 +3,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { isJob } from "../shared/contracts"
 import type { Job } from "../shared/contracts"
 import { handlerWatches } from "./gateway/port"
-import { syntheticVideo } from "./gateway.specimens"
+import { feedback, likes, rawCastStatus, rawToggle, syntheticVideo } from "./gateway.specimens"
 import { albumId, albumTracks, insertEndpoint, musicWorld, queueEntry, settle } from "./music-gateway.specimens"
 
 if (typeof document === "undefined") GlobalRegistrator.register({ url: "https://music.youtube.com" })
@@ -30,6 +30,13 @@ async function run(h: World, value: unknown, target?: Element) {
   if (!done) throw new Error("Job never answered")
   return result
 }
+/** A song's item as a card or row carries it, with the given entries in its ⋮. */
+const songWith = (...items: unknown[]) => ({
+  title: { runs: [{ text: "Song" }] },
+  musicVideoType: "MUSIC_VIDEO_TYPE_ATV",
+  navigationEndpoint: { watchEndpoint: { videoId: syntheticVideo } },
+  menu: { menuRenderer: { items } }
+})
 const kinds = (h: World) => h.signals.map(signal => `${signal.kind} ${signal.route}`)
 
 test("Play next inserts right after the playing song through the menu item, with its toast stripped", async () => {
@@ -104,7 +111,7 @@ test("when the queue's changes can be heard, growth is confirmed on the change w
 
 test("while casting, every queue edit and Start mix is unavailable and nothing is fired; save-like jobs still run", async () => {
   const h = musicWorld()
-  h.page.values.musicState = { castStatus: true }
+  h.page.values.musicState = { castStatus: rawCastStatus("CONNECTED") }
   for (const value of [
     { kind: "queueInsert", endpoint: insertEndpoint("next"), position: "next" },
     { kind: "queueRemove", id: 2 },
@@ -235,18 +242,57 @@ test("Save to library answers the new library state from the endpoint or the ite
     data: { inLibrary: true },
     route: "music-service.library"
   })
-  const add = { feedbackEndpoint: { feedbackToken: "synthetic-add" } },
-    removal = { feedbackEndpoint: { feedbackToken: "synthetic-remove" } }
-  h.page.values.targetData = {
-    title: { runs: [{ text: "Song" }] },
-    musicVideoType: "MUSIC_VIDEO_TYPE_ATV",
-    navigationEndpoint: { watchEndpoint: { videoId: syntheticVideo } },
-    menu: { menuRenderer: { items: [{ toggleMenuServiceItemRenderer: { isToggled: false, defaultServiceEndpoint: add, toggledServiceEndpoint: removal } }] } }
-  }
+  const add = feedback("synthetic-add"),
+    removal = feedback("synthetic-remove")
+  h.page.values.targetData = songWith(rawToggle("BOOKMARK_BORDER", "BOOKMARK", add, removal))
   const target = document.createElement("ytmusic-responsive-list-item-renderer")
   expect(await run(h, { kind: "library", endpoint: add }, target)).toEqual({ ok: true, data: { inLibrary: true }, route: "music-service.library" })
   expect(await run(h, { kind: "library", endpoint: add })).toEqual(unavailable)
   expect(h.calls.filter(call => call.kind === "service").map(call => call.args)).toEqual([{ likeEndpoint: { status: "LIKE", target: { playlistId: albumId } } }, add])
+})
+
+test("Save to library reports an album YouTube Music didn't save", async () => {
+  const h = musicWorld()
+  h.state.likeStatus.playlists[albumId] = "INDIFFERENT"
+  h.faults.add("service-noop")
+  expect(await run(h, { kind: "library", endpoint: likes("LIKE", { playlistId: albumId }) })).toEqual(failed)
+  expect(kinds(h)).toContain("no-effect music-service.library")
+})
+
+test("a saved song reads as saved at once, on YouTube Music's own menu too, and saves and removes with the right token", async () => {
+  const h = musicWorld()
+  const target = document.createElement("ytmusic-responsive-list-item-renderer")
+  const library = async () => {
+    const read = await h.gateway.run({ kind: "itemInfo" }, { target })
+    return read.ok ? read.data.endpoints.library : undefined
+  }
+  const add = feedback("synthetic-add"),
+    removal = feedback("synthetic-remove")
+  h.page.values.targetData = songWith(rawToggle("BOOKMARK_BORDER", "BOOKMARK", add, removal))
+  await run(h, { kind: "library", endpoint: add }, target)
+  expect(h.state.toggleStates.feedbackToggleStates).toEqual({ "synthetic-add": true })
+  expect(await library()).toEqual<unknown>({ inLibrary: true, endpoint: removal })
+  expect(await run(h, { kind: "library", endpoint: removal }, target)).toMatchObject({ ok: true, data: { inLibrary: false } })
+  expect(await library()).toEqual<unknown>({ inLibrary: false, endpoint: add })
+})
+
+test("a like, unlike or album save made anywhere on the page shows on a row drawn before it", async () => {
+  const h = musicWorld()
+  const target = document.createElement("ytmusic-two-row-item-renderer")
+  const item = async () => {
+    const read = await h.gateway.run({ kind: "itemInfo" }, { target })
+    return read.ok ? read.data : undefined
+  }
+  h.page.values.targetData = songWith(rawToggle("FAVORITE", "UNFAVORITE", likes("LIKE", { videoId: syntheticVideo }), likes("INDIFFERENT", { videoId: syntheticVideo })))
+  expect(await item()).toMatchObject({ likeState: null, endpoints: { like: likes("LIKE", { videoId: syntheticVideo }) } })
+  h.state.likeStatus.videos[syntheticVideo] = "LIKE"
+  expect(await item()).toMatchObject({ likeState: "liked", endpoints: { like: likes("INDIFFERENT", { videoId: syntheticVideo }) } })
+  h.state.likeStatus.videos[syntheticVideo] = "DISLIKE"
+  expect(await item()).toMatchObject({ likeState: "disliked", endpoints: { like: likes("LIKE", { videoId: syntheticVideo }) } })
+  h.page.values.targetData = songWith(rawToggle("BOOKMARK_BORDER", "BOOKMARK", likes("LIKE", { playlistId: albumId }), likes("INDIFFERENT", { playlistId: albumId })))
+  expect(await item()).toMatchObject({ endpoints: { library: { inLibrary: false, endpoint: likes("LIKE", { playlistId: albumId }) } } })
+  h.state.likeStatus.playlists[albumId] = "LIKE"
+  expect(await item()).toMatchObject({ endpoints: { library: { inLibrary: true, endpoint: likes("INDIFFERENT", { playlistId: albumId }) } } })
 })
 
 test("Go to album answers once the page changes, Start mix once the queue changes, and fails if neither does", async () => {
