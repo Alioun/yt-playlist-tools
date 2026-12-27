@@ -595,6 +595,23 @@ export async function launch(engine, output, html, { cache = false, privateWindo
       await until(() => host.agent(async origin => !(await api.permissions.contains({ origins: [origin] })), origin), "Access wasn't revoked")
     }
   }
+  /** Gives the access back, as the browser's own settings do. */
+  host.grant = async origin => {
+    if (engine === "firefox")
+      await remote.script(
+        "chrome",
+        `async (id, origin) => {
+          const { ExtensionPermissions } = ChromeUtils.importESModule("resource://gre/modules/ExtensionPermissions.sys.mjs")
+          await ExtensionPermissions.add(id, { permissions: [], origins: [origin] }, WebExtensionPolicy.getByID(id).extension)
+        }`,
+        [extensionId, origin]
+      )
+    else {
+      const settings = await extensionsPage()
+      await settings.evaluate(([extensionId, origin]) => chrome.developerPrivate.addHostPermission(extensionId, origin), [id, origin])
+    }
+    await until(() => host.agent(origin => api.permissions.contains({ origins: [origin] }), origin), "Access wasn't given back")
+  }
   /** Replaces the installed files with a later build and has the browser update to it. */
   host.update = async () => {
     const old = manifest.version + "-production"
