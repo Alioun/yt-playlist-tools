@@ -1,0 +1,46 @@
+name: Scratch forced recovery cases
+on:
+  push:
+    branches: [ci/scratch-forced]
+permissions:
+  contents: read
+jobs:
+  forced:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, chromium]
+        site: [www, music]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 401df73c15d6e5934b090445f9c0ce2832d3cc80
+          path: candidate
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: mv candidate "$RUNNER_TEMP/candidate" && bun install --frozen-lockfile
+      - run: cd "$RUNNER_TEMP/candidate" && bun install --frozen-lockfile && bun run build && bun run build:firefox
+      - run: bunx --no-install playwright install --with-deps --no-shell ${{ matrix.browser }}
+      - env:
+          BROWSER: ${{ matrix.browser }}
+          SITE: ${{ matrix.site }}
+        run: |
+          set -o pipefail
+          node tools/fixtures/installed-recovery/check-browser.mjs --forced --trace --browser "$BROWSER" --site "$SITE" --output "$RUNNER_TEMP/candidate/.output" --json forced.json | tee forced.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: forced-${{ matrix.browser }}-${{ matrix.site }}
+          path: |
+            forced.json
+            forced.log
