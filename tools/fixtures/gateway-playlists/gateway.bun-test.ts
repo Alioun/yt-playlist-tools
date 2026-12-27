@@ -141,6 +141,11 @@ test("uncertain writes never fall back after throws rejections or lost answers",
     if (mode === "timeout") p.clock.advance(10_100)
     same(await result, unconfirmed, "Uncertain write was confirmed or retried")
     check(p.calls.length === 1, "Uncertain write was retried")
+    same(
+      p.signals.map(signal => field(signal, "kind")),
+      [mode === "sync" || mode === "prepare-rejection" ? "threw" : "timeout"],
+      "A reply lost after sending was reported as a broken route"
+    )
     p.gateway.dispose()
     check(p.clock.count === 0, "Uncertain write leaked deadlines")
   }
