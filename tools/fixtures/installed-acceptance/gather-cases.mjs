@@ -299,7 +299,7 @@ export const gatherCases = {
   },
 
   async "09-3 lost reply"({ bench }) {
-    const { windowId } = await playlistWindow(bench, ["first", "second"], videos("A"))
+    const { windowId } = await playlistWindow(bench, ["first", "second"], videos("A"), whenFull)
     const all = await bench.tabs(windowId)
     bench.server.fault = path => (path.endsWith("/edit_playlist") ? "lost" : undefined)
     const review = ["YouTube didn't confirm the save to", "These tabs stay open.", "Already in the playlist: syntheticA1, syntheticA2."]
@@ -307,11 +307,40 @@ export const gatherCases = {
       await card.press("gather", "Gather")
       await card.expect("gather", ...review)
     })
+    const gathered = Date.now()
     bench.server.fault = () => undefined
     await wait(5000)
     await popup(bench, windowId, card => card.expect("gather", ...review))
-    assert.deepEqual(writes(bench), [["PL_synthetic", "add syntheticA1", "add syntheticA2"]])
+    const sent = [["PL_synthetic", "add syntheticA1", "add syntheticA2"]]
+    assert.deepEqual(writes(bench), sent)
     assert.deepEqual(await bench.tabs(windowId), all)
+
+    // The playlist already holds both videos, and a later gather still leaves their tabs alone. A window gathers at most once a minute.
+    await wait(gathered + 62000 - Date.now())
+    const later = videos("B", 5)
+    for (const [index, video] of later.entries()) {
+      await bench.addTab(windowId, watch(video))
+      await bench.loaded(windowId, all.length + index + 1)
+    }
+    await gathersAlone(
+      bench,
+      windowId,
+      "Perchling gathers new videos by itself",
+      () => writes(bench).length,
+      count => count > 1
+    )
+    await nothingFollows()
+    // On a slow machine the last new videos can arrive after this gather, and then they wait for the next one.
+    const [first, [playlist, ...added], ...more] = writes(bench)
+    assert.deepEqual([first, more], [sent[0], []])
+    assert.equal(playlist, "PL_synthetic")
+    const saved = later.filter(video => added.includes("add " + video))
+    assert.deepEqual(
+      added,
+      saved.map(video => "add " + video),
+      "only new videos are sent"
+    )
+    assert.deepEqual(await bench.tabs(windowId), [...all, ...later.filter(video => !saved.includes(video)).map(watch)])
   },
 
   async "09-4 rate limit"({ bench }) {
