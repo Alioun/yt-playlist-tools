@@ -2,7 +2,7 @@
   "packageManager": "bun@1.4.5",
   "name": "yt-playlist-tools",
   "displayName": "YouTube Playlist Tools",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "description": "Add current YouTube video to specified playlists.",
   "type": "module",
   "scripts": {
