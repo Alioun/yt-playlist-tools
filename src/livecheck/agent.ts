@@ -28,15 +28,15 @@ const accountButtons = "#avatar-btn, ytmusic-settings-button button, ytmusic-set
 const popups =
   "ytd-popup-container > *, ytmusic-popup-container > *, yt-notification-action-renderer, ytmusic-notification-action-renderer, ytmusic-notification-text-renderer, tp-yt-paper-toast, snackbar-container > *"
 /**
- * These open a menu, or may show YouTube Music's own toast, which the spec allows in place of ours (YM-LIKE-7, YM-MORE-9).
+ * These open a menu, or show YouTube Music's own toast, which stands in for ours (YM-LIKE-7, YM-MORE-3).
  * A page read sends nothing, and the check opens YouTube's account menu itself for one.
  */
 const noisyJobs: readonly Job["kind"][] = ["openCardMenu", "like", "library"]
-const likeStates: Record<string, LikeStatus> = { liked: "LIKE", disliked: "DISLIKE", "not-liked": "INDIFFERENT" }
+const isLike = (value: unknown): value is LikeStatus => value === "LIKE" || value === "DISLIKE" || value === "INDIFFERENT"
 /** A toast can follow the answer, and stays for seconds. */
 const noiseTail = 1_000
 const noiseStep = 200
-const deleteLimit = 15_000
+const answerLimit = 15_000
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 const invoke = (receiver: unknown, name: string): unknown => {
@@ -114,9 +114,18 @@ export function startAgent(win: Window, doc: Document): void {
     const info = items.length === 1 ? parseItem(queueRenderer(items[0]), false)?.info : undefined
     return info?.videoId === videoId ? info : undefined
   }
+  /** The queue answer leaves the like out, and the watch page's answer carries it. */
+  async function songLike(at: Live, videoId: string): Promise<LikeStatus | undefined> {
+    const guard = createAccountGuard(at.page, at.account)
+    const spec = { path: "next" as const, body: { videoId }, endpoint: { watchEndpoint: { videoId } } }
+    const dispatch = await at.requests.send("music", spec, { check: () => guard.check(true), notice() {}, observe() {} })
+    const answer = dispatch.kind === "pending" ? await Promise.race([dispatch.answer.catch(() => undefined), sleep(answerLimit)]) : undefined
+    const mutations = field(answer ? answer.body : undefined, "frameworkUpdates", "entityBatchUpdate", "mutations")
+    const found = (Array.isArray(mutations) ? mutations : []).map(entry => field(entry, "payload", "likeStatusEntity", "likeStatus")).filter(status => status !== undefined)
+    return found.length === 1 && isLike(found[0]) ? found[0] : undefined
+  }
   async function song(at: Live, videoId: string): Promise<Song | null> {
-    const info = await songItem(at, videoId)
-    const like = info?.likeState ? likeStates[info.likeState] : undefined
+    const [info, like] = await Promise.all([songItem(at, videoId), songLike(at, videoId)])
     return like && info?.endpoints.library ? { like, inLibrary: info.endpoints.library.inLibrary } : null
   }
 
@@ -152,7 +161,7 @@ export function startAgent(win: Window, doc: Document): void {
       }
       const dispatch = await at.requests.send(at.music ? "music" : "signed", spec, { check: () => guard.check(true), notice() {}, observe() {} })
       if (dispatch.kind !== "pending") return { sent: false, deleted: false }
-      const answer = await Promise.race([dispatch.answer.catch(() => undefined), sleep(deleteLimit)])
+      const answer = await Promise.race([dispatch.answer.catch(() => undefined), sleep(answerLimit)])
       return { sent: true, deleted: answer !== undefined && !answerFailure(answer.http, answer.body) }
     },
     press(_at, { what }) {
@@ -160,7 +169,13 @@ export function startAgent(win: Window, doc: Document): void {
         for (const menu of doc.querySelectorAll("tp-yt-iron-dropdown")) if (field(menu, "opened") === true) invoke(menu, "close")
         return true
       }
-      const button = doc.querySelector<HTMLElement>(what === "home" ? "a#logo" : accountButtons)
+      if (what === "miniplayer") {
+        // YouTube's own shortcut. Its logo loads a new page now, so it no longer opens the miniplayer.
+        const key = { key: "i", code: "KeyI", keyCode: 73, which: 73, bubbles: true, composed: true, cancelable: true }
+        for (const type of ["keydown", "keyup"]) doc.body.dispatchEvent(new KeyboardEvent(type, key))
+        return true
+      }
+      const button = doc.querySelector<HTMLElement>(accountButtons)
       button?.click()
       return button !== null
     },

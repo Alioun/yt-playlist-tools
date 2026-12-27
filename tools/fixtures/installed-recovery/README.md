@@ -25,7 +25,7 @@ Playwright serves local pages at the two site origins and blocks other page requ
 - Switch tabs ten times and replace the controls. The runner sends a focus event on return because headless Chromium can keep both tabs visible. The extension must send no recovery hello or feature load request.
 - Drop one page handshake reply. Check the combined two-second timeout and one-second delay. Ignore an early key press and require both the button and shortcut to show the playlist within five seconds of navigation. Drop two replies and check for a third attempt before a new focus event.
 - Remove feature files from both sites' registrations while retaining the page, core and kit. Require one feature load request per site and working controls in the same document.
-- Check disabled controls and missing Music access. After an account switch, the page guard must reject the first membership check or a pending YouTube playlist refresh before any service request. The loading picker must close and a second shortcut must do nothing.
+- Check disabled controls and missing Music access. After an account switch, the page guard must reject the first membership check or a pending YouTube playlist refresh before any request. The loading picker must close and a second shortcut must do nothing.
 - In Chromium, stop the extension worker and verify its next instance handles fresh input. Remove both registrations for one site, reload with no handshake, open the popup and verify the registrations and controls return.
 
 ## Update with both sites open

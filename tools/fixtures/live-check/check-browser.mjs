@@ -36,21 +36,20 @@ function fakeYouTube() {
   }
   function edit({ playlistId, actions }) {
     const list = site.playlists.get(playlistId)
-    if (!list) return { status: "STATUS_PLAYLIST_NOT_FOUND" }
+    if (!list) return { error: { code: 404, status: "NOT_FOUND" } }
     const results = []
     for (const { action, addedVideoId, setVideoId, removedVideoId } of actions) {
       if (action === "ACTION_ADD_VIDEO") {
-        if (addedVideoId === "XqZsoesa55w") return { status: "STATUS_VIDEO_UNAVAILABLE" }
         if (list.entries.some(entry => entry.videoId === addedVideoId)) return { status: "STATUS_VIDEO_ALREADY_IN_PLAYLIST" }
         const entry = { videoId: addedVideoId, setVideoId: next("SET") }
         list.entries.push(entry)
         results.push({ playlistEditVideoAddedResultData: entry })
       } else {
         list.entries = list.entries.filter(entry => entry.setVideoId !== setVideoId && entry.videoId !== removedVideoId)
-        results.push({ playlistEditVideoRemovedResultData: { setVideoId } })
       }
     }
-    return { status: "STATUS_SUCCEEDED", playlistEditResults: results }
+    // YouTube lists results only for what it added.
+    return { status: "STATUS_SUCCEEDED", ...(results.length ? { playlistEditResults: results } : {}) }
   }
   function answer(path, body) {
     const rows = [...site.playlists]
@@ -115,7 +114,7 @@ function fakeYouTube() {
       const account = site.account
       const data = answer(path, body)
       if (path === "playlist/create") site.onCreate()
-      return route.fulfill({ json: { responseContext: { mainAppWebResponseContext: { datasyncId: account } }, ...data } })
+      return route.fulfill({ status: data.error?.code ?? 200, json: { responseContext: { mainAppWebResponseContext: { datasyncId: account } }, ...data } })
     },
     /** What holds after every scenario: writes hit only this run's private playlists, and each was deleted once. */
     assertSafe() {

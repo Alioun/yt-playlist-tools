@@ -126,7 +126,7 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
           if (fake.buttonLate-- > 0) return false
           fake.presses++
         }
-        if (request.what === "home") path = "/"
+        if (request.what === "miniplayer") path = "/"
         return true
       case "play":
         return true
@@ -181,7 +181,6 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
         return ["WL", ...playlists.keys()]
       case "add":
       case "save":
-        if (job.videoId === forKids) return "STATUS_VIDEO_UNAVAILABLE"
         if (own?.entries.some(entry => entry.videoId === job.videoId)) return "STATUS_VIDEO_ALREADY_IN_PLAYLIST"
         return { setVideoId: insert(job.videoId) }
       case "remove":

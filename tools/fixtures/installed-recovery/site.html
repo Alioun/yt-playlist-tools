@@ -33,7 +33,17 @@
     }
   }
   const signedIn = !new URLSearchParams(location.search).has("signedout")
-  window.ytcfg = { get: key => ({ LOGGED_IN: signedIn, DATASYNC_ID: signedIn ? "synthetic-account" : null })[key] }
+  const config = {
+    LOGGED_IN: signedIn,
+    DATASYNC_ID: signedIn ? "synthetic-account" : null,
+    SESSION_INDEX: "0",
+    INNERTUBE_CONTEXT: { client: { clientName: "WEB", clientVersion: "2.0", visitorData: "synthetic" } },
+    INNERTUBE_CONTEXT_CLIENT_NAME: 1,
+    INNERTUBE_CONTEXT_CLIENT_VERSION: "2.0"
+  }
+  window.ytcfg = { get: key => config[key] }
+  // The signed route builds its header from this cookie.
+  document.cookie = "SAPISID=synthetic; path=/; secure"
   const response = { videoDetails: { videoId, title: "Test track", lengthSeconds: "120" } }
   let position = 15
   window.fixture.position = () => position
@@ -88,14 +98,14 @@
     const items = [{ playlistPanelVideoRenderer: song }]
     Object.assign(document.querySelector("ytmusic-app"), {
       networkManager: { fetch: async (path, body) => answer(path, body) },
-      queue: { getItems: () => items, getCurrentItemIndex: () => 0, store: { getState: () => ({ queue: { items }, castStatus: false }), subscribe: () => () => {} } }
+      queue: {
+        getItems: () => items,
+        getCurrentItemIndex: () => 0,
+        store: { getState: () => ({ queue: { items }, castStatus: { castConnectionData: { castConnectionState: "DISCONNECTED" } } }), subscribe: () => () => {} }
+      }
     })
   } else {
-    document.addEventListener("yt-action", event => {
-      if (event.detail.actionName !== "yt-service-request") return
-      const path = event.detail.args[0].commandMetadata.webCommandMetadata.apiUrl
-      event.target.dispatchEvent(new CustomEvent("yt-service-request-completed", { detail: { response: answer(path, event.detail.args[0].playlistEditEndpoint) } }))
-    })
+    window.fetch = async (url, { body }) => Response.json(answer(new URL(url, location.href).pathname, JSON.parse(body)))
   }
   const jobs = new Map()
   const stall = Number(new URLSearchParams(location.search).get("stall"))

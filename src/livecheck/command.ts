@@ -23,7 +23,7 @@ export type Ask =
   /** Finds a card or queue row, for the jobs that act on one. */
   | { do: "choose"; videoId?: string }
   | { do: "deletePlaylist"; playlistId: string }
-  | { do: "press"; what: "account" | "close" | "home" }
+  | { do: "press"; what: "account" | "close" | "miniplayer" }
   | { do: "play" }
   | { do: "player" }
   | { do: "queue" }

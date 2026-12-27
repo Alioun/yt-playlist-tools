@@ -125,6 +125,13 @@ async function openRun(deps: Deps) {
     if (!result.ok && result.reason === "accountChanged") throw new Halt("The signed-in account changed during the run.")
     return { result, sent }
   }
+  /** Sends a job YouTube must refuse. YouTube shows its own error toast for some, which no job of a working product meets. */
+  async function refusal<J extends Job>(job: J): Promise<PageJobResult<J>> {
+    const before = noisy
+    const { result } = await send(job)
+    noisy = before
+    return result
+  }
   /** The job's data, if it succeeded and through the forced route. */
   async function data<J extends Job>(job: J, route?: RouteId, chosen = false): Promise<PageJobData<J>> {
     const { result } = await send(job, route, chosen)
@@ -306,6 +313,7 @@ async function openRun(deps: Deps) {
       ask,
       until,
       send,
+      refusal,
       data,
       check,
       each,
