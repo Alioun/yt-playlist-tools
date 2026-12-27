@@ -17,7 +17,9 @@ const text = async request => {
 const bar = "<style>ytmusic-player-bar { position: fixed; inset: auto 0 0; width: auto }</style>"
 
 export function serve(out, files, ports = [8080, 18443]) {
-  const page = readFileSync(new URL("../installed-recovery/site.html", here), "utf8") + bar + "<script>" + readFileSync(new URL("recorder.js", here), "utf8") + "</script>"
+  // The page answers YouTube's requests by replacing fetch, so the recorder's own route to the host is kept first.
+  const site = readFileSync(new URL("../installed-recovery/site.html", here), "utf8").replace("<!doctype html>", "$&<script>window.reportFetch = window.fetch.bind(window)</script>")
+  const page = site + bar + "<script>" + readFileSync(new URL("recorder.js", here), "utf8") + "</script>"
   const reports = []
   const setup = []
   const watch = []

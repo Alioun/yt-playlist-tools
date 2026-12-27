@@ -1,7 +1,7 @@
 // Added to the synthetic page. Records what the page itself can see and reports it to the test host.
 // Nothing here messages the extension. The key probe reads its state in the isolated world.
 ;(() => {
-  const send = window.fetch.bind(window)
+  const send = window.reportFetch
   const music = location.hostname === "music.youtube.com"
   const host = music ? "pp-music-actions[data-kind=bar]" : "pp-watch-button"
   const nativeControl = music ? "#like-button-renderer" : "#top-level-buttons-computed"
