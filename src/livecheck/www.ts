@@ -16,7 +16,7 @@ const channel = "@BlenderOfficial"
 const watch = (id: string) => `https://www.youtube.com/watch?v=${id}`
 export const wwwStart = watch(film)
 /** An ad can run first, and the player says nothing about the video until it ends. */
-const adBreak = 120_000
+const adBreak = 240_000
 /** A new playlist takes a while to show up in YouTube's lists. */
 const listed = 45_000
 
@@ -130,12 +130,6 @@ export async function checkWww(run: Run, name: string): Promise<void> {
     for (const { videoId } of batch) await holds(videoId, false)
   })
 
-  /** Passes when YouTube refuses with a code the product maps to its own message (`batchFailure` in the add flow). */
-  async function refused(job: JobOf<"add">, codes: readonly string[]): Promise<void> {
-    const { result } = await run.send(job)
-    if (result.ok) throw new Miss("YouTube accepted a video it should refuse.")
-    if (!codes.includes(result.status ?? "")) throw new Miss(failure(result))
-  }
   await check("duplicate", async () => {
     const job = { kind: "add" as const, playlistId: scratch(), videoId: twice }
     await data(job)
@@ -146,21 +140,43 @@ export async function checkWww(run: Run, name: string): Promise<void> {
   await check("deleted-playlist", async () => {
     const doomed = await run.create()
     await run.drop(doomed.id)
-    await refused({ kind: "add", playlistId: doomed.id, videoId: film }, ["STATUS_PLAYLIST_NOT_FOUND"])
+    const result = await run.refusal({ kind: "add", playlistId: doomed.id, videoId: film })
+    if (result.ok) throw new Miss("YouTube accepted a video for a deleted playlist.")
+    // The add flow maps this code to its own message (`batchFailure`).
+    if (result.status !== "STATUS_PLAYLIST_NOT_FOUND") throw new Miss(failure(result))
   })
 
-  // Leaving the watch page for the home page keeps the page alive and opens the miniplayer, which the queue lives in.
-  await ask({ do: "press", what: "home" })
-  await until(async () => (await ask({ do: "status" })).path === "/", 30_000, "").catch(error => {
-    if (!(error instanceof Miss)) throw error
+  await check("made-for-kids", async () => {
+    await run.go(watch(forKids))
+    await until(
+      async () => {
+        await ask({ do: "play" })
+        const { data: seen } = await ask({ do: "player" })
+        return field(seen, "videoId") === forKids && field(seen, "content") === "made-for-kids"
+      },
+      adBreak,
+      "The player doesn't mark the video as made for kids."
+    )
+    await data({ kind: "add", playlistId: scratch(), videoId: forKids })
+    await holds(forKids, true)
   })
+  await check("shorts-player", async () => {
+    await run.go("https://www.youtube.com/shorts")
+    await plays("shorts")
+  })
+
+  // The queue lives in the miniplayer, and comes last: with a queue, YouTube holds a Short back until somebody plays it.
+  await run.go(wwwStart)
+  await plays("watch", [film]).catch(ignoreMiss)
+  await ask({ do: "press", what: "miniplayer" })
+  await until(async () => (await ask({ do: "status" })).path === "/", 30_000, "").catch(ignoreMiss)
   const queued = [film, ...pairs.slice(0, 2)]
   await each("queueAddList", async route => {
     const { confirmed } = await data({ kind: "queueAddList", videoIds: queued }, route)
     if (!confirmed) throw new Miss("The queue didn't show the videos.")
   })
   await check("miniplayer", async () => {
-    if ((await ask({ do: "status" })).path !== "/") throw new Skip("The home page didn't open.")
+    if ((await ask({ do: "status" })).path !== "/") throw new Skip("The miniplayer didn't open.")
     await plays("watch")
   })
   let undo: { listId: JobOf<"queueUndo">["listId"]; setVideoId: SetVideoId } | undefined
@@ -232,24 +248,10 @@ export async function checkWww(run: Run, name: string): Promise<void> {
     if ((await editsPlayingQueue(route)) || (await editsPlayingQueue(route))) return
     throw new Miss("Playback changed twice during the check, or the job offers no Undo.")
   })
+}
 
-  await check("made-for-kids", async () => {
-    await run.go(watch(forKids))
-    await until(
-      async () => {
-        await ask({ do: "play" })
-        const { data: seen } = await ask({ do: "player" })
-        return field(seen, "videoId") === forKids && field(seen, "content") === "made-for-kids"
-      },
-      adBreak,
-      "The player doesn't mark the video as made for kids."
-    )
-    await refused({ kind: "add", playlistId: scratch(), videoId: forKids }, ["STATUS_VIDEO_UNAVAILABLE", "STATUS_VIDEO_NOT_FOUND"])
-  })
-  await check("shorts-player", async () => {
-    await run.go("https://www.youtube.com/shorts")
-    await plays("shorts")
-  })
+function ignoreMiss(error: unknown): void {
+  if (!(error instanceof Miss)) throw error
 }
 
 function take<T>(from: T[]): T {

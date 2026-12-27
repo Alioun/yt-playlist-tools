@@ -15,9 +15,9 @@ import { queueList } from "../page/gateway/requests"
 import { wwwGateway } from "../page/gateway/www"
 import { createJobsGateway } from "../page/jobs-gateway"
 import { targetRenderers } from "../page/live-reads"
-import { parseQueueReplay, parseQueueSnapshot } from "../page/parsers/music-queue"
+import { parseQueueSnapshot } from "../page/parsers/music-queue"
 import { answerFailure } from "../page/parsers/playlists"
-import { field, parseItem, queueRenderer } from "../page/read-parsers"
+import { field } from "../page/read-parsers"
 import { musicRoutes } from "../page/routes/music"
 import { wwwRoutes } from "../page/routes/www"
 import type { Platform } from "../shared/platform"
@@ -25,20 +25,20 @@ import type { Answers, Ask, Envelope, LikeStatus, Reply, Song } from "./command"
 import { askEvent } from "./command"
 import { gateMusicPage, gateRequests, gateWwwQueue } from "./gate"
 import type { Turn } from "./gate"
+import { songItem, songLike } from "./song"
 
 const accountButtons = "#avatar-btn, ytmusic-settings-button button, ytmusic-settings-button tp-yt-paper-icon-button"
 const popups =
   "ytd-popup-container > *, ytmusic-popup-container > *, yt-notification-action-renderer, ytmusic-notification-action-renderer, ytmusic-notification-text-renderer, tp-yt-paper-toast, snackbar-container > *"
 /**
- * These open a menu, or may show YouTube Music's own toast, which the spec allows in place of ours (YM-LIKE-7, YM-MORE-9).
+ * These open a menu, or show YouTube Music's own toast, which stands in for ours (YM-LIKE-7, YM-MORE-3).
  * A page read sends nothing, and the check opens YouTube's account menu itself for one.
  */
 const noisyJobs: readonly Job["kind"][] = ["openCardMenu", "like", "library"]
-const likeStates: Record<string, LikeStatus> = { liked: "LIKE", disliked: "DISLIKE", "not-liked": "INDIFFERENT" }
 /** A toast can follow the answer, and stays for seconds. */
 const noiseTail = 1_000
 const noiseStep = 200
-const deleteLimit = 15_000
+const answerLimit = 15_000
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 const invoke = (receiver: unknown, name: string): unknown => {
@@ -91,7 +91,8 @@ export function startAgent(win: Window, doc: Document, browser: Platform["browse
   const id = win.crypto.randomUUID()
   let live: Live | undefined
   let chosen: Element | undefined
-  const visible = () => new Set([...doc.querySelectorAll(popups)].filter(node => node.getClientRects().length > 0 && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })))
+  const visible = (selector = popups) =>
+    new Set([...doc.querySelectorAll(selector)].filter(node => node.getClientRects().length > 0 && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })))
 
   async function listening<T>(work: () => Promise<T>): Promise<{ value: T; noise: boolean }> {
     const before = visible()
@@ -112,14 +113,16 @@ export function startAgent(win: Window, doc: Document, browser: Platform["browse
   function snapshot(at: Live) {
     return parseQueueSnapshot(at.musicPage.items(), at.musicPage.current())
   }
-  async function songItem(at: Live, videoId: string) {
-    const items = parseQueueReplay(await at.musicPage.fetchQueue({ videoIds: [videoId] }))?.items ?? []
-    const info = items.length === 1 ? parseItem(queueRenderer(items[0]), false)?.info : undefined
-    return info?.videoId === videoId ? info : undefined
+  const readItem = async (at: Live, videoId: string) => songItem(await at.musicPage.fetchQueue({ videoIds: [videoId] }), videoId)
+  async function readLike(at: Live, videoId: string): Promise<LikeStatus | undefined> {
+    const guard = createAccountGuard(at.page, at.account)
+    const spec = { path: "next" as const, body: { videoId }, endpoint: { watchEndpoint: { videoId } } }
+    const dispatch = await at.requests.send("music", spec, { check: () => guard.check(true), notice() {}, observe() {} })
+    const answer = dispatch.kind === "pending" ? await Promise.race([dispatch.answer.catch(() => undefined), sleep(answerLimit)]) : undefined
+    return songLike(answer ? answer.body : undefined)
   }
   async function song(at: Live, videoId: string): Promise<Song | null> {
-    const info = await songItem(at, videoId)
-    const like = info?.likeState ? likeStates[info.likeState] : undefined
+    const [info, like] = await Promise.all([readItem(at, videoId), readLike(at, videoId)])
     return like && info?.endpoints.library ? { like, inLibrary: info.endpoints.library.inLibrary } : null
   }
 
@@ -155,7 +158,7 @@ export function startAgent(win: Window, doc: Document, browser: Platform["browse
       }
       const dispatch = await at.requests.send(at.music ? "music" : "signed", spec, { check: () => guard.check(true), notice() {}, observe() {} })
       if (dispatch.kind !== "pending") return { sent: false, deleted: false }
-      const answer = await Promise.race([dispatch.answer.catch(() => undefined), sleep(deleteLimit)])
+      const answer = await Promise.race([dispatch.answer.catch(() => undefined), sleep(answerLimit)])
       return { sent: true, deleted: answer !== undefined && !answerFailure(answer.http, answer.body) }
     },
     press(_at, { what }) {
@@ -163,7 +166,13 @@ export function startAgent(win: Window, doc: Document, browser: Platform["browse
         for (const menu of doc.querySelectorAll("tp-yt-iron-dropdown")) if (field(menu, "opened") === true) invoke(menu, "close")
         return true
       }
-      const button = doc.querySelector<HTMLElement>(what === "home" ? "a#logo" : accountButtons)
+      if (what === "miniplayer") {
+        // YouTube's own shortcut. Its logo loads a new page now, so it no longer opens the miniplayer.
+        const key = { key: "i", code: "KeyI", keyCode: 73, which: 73, bubbles: true, composed: true, cancelable: true }
+        for (const type of ["keydown", "keyup"]) doc.body.dispatchEvent(new KeyboardEvent(type, key))
+        return true
+      }
+      const button = doc.querySelector<HTMLElement>(accountButtons)
       button?.click()
       return button !== null
     },
@@ -202,12 +211,13 @@ export function startAgent(win: Window, doc: Document, browser: Platform["browse
     },
     song: (at, { videoId }) => song(at, videoId),
     async restoreLibrary(at, { videoId, inLibrary }) {
-      const slot = (await songItem(at, videoId))?.endpoints.library
+      const slot = (await readItem(at, videoId))?.endpoints.library
       if (!slot || videoId !== at.turn.grant.song || createAccountGuard(at.page, at.account).check(true)) return false
       // Each toggle carries the token for the opposite state, so only a fresh one can put the old state back.
       if (slot.inLibrary !== inLibrary) at.musicPage.service(slot.endpoint)
       return true
-    }
+    },
+    toast: () => visible("tp-yt-paper-toast").size > 0
   }
 
   async function reply({ ask, acct, grant }: Envelope): Promise<Reply> {

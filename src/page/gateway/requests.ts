@@ -32,7 +32,9 @@ export function requestFor(job: Job, shorts: boolean): RequestSpec | undefined {
       return edit(job.playlistId, [{ action: "ACTION_ADD_VIDEO", addedVideoId: job.videoId }])
     case "remove":
     case "unsave":
-      return edit(job.playlistId, [{ action: "ACTION_REMOVE_VIDEO", ...(job.setVideoId !== undefined ? { setVideoId: job.setVideoId } : { removedVideoId: job.videoId }) }])
+      return edit(job.playlistId, [
+        job.setVideoId !== undefined ? { action: "ACTION_REMOVE_VIDEO", setVideoId: job.setVideoId } : { action: "ACTION_REMOVE_VIDEO_BY_VIDEO_ID", removedVideoId: job.videoId }
+      ])
     case "addBatch":
       return edit(
         job.playlistId,

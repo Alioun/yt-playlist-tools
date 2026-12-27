@@ -25,6 +25,7 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
   const reports: { key: string; status: Status; note: string }[] = []
   let journal: Journal | null = null
   let clock = 0
+  let toastsUntil = 0
   let serial = 1
   let page = 0
   let path = "/"
@@ -59,6 +60,8 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
     /** Whether YouTube shows the playing video as a row outside the queue. */
     displayRow: false,
     slowed: false,
+    /** How long YouTube Music's own toasts still show or wait their turn after a song is put back. */
+    toastsLast: 0,
     get journal() {
       return journal
     },
@@ -139,7 +142,7 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
           if (fake.buttonLate-- > 0) return false
           fake.presses++
         }
-        if (request.what === "home") path = "/"
+        if (request.what === "miniplayer") path = "/"
         return true
       case "play":
         return true
@@ -159,7 +162,10 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
         return { ...song }
       case "restoreLibrary":
         song.inLibrary = request.inLibrary
+        toastsUntil = clock + fake.toastsLast
         return true
+      case "toast":
+        return clock < toastsUntil
     }
   }
   function enqueue(videoId: string) {
@@ -196,7 +202,7 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
     const refused = typeof data === "string"
     if (scripted === "lose") return { result: { ok: false, reason: "unconfirmed" }, sent: true, noise: false }
     const result = refused ? { ok: false, reason: "failed", status: data } : { ok: true, data, route: route ?? tables[site][job.kind][0]?.id }
-    return { result, sent: true, noise: scripted === "noise" }
+    return { result, sent: true, noise: scripted === "noise" || clock < toastsUntil }
   }
   /** The job's data, or YouTube's status code for a refusal. */
   function work(job: Job, { grant }: Envelope, route: string | undefined): unknown {
@@ -224,7 +230,6 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
         return ["WL", ...playlists.keys()]
       case "add":
       case "save":
-        if (job.videoId === forKids) return "STATUS_VIDEO_UNAVAILABLE"
         if (own?.entries.some(entry => entry.videoId === job.videoId)) return "STATUS_VIDEO_ALREADY_IN_PLAYLIST"
         return { setVideoId: insert(job.videoId) }
       case "remove":

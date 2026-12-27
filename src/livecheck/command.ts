@@ -24,7 +24,7 @@ export type Ask =
   /** Finds a card or queue row, for the jobs that act on one. */
   | { do: "choose"; videoId?: string }
   | { do: "deletePlaylist"; playlistId: string }
-  | { do: "press"; what: "account" | "close" | "home" }
+  | { do: "press"; what: "account" | "close" | "miniplayer" }
   | { do: "play" }
   | { do: "player" }
   | { do: "queue" }
@@ -32,6 +32,8 @@ export type Ask =
   | { do: "startQueue"; videoId: VideoId }
   | { do: "song"; videoId: string }
   | { do: "restoreLibrary"; videoId: string; inLibrary: boolean }
+  /** Whether one of YouTube's toasts shows. */
+  | { do: "toast" }
 export type Envelope = { ask: Ask; acct: string | null; grant: Grant }
 
 export type PageStatus = { page: string; path: string; ready: boolean; signedIn: boolean; acct: string | null }
@@ -49,5 +51,6 @@ export type Answers = {
   startQueue: boolean
   song: Song | null
   restoreLibrary: boolean
+  toast: boolean
 }
 export type Reply<K extends Ask["do"] = Ask["do"]> = { ok: true; value: Answers[K] } | { ok: false; why: "account" | "error" }

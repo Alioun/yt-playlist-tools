@@ -169,7 +169,7 @@ export function parseTargetVideo(raw: unknown): VideoInfo | undefined {
   return isVideoInfo(value) ? value : undefined
 }
 
-export function parsePlayer(args: { raw: unknown; navigation: Navigation | undefined; player: "watch" | "shorts"; at: number; miniplayerConfirmed: boolean }): PlayerData | undefined {
+export function parsePlayer(args: { raw: unknown; navigation: Navigation | undefined; player: "watch" | "shorts"; at: number }): PlayerData | undefined {
   const { raw, navigation, player, at } = args
   if (field(raw, "adShowing") === true || field(raw, "adActive") === true || (player === "shorts" && navigation?.ad === true) || field(raw, "presentingPlayerType") === 2) {
     const value = { ad: true, at, player }
@@ -180,7 +180,7 @@ export function parsePlayer(args: { raw: unknown; navigation: Navigation | undef
   if (!isVideoId(videoId)) return undefined
   if (navigation?.navigation.kind === "watch" || navigation?.navigation.kind === "shorts") {
     if (navigation.navigation.videoId !== videoId || (player === "shorts") !== (navigation.navigation.kind === "shorts")) return undefined
-  } else if (player !== "watch" || !navigation || !args.miniplayerConfirmed) return undefined
+  } else if (player !== "watch" || !navigation || field(raw, "miniplayer") !== true) return undefined
   if (field(response, "videoDetails", "videoId") !== videoId) return undefined
   const details = field(response, "videoDetails")
   const flags = ["isPostLiveDvr", "isLive", "isUpcoming", "isLiveContent"]
@@ -403,7 +403,63 @@ function episodeCommand(endpoint: unknown, videoId: unknown) {
   return queued === videoId && played === videoId && isNavigationEndpoint(start) ? "verified" : "incomplete"
 }
 
-export function parseItem(item: unknown, inAutomix: boolean): { info: ItemInfo; incompleteQueue: boolean } | undefined {
+const savedIcons = new Set<unknown>(["BOOKMARK", "LIBRARY_SAVED", "LIBRARY_REMOVE"])
+const libraryIcons = new Set<unknown>([...savedIcons, "BOOKMARK_BORDER", "LIBRARY_ADD"])
+const likeStates = { LIKE: "liked", DISLIKE: "disliked", INDIFFERENT: "not-liked" } as const
+
+/** YouTube Music's like state for a song or playlist, which moves on while a drawn item keeps its old data. */
+function storedLike(store: unknown, kind: "videos" | "playlists", id: unknown): keyof typeof likeStates | undefined {
+  const status = typeof id === "string" ? field(store, "likeStatus", kind, id) : undefined
+  return status === "LIKE" || status === "DISLIKE" || status === "INDIFFERENT" ? status : undefined
+}
+
+/**
+ * What one toggle of an item's ⋮ does, or null for a toggle we don't offer. Listen again's pin and "Not interested"
+ * send feedback tokens too, so only a library icon makes a token Save to library. Songs save through a token,
+ * albums and playlists through a like of their playlist.
+ */
+function itemToggle(toggle: unknown, store: unknown, declaredLike: unknown): Pick<ItemEndpoints, "library" | "like"> | null | undefined {
+  // YouTube leaves a false isToggled out. A signed-out page's toggle opens a sign-in prompt and is no library toggle.
+  const drawn = field(toggle, "isToggled") ?? false
+  if (typeof drawn !== "boolean") return undefined
+  const first = field(toggle, "defaultServiceEndpoint"),
+    second = field(toggle, "toggledServiceEndpoint")
+  if (field(first, "feedbackEndpoint") !== undefined) {
+    const icon = field(toggle, "defaultIcon", "iconType")
+    if (!libraryIcons.has(icon)) return null
+    const token = field(first, "feedbackEndpoint", "feedbackToken")
+    const stored = typeof token === "string" ? field(store, "toggleStates", "feedbackToggleStates", token) : undefined
+    const selected = typeof stored === "boolean" ? stored : drawn
+    const endpoint = selected ? second : first
+    return isLibraryEndpoint(endpoint) ? { library: { inLibrary: selected !== savedIcons.has(icon), endpoint } } : undefined
+  }
+  if (field(first, "likeEndpoint") === undefined) return null
+  const target = field(first, "likeEndpoint", "target"),
+    song = field(target, "videoId") !== undefined
+  const known = song ? (storedLike(store, "videos", field(target, "videoId")) ?? declaredLike) : storedLike(store, "playlists", field(target, "playlistId"))
+  const on = known !== undefined ? known === "LIKE" : field(drawn ? second : first, "likeEndpoint", "status") === "INDIFFERENT"
+  const endpoint = [first, second].find(entry => field(entry, "likeEndpoint", "status") === (on ? "INDIFFERENT" : "LIKE"))
+  if (song) return isLikeEndpoint(endpoint) ? { like: endpoint } : undefined
+  return isLibraryEndpoint(endpoint) ? { library: { inLibrary: on, endpoint } } : undefined
+}
+
+/** YouTube Music's own record of the library toggle that carries this endpoint, once the endpoint has run. */
+export function libraryToggled(raw: unknown, endpoint: unknown): { defaultEndpointFeedbackToken: string; isToggled: boolean } | undefined {
+  const token = field(endpoint, "feedbackEndpoint", "feedbackToken")
+  if (typeof token !== "string") return undefined
+  const menus = [field(raw, "menu"), ...(list(field(raw, "buttons")) ?? [])]
+  for (const item of menus.flatMap(menu => list(field(menu, "menuRenderer", "items")) ?? [])) {
+    const toggle = field(item, "toggleMenuServiceItemRenderer")
+    const first = field(toggle, "defaultServiceEndpoint", "feedbackEndpoint", "feedbackToken")
+    if (typeof first !== "string") continue
+    if (token === first) return { defaultEndpointFeedbackToken: first, isToggled: true }
+    if (token === field(toggle, "toggledServiceEndpoint", "feedbackEndpoint", "feedbackToken")) return { defaultEndpointFeedbackToken: first, isToggled: false }
+  }
+  return undefined
+}
+
+/** With YouTube Music's app state, an item reads as the page stands now, not as it was drawn. */
+export function parseItem(item: unknown, inAutomix: boolean, store?: unknown): { info: ItemInfo; incompleteQueue: boolean } | undefined {
   const buttons = list(field(item, "buttons"))
   const isRow = Array.isArray(field(item, "flexColumns"))
   const rowPlay = isRow ? field(item, "overlay", "musicItemThumbnailOverlayRenderer", "content", "musicPlayButtonRenderer", "playNavigationEndpoint") : undefined
@@ -423,6 +479,10 @@ export function parseItem(item: unknown, inAutomix: boolean): { info: ItemInfo; 
   const classified = header?.classified ?? itemType(raw)
   const title = text(field(raw, "title"))
   if (!classified || title === undefined) return undefined
+  const videoId = declaredVideo ?? endpointVideo
+  const like = field(raw, "likeStatus")
+  if (like !== undefined && like !== "LIKE" && like !== "DISLIKE" && like !== "INDIFFERENT") return undefined
+  const known = storedLike(store, "videos", videoId) ?? like
   const endpoints: ItemEndpoints = {}
   const items = list(field(raw, "menu", "menuRenderer", "items"))
   if (classified.kind === "episode" && (buttons || isRow) && (!episode || !items)) return undefined
@@ -459,20 +519,13 @@ export function parseItem(item: unknown, inAutomix: boolean): { info: ItemInfo; 
     }
     const toggle = field(item, "toggleMenuServiceItemRenderer")
     if (toggle !== undefined) {
-      // YouTube leaves a false isToggled out. A signed-out page's toggle opens a sign-in prompt and is no library toggle.
-      const selected = field(toggle, "isToggled") ?? false
-      const active = field(toggle, selected === true ? "toggledServiceEndpoint" : "defaultServiceEndpoint")
-      const library = ["feedbackEndpoint", "likeEndpoint"].some(key => field(active, key) !== undefined)
-      if (typeof selected !== "boolean" || (library && !isLibraryEndpoint(active))) return undefined
-      if (library && isLibraryEndpoint(active)) endpoints.library = { inLibrary: selected, endpoint: active }
+      const slots = itemToggle(toggle, store, like)
+      if (slots === undefined) return undefined
+      Object.assign(endpoints, slots)
     }
   }
-  const like = field(raw, "likeStatus")
-  const likeState = like === "LIKE" ? "liked" : like === "DISLIKE" ? "disliked" : like === "INDIFFERENT" ? "not-liked" : null
-  if (like !== undefined && likeState === null) return undefined
   const rawSelected = field(raw, "selected")
   if (rawSelected !== undefined && typeof rawSelected !== "boolean") return undefined
-  const videoId = field(raw, "videoId") ?? field(raw, "navigationEndpoint", "watchEndpoint", "videoId")
   const queueItemId = field(raw, "navigationEndpoint", "watchEndpoint", "index")
   const value = {
     ...classified,
@@ -480,7 +533,7 @@ export function parseItem(item: unknown, inAutomix: boolean): { info: ItemInfo; 
     selected: rawSelected === true,
     autoplay: inAutomix,
     hasOwnLike: like !== undefined,
-    likeState,
+    likeState: known === undefined ? null : likeStates[known],
     endpoints,
     ...(videoId !== undefined ? { videoId } : {}),
     ...(queueItemId !== undefined ? { queueItemId } : {})

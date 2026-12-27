@@ -7,7 +7,7 @@ import { parseQueuePanel } from "../parsers/www-queue"
 function readLocalPlayer(reads: PageReads, ended = false) {
   const { nav, raw, player } = reads.current("playingQueue")
   if (player !== "watch" || nav?.navigation.kind !== "watch" || field(raw, "presentingPlayerType") !== 1) return null
-  const current = reads.parsePlayer({ raw, player, navigation: nav, miniplayerConfirmed: false, at: 0 })
+  const current = reads.parsePlayer({ raw, player, navigation: nav, at: 0 })
   if (!current || current.ad || current.seeking || current.isUpcoming || !reads.agrees(nav, current.videoId)) return null
   if (ended) {
     if (current.playing || current.isLive || field(raw, "localEnded") !== true || field(raw, "playerState") !== 0) return null

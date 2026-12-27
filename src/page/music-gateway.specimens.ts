@@ -1,6 +1,6 @@
 import { createGateway } from "./gateway"
 import { musicGateway } from "./gateway/music"
-import { scriptedPage, syntheticVideo } from "./gateway.specimens"
+import { rawCastStatus, scriptedPage, syntheticVideo } from "./gateway.specimens"
 import type { GatewayClock } from "./gateway/lanes"
 import type { MusicPagePort } from "./gateway/music-queue"
 import { musicHandlers } from "./gateway/port"
@@ -17,8 +17,7 @@ export const musicSpecimenProvenance = {
   ],
   unverified: [
     "M1: the menu-item route and queue replay inserting signed in, and what music/get_queue returns signed in.",
-    "M3: the likeStatus.videos store path after handleServiceEndpoint, the library toggle's signed-in endpoints and whether either shows a toast.",
-    "M5: castStatus as a boolean at the root of the app store.",
+    "M5: what castConnectionState reads during a real cast session. CONNECTING and CONNECTED come from YouTube Music's own script.",
     "T28.1 to T28.7: the reorder drop moving the entry synchronously and panel.data staying the store's queue.items array.",
     "Toasts: YouTube Music raising its toast through a yt-action event named yt-add-to-toast-action or yt-open-popup-action."
   ]
@@ -79,13 +78,14 @@ export type Call = { kind: string; args: unknown }
 
 export function musicWorld(videos: string[] = [syntheticVideo, "queued00002", "queued00003", "queued00004"], current = 0, signedIn = true) {
   const clock = new ManualClock()
-  const page = scriptedPage({ location: { pathname: "/watch", search: `?v=${syntheticVideo}` }, musicState: { castStatus: false } })
+  const page = scriptedPage({ location: { pathname: "/watch", search: `?v=${syntheticVideo}` }, musicState: { castStatus: rawCastStatus() } })
   if (!signedIn) page.config.LOGGED_IN = false
   page.setQueueChanges(false)
   let serial = 0
   const state = {
     queue: { items: videos.map(videoId => queueEntry(videoId, serial++)) as unknown[], queueContextParams: "CTX-1", nextQueueItemId: 0 },
-    likeStatus: { videos: {} as Record<string, string> }
+    likeStatus: { videos: {} as Record<string, string>, playlists: {} as Record<string, string> },
+    toggleStates: { feedbackToggleStates: {} as Record<string, boolean> }
   }
   state.queue.nextQueueItemId = serial
   const world = {
@@ -160,6 +160,9 @@ export function musicWorld(videos: string[] = [syntheticVideo, "queued00002", "q
           index = field(action.payload, "index")
         if (Array.isArray(items) && typeof index === "number") world.addItems(items, index)
       }
+      if (action.type === "SET_FEEDBACK_TOGGLE_STATE") {
+        state.toggleStates.feedbackToggleStates[String(field(action.payload, "defaultEndpointFeedbackToken"))] = field(action.payload, "isToggled") === true
+      }
     },
     remove(id) {
       world.calls.push({ kind: "remove", args: id })
@@ -176,8 +179,11 @@ export function musicWorld(videos: string[] = [syntheticVideo, "queued00002", "q
     service(endpoint) {
       world.calls.push({ kind: "service", args: endpoint })
       const status = field(endpoint, "likeEndpoint", "status"),
-        videoId = field(endpoint, "likeEndpoint", "target", "videoId")
-      if (!world.faults.has("service-noop") && typeof status === "string" && typeof videoId === "string") state.likeStatus.videos[videoId] = status
+        videoId = field(endpoint, "likeEndpoint", "target", "videoId"),
+        playlistId = field(endpoint, "likeEndpoint", "target", "playlistId")
+      if (world.faults.has("service-noop") || typeof status !== "string") return
+      if (typeof videoId === "string") state.likeStatus.videos[videoId] = status
+      if (typeof playlistId === "string") state.likeStatus.playlists[playlistId] = status
     },
     navigate(endpoint) {
       world.calls.push({ kind: "navigate", args: endpoint })

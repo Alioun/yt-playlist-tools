@@ -210,11 +210,31 @@ test("the playing queue passes when YouTube shows the playing video outside it",
   expect((await run("www", fake)).results["www.playingQueue.command.playingQueue"]).toBe("pass")
 })
 
+test("YouTube Music's queued toasts for the song put back don't count against the next jobs", async () => {
+  const fake = fakeSite("music")
+  fake.toastsLast = 11_000
+  expect((await run("music", fake)).results.quietness).toBe("pass")
+})
+
 test("a refusal the product doesn't recognise fails the check that needs it", async () => {
-  const fake = fakeSite("www", job => (job.kind === "add" && job.videoId === "XqZsoesa55w" ? { status: "STATUS_SOMETHING_NEW" } : undefined))
-  const { results } = await run("www", fake)
-  expect(results["made-for-kids"]).toBe("fail")
-  expect(fake.reports.find(row => row.key === "made-for-kids" && row.status === "fail")?.note).toContain("STATUS_SOMETHING_NEW")
+  for (const [key, videoId] of [
+    ["made-for-kids", "XqZsoesa55w"],
+    ["deleted-playlist", "aqz-KE-bpKQ"]
+  ] as const) {
+    const fake = fakeSite("www", job => (job.kind === "add" && job.videoId === videoId ? { status: "STATUS_SOMETHING_NEW" } : undefined))
+    const { results } = await run("www", fake)
+    expect(results[key]).toBe("fail")
+    expect(fake.reports.find(row => row.key === key && row.status === "fail")?.note).toContain("STATUS_SOMETHING_NEW")
+  }
+})
+
+test("YouTube's own error toast for the deleted playlist doesn't count against quietness", async () => {
+  const { results } = await run(
+    "www",
+    fakeSite("www", job => (job.kind === "add" && job.videoId === "aqz-KE-bpKQ" ? "noise" : undefined))
+  )
+  expect(results["deleted-playlist"]).toBe("pass")
+  expect(results.quietness).toBe("pass")
 })
 
 test("the export holds no value from the account", async () => {

@@ -396,15 +396,14 @@ The picker is shared with YouTube ([ticket 12](../issues/12-adding.md); [02-yout
   - a liked song loses its like.
 - **YM-LIKE-2** **The icon** is outlined or filled according to YouTube Music's own like state, and stays in step with it. That includes changes made with YouTube Music's own like button.
 - **YM-LIKE-3** **By click,** success shows no toast; the icon is the feedback, as with YouTube Music's own like button. Busy and failed states show on the button.
-- **YM-LIKE-4** **By key,** the toast shows `Liked “Get Lucky”` or `Unliked “Get Lucky”`, with **Undo**. There may be no button in view, which is why a key gets a toast.
-- **YM-LIKE-5** **Undo** restores the previous state exactly: liked, not liked, or disliked.
+- **YM-LIKE-4** **By key,** YouTube Music's own toast is the answer, and ours stays out (YM-LIKE-7). The key toggles, so a second press takes the like back.
+- **YM-LIKE-5** **No Undo of ours,** because there is no toast of ours to carry it.
 - **YM-LIKE-6** **Scope:**
   - songs only (YM-QA-2), and never a second like button (YM-QA-5);
   - a key pointed at an album or playlist answers "Like isn't available for albums." or "Like isn't available for playlists." (R4);
   - signed out, the key answers with the failure "Sign in to YouTube Music to like songs." and **Sign in**: R3's failure, in Like's own wording (R3, R41).
-- **YM-LIKE-7** **PROVISIONAL** (ticket 25, M3): likes go through YouTube Music's own like handling, which is the only route past its bot check. They are expected to show no YouTube Music toast.
-  - If M3 finds that YouTube Music shows its own toast, there's no quiet route for likes. YouTube Music's toast then stands in for ours on likes, so only one shows.
-  - M3 also checks that the Wiz miniplayer's like repaints after our like.
+- **YM-LIKE-7** Likes go through YouTube Music's own like handling, which is the only route past its bot check. YouTube Music shows its own toast for each, seen signed in on 2026-12-27 ([ticket 25](../issues/25-live-checks.md#signed-in-run-2026-12-27), M3). That toast stands in for ours, so only one shows.
+  - **PROVISIONAL** (ticket 25): the Wiz miniplayer's like repaints after our like.
 
 ## 12. Keys (Quick-action shortcuts)
 
@@ -477,7 +476,7 @@ Keys use the one shortcut engine shared with YouTube ([ADR-0004](../../../docs/a
   - It appears where YouTube Music's toasts do: bottom left, above the player bar or Wiz miniplayer. It stacks above YouTube Music's own bottom-left surfaces.
   - Only one shows at a time, and the newest replaces the one showing.
   - *Runner-up:* YouTube Music's own toast (`handleAddToToastAction`). It lost because it can't carry an Undo that runs our code, or tell a failure apart from a success. Showing both lost because of the double toasts.
-- **YM-FB-2** **Exactly one toast per action.** No action of ours makes YouTube Music show its own toast or dialog. The one exception is YM-LIKE-7's fallback.
+- **YM-FB-2** **Exactly one toast per action.** No action of ours makes YouTube Music show its own toast or dialog. The two exceptions are Like and Save to library, where YouTube Music's toast is the one that shows (YM-LIKE-7, YM-MORE-3).
 - **YM-FB-3** **Timing:**
   - A toast stays 6 s.
   - It's held while the pointer or keyboard focus is on it.
@@ -504,8 +503,8 @@ Keys use the one shortcut engine shared with YouTube ([ADR-0004](../../../docs/a
   | Play next or Add to queue (move) | Moves the item back to its old position. |
   | Remove from queue | Puts the song back at its old position. |
   | Save | Removes exactly the entry the save created. |
-  | Like or unlike by key | Restores the previous like state. |
-  | Save to library by key | Restores the previous library state (R85). |
+  | Like or unlike | No Undo: YouTube Music's own toast answers (YM-LIKE-7). |
+  | Save to library | No Undo: YouTube Music's own toast answers (YM-MORE-3). |
   | Empty queue started playback | No Undo. |
   | Start mix, Go to album, Go to artist | No Undo: playback or the page is the answer (R85). |
   | A picker untick | Puts the song back, at the end of the playlist (R84). |
@@ -535,8 +534,7 @@ Keys use the one shortcut engine shared with YouTube ([ADR-0004](../../../docs/a
 | Remove from queue | Removed “Get Lucky” from the queue | Undo | Confirmation |
 | Save | Saved “Get Lucky” to Favourites | Undo | Confirmation |
 | Save, first pick in choose mode | Saved “Get Lucky” to Favourites. One click now saves there. | Undo | Confirmation |
-| Like or unlike by key | Liked “Get Lucky” / Unliked “Get Lucky” | Undo | Confirmation |
-| Save to library or out of it, by key | Saved “Get Lucky” to your library / Removed “Get Lucky” from your library | Undo | Confirmation (R85) |
+| Like or unlike by a key from any tab, in the toolbar button's answer (YM-ANY-4) | Liked “Get Lucky” / Unliked “Get Lucky” | — | Confirmation. YouTube Music's own toast shows in the tab (YM-LIKE-7). |
 | A picker untick | Removed “Get Lucky” from Favourites | Undo | Confirmation (R84) |
 | A playlist shortcut's playlist chosen through **Choose** (the song is saved too) | {Shortcut} now saves to “{Playlist}”. | Undo | Confirmation (R24, R45) |
 | Save by key, pending after 1 s | Saving “Get Lucky” to Favourites… (turns into the outcome) | — | Progress: hidden with Show feedback off, like a confirmation (R7) |
@@ -800,10 +798,8 @@ The user added these four on 2026-10-20 (R85). Each is an option of Quick action
   ✓ means offered when the item's ⋮ offers it, still subject to YM-QA-6.
 - **YM-MORE-3** **Save to library** toggles the item's library state, as YouTube Music's own item does. It behaves like Like (§11):
   - the icon is outlined or filled by YouTube Music's own library state, and stays in step with it;
-  - a click shows no toast; the icon is the answer. Busy and failed show on the button;
-  - a key shows `Saved “Get Lucky” to your library` or `Removed “Get Lucky” from your library`, with **Undo**, which restores the previous state;
+  - neither a click nor a key shows a toast of ours. YouTube Music shows its own, and the icon changes. Busy and failed show on the button;
   - it goes through YouTube Music's own handling, with the endpoint the item carries; tokens are never built;
-  - if YouTube Music shows its own toast for it, that toast stands in for ours, so only one shows (as YM-LIKE-7);
   - it needs a signed-in account (YM-ACC-5), and stops after an account change in another tab (YM-ACC-6).
 - **YM-MORE-4** **Start mix** plays a mix from the item and replaces the queue, exactly as YouTube Music's own Start mix does.
   - It has no Undo and no confirmation toast: playback is the answer.
@@ -817,7 +813,7 @@ The user added these four on 2026-10-20 (R85). Each is an option of Quick action
 - **YM-MORE-6** **Order:** after the five other actions, in this order: Save to library, Start mix, Go to album, Go to artist (YM-QA-11).
 - **YM-MORE-7** **Keys** act on the pointed-at item, else the playing song (§5). On an item whose ⋮ doesn't offer the action, the key answers "{Action} isn't available for {kind}." (YM-TGT-5).
 - **YM-MORE-8** **Failures and breakage:** the failure copy is in §13's table. An action whose handler is missing is unavailable in that tab, like any other (YM-FAIL-4, YM-KEY-12).
-- **YM-MORE-9** **PROVISIONAL** ([ticket 25](../issues/25-live-checks.md), M3): Save to library's signed-in shape, and whether YouTube Music shows its own toast for it.
+- **YM-MORE-9** **Which toggle:** songs carry it as a feedback token, albums and playlists as a like of their playlist. Listen again's pin and "Not interested" use tokens too, so only a toggle with a library icon counts (ticket 25, M3).
 
 ## 22. Keys from any tab
 
@@ -825,7 +821,7 @@ Keys from any tab is one feature for both sites, specified in [02 §2.14](02-you
 
 - **YM-ANY-1** **Which tab:** the focused window's active YouTube Music tab, else the one playing audio, else the most recently used, as Playing now picks it (YM-POP-11; [YT-ANY-04](02-youtube.md#214-keys-from-any-tab)). The installed app's window counts as a tab (YM-APP-2).
 - **YM-ANY-2** **"Save the playing song to your quick-save playlist"** saves the playing song as the Save key does with nothing pointed at (YM-SAVE-5, YM-KEY-10). With no quick-save playlist on that tab's account, it can't open a picker in a tab the user isn't looking at, so it answers with the hint "{Account} has no quick-save playlist on YouTube Music yet. Choose one in the popup."
-- **YM-ANY-3** **"Like or unlike the playing song"** toggles the playing song's like, as the Like key does with nothing pointed at (YM-LIKE-4), with **Undo**.
+- **YM-ANY-3** **"Like or unlike the playing song"** toggles the playing song's like, as the Like key does with nothing pointed at (YM-LIKE-4).
 - **YM-ANY-4** **Answers:** the toast in that tab, held until the tab is visible (YM-FB-3), and the 3 s ✓ or ✕ on the toolbar icon ([YT-ANY-06](02-youtube.md#214-keys-from-any-tab)). Nothing playing answers ✕ "Nothing is playing"; an ad answers ✕ "An ad is playing" (YM-TGT-6). With YouTube Music switched off in Perchling, a key answers ✕ "YouTube Music is off in Perchling.", and a tab that doesn't answer gives ✕ "YouTube Music didn't answer." (R197)
 - **YM-ANY-5** **Off:** with the section switch off, or without YouTube Music access on Chrome, both keys answer ✕ and do nothing ([YT-ANY-08](02-youtube.md#214-keys-from-any-tab); R1, R88).
 
@@ -833,9 +829,8 @@ Keys from any tab is one feature for both sites, specified in [02 §2.14](02-you
 
 | Item | Requirement | Settled by |
 |---|---|---|
-| Save to library's signed-in shape and toast | YM-MORE-9 | Ticket 25, M3 |
 | YouTube Music's answer carries membership (until then, a youtube.com tab supplies the checks); YouTube Music responses carry `datasyncId` | YM-PICK-6, YM-ACC-6 | Ticket 25, M2 |
-| Likes are quiet and repaint, including in the Wiz miniplayer | YM-LIKE-7 | Ticket 25, M3 |
+| The Wiz miniplayer's like repaints after ours | YM-LIKE-7 | Ticket 25 |
 | The installed app is first-class | YM-APP-4 | Ticket 25, M4 |
 | The Wiz miniplayer's Save anchor, signed in | YM-BAR-8 | Ticket 25 |
 | An explicit save goes ahead when membership is unreadable | YM-SAVE-7 | Ticket 25 |
@@ -912,7 +907,7 @@ None remain after all three rounds of resolutions; see [Resolved during assembly
 - **Queue items:** ticket 26 kept Play next and Add to queue off queue items. Superseded by its amendment after ticket 28: they're moves.
 - **Pointer or focus:** ticket 26 said "pointer first". Superseded by ticket 08's "whichever moved last".
 - **Unarmed keys:** ticket 26's "no armed key" for missing internals. Ticket 18 superseded it (the key stays caught and answers). R50 restored it for an action that's unavailable while its feature is partly working, and R68 withdrew that again: the action's buttons hide, but its key stays caught and answers. Every key stays caught, whatever the feature's status (YM-KEY-12).
-- **Casting:** ticket 10 softened it to "available if no cast signal". Superseded by ticket 25, which found `state.castStatus`, and then by R5, which makes every queue edit unavailable while casting, with no exception for inserts M1 might show forwarded (YM-CAST-3).
+- **Casting:** ticket 10 softened it to "available if no cast signal". Superseded by ticket 25, which found the cast state in the state store, and then by R5, which makes every queue edit unavailable while casting, with no exception for inserts M1 might show forwarded (YM-CAST-3).
 - **Row placement:** ticket 26 said buttons cover the trailing columns without reflow, and ticket 09 reserved a slot. Superseded by ticket 27's variant A, which ticket 26 allowed it to adjust, and settled by R35.
 - **Deleted quick-save playlist copy:** ticket 26 had "Favourites doesn't exist anymore". Superseded by ticket 12's `Couldn't save “{title}”, because {Playlist} doesn't exist anymore.`; ticket 12 folds in ticket 26 and keeps its Choose action.
 

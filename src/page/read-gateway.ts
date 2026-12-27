@@ -73,7 +73,6 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
     queue: { subscribers: new Set(), stop: undefined }
   }
   let disposed = false
-  let confirmedMiniplayerVideo: unknown
 
   function stamp(): number {
     try {
@@ -187,7 +186,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
       return content?.videoId === nav.navigation.videoId && locationAgrees(nav, content.videoId) ? content : undefined
     }
     const playerId = field(raw, "videoData", "video_id")
-    if (nav?.navigation.kind === "other" && (confirmedMiniplayerVideo === undefined || confirmedMiniplayerVideo !== playerId)) return undefined
+    if (nav?.navigation.kind === "other" && field(raw, "miniplayer") !== true) return undefined
     const currentId = playerId ?? (nav && nav.navigation.kind !== "other" ? nav.navigation.videoId : undefined)
     if (!locationAgrees(nav, currentId)) return undefined
     const fromNavigation = parseVideoResponse(nav?.response, kind)
@@ -216,8 +215,8 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
         if (!includesMusicJobs) return undefined
         const state = read("musicState", "castState")
         const primary = parsed(readWatches.musicState, state, "castState", () => {
-          const casting = field(state, "castStatus")
-          return typeof casting === "boolean" ? { casting } : undefined
+          const connection = field(state, "castStatus", "castConnectionData", "castConnectionState")
+          return connection === "DISCONNECTED" ? { casting: false } : connection === "CONNECTING" || connection === "CONNECTED" ? { casting: true } : undefined
         })
         if (primary !== undefined) return primary
         const fallback = read("castPlayer", "castState")
@@ -246,7 +245,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
           const isAd = field(raw, "adShowing") === true || field(raw, "adActive") === true || field(raw, "presentingPlayerType") === 2 || (player === "shorts" && nav?.ad === true)
           const id = isAd ? undefined : (field(raw, "videoData", "video_id") ?? (player === "shorts" ? field(nav?.response, "videoDetails", "videoId") : undefined))
           if (!isAd && !locationAgrees(nav, id)) return undefined
-          return parsePlayer({ raw, navigation: nav, player, at: stamp(), miniplayerConfirmed: confirmedMiniplayerVideo !== undefined && confirmedMiniplayerVideo === id })
+          return parsePlayer({ raw, navigation: nav, player, at: stamp() })
         })
       }
       case "nowPlaying":
@@ -289,10 +288,8 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
     let attaching: WatchId = readWatches.navigation
     const add = (event: PageEvent) => {
       attaching = event === "queue" ? readWatches.queueChanges : event === "music" ? readWatches.mediaMetadata : event === "navigation" ? readWatches.navigation : readWatches.watchPlayer
-      const changed = (detail: unknown) => {
+      const changed = () => {
         if (!active || disposed) return
-        if (event === "navigation") confirmedMiniplayerVideo = undefined
-        if (event === "playerIdentity" && field(detail, "id") === "movie_player") confirmedMiniplayerVideo = field(readIfPresent("watchPlayer", null), "videoData", "video_id")
         publish(stream)
       }
       releases.push(page.on(event, changed))

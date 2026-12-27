@@ -93,7 +93,7 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
   /** A refusal is breakage when YouTube calls our own request wrong, or turns a signed-in page away. */
   function rejects(failure: JobFailure): boolean {
     const { http } = failure
-    return failure.reason === "failed" && (http === 400 || http === 404 || ((http === 401 || http === 403) && reads.account?.signedIn === true))
+    return failure.reason === "failed" && failure.status !== "STATUS_PLAYLIST_NOT_FOUND" && (http === 400 || http === 404 || ((http === 401 || http === 403) && reads.account?.signedIn === true))
   }
   const siteJobs = options.site.jobs({ reads, clock, lanes, guard, rejects, signal: requestSignal })
   async function send(job: Job, spec: RequestSpec, scope: JobScope): Promise<AnswerStep> {
@@ -143,7 +143,7 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
       const { http, body } = result.answer
       const identityFailure = guard.response(needsAccount(job), body, site === "music" || (job.kind !== "membership" && job.kind !== "playlists" && job.kind !== "ownedPlaylists"))
       if (identityFailure) return fail(identityFailure)
-      const failure = answerFailure(http, body)
+      const failure = answerFailure(http, body, spec.path === "browse/edit_playlist")
       const correlatedBatch = job.kind === "addBatch" && http >= 200 && http < 300 && field(body, "error") === undefined && Array.isArray(field(body, "playlistEditResults"))
       if (failure && !(correlatedBatch && failure.reason === "failed" && failure.status === "STATUS_FAILED")) {
         if (rejects(failure)) requestSignal("rejected", route, job.kind, undefined, scope.askedAt)
@@ -227,7 +227,7 @@ export function createJobsGateway(options: { site: SiteGateway; reads: PageReads
           if (handled !== undefined) found = handled
           else if (transport) {
             const via = transport[0]
-            if (via === "command" || via === "service" || via === "signed" || via === "plain" || via === "music") {
+            if (via === "command" || via === "signed" || via === "plain" || via === "music") {
               try {
                 found = !disposed && options.requests?.has(via) === true
               } catch {}

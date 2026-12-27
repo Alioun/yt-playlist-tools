@@ -1,7 +1,6 @@
 <!doctype html>
 <meta charset="utf-8" />
 <style>
-  a#logo,
   #thumbnail,
   ytd-video-renderer,
   ytmusic-player-queue-item {
@@ -10,7 +9,6 @@
     height: 60px;
   }
 </style>
-<a id="logo" href="/">Home</a>
 <div id="movie_player"><video muted></video></div>
 <main></main>
 <script>
@@ -102,15 +100,23 @@
     const items = [{ playlistPanelVideoRenderer: song }]
     Object.assign(app, {
       networkManager: { fetch: (path, body) => post(path.slice(1), body) },
-      queue: { getItems: () => items, getCurrentItemIndex: () => 0, store: { getState: () => ({ queue: { items }, castStatus: false }), subscribe: () => () => {} } }
+      queue: {
+        getItems: () => items,
+        getCurrentItemIndex: () => 0,
+        store: { getState: () => ({ queue: { items }, castStatus: { castConnectionData: { castConnectionState: "DISCONNECTED" } } }), subscribe: () => () => {} }
+      }
     })
     const row = document.createElement("ytmusic-player-queue-item")
     row.data = song
     app.append(row)
   } else {
-    document.querySelector("#logo").addEventListener("click", event => {
-      event.preventDefault()
+    document.addEventListener("keydown", event => {
+      if (event.code !== "KeyI") return
       history.pushState(null, "", "/")
+      // YouTube moves the player into its miniplayer.
+      const mini = document.createElement("ytd-miniplayer")
+      document.body.append(mini)
+      mini.append(player)
       browsed()
       player.dispatchEvent(new Event("onVideoDataChange"))
     })
@@ -131,12 +137,6 @@
       metadata.innerHTML = '<ytd-menu-renderer><div id="top-level-buttons-computed"></div></ytd-menu-renderer>'
       app.append(metadata)
     }
-    document.addEventListener("yt-action", async event => {
-      if (event.detail.actionName !== "yt-service-request") return
-      const node = event.target
-      const answer = await relay(event.detail.args[0])
-      node.dispatchEvent(new CustomEvent("yt-service-request-completed", { detail: { response: answer } }))
-    })
     // The play queue lives in the page, as YouTube's temporary playlist.
     const listId = "TLPQsyntheticqueue"
     const queue = []
@@ -183,7 +183,7 @@
     const resolveCommand = (endpoint, { commandController }) =>
       void command(endpoint).then(answer => {
         document.dispatchEvent(new Event("yt-playlist-data-updated"))
-        commandController.onSuccess(endpoint, answer)
+        commandController[answer.error ? "onServerError" : "onSuccess"](endpoint, answer)
       })
     window.default_kevlar_base = { resolver: { instance: { resolveCommand } } }
   }

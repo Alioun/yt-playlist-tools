@@ -2,6 +2,7 @@ import type { AttemptContext, Dispatch, GatewayRequestPort, HttpAnswer, RequestS
 import type { MusicPagePort } from "../gateway/music-queue"
 import type { LiveReadBindings } from "../live-reads"
 import { field } from "../read-parsers"
+import { copyJson } from "../../shared/contracts/json"
 
 export function createLiveMusicRequests(options: { window: Window; document: Document }): GatewayRequestPort {
   const { window: win, document: doc } = options
@@ -56,6 +57,7 @@ function callable(receiver: unknown, name: string): boolean {
   return typeof field(receiver, name) === "function"
 }
 
+/** YouTube Music writes into the endpoints it is handed, so each gets a copy and ours stays as the page sent it. */
 export function createLiveMusicPage(options: { window: Window; document: Document }): MusicPagePort {
   const { window: win, document: doc } = options
   const live = () => win.location.origin === musicOrigin
@@ -108,7 +110,7 @@ export function createLiveMusicPage(options: { window: Window; document: Documen
     },
     menuItem(command) {
       const behaviour = field(doc.createElement("ytmusic-menu-service-item-renderer"), "ytmusicServiceMenuItemBehavior")
-      call(behaviour, "handleCommand", [command])
+      call(behaviour, "handleCommand", [copyJson(command)])
     },
     fetchQueue: body => Promise.resolve(call(field(app(), "networkManager"), "fetch", ["/music/get_queue", body])),
     dispatch(action) {
@@ -129,10 +131,10 @@ export function createLiveMusicPage(options: { window: Window; document: Documen
       element.dispatchEvent(new CustomEvent("ytmusic-reorderable-list-drop", { detail: { dragEl }, bubbles: true, composed: true }))
     },
     service(endpoint) {
-      call(app(), "handleServiceEndpoint", [endpoint])
+      call(app(), "handleServiceEndpoint", [copyJson(endpoint)])
     },
     navigate(endpoint) {
-      call(app(), "handleNavigationEndpoint", [endpoint])
+      call(app(), "handleNavigationEndpoint", [copyJson(endpoint)])
     }
   }
 }
@@ -141,7 +143,10 @@ export function createLiveMusicBindings(options: { window: Window; document: Doc
   const { window: win, document: doc } = options
   const store = () => (win.location.origin === musicOrigin ? field(doc.querySelector("ytmusic-app"), "queue", "store") : undefined)
   return {
-    musicState: { read: () => (options.browser === "firefox" ? { castStatus: false } : callable(store(), "getState") ? call(store(), "getState") : undefined) },
+    musicState: {
+      read: () =>
+        options.browser === "firefox" ? { castStatus: { castConnectionData: { castConnectionState: "DISCONNECTED" } } } : callable(store(), "getState") ? call(store(), "getState") : undefined
+    },
     queueChanges: {
       onChange(changed) {
         const source = store()

@@ -3,6 +3,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { createLiveMusicBindings, createLiveMusicPage } from "./live-music"
 import { createLiveMusicReads } from "./live-music-reads"
 import { readRoutes } from "../read-port"
+import { isJsonObject } from "../../shared/contracts/json"
 import { queueEntry } from "../music-gateway.specimens"
 
 if (typeof document === "undefined") GlobalRegistrator.register({ url: "https://music.youtube.com/watch?v=synthetic01" })
@@ -93,6 +94,22 @@ test("the menu item route hands the command to a detached menu item's own behavi
   commands.length = 0
   createLiveMusicPage({ window, document }).menuItem({ queueAddEndpoint: { queueTarget: { videoId: "synthetic01" }, queueInsertPosition: "INSERT_AT_END" } })
   expect(commands).toEqual([{ queueAddEndpoint: { queueTarget: { videoId: "synthetic01" }, queueInsertPosition: "INSERT_AT_END" } }])
+})
+
+test("YouTube Music may write into the endpoint it is handed, and ours stays plain data", () => {
+  const p = page(),
+    port = createLiveMusicPage({ window, document })
+  const seen: unknown[] = []
+  const scribble = (endpoint: { browseEndpoint?: { canonicalBaseUrl?: string } }) => {
+    seen.push(endpoint)
+    if (endpoint.browseEndpoint) endpoint.browseEndpoint.canonicalBaseUrl = undefined
+  }
+  Object.assign(p.app, { handleNavigationEndpoint: scribble, handleServiceEndpoint: scribble })
+  const endpoint = { browseEndpoint: { browseId: "MPREb_synthetic" } }
+  port.navigate(endpoint)
+  port.service(endpoint)
+  expect(seen).toHaveLength(2)
+  expect(isJsonObject(endpoint)).toBe(true)
 })
 
 test("the reorder drop names the target index and passes the entry's renderer, wrapper included", () => {

@@ -108,7 +108,9 @@ export function parseMembership(raw: unknown, site: Site): PageRows<MembershipRo
     ] as const) {
       const container = field(node, key)
       if (container === undefined) continue
-      const items = fields.map(name => field(container, name)).find(value => value !== undefined)
+      const listed = fields.map(name => field(container, name)).find(value => value !== undefined)
+      // YouTube Music puts a message where the list would be for an account without playlists.
+      const items = listed === undefined && site === "music" && field(container, "topShelf", "messageRenderer") !== undefined ? [] : listed
       if (!Array.isArray(items)) return undefined
       recognised = true
       if (items.length === 0) explicitEmpty = true
@@ -215,8 +217,9 @@ const statuses = new Set([
 export function knownStatus(raw: unknown): string | undefined {
   return typeof raw === "string" && statuses.has(raw) ? raw : undefined
 }
-export function answerFailure(http: number, raw: unknown): JobFailure | undefined {
-  const status = knownStatus(field(raw, "status"))
+/** A playlist edit answered "not found" names a playlist that is gone. YouTube says it as an error, without a status of its own. */
+export function answerFailure(http: number, raw: unknown, playlistEdit = false): JobFailure | undefined {
+  const status = knownStatus(field(raw, "status")) ?? (playlistEdit && field(raw, "error", "status") === "NOT_FOUND" ? "STATUS_PLAYLIST_NOT_FOUND" : undefined)
   if (status === "STATUS_SIGNED_OUT") return { ok: false, reason: "signedOut" }
   if (http < 200 || http >= 300 || field(raw, "error") !== undefined || (status !== undefined && status !== "STATUS_SUCCEEDED")) {
     return { ok: false, reason: "failed", ...(http >= 100 && http <= 599 ? { http } : {}), ...(status ? { status } : {}) }
@@ -235,6 +238,8 @@ function added(job: Extract<Job, { kind: "add" | "save" }>, raw: unknown): { set
   if (returnedVideo !== undefined && returnedVideo !== job.videoId) return undefined
   const fromResult = Array.isArray(results) && results.length === 1 ? field(results[0], "playlistEditVideoAddedResultData", "setVideoId") : undefined
   const id = field(raw, "setVideoId") ?? fromResult
+  // YouTube answers an add of a video that doesn't exist with a success that lists nothing.
+  if (id === undefined && !(Array.isArray(results) && results.length === 1)) return undefined
   if (id !== undefined && id !== null && !isSetVideoId(id)) return undefined
   return { setVideoId: id === undefined || id === null ? null : id }
 }
@@ -285,6 +290,8 @@ export function parseWrite(job: Job, raw: unknown): unknown {
       return null
     case "removeBatch": {
       const results = field(raw, "playlistEditResults")
+      // YouTube lists results only for additions.
+      if (results === undefined) return { removed: job.setVideoIds.length }
       if (!Array.isArray(results) || results.length !== job.setVideoIds.length) return undefined
       let removed = 0
       for (let index = 0; index < results.length; index++) {

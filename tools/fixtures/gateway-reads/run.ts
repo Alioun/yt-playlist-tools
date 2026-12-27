@@ -3,7 +3,7 @@ import { createGateway } from "../../../src/page/gateway"
 import { wwwGateway } from "../../../src/page/gateway/www"
 import { musicGateway } from "../../../src/page/gateway/music"
 import { readRoutes, readVocabulary, readWatches } from "../../../src/page/read-port"
-import { rawMusicPlayer, rawQueueItem, rawSong, scriptedPage, syntheticIdentity, syntheticVideo } from "../../../src/page/gateway.specimens"
+import { rawCastStatus, rawMusicPlayer, rawQueueItem, rawSong, scriptedPage, syntheticIdentity, syntheticVideo } from "../../../src/page/gateway.specimens"
 import { servePage } from "../../../src/page/channel"
 import { isBuildId, isPageType } from "../../../src/shared/contracts"
 import type { Site, Stream, StreamData } from "../../../src/shared/contracts"
@@ -58,7 +58,7 @@ export async function runGatewayReadConsumer(dom: boolean): Promise<string> {
             watchPlayer: rawMusicPlayer(),
             mediaMetadata: { title: "Song", artist: "Artist", artwork: [] },
             musicQueue: [rawQueueItem()],
-            musicState: { castStatus: false },
+            musicState: { castStatus: rawCastStatus() },
             castPlayer: false
           }
         : {})

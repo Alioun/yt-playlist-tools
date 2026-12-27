@@ -32,7 +32,10 @@ export function createLiveWwwQueue(options: { window: Window; document: Document
       const manager = doc.querySelector("yt-playlist-manager")
       const read = field(manager, "getPlaylistData")
       return [
-        ...[...doc.querySelectorAll("ytd-playlist-panel-renderer")].flatMap(panel => [field(panel, "data"), field(panel, "polymerController", "data"), field(panel, "inst", "data")]),
+        // Off the watch page YouTube hides that page with the queue it last showed, which later edits don't reach.
+        ...[...doc.querySelectorAll("ytd-playlist-panel-renderer")]
+          .filter(panel => !panel.closest("[hidden]"))
+          .flatMap(panel => [field(panel, "data"), field(panel, "polymerController", "data"), field(panel, "inst", "data")]),
         // Off the watch page only YouTube's playlist manager holds the queue.
         typeof read === "function" ? Reflect.apply(read, manager, []) : undefined
       ]

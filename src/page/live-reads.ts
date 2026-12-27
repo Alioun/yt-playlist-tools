@@ -247,6 +247,8 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
       get localEnded() {
         return !!video && video.ended && !video.loop && local()
       },
+      // YouTube moves its one player here while a page other than the video's is open.
+      miniplayer: root.closest("ytd-miniplayer") !== null,
       get presentingPlayerType() {
         return invoke(root, "getPresentingPlayerType")
       },

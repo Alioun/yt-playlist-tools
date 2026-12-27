@@ -125,6 +125,13 @@ async function openRun(deps: Deps) {
     if (!result.ok && result.reason === "accountChanged") throw new Halt("The signed-in account changed during the run.")
     return { result, sent }
   }
+  /** Sends a job YouTube must refuse. YouTube shows its own error toast for some, which no job of a working product meets. */
+  async function refusal<J extends Job>(job: J): Promise<PageJobResult<J>> {
+    const before = noisy
+    const { result } = await send(job)
+    noisy = before
+    return result
+  }
   /** The job's data, if it succeeded and through the forced route. */
   async function data<J extends Job>(job: J, route?: RouteId, chosen = false): Promise<PageJobData<J>> {
     const { result } = await send(job, route, chosen)
@@ -251,6 +258,15 @@ async function openRun(deps: Deps) {
     await songIs(videoId, { like, inLibrary })
     journal.song = null
     save()
+    await toastsGone()
+  }
+  /** YouTube Music queues its toasts for likes and library changes, 5 s each, and the last ones would land in the next job. */
+  async function toastsGone(): Promise<void> {
+    const end = now() + 30_000
+    for (let clear = 0; clear < 3 && now() < end;) {
+      clear = (await ask({ do: "toast" })) ? 0 : clear + 1
+      await deps.sleep(1_000)
+    }
   }
 
   /** Undoes everything the journal names. It sends each request once and passes only what a later read confirms. */
@@ -306,6 +322,7 @@ async function openRun(deps: Deps) {
       ask,
       until,
       send,
+      refusal,
       data,
       check,
       each,

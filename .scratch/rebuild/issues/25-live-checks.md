@@ -99,6 +99,32 @@ M2 hasn't run. PR #89 changed what 2.0 does in the meantime:
 
 ## What PR #89 found about L2 and the signed request (2026-11-18)
 
-PR #89's commits record these two YouTube changes. They aren't ticket 25 runs, so L2 stays open.
+PR #89's commits record these two YouTube changes. They aren't ticket 25 runs, so L2 stayed open until the signed-in run below.
 - YouTube's service request no longer answered `account/account_menu` or `browse` (`64b90b2`). The account label, both playlist reads and create now send the signed request first, and keep the service request as the fallback ([ARC-ACC-11](../spec/06-architecture.md#622-routes)).
 - YouTube no longer set `ytcfg` `VISITOR_DATA`, so the signed request never went out (`5f97000`). `X-Goog-Visitor-Id` now falls back to `INNERTUBE_CONTEXT.client.visitorData` ([06 §6.2.4](../spec/06-architecture.md#624-auth-signing-and-the-cookie-rule)).
+
+## Signed-in run (2026-12-27)
+
+The live-check page ran signed in for the first time, in Chrome for Testing 159 on the 2.0 candidate `1b0a752da`. YouTube passed 21 of 42 checks and YouTube Music 17 of 22. Probes in the same profile then found each cause. The product was wrong in these places, and the fixes are on `release/2.0`:
+
+- **L2 failed.** No page answers `yt-service-request` any more, so the route is gone ([ARC-ACC-11](../spec/06-architecture.md#622-routes)).
+- **L1 passed.** The resolver hands `playlistEditEndpoint` answers back and shows nothing, with one exception. YouTube shows its own error toast when an edit names a deleted playlist, on either route.
+- **L6:** `ACTION_REMOVE_VIDEO` needs a `setVideoId`. Removing by video takes `ACTION_REMOVE_VIDEO_BY_VIDEO_ID`.
+- **G5 passed.** Several removals in one request work, and the answer lists no results.
+- **A deleted playlist** answers HTTP 404 with an error and no `status`. An add of a video that doesn't exist answers a success with no results.
+- **Watch later** has an empty byline, which made the ownership read fail.
+- **The miniplayer** no longer opens through the logo. The `i` key opens it, and the player's place in the page says that it's open.
+- **M3:** likes and Save to library stick, and YouTube Music shows its own toast for both. Ours is gone ([YM-LIKE-7](../spec/03-youtube-music.md#11-like)).
+- **M3, shapes:** a song saves through a feedback token and an album or playlist through a like of its playlist. A drawn item keeps its old data after either, so items now read their state from the app's store.
+- **M5:** the cast state is an object, not a boolean. A real cast session is still unchecked.
+- **`navigate`** worked but reported a failure, because YouTube Music writes into the endpoint it gets.
+- **An account without playlists** gets a message where YouTube Music's list would be.
+- **The hidden watch page** keeps the queue it last showed in its panel, while the playlist manager holds the live one. Undo and Play next read the old copy and failed on other pages ([ARC-ACC-35](../spec/06-architecture.md#6284-youtubes-queue-quiet-add-confirmation-and-undo)).
+
+- **The hidden watch page** keeps the queue it last showed in its panel, while the playlist manager holds the live one. Undo and Play next read the old copy and failed on other pages ([ARC-ACC-35](../spec/06-architecture.md#6284-youtubes-queue-quiet-add-confirmation-and-undo)).
+
+YouTube accepted a made-for-kids video into a playlist. Auto-add still skips those videos ([YT-AA-12](../spec/02-youtube.md)).
+
+YouTube shows its own "Added to Queue" when several videos join a queue that already exists. The add itself works. The same doesn't happen for a new queue.
+
+With the fixes, `8e4685050` passed all 33 YouTube and all 22 YouTube Music checks, in Chrome for Testing 159 and in Firefox 162, and each run cleaned up after itself. This isn't the release record, which needs the final candidate.

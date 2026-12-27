@@ -2,7 +2,7 @@ import { isRouteId, isWatchId } from "../../shared/contracts"
 import type { BreakageKind, DiagnosticVocabulary, Job, JobFailure, RouteId, WatchId } from "../../shared/contracts"
 import { readVocabulary, readWatches } from "../read-port"
 
-export type Transport = "command" | "service" | "signed" | "plain" | "music"
+export type Transport = "command" | "signed" | "plain" | "music"
 export type HttpAnswer = { http: number; body: unknown }
 export type Dispatch = { kind: "not-sent"; cause: "missing" | "preflight" } | { kind: "blocked"; failure: JobFailure } | { kind: "pending"; answer: Promise<HttpAnswer>; cancel(): void }
 export type RequestSpec = { path: RequestPath; body: Record<string, unknown>; endpoint: Record<string, unknown> }
@@ -46,7 +46,6 @@ function watchId(value: string): WatchId {
 export const accountLabelRoute = { kind: "read" as const, id: routeId("page-read.account-label") }
 export const requestWatches = {
   command: watchId("gateway.www.resolver"),
-  service: watchId("gateway.www.service"),
   signed: watchId("gateway.www.signed-request"),
   plain: watchId("gateway.www.plain-request"),
   music: watchId("gateway.music.network-manager")
