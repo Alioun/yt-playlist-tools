@@ -313,8 +313,10 @@ test("current playback uses fresh nav and player data for watch, Shorts, ads and
   expect(await h.items.resolve()).toMatchObject({ kind: "current-video", video: { videoId: firstVideo } })
   player.root.classList.remove("ad-showing")
   player.update(rawPlayer(secondVideo)); h.navigate(rawNavigation("other"))
-  player.root.dispatchEvent(new Event("onVideoDataChange"))
+  const miniplayer = document.createElement("ytd-miniplayer")
+  document.body.append(miniplayer); miniplayer.append(player.root)
   expect(await h.items.resolve()).toMatchObject({ kind: "current-video", video: { videoId: secondVideo } })
+  document.body.append(player.root); miniplayer.remove()
   player.root.id = "shorts-player"
   player.update(rawPlayer(shortVideo)); h.navigate(rawNavigation("shorts", shortVideo), `/shorts/${shortVideo}`)
   expect(await h.items.resolve()).toMatchObject({ kind: "current-video", video: { videoId: shortVideo, kind: "short" } })
