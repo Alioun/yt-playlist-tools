@@ -1,0 +1,236 @@
+import assert from "node:assert/strict"
+import { configure, install } from "../installed-diagnostics/extension.mjs"
+import { createServer } from "./server.mjs"
+import { serveWeb } from "./web.mjs"
+
+export const key = (code, rest) => ({ code, char: code.at(-1).toLowerCase(), ctrl: false, alt: true, shift: false, meta: false, ...rest })
+export const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+/** Reads until `check` accepts what it finds, and says what it last saw when that never happens. */
+export async function until(what, read, check, ms = 12000) {
+  const end = Date.now() + ms
+  let seen
+  for (;;) {
+    seen = await read()
+    if (check(seen)) return seen
+    if (Date.now() > end) throw new assert.AssertionError({ message: `${what}: saw ${JSON.stringify(seen)}` })
+    await wait(150)
+  }
+}
+
+// These run in an extension page.
+async function send(kind, payload) {
+  const api = globalThis.browser ?? chrome
+  const answer = await api.runtime.sendMessage({ v: 1, build: api.runtime.getManifest().version + "-production", id: crypto.randomUUID(), kind, payload })
+  return answer?.result ?? answer
+}
+async function newWindow(url, incognito) {
+  const api = globalThis.browser ?? chrome
+  const made = await api.windows.create({ url, incognito })
+  return { windowId: made.id, tabId: made.tabs[0].id }
+}
+async function reloadLast(windowId) {
+  const api = globalThis.browser ?? chrome
+  const tabs = await api.tabs.query({ windowId })
+  await api.tabs.reload(tabs.at(-1).id)
+}
+async function newTab(windowId, url, active) {
+  const api = globalThis.browser ?? chrome
+  return (await api.tabs.create({ windowId, url, active })).id
+}
+async function tabsIn(windowId) {
+  const api = globalThis.browser ?? chrome
+  return (await api.tabs.query({ windowId })).map(({ id, url, pendingUrl, status, active }) => ({ id, url: url || pendingUrl || "about:blank", status, active }))
+}
+async function badgeOf(tabId) {
+  const api = globalThis.browser ?? chrome
+  const action = api.action
+  return { text: await action.getBadgeText({ tabId }), title: await action.getTitle({ tabId }), color: [...(await action.getBadgeBackgroundColor({ tabId }))] }
+}
+/** The one account that has a setup, or the one a page is signed in as when none has. */
+async function setupAccount(existing) {
+  const api = globalThis.browser ?? chrome
+  const names = Object.keys(await api.storage[existing ? "local" : "session"].get(null))
+  return names.map(name => (existing ? /^doc:setup:(.+)$/ : /^view:(?:www|music):(.+)$/).exec(name)?.[1]).find(Boolean)
+}
+const textOf = selector => document.querySelector(selector)?.innerText.replace(/\s+/g, " ").trim() ?? null
+
+/** Presses the button with exactly these words in one feature's row, once it can be used. */
+async function pressInRow(feature, words) {
+  for (let i = 0; i < 160; i++) {
+    const found = [...document.querySelectorAll(`[data-feature-row="${feature}"] button:enabled`)].find(node => node.textContent.trim() === words)
+    if (found && found.getAttribute("aria-disabled") !== "true") return found.click()
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  throw Error("Missing " + words)
+}
+
+function pick(site) {
+  const tab = [...document.querySelectorAll('[role="tab"], [role="radio"], button')].find(node => node.textContent.trim() === site)
+  tab?.click()
+  return Boolean(tab)
+}
+
+/** Presses a control that a user finds by its label: a checkbox, a switch or a button. Answers whether it is on. */
+async function control(label, press) {
+  for (let i = 0; i < 100; i++) {
+    const labelled = [...document.querySelectorAll("label")].find(node => node.querySelector("span")?.firstChild?.textContent.trim() === label)
+    const found = labelled?.querySelector("input") ?? document.querySelector(`[aria-label="${label}"]`)
+    if (found && !found.disabled) {
+      if (press) found.click()
+      return found.checked ?? found.getAttribute("aria-checked") === "true"
+    }
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  throw Error("Missing control " + label)
+}
+const has = label => Boolean(document.querySelector(`[aria-label="${label}"]:not(:disabled)`))
+function strike(key) {
+  const facts = { key: key.char, code: key.code, altKey: key.alt, bubbles: true, cancelable: true }
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", facts))
+  document.activeElement.dispatchEvent(new KeyboardEvent("keyup", { ...facts, altKey: false }))
+}
+
+const amber = [194, 120, 3, 255]
+
+/** One installed copy with its own profile and its own synthetic YouTube, for one case. */
+export async function createBench(engine, { build, privateWindows }) {
+  const server = createServer()
+  const web = await serveWeb(["www.youtube.com", "music.youtube.com"], server.handle)
+  const { context, extension, version, close } = await install(engine, { build, proxy: web.port, privateWindows }).catch(error => {
+    web.close()
+    throw error
+  })
+  context.setDefaultTimeout(20000)
+  const bench = {
+    server,
+    context,
+    extension,
+    version,
+    async close() {
+      await close()
+      web.close()
+    },
+    async setup(settings, features, scripts) {
+      await extension.call(configure, settings, features, scripts)
+      // The setup page leaves the first window to the checks.
+      await extension.open("options.html#diagnostics")
+    },
+    send: (kind, payload) => extension.call(send, kind, payload),
+    /** Opens a site page in a window of its own, or as a tab of `windowId`. Returns the page with its tab and window. */
+    async open(url, { windowId, active = true } = {}) {
+      const arrival = context.waitForEvent("page", { predicate: page => page.waitForURL(address => address.hostname.endsWith("youtube.com"), { waitUntil: "load" }).then(() => true) })
+      const ids = windowId === undefined ? await extension.call(newWindow, url, false) : { windowId, tabId: await extension.call(newTab, windowId, url, active) }
+      return Object.assign(await arrival, ids)
+    },
+    /** The text of a feature's row in Settings, under Diagnostics. */
+    async rated(feature, site) {
+      return (await extension.call(textOf, `[data-status="${feature}"][data-site="${site}"]`)) ?? ""
+    },
+    expectRating: (feature, site, rating, detail = "") =>
+      until(
+        `Settings rates ${feature} ${rating}`,
+        () => bench.rated(feature, site),
+        text => text.includes(rating) && (rating !== "Working" || !/Partly|Not working/.test(text)) && text.includes(detail),
+        // Settings can read the ratings again up to 15 seconds after the page reported.
+        25000
+      ),
+    badge: tabId => extension.call(badgeOf, tabId),
+    async expectBadge(page, title) {
+      const { color } = await until(
+        "the toolbar badge",
+        () => bench.badge(page.tabId),
+        badge => (title ? badge.text === "!" && badge.title.includes(title) : badge.text === "")
+      )
+      if (title) assert.deepEqual(color, amber)
+    },
+    /** The addresses open in a window, from left to right. */
+    tabs: async windowId => (await extension.call(tabsIn, windowId)).map(tab => tab.url),
+    /** Opens a window with these addresses, the first one in front. It works where Playwright sees no page, as in a private window. */
+    async window(urls, { incognito = false } = {}) {
+      const [first, ...rest] = urls
+      const { windowId } = await extension.call(newWindow, first, incognito)
+      for (const url of rest) await extension.call(newTab, windowId, url, false)
+      await bench.loaded(windowId, urls.length, urls.filter(url => url === "about:blank").length)
+      return windowId
+    },
+    loaded: (windowId, count, blank = 0) =>
+      until(
+        `${count} tabs load`,
+        () => extension.call(tabsIn, windowId),
+        tabs => tabs.length === count && tabs.every(tab => tab.status === "complete") && tabs.filter(tab => tab.url === "about:blank").length === blank
+      ),
+    addTab: (windowId, url) => extension.call(newTab, windowId, url, false),
+    reloadLast: windowId => extension.call(reloadLast, windowId),
+    /** Opens Settings at a section in a new tab, lets `use` change it, and closes it. */
+    async settings(section, use) {
+      const tab = await extension.tab("options.html#" + section)
+      try {
+        return await use({
+          press: label => tab.call(control, label, true),
+          expectOn: (label, on) =>
+            until(
+              `${label} is ${on ? "on" : "off"} in Settings`,
+              () => tab.call(control, label, false),
+              seen => seen === on
+            ),
+          has: label => tab.call(has, label),
+          async record(label, key) {
+            await tab.call(control, "Record " + label, true)
+            await wait(150)
+            await tab.call(strike, key)
+          }
+        })
+      } finally {
+        await tab.close()
+      }
+    },
+    /** Changes the one signed-in account's playlist for a kind of save from `before` to `playlist`. `null` means no playlist, and `undefined` an account without any choice yet. */
+    async destination(kind, before, playlist) {
+      const acct = await until("the account has its setup", () => extension.call(setupAccount, before !== undefined), Boolean)
+      const expected = before === undefined ? { setup: "none" } : { setup: "live", playlist: before }
+      const answer = await bench.send("ui.change", { change: { kind: "setup-destination", acct, destination: { kind }, expected, playlist } })
+      assert.deepEqual(answer?.outcome, { kind: "confirmed", playlist }, JSON.stringify(answer))
+    },
+    /** Opens the toolbar popup over a page's window, lets `use` read and press in it, and closes it. */
+    async popup(windowId, site, use) {
+      const tab = await extension.popup(windowId)
+      try {
+        await until("the popup shows its features", () => tab.call(textOf, "[data-popup]"), Boolean)
+        await until("the popup's " + site + " tab", () => tab.call(pick, site), Boolean)
+        // The popup shows a status once it knows the page's account.
+        if (server.signedIn)
+          await until(
+            "the popup knows the account",
+            () => tab.call(textOf, "[data-popup]"),
+            text => text.includes("Fixture account")
+          )
+        await wait(300)
+        const row = feature => tab.call(textOf, `[data-feature-row="${feature}"]`)
+        return await use({
+          row,
+          text: () => tab.call(textOf, "[data-popup]"),
+          /** The warning under the popup's header, or null. A gather's own result can take the place of the row's warning, never of this one. */
+          strip: () => tab.call(textOf, "[data-strip]"),
+          press: (feature, words) => tab.call(pressInRow, feature, words),
+          expect: (feature, ...words) =>
+            until(
+              `the popup's ${feature} row says ${words.join(" + ")}`,
+              () => row(feature),
+              text => words.every(word => text?.includes(word)),
+              40000
+            ),
+          expectQuiet: feature =>
+            until(
+              `the popup's ${feature} row has no warning`,
+              () => row(feature),
+              text => text !== null && !/working|can't|cannot/i.test(text)
+            )
+        })
+      } finally {
+        await tab.close()
+      }
+    }
+  }
+  return bench
+}
