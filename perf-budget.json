@@ -53,9 +53,9 @@
   "exceptions": [
     {
       "row": "www/page",
-      "kb": 14.76,
+      "kb": 14.82,
       "since": "2026-12-10",
-      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery. A tab that was open before the features started reports its current video, which adds 0.1 KB. A page half that starts before the page has finished loading reports its video at the load event, once the player exists, which adds 0.03 KB."
+      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery. A tab that was open before the features started reports its current video, which adds 0.1 KB. A page half that starts before the page has finished loading reports its video at the load event, once the player exists, which adds 0.03 KB. It tells an open miniplayer by the player's place in the page, which adds 0.06 KB."
     },
     {
       "row": "www/core",
@@ -119,15 +119,15 @@
     },
     {
       "row": "music/page",
-      "kb": 14.61,
+      "kb": 14.68,
       "since": "2026-12-10",
-      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery. The shared listener that lets a YouTube page report its video at the load event adds 0.02 KB. It does nothing on Music."
+      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery. The shared listener that lets a YouTube page report its video at the load event adds 0.02 KB. It does nothing on Music. It reads YouTube Music's cast state from the connection's state, which adds 0.07 KB."
     },
     {
       "row": "page-jobs-music",
-      "kb": 18.8,
+      "kb": 19.47,
       "since": "2026-12-10",
-      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds 0.21 KB. The episode parser checks each queue command against the play target and reports a readable menu with no matching commands."
+      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds 0.21 KB. The episode parser checks each queue command against the play target and reports a readable menu with no matching commands. Likes and Save to library read their state from YouTube Music's app store, and a toggle's icon tells the library from the pin, which adds 0.66 KB."
     },
     {
       "row": "www/auto-add",
