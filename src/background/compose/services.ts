@@ -458,6 +458,7 @@ export function composeServices(deps: {
         tab: tabId => browserTabs.port.get(tabId),
         build,
         monitor: (context, enabled) => monitor.statuses(context, enabled),
+        privateTabs: () => tabs.privateTabs(),
         left: tabId => {
           void tabs.left(tabId).catch(() => {})
         },

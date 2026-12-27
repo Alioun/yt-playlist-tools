@@ -463,6 +463,10 @@ export function createTabs(ports: TabsPorts): Tabs {
     }
     return { sent, failed }
   }
+  async function privateTabs(): Promise<ReadonlyMap<number, TabRecord>> {
+    // The read drops the rows of accounts removed since the last one.
+    return guard() || (await snapshot()).kind !== "memory" || guard() ? new Map() : privateRows
+  }
   async function known(target: ViewTarget, signal?: AbortSignal): Promise<readonly KnownTab[]> {
     if (guard() || signal?.aborted) return []
     const read = await snapshot(signal)
@@ -544,6 +548,7 @@ export function createTabs(ports: TabsPorts): Tabs {
     serve,
     runIn,
     push,
+    privateTabs,
     known,
     publish,
     subscribeLifetime(listener) {

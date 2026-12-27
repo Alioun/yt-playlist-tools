@@ -128,13 +128,15 @@ export function createPageStatus(deps: {
   readonly build: BuildId
   readonly monitor?: MonitorStatuses
   readonly syncOn?: () => Promise<boolean>
+  /** The private windows' tabs, which only the background's memory holds. A private window's pages read them. */
+  readonly privateTabs?: () => Promise<ReadonlyMap<number, TabRecord>>
   /** Hears each registered tab that closed or went to another site. Dropping its row tells every open page (UI-SET-17). */
   readonly left?: (tabId: number) => void
 }): PageStatusSource {
   return async ui => {
     const [session, settingsRead] = await Promise.all([deps.owner.readSession(), deps.owner.read("settings")])
     if (session.kind !== "memory") return
-    const registry = session.memory.tabs
+    const registry = ui.requester.incognito && deps.privateTabs ? new Map([...session.memory.tabs, ...(await deps.privateTabs())]) : session.memory.tabs
     const open = async (tabId: number, record: TabRecord) => {
       const lookup = await deps.tab(tabId)
       if (lookup.kind === "gone" || (lookup.kind === "tab" && lookup.tab.site !== record.site)) deps.left?.(tabId)
