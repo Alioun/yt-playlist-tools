@@ -965,10 +965,9 @@ How it works
 
 Routes, in order of preference
 1. YouTube's own command resolver, found by shape on first use and cached for the page. It is the first default_kevlar_base.<key> whose instance.resolveCommand is a function.
-2. YouTube's yt-service-request action.
-3. YouTube Music's own ytmusic-app handlers (networkManager.fetch, app.queue).
-4. Only where none of these can do a job quietly, a same-origin fetch to /youtubei/v1/… that the page signs from YouTube's session cookie the same way YouTube's code does (SAPISIDHASH).
-*(PROVISIONAL on ticket 25 (R48): if no shipped route reads the session cookie, route 4 becomes the same request without signing, and SAPISIDHASH goes.)*
+2. YouTube Music's own ytmusic-app handlers (networkManager.fetch, app.queue).
+3. Only where neither of these can do a job quietly, a same-origin fetch to /youtubei/v1/… that the page signs from YouTube's session cookie the same way YouTube's code does (SAPISIDHASH).
+*(PROVISIONAL on ticket 25 (R48): if no shipped route reads the session cookie, route 3 becomes the same request without signing, and SAPISIDHASH goes.)*
 
 Public data that needs no account, such as looking up a typed channel or a video's channel when the page doesn't show it, uses the same same-origin fetch without signing.
 

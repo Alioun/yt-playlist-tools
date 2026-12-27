@@ -229,7 +229,7 @@ Its options are:
 
 **YT-AA-11: clips never count.** A clip plays in the ordinary watch player with its source video's ID and length, looping over a range. It's recognised by the player response's `clipConfig`, including when the clip continues in the miniplayer.
 
-**YT-AA-12: made-for-kids videos aren't tracked.** YouTube refuses to save them.
+**YT-AA-12: made-for-kids videos aren't tracked.** YouTube refused to save them when this was decided. On 2026-12-27 it accepted one in the signed-in live check, so the reason no longer holds, and whether auto-add should cover them is open.
 - They're recognised by `playabilityStatus.miniplayer.miniplayerRenderer.playbackMode` being `PLAYBACK_MODE_PAUSED_ONLY`.
 - PROVISIONAL (ticket 25: ticket 07's check 7, signed in). If the signal turns out not to be specific to made-for-kids videos, these videos are tracked, and the refusal toast (YT-ADD-28) is the fallback, shown once per browser session.
 
