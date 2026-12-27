@@ -1,6 +1,6 @@
 import type { AccountData, Job } from "../../shared/contracts/jobs"
 import {
-  sameTabAccount, tabHelloMessages, tabJobReceiverMessages, tabLastViewMessages, tabMessages,
+  helloTimeoutMs, sameTabAccount, tabHelloMessages, tabJobReceiverMessages, tabLastViewMessages, tabMessages,
   type TabHelloMessages, type TabJobMessages, type TabLastViewMessages, type TabMessages, type TabViewScope
 } from "../../shared/contracts/tabs"
 import type { BuildId, Site } from "../../shared/contracts/vocabulary"
@@ -47,6 +47,7 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
   let epoch = 0
   let pushed = 0
   let confirmed = false
+  let blocked = false
   let pending: Promise<boolean> | undefined
   let cancel = () => {}
   let stopPage = () => {}
@@ -103,6 +104,7 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
     if (options.privateTab !== undefined && view.private !== options.privateTab) return false
     if ("site" in view && view.site !== site) return false
     confirmed = fresh
+    blocked = false
     publish(view)
     return true
   }
@@ -115,10 +117,13 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
     }
     if (next.kind === "connecting") return
     state = { kind: "disarmed", reason: next.kind }
+    drop()
+    if (next.kind === "accountChanged") hello.dispose()
+  }
+  function drop() {
     epoch++
     confirmed = false
     cancel()
-    if (next.kind === "accountChanged") hello.dispose()
     publish(null)
   }
 
@@ -134,7 +139,14 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
     handlers: {
       "bg.ping": () => ({ ...account(), site, build }),
       "bg.view"(view) {
-        if (apply(view)) pushed++
+        if (blocked) void recover(false, true)
+        else if (apply(view)) pushed++
+        return null
+      },
+      // Lost access ends the features at once, and only the answer to a later hello starts them again. News of access or of new settings makes the tab say that hello.
+      "bg.access"(sites) {
+        if (sites.includes(site)) void recover(false, true)
+        else { blocked = true; drop() }
         return null
       },
       async "bg.job"(invocation) {
@@ -157,7 +169,7 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
     // The last view starts the features while a woken background still opens its store. The hello's answer replaces it.
     let answered = false, recalled = false
     if (!options.privateTab) void hello.call("tab.lastView", { ...account(), site, build }).then(last => {
-      if (answered || !live() || epoch !== ticket || pushed !== 0) return
+      if (answered || blocked || !live() || epoch !== ticket || pushed !== 0) return
       if (last.kind === "answered" && last.result !== null) recalled = !last.result.private && apply(last.result, false)
     }, () => {})
     const response = await hello.call("tab.hello", {
@@ -171,14 +183,15 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
     else if (response.kind === "answered" && recalled) publish(null)
   }).catch(() => { stop("page") })
 
-  function recover(refresh = false): Promise<boolean> {
+  function recover(refresh = false, granted = false): Promise<boolean> {
     if (!live() || state.kind !== "ready") return Promise.resolve(false)
     if (confirmed && !refresh) return Promise.resolve(true)
     confirmed = false
-    if (pending) return pending
+    if (pending && !granted) return pending
+    cancel()
     const ticket = ++epoch, version = pushed
     const caller = createRpcCaller<TabHelloMessages<View>>(runtime.transport, {
-      build, deadline, contract: { "tab.hello": { ...tabHelloMessages(isView)["tab.hello"], timeoutMs: 2_000 } }
+      build, deadline, contract: { "tab.hello": { ...tabHelloMessages(isView)["tab.hello"], timeoutMs: granted ? helloTimeoutMs : 2_000 } }
     })
     cancel = caller.dispose
     const request = caller.call("tab.hello", { ...account(), site, build, hidden: false, fresh: false, recovery: true })
@@ -201,7 +214,8 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
       get confirmed() { return live() && confirmed },
       recover,
       cancelRecovery() {
-        if (!pending) return
+        // A blocked tab waits for its answer, because a return check gives up long before a slow store opens.
+        if (!pending || blocked) return
         epoch++
         cancel()
         pending = undefined

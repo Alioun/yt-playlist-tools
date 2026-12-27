@@ -9,6 +9,8 @@ export type TabViewScope = Readonly<AccountData & { private: boolean; build: Bui
 export type TabMessages<View extends TabViewScope> = {
   "bg.ping": { payload: Record<never, never>; result: TabPing }
   "bg.view": { payload: View; result: null }
+  /** The sites Perchling may run on now. Every tab gets it when a permission changes, because the browser hides the address of a tab it lost. */
+  "bg.access": { payload: readonly Site[]; result: null }
 }
 export type TabHelloMessages<View extends TabViewScope> = {
   "tab.hello": { payload: TabHello; result: View | null }
@@ -18,6 +20,7 @@ export type TabJobMessages<J extends Job> = {
   "bg.job": { payload: JobInvocation<J>; result: JobResult<J> }
 }
 
+const isNull = (value: unknown): value is null => value === null
 const bool = (value: unknown) => typeof value === "boolean"
 export function isTabPing(value: unknown): value is TabPing {
   return (
@@ -36,7 +39,8 @@ export function sameTabAccount(left: { readonly acct: AccountKey | null; readonl
 export function tabMessages<View extends TabViewScope>(isView: (value: unknown) => value is View) {
   return {
     ...tabPingMessages(),
-    "bg.view": { payload: isView, result: (v: unknown): v is null => v === null, timeoutMs: 2_000 }
+    "bg.view": { payload: isView, result: isNull, timeoutMs: 2_000 },
+    "bg.access": { payload: (v: unknown): v is readonly Site[] => Array.isArray(v) && v.every(isSite), result: isNull, timeoutMs: 2_000 }
   }
 }
 export function tabPingMessages() {

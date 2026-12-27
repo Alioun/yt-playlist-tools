@@ -20,7 +20,7 @@ The caller supplies all `TabsPorts` members. `registrar.ensure(tabId, { site, co
 
 Every method that creates a view requires `TabViewProducer<View>`. Its producer and complete validator must cover the real account-scoped TabView. This unit supplies no production projection, feature statuses, or successful empty view.
 
-The core must install the matching `bg.ping`, `bg.job`, and `bg.view` receiver contracts. Its job handler must preserve the invocation account guard and forward to PageLink once. No production core endpoint, ExtLink, Registrar startup binding, Backend serving-account port, or AddFlow executor composition is installed here. An absent endpoint remains a failed RPC outcome.
+The core must install the matching `bg.ping`, `bg.job`, `bg.view`, and `bg.access` receiver contracts. `createAccessNotice` sends `bg.access` to every tab when a permission changes, because the browser hides the address of a tab on a site without access. Its job handler must preserve the invocation account guard and forward to PageLink once. No production core endpoint, ExtLink, Registrar startup binding, Backend serving-account port, or AddFlow executor composition is installed here. An absent endpoint remains a failed RPC outcome.
 
 ## Qualification state
 
