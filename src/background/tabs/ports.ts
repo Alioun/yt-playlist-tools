@@ -4,6 +4,7 @@ import type { Site } from "../../shared/contracts/vocabulary"
 import type { TabHello, TabPing, TabViewScope } from "../../shared/contracts/tabs"
 import type { Deadline, RpcOutcome } from "../../shared/rpc/rpc"
 import type { KnownTab } from "./tabs"
+import type { TabRecord } from "./records"
 import type { SessionPort, SessionRead, SessionWrite } from "../store/session-memory"
 import type { NormalWindowRouting } from "../store/tab-projection"
 
@@ -112,6 +113,8 @@ export type PublicationResult = { readonly kind: "sent" | "skipped" }
 export type Tabs = {
   /** Drops a normal tab's row once the tab has closed or the browser no longer shows the row's site in it. A tab still on its site keeps it. */
   left(tabId: number): Promise<void>
+  /** The tabs of private windows, kept in memory alone. */
+  privateTabs(): Promise<ReadonlyMap<number, TabRecord>>
   known(target: ViewTarget, signal?: AbortSignal): Promise<readonly KnownTab[]>
   publish<View extends TabViewScope>(tab: KnownTab, producer: TabViewProducer<View>, signal: AbortSignal, beforeSend: () => boolean): Promise<PublicationResult>
   subscribeLifetime(revoked: () => void): () => void
