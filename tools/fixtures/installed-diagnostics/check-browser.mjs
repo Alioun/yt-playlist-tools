@@ -1,11 +1,10 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { once } from "node:events"
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { inspect } from "node:util"
 import { chromium, firefox } from "playwright"
+import { configure, install, press } from "./extension.mjs"
 
 const site = await readFile(new URL("../installed-recovery/site.html", import.meta.url), "utf8")
 const items = await readFile(new URL("items.js", import.meta.url), "utf8")
@@ -24,46 +23,19 @@ const sites = {
 const privateText = /synthet|fixture|test track|test artist|SAPISID|:\/\/|www\.|\.com|@|PL_/i
 const shortcuts = { KeyS: "Shift+S", KeyD: "Shift+D", KeyF: "Shift+F", KeyG: "Shift+G" }
 
-// Runs in the installed extension's onboarding tab. Only the disposable profile sees these settings.
-async function configure(codes) {
-  const api = globalThis.browser ?? chrome
-  const build = api.runtime.getManifest().version + "-production"
-  const send = (kind, payload) => api.runtime.sendMessage({ v: 1, build, id: crypto.randomUUID(), kind, payload })
-  const ready = await send("ui.heldAgree", { action: "read" })
-  if (ready?.result?.kind !== "not-held") throw Error("Profile not ready")
-  const key = (code, rest) => ({ code, char: code.at(-1).toLowerCase(), ctrl: false, alt: false, shift: false, meta: false, ...rest })
-  const picker = key("KeyP", { alt: true })
-  const list = codes.map((code, index) => ({ id: "save0" + index, key: key(code, { shift: true }), label: "", watchLaterOnEveryAccount: false }))
-  const data = {
-    shortcuts: { preset: true, music: true, picker, list },
-    musicKeys: { preset: true, keys: { picker, next: key("KeyN", { alt: true }) } },
-    musicActions: { preset: true, buttons: { bar: true, next: true, queue: true } }
-  }
-  await api.storage.local.set({ "doc:settings": { v: 1, gen: "seed", by: "fixture", at: 1, data } })
-  const selected = ["watch-button", "shortcuts", "music-actions", "music-keys"]
-  // The disclosure's version differs between release lines, and the background accepts only its own.
-  let outcome
-  for (const displayedVersion of [2, 1]) {
-    outcome = (await send("ui.change", { change: { kind: "first-run-agree", displayedVersion, selected, syncOn: false, attempt: 1 } }))?.result?.outcome
-    if (outcome?.kind === "agreed") break
-  }
-  if (outcome?.kind !== "agreed") throw Error("Agreement failed: " + JSON.stringify(outcome))
-  for (let i = 0; i < 100; i++) {
-    if ((await api.scripting.getRegisteredContentScripts()).length === 4) return
-    await new Promise(resolve => setTimeout(resolve, 30))
-  }
-  throw Error("Registration failed")
+const key = (code, rest) => ({ code, char: code.at(-1).toLowerCase(), ctrl: false, alt: false, shift: false, meta: false, ...rest })
+const picker = key("KeyP", { alt: true })
+const settings = {
+  shortcuts: {
+    preset: true,
+    music: true,
+    picker,
+    list: Object.keys(shortcuts).map((code, index) => ({ id: "save0" + index, key: key(code, { shift: true }), label: "", watchLaterOnEveryAccount: false }))
+  },
+  musicKeys: { preset: true, keys: { picker, next: key("KeyN", { alt: true }) } },
+  musicActions: { preset: true, buttons: { bar: true, next: true, queue: true } }
 }
-
-/** Finds a button by its words or a link by its address, waits until it can be used and presses it. */
-async function press({ button, href }) {
-  for (let i = 0; i < 160; i++) {
-    const found = href ? document.querySelector(`a[href="${href}"]`) : [...document.querySelectorAll("button:enabled")].find(node => node.textContent.trim().startsWith(button))
-    if (found?.getClientRects().length && found.getAttribute("aria-disabled") !== "true") return found.click()
-    await new Promise(resolve => setTimeout(resolve, 50))
-  }
-  throw Error("Missing " + (button ?? href))
-}
+const features = ["watch-button", "shortcuts", "music-actions", "music-keys"]
 
 /** Waits until Check now can be pressed again, so its reads have ended. */
 async function settle() {
@@ -95,59 +67,6 @@ async function readCopy() {
   const clipboard = await navigator.clipboard.readText().catch(() => null)
   const shown = document.querySelector("[data-report]").textContent
   return { clipboard, shown, lines: [...document.querySelectorAll('[role="status"] p')].map(node => node.textContent.trim()) }
-}
-
-async function chromiumExtension(context, page) {
-  // Chromium refuses a grant for one extension origin.
-  await context.grantPermissions(["clipboard-read", "clipboard-write"])
-  return {
-    call: (fn, ...args) => page.evaluate(`(${fn.toString()})(...${JSON.stringify(args)})`),
-    open: file => page.goto(new URL(file, page.url()).href),
-    addresses: async () => context.pages().map(tab => tab.url()),
-    close: async () => {}
-  }
-}
-
-async function firefoxExtension(profile, path) {
-  const { ws_port: port } = JSON.parse(await readFile(join(profile, "WebDriverBiDiServer.json"), "utf8"))
-  const socket = new WebSocket("ws://127.0.0.1:" + port + "/session")
-  let id = 0
-  async function command(method, params) {
-    socket.send(JSON.stringify({ id: ++id, method, params }))
-    const [event] = await once(socket, "message", { signal: AbortSignal.timeout(20000) })
-    const reply = JSON.parse(event.data)
-    assert.equal(reply.id, id)
-    assert.equal(reply.type, "success", method + ": " + reply.message)
-    return reply.result
-  }
-  await once(socket, "open", { signal: AbortSignal.timeout(10000) })
-  await command("session.new", { capabilities: {} })
-  await command("webExtension.install", { extensionData: { type: "path", path } })
-  async function tab(file) {
-    for (let i = 0; i < 80; i++) {
-      const { contexts } = await command("browsingContext.getTree", {})
-      const found = contexts.find(entry => entry.url.startsWith("moz-extension:") && entry.url.endsWith("/" + file))
-      if (found) return found.context
-      await new Promise(resolve => setTimeout(resolve, 100))
-    }
-    throw Error("Missing Firefox tab " + file)
-  }
-  const context = await tab("onboarding.html")
-  const evaluate = async expression => {
-    // Clicks and the clipboard need the activation a person's click would bring.
-    const reply = await command("script.evaluate", { expression, target: { context }, awaitPromise: true, userActivation: true })
-    assert.equal(reply.type, "success", reply.exceptionDetails?.text)
-    return reply.result.value === undefined ? undefined : JSON.parse(reply.result.value)
-  }
-  return {
-    call: (fn, ...args) => evaluate(`(${fn.toString()})(...${JSON.stringify(args)}).then(value => JSON.stringify(value))`),
-    open: async file => {
-      await evaluate(`location.assign(${JSON.stringify("/" + file)})`)
-      await tab(file)
-    },
-    addresses: async () => (await command("browsingContext.getTree", {})).contexts.map(tab => tab.url),
-    close: async () => socket.close()
-  }
 }
 
 /** Clicks Check now until it can answer, and Copy. Saves the copied report and reads it back through bun run diagnose. */
@@ -510,47 +429,14 @@ async function checkPolicy(extension, log) {
 }
 
 async function run(engine, name, log) {
-  // Chromium needs room for its socket filename under the profile path.
-  const temp = await mkdtemp(join(process.platform === "linux" ? "/tmp" : tmpdir(), "diagnostics-"))
-  let context, extension
+  const route = route => (route.request().url() === policy ? route.fulfill({ contentType: "text/html", body: "policy" }) : route.abort())
+  const { context, extension, version, close } = await install(engine, { hosts: ["www.youtube.com", "music.youtube.com", "alioun.github.io"], route })
   try {
-    const path = join(temp, "extension")
-    const profile = join(temp, "profile")
-    await cp(resolve(".output/" + (engine === firefox ? "firefox" : "chrome") + "-mv3"), path, { recursive: true })
-    const file = join(path, "manifest.json")
-    const manifest = JSON.parse(await readFile(file))
-    // Pregrant only the declared Music origin. Headless browsers cannot accept the optional permission prompt.
-    assert.deepEqual(manifest.optional_host_permissions, ["https://music.youtube.com/*"])
-    manifest.host_permissions.push(...manifest.optional_host_permissions)
-    delete manifest.optional_host_permissions
-    await writeFile(file, JSON.stringify(manifest))
-    const route = route => (route.request().url() === policy ? route.fulfill({ contentType: "text/html", body: "policy" }) : route.abort())
-    if (engine === firefox) {
-      context = await firefox.launchPersistentContext(profile, {
-        headless: true,
-        args: ["--remote-debugging-port=0"],
-        env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" },
-        firefoxUserPrefs: { "network.dns.localDomains": "www.youtube.com,music.youtube.com,alioun.github.io", "dom.events.testing.asyncClipboard": true }
-      })
-      await context.route(/^https?:/, route)
-      extension = await firefoxExtension(profile, path)
-    } else {
-      context = await chromium.launchPersistentContext(profile, {
-        channel: "chromium",
-        env: { ...process.env, TMPDIR: temp },
-        headless: true,
-        args: ["--disable-extensions-except=" + path, "--load-extension=" + path, "--host-resolver-rules=MAP * ~NOTFOUND"]
-      })
-      await context.route(/^https?:/, route)
-      const page = context.pages().find(p => p.url().endsWith("/onboarding.html")) ?? (await context.waitForEvent("page", { timeout: 8000 }))
-      await page.waitForURL("**/onboarding.html", { timeout: 5000 })
-      extension = await chromiumExtension(context, page)
-    }
     context.setDefaultTimeout(8000)
-    log("\n=====", engine.name(), context.browser()?.version(), manifest.version, name)
+    log("\n=====", engine.name(), context.browser()?.version(), version, name)
     for (const [stage, check] of [
       ["policy", () => checkPolicy(extension, log)],
-      ["setup", () => extension.call(configure, Object.keys(shortcuts))],
+      ["setup", () => extension.call(configure, settings, features, 4)],
       ["reports", () => checkReports(context, extension, engine.name(), name, log)],
       ["picker", () => checkPicker(context, extension, engine.name(), name, log)]
     ]) {
@@ -565,9 +451,7 @@ async function run(engine, name, log) {
       }
     }
   } finally {
-    await extension?.close()
-    await context?.close()
-    await rm(temp, { recursive: true, force: true })
+    await close()
   }
 }
 
