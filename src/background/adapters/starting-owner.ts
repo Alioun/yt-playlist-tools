@@ -1,4 +1,5 @@
 import { nativeSharedSettingsAccess } from "./shared-settings"
+import { storeSession } from "../store/account-removal-session"
 import { createBackgroundWriter, type BackgroundWriter } from "../store/owner-start"
 import { createStartingLocalFilterWriter } from "../store/local-filter-writer"
 import { nativeAccountRemovalHost, type RemoveQueues } from "../store/account-removal-execution"
@@ -57,9 +58,9 @@ function bindBrowserOwner<T extends BackgroundWriter>(native: OwnerBrowser, opti
       }
     }
     const session: StartingDependencies["session"] = {
-      get() {
+      async get() {
         assertOpen()
-        return native.storage.session.get(null)
+        return storeSession(await native.storage.session.get(null))
       },
       set(items) {
         assertOpen()

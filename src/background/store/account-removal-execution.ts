@@ -66,7 +66,7 @@ export type RemovalLocalKey =
   | { readonly kind: "cache"; readonly acct: AccountKey }
   | { readonly kind: "progress"; readonly acct: AccountKey; readonly shard: ProgressShard }
   | { readonly kind: "continuation" }
-export type RemoveQueues = (acct: AccountKey) => Promise<{ book: JsonObject; tabs?: JsonValue[] } | undefined>
+export type RemoveQueues = (acct: AccountKey) => Promise<{ book: JsonObject } | undefined>
 type RemovalPorts = {
   readonly removeQueues?: RemoveQueues
   removeLocal(keys: readonly RemovalLocalKey[]): Promise<void>
@@ -449,7 +449,6 @@ async function complete(
       const erased = await host.removeQueues(record.acct)
       if (!erased) return unavailable("pending-removal")
       local = { ...local, "queueRestore.v1": erased.book }
-      if (erased.tabs !== undefined) session = { ...session, "queueRestore.tabs": erased.tabs }
       const issue = await inspect(local, session, { kind: "resolved" })
       if (issue) return issue
     }

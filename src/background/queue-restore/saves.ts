@@ -171,7 +171,7 @@ export function createQueueSaves(ports: QueueStorage) {
       book.queues = book.queues.filter(q => q.acct !== acct)
       book.grant = crypto.randomUUID()
       await write(book)
-      return { book, tabs }
+      return { book }
     })
   }
   async function retire(book: Book, ref: string, reason: CloseReason) {

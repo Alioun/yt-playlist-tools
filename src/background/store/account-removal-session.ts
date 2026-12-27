@@ -7,6 +7,13 @@ export type RemovalSessionKey = { readonly kind: "skips" | "cooldown"; readonly 
 // Every name the session port may set. The removal executor's host port carries this name; removal itself sets only CleanedCollection.
 export type RemovalSessionCollection = CleanedCollection | "paused" | `${RemovalSessionKey["kind"]}:${string}`
 type CleanedCollection = "recent" | "recentAdds" | "shown" | "breakage" | "gather" | "tabs"
+/**
+ * What the store may see of session storage: the names above. Other parts of the background keep records there too, such as
+ * the last tab views, and write them at any time. The store compares what it reads back with what it wrote, and would take
+ * their writes for a failure of its own.
+ */
+export const storeSession = (raw: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(raw).filter(([name]) => /^(recent|recentAdds|shown|breakage|gather|tabs|paused|(skips|cooldown):.*)$/.test(name)))
 export type RemovalSessionEffect = { readonly kind: "set"; readonly key: CleanedCollection; readonly value: JsonValue } | { readonly kind: "remove"; readonly key: RemovalSessionKey }
 export type RemovalSessionPlan = { readonly kind: "unsupported" } | { readonly kind: "supported"; readonly effects: readonly RemovalSessionEffect[]; readonly expected: JsonObject }
 function titledVideo(value: unknown): boolean {

@@ -1,3 +1,4 @@
+import { storeSession } from "../store/account-removal-session"
 import type { BackgroundWriter } from "../store/owner-start"
 import { createBackgroundOwner, createBrowserStartingLocalFilterWriter, type BrowserStartingOwnerOptions } from "./starting-owner"
 import { createStoreLifecycle, type FirstRunOpening, type StoreLifecycle } from "../store/store-lifecycle"
@@ -96,7 +97,7 @@ function bindLifecycle<T extends BackgroundWriter>(native: ClearAllNative, optio
           kind: "available",
           removeLocal: names => native.storage.local.remove([...names]),
           session: {
-            get: () => native.storage.session.get(null),
+            get: async () => storeSession(await native.storage.session.get(null)),
             set: items => native.storage.session.set(items),
             remove: keys => native.storage.session.remove(keys.map(key => `${key.kind}:${key.acct}`))
           },

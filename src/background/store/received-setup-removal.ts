@@ -37,7 +37,6 @@ export async function cleanReceivedSetupRemoval(
     if (before["queueRestore.v1"] != null) {
       erased = await ports.host.removeQueues?.(acct)
       if (!erased) return { kind: "unconfirmed", cause: "readback" }
-      if (erased.tabs !== undefined) plan.expected["queueRestore.tabs"] = erased.tabs
     }
   } catch (error) {
     return { kind: "rejected", error }
