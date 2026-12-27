@@ -412,7 +412,7 @@ export const musicCases = {
       await bench.settings("feature-" + feature, async card => {
         await card.expectOn(control, false)
         if (feature === actions) for (const label of Object.values(buttons)) await card.expectOn(label, false)
-        else assert.equal(await card.has("Clear Save to playlist…"), false, "no key is assigned")
+        else assert.deepEqual(await card.withKey(), [], "no key is assigned")
       })
     }
 
@@ -437,7 +437,10 @@ export const musicCases = {
     await bench.settings("feature-" + shortcuts, async card => {
       await card.record("Save to playlist…", keys.picker)
       await card.expectOn("Quick-action shortcuts", true)
-      assert.equal(await card.has("Clear Save to playlist"), false, "the other keys stay empty")
+    })
+    await bench.settings("feature-" + shortcuts, async card => {
+      await card.expectOn("Quick-action shortcuts", true)
+      assert.deepEqual(await card.withKey(), ["Save to playlist…"], "the other keys stay empty")
     })
     await bench.settings("feature-" + actions, card => card.expectOn("Quick actions", false))
     await until(

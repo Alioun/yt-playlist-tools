@@ -85,6 +85,8 @@ async function control(label, press) {
   throw Error("Missing control " + label)
 }
 const has = label => Boolean(document.querySelector(`[aria-label="${label}"]:not(:disabled)`))
+/** The actions in a settings card that have a key. Only those offer to clear it. */
+const withKey = section => [...document.querySelectorAll(`#${section} [aria-label^="Clear "]`)].map(node => node.ariaLabel.slice("Clear ".length))
 function strike(key) {
   const facts = { key: key.char, code: key.code, altKey: key.alt, bubbles: true, cancelable: true }
   document.activeElement.dispatchEvent(new KeyboardEvent("keydown", facts))
@@ -175,6 +177,7 @@ export async function createBench(engine, { build, privateWindows }) {
               seen => seen === on
             ),
           has: label => tab.call(has, label),
+          withKey: () => tab.call(withKey, section),
           async record(label, key) {
             await tab.call(control, "Record " + label, true)
             await wait(150)
