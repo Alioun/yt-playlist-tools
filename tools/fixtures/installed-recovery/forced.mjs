@@ -1010,6 +1010,18 @@ const cases = {
     await t.back(tab)
     await wait(1500)
     await t.dead(tab, "without access, the tab that was open")
+    // Both tabs work again without a reload, the one that ran before and the one that opened without access.
+    await t.host.grant(t.facts.origin)
+    // The browser gave the second page no observer, because it had no access when it loaded.
+    await t.host.agent(tabId => api.scripting.executeScript({ target: { tabId }, files: ["fixture-observe.js"] }), fresh.tab)
+    for (const [page, stage] of [
+      [tab, "with access again, the tab that was open"],
+      [fresh, "with access again, the tab opened without it"]
+    ]) {
+      await t.back(page)
+      await page.page.locator(t.facts.host).waitFor()
+      await t.works(page, stage, { deadline: false })
+    }
   },
 
   // Another account signs in on the open page. The page stays off until it loads again.
