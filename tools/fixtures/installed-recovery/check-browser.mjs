@@ -87,7 +87,7 @@ function observeKey() {
   })
 }
 
-async function exercise(page, site, stage, cycle, { lostReply = false, cached = false } = {}) {
+async function exercise(page, site, stage, cycle, { lostReply = false, cached = false, quiet = false } = {}) {
   let observation
   try {
     if (lostReply) {
@@ -102,16 +102,17 @@ async function exercise(page, site, stage, cycle, { lostReply = false, cached = 
       return { timing, counts, helloMs: hellos.map(time => time - timing.startMs) }
     })
     const report = { ...observation, helloMs: observation.helloMs.filter(ms => ms >= 0) }
-    console.log(
-      site,
-      stage,
-      JSON.stringify(report, (_, value) => (typeof value === "number" ? Math.ceil(value) : value))
-    )
+    if (!quiet)
+      console.log(
+        site,
+        stage,
+        JSON.stringify(report, (_, value) => (typeof value === "number" ? Math.ceil(value) : value))
+      )
   }
   for (const input of ["button", "key"]) {
     const { readyMs, inputMs, playlistMs } = observation.timing[input]
     assert.ok(readyMs <= inputMs && inputMs <= playlistMs)
-    if (playlistMs > 5000) {
+    if (playlistMs > 5000 && !quiet) {
       console.error("Missed deadline", site, stage, input, playlistMs, "ms")
       process.exitCode = 1
     }
@@ -625,12 +626,14 @@ async function checkControls(page, site, inline) {
   await audit("pp-toast-layer", "button.dismiss")
 }
 
-for (const engine of [chromium, firefox]) {
-  for (const mode of accessibility ? ["accessibility"] : update ? ["update"] : ["www", "music", "missing", "disabled"]) {
-    try {
-      await run(engine, mode)
-    } catch (error) {
-      reportFailure(engine, mode, "setup", error)
+if (process.argv.includes("--forced")) await (await import("./forced.mjs")).runForced(exercise)
+else
+  for (const engine of [chromium, firefox]) {
+    for (const mode of accessibility ? ["accessibility"] : update ? ["update"] : ["www", "music", "missing", "disabled"]) {
+      try {
+        await run(engine, mode)
+      } catch (error) {
+        reportFailure(engine, mode, "setup", error)
+      }
     }
   }
-}

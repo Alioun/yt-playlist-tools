@@ -56,6 +56,49 @@ Both open pages must keep their document and pass the button and key checks agai
 
 A store update replaces the package through the browser's updater. This check starts the new version the way a developer reload does.
 
+## Run the forced recovery cases
+
+The recovery record needs 24 forced failures per site and browser. The `forced` list in [`check-recovery.ts`](../../../scripts/check-recovery.ts) names them, and [`forced.mjs`](forced.mjs) holds the steps and the pass condition for each. Run them against finished builds.
+
+```sh
+node tools/fixtures/installed-recovery/check-browser.mjs --forced --json forced.json
+```
+
+Each case gets its own browser with a new profile, so it can run alone. The two browsers run side by side, one profile each at a time.
+
+| Option | Use |
+|---|---|
+| `--browser firefox` | Run one browser. The other name is `chromium`. |
+| `--site music` | Run one site. The other name is `www`. |
+| `--case popup` | Run one case. Repeat the option for more. |
+| `--output <folder>` | Read `chrome-mv3` and `firefox-mv3` from another build's output folder. |
+| `--jobs 2` | Run this many profiles of each browser at a time. |
+| `--trace` | Print each input's timing, and for a case that didn't pass also the background's log and the failed step. |
+| `--json <file>` | Write the results as entries for `cases` in the recovery record. |
+
+Every case prints one line, such as `firefox.www.forced.registration pass`. A failed step prints `fail` with the reason. A browser or profile that could not be prepared prints `inconclusive`. So does a late reply that came after the page had stopped waiting for it. Neither says anything about the build. `unsafe` in the JSON is true when a page got a write, a playback change, a reload or a closed tab that the case did not ask for.
+
+### How the failures are forced
+
+The runner copies the build and leaves its scripts as they are. In the copy, a script loads before `background.js` and wraps the browser functions that the background calls. It can hold, drop or reject a single kind of call, and it logs each call. A second script counts feature starts and can make the first start of one feature fail. The copy's onboarding page is replaced with an empty page that has the extension's rights, and the runner acts through it.
+
+Playwright starts both browsers and drives the pages. Four cases need more than that.
+
+- **Restarting Firefox.** The runner packs the copy as an add-on and installs it for good. Playwright's Firefox accepts the unsigned file because the runner turns the signature check off in the profile.
+- **Restarting Chromium.** Chromium forgets an unpacked extension that was loaded by a command. The runner packs the copy and puts it in the `External Extensions` folder of the profile, and Chromium starts it again like any installed extension.
+- **Firefox tabs that were discarded or kept.** Playwright loses a page once Firefox unloads or swaps it. The runner then uses that page through Marionette, with real pointer and key events.
+- **Private windows, a stopped background and removed access in Firefox.** These go through Marionette as well. Chromium does the same through its developer tools and `chrome://extensions`.
+
+### How the inputs are judged
+
+After a failure, the button and the shortcut each get one press and must show the playlists within five seconds. The clock starts when the tab is ready again. For the popup it starts before the popup opens. A tab that never failed has no deadline.
+
+Use a host with free cores. On a build host with a load of 12 on 4 cores, 10 cases ran out of time. All of them passed on an idle one.
+
+After a popup opens, the runner waits until the background reports the tab as ready before it presses anything. The popup asks for the settings again, and the page refuses presses until they arrive. A refused press would count as the one press. The wait is part of the measured time.
+
+Headless pages stay visible when another tab opens, so the runner sends a focus event with every return.
+
 ## What this leaves open
 
-This measures forced failures in headless browsers. Native Windows lock and sleep cycles, private windows, revocation during pending work, stalled background settings, stale handlers and Firefox popup and background restarts still need separate checks. The player double detects playback calls. It does not play media.
+This measures forced failures in headless browsers. Native Windows lock and sleep cycles still need a separate check. The player double detects playback calls. It does not play media.

@@ -16,7 +16,9 @@
 <main></main>
 <script>
   const music = location.hostname === "music.youtube.com"
-  const videoId = new URLSearchParams(location.search).get("v")
+  let videoId = new URLSearchParams(location.search).get("v")
+  // The named feature's first start fails in the forced checks.
+  document.documentElement.dataset.failFirst = new URLSearchParams(location.search).get("fail") ?? ""
   const row = music
     ? '<ytmusic-player-bar><button id="like-button-renderer">Like</button></ytmusic-player-bar>'
     : '<ytd-watch-metadata><ytd-menu-renderer><div id="top-level-buttons-computed"></div></ytd-menu-renderer></ytd-watch-metadata>'
@@ -45,6 +47,20 @@
   // The signed route builds its header from this cookie.
   document.cookie = "SAPISID=synthetic; path=/; secure"
   const response = { videoDetails: { videoId, title: "Test track", lengthSeconds: "120" } }
+  const watchEndpoint = { videoId, index: 0 }
+  /** Moves to another video the way both sites do, without a new document. */
+  window.fixture.navigate = next => {
+    videoId = next
+    response.videoDetails.videoId = watchEndpoint.videoId = next
+    const url = new URL(location.href)
+    url.searchParams.set("v", next)
+    history.pushState(null, "", url)
+    const detail = { pageType: "WATCH", endpoint: { watchEndpoint: { videoId } }, playerResponse: response }
+    document.dispatchEvent(new CustomEvent("yt-navigate-finish", { detail }))
+  }
+  window.addEventListener("pageshow", event => {
+    window.fixture.cached = event.persisted
+  })
   let position = 15
   window.fixture.position = () => position
   window.fixture.play = from => {
@@ -73,6 +89,13 @@
     }
   })
   const playlist = { playlistAddToOptionRenderer: { playlistId: "PL_synthetic", title: { simpleText: "Fixture list" }, containsSelectedVideos: "NONE" } }
+  // `hold` keeps every request from its answer until `release`.
+  let gate
+  window.fixture.hold = () => {
+    gate = new Promise(resolve => {
+      window.fixture.release = resolve
+    })
+  }
   function answer(path, body) {
     window.fixture.requests++
     const responseContext = { mainAppWebResponseContext: { datasyncId: "synthetic-account" } }
@@ -96,10 +119,15 @@
     return {}
   }
   if (music) {
-    const song = { selected: true, title: { runs: [{ text: "Test track" }] }, longBylineText: { runs: [{ text: "Test artist" }] }, navigationEndpoint: { watchEndpoint: { videoId, index: 0 } } }
+    const song = { selected: true, title: { runs: [{ text: "Test track" }] }, longBylineText: { runs: [{ text: "Test artist" }] }, navigationEndpoint: { watchEndpoint } }
     const items = [{ playlistPanelVideoRenderer: song }]
     Object.assign(document.querySelector("ytmusic-app"), {
-      networkManager: { fetch: async (path, body) => answer(path, body) },
+      networkManager: {
+        fetch: async (path, body) => {
+          await gate
+          return answer(path, body)
+        }
+      },
       queue: {
         getItems: () => items,
         getCurrentItemIndex: () => 0,
@@ -107,7 +135,10 @@
       }
     })
   } else {
-    window.fetch = async (url, { body }) => Response.json(answer(new URL(url, location.href).pathname, JSON.parse(body)))
+    window.fetch = async (url, { body }) => {
+      await gate
+      return Response.json(answer(new URL(url, location.href).pathname, JSON.parse(body)))
+    }
   }
   const jobs = new Map()
   const stall = Number(new URLSearchParams(location.search).get("stall"))
@@ -185,6 +216,7 @@
   }
   function recordInput(input) {
     const timing = fixture.timing[input]
+    timing.presses = (timing.presses ?? 0) + 1
     if (timing.readyMs === undefined || timing.inputMs !== undefined) return
     timing.inputMs = elapsed()
     requestAnimationFrame(function frame() {
