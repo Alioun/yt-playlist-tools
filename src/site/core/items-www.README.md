@@ -8,7 +8,7 @@ Construction retains collaborators and allocates no listeners. `track(scope)` ac
 
 The outcomes preserve the distinction between a supported pointed target, unsupported item, failed recognition and no pointed item. Unsupported items and failed recognition block playback fallback. Page detail failure also blocks fallback. `current-unavailable` preserves the PageLink failure. The existing successful VideoInfo contract cannot prove whether that failure means no playback or a failed read.
 
-Supported targets retain the renderer element, family, shared video ID and kind, and a DOM link/title signature. An awaited answer must still match its generation, navigation revision, connected renderer and freshly recognized identity. PageLink remains the authority for title, duration and current playback. Items reads no renderer properties or page globals in the isolated world.
+Supported targets retain the renderer element, family, shared video ID and kind, and a DOM link/title signature. The signature leaves out the text inside a thumbnail link, where YouTube draws its own hover buttons. An awaited answer must still match its generation, navigation revision, connected renderer and freshly recognized identity. PageLink remains the authority for title, duration and current playback. Items reads no renderer properties or page globals in the isolated world.
 
 The independent self-check recognizes actual watch and Shorts links and one distinct linked video in a local container. Its bounded ancestor search stops before page and list containers. The recognition selector table does not drive that check. Search previews use Pointer's ordered hit stack to reach the covered card. Players take precedence over nested cards and end-screen links.
 
