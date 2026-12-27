@@ -1,0 +1,157 @@
+name: Watch YouTube
+
+# Checks every day whether YouTube and YouTube Music still have what the
+# extension depends on. It uses no secret and no Google account.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit whose extension to test. Leave it empty to test this branch."
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# Two reports at once could open two issues.
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile
+
+      # Exit code 2 means YouTube blocked the check. The report counts those
+      # days. A run for a named version decides about a release, so it must be
+      # green, and a blocked check fails it.
+      - name: Check YouTube's files
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          code=0
+          bun tools/watch/static.ts --json watch/static.json || code=$?
+          if [ "$code" = 2 ] && [ -z "$REF" ]; then
+            echo "::warning::YouTube blocked some checks, so this run has no clear result"
+            exit 0
+          fi
+          exit "$code"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: watch-static
+          path: watch/static.json
+          retention-days: 30
+
+  browser-watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The version under test, which can be older than this watch.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: tested
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile
+
+      - name: Build the extension under test
+        working-directory: tested
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - run: bunx --no-install playwright install --with-deps chromium
+
+      - name: Use the extension on YouTube
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          code=0
+          bun tools/watch/browser.ts --build tested/.output/chrome-mv3 --source tested/src --json watch/browser.json || code=$?
+          if [ "$code" = 2 ] && [ -z "$REF" ]; then
+            echo "::warning::YouTube blocked some checks, so this run has no clear result"
+            exit 0
+          fi
+          exit "$code"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: watch-browser
+          path: watch/browser.json
+          retention-days: 30
+
+  # Opens, updates or closes the one public issue. A run for a named version
+  # or from another branch leaves the issue alone.
+  report:
+    needs: [static, browser-watch]
+    if: ${{ always() && (github.event_name == 'schedule' || (inputs.ref == '' && github.ref_name == 'dev')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      # A watch that crashed left no artifact. The report counts that as unclear.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: watch-*
+          path: results
+          merge-multiple: true
+
+      - name: Fetch the last scheduled run's count of unclear days
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p previous
+          run=$(gh run list --workflow watch.yml --event schedule --status completed --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$run" ]; then
+            gh run download "$run" --name day --dir previous || echo "::warning::The last scheduled run left no count"
+          fi
+
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bun tools/watch/report.ts --results results --previous previous --out day --run "$RUN" --event "$GITHUB_EVENT_NAME"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: day
+          path: day/day.json
+          retention-days: 30

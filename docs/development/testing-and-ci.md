@@ -47,6 +47,30 @@ node tools/fixtures/music-quick/check-browser.mjs
 
 The same fixture runs in Chromium and Firefox. It clicks the quick actions, the search link, the card's play button and the empty space beside a wrapped action. It also checks that the search row receives a blur event when the focused controls detach.
 
+## Watch YouTube for changes
+
+YouTube can change at any time, so two checks try the live sites without an account.
+
+```bash
+bun run watch:static                                    # YouTube's own files and public answers, about 5 s
+bunx --no-install playwright install chromium
+bun run build
+bun run watch:browser                                   # the built extension on both sites, about a minute
+bun run watch:browser --build <folder> --source <src>   # another build, with the source it came from
+```
+
+The static watch downloads both sites' pages, scripts and styles as Chrome and as Firefox. It looks for the strings in [`needles.ts`](../../tools/watch/needles.ts), then runs the public reads through the extension's own parsers. The browser watch installs the build in a fresh Chromium profile, presses its buttons and checks that the queues grow. It tries a page with a miss a second time before it calls the miss red.
+
+| Result | Exit code | Meaning |
+|---|---|---|
+| green | 0 | Every check passed |
+| red | 1 | At least one check failed. Each miss names the features it breaks |
+| inconclusive | 2 | YouTube showed a bot check or a consent page, or a page didn't load, so nothing is known |
+
+When code starts to depend on something new in YouTube, add a needle for it. A test fails when a needle's string is no longer in `src/`.
+
+[`watch.yml`](../../.github/workflows/watch.yml) runs both every day. When a check fails, it opens one issue labelled `youtube-change` and keeps it current. It closes the issue once both are green. Three scheduled runs in a row without a clear result open the issue too. To test a release candidate, start the workflow by hand with its commit as `ref`. Such a run must be green to pass, and it never touches the issue. GitHub's servers may meet more bot checks than a home connection, so run the commands above on your own computer when a run is inconclusive. GitHub also turns the schedule off after 60 days without activity in the repository.
+
 ## Read a diagnostics report
 
 Pipe one English report from **Diagnostics** to `bun run diagnose`, or run `bun run diagnose < report.txt`. The command runs locally and writes the summary to stdout. It leaves out browser details, routes, shape data and free text.

@@ -24,6 +24,8 @@
     "test:bun": "bun run scripts/run-bun-tests.ts",
     "test:fixtures": "bun run scripts/run-fixture-gates.ts",
     "diagnose": "bun scripts/diagnose.ts",
+    "watch:static": "bun tools/watch/static.ts",
+    "watch:browser": "bun tools/watch/browser.ts",
     "check:build": "bun run format:check && bun run build && bun run zip:firefox && node tools/fixtures/svelte-pilot/check-archives.mjs && bun run check:zip && bun run check:manifest && bun run check:budget && bun run check:utf8",
     "check:zip": "bun scripts/check-zip.ts",
     "check:manifest": "bun scripts/check-manifest.ts .output/chrome-mv3 .output/firefox-mv3",

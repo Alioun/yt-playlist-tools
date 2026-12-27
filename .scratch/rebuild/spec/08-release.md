@@ -1168,7 +1168,7 @@ meta ─► build ─► gates (all must pass) ─► github-release ─┬─�
 | `budget` | `check:budget` on the store builds (ticket 24); the table goes to the job summary |
 | `zip` | `check:zip` (ticket 17): no live-check page, no `src/livecheck/` code and no recording adapter in any store zip (ticket 18; [Q-WATCH-19](07-quality.md#756-the-signed-in-live-check-and-the-live-check-build)) |
 | `browser` | Ticket 17's real-browser layer, on the store builds, with timings gated at 1.5× a budget in Chromium only, as in `ci.yml` ([Q-CI-7](07-quality.md#773-release-gates-summary); R31) |
-| `watch` | `watch.yml` through `workflow_call`, from **this commit's** watch list, so a fix's new needles are what's tested ([Q-CI-8](07-quality.md#773-release-gates-summary)). `static` must be green, and `browser-watch` (Chromium only, R40) green or inconclusive. Called from here, `browser-watch` tests this run's release artifacts and doesn't rebuild (REL-CI-26; R61). A red `static` passes only with `allow_red_watch` and a reason, which the summary records. |
+| `watch` | Not built yet: until then, a person runs `watch.yml` with the candidate's commit as `ref` ([Q-CI-4](07-quality.md#772-watchyml)). `watch.yml` through `workflow_call`, from **this commit's** watch list, so a fix's new needles are what's tested ([Q-CI-8](07-quality.md#773-release-gates-summary)). `static` must be green, and `browser-watch` (Chromium only, R40) green or inconclusive. Called from here, `browser-watch` tests this run's release artifacts and doesn't rebuild (REL-CI-26; R61). A red `static` passes only with `allow_red_watch` and a reason, which the summary records. |
 | `live-check-record` | `store/live-checks/{version}.json` exists. The live-check build (`build:livecheck`, `src/livecheck/`) exports it, redacted: version, commit, browser and its version, date, and pass or fail per check, with no values. It must cover Chrome and Firefox, contain no failures, and be dated within 7 days of the release run (R148). Every release needs one, hotfixes for our own bugs included; the check is run signed in and takes a few minutes. For a patch release that fixes a YouTube change, a `scope: "hotfix"` record listing the affected jobs is accepted (ticket 18). A fix of our own that touches no YouTube job runs the whole check, and a record with no checks in it never passes (R72). |
 | `hotfix-freeze` (patch only) | REL-CI-38 |
 
@@ -1216,10 +1216,10 @@ From ticket 18, made mechanical.
 
 ### 14.4 `watch.yml`
 
-- **REL-CI-42** `watch.yml` is a separate workflow with three triggers: a daily schedule, `workflow_dispatch` and `workflow_call`, so `release.yml` can run it as a gate.
+- **REL-CI-42** `watch.yml` is a separate workflow with two triggers: a daily schedule and `workflow_dispatch`. A third, `workflow_call`, comes when `release.yml` runs it as a gate, which waits until after 2.0.0 because the candidate must not change.
   - **Jobs:** `static`, `browser-watch` (on Chromium only; Firefox is covered by the pre-release real-browser check, R40), then `report` ([Q-CI-4](07-quality.md#772-watchyml)).
-  - On a schedule or dispatch, `browser-watch` builds the store extension itself. Through `workflow_call` from `release.yml`, it takes the caller's artifacts instead and doesn't rebuild (R61).
-  - `report` has `issues: write`. It opens, updates or closes the single `youtube-change` issue: opened on a red watch, or after three inconclusive days in a row; closed when the watch is green again.
+  - `browser-watch` builds the store extension itself, from the commit in `ref` when a dispatch names one. Through `workflow_call`, it will take the caller's artifacts instead and not rebuild (R61).
+  - `report` has `issues: write`, and `actions: read` to count unclear days. It runs on the schedule, and on a dispatch from `dev` without `ref`. It opens, updates or closes the single `youtube-change` issue: opened on a red watch, or after three inconclusive days in a row; closed when the watch is green again.
   - A red watch never blocks merges. It blocks a release unless that release is the fix (R148).
   - The checklist confirms the schedule is still alive (REL-CHK-18), because GitHub disables scheduled workflows in public repos after 60 days without activity. (R40, R61)
 
