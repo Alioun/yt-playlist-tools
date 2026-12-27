@@ -121,6 +121,8 @@ The live-check page ran signed in for the first time, in Chrome for Testing 159 
 - **An account without playlists** gets a message where YouTube Music's list would be.
 - **The hidden watch page** keeps the queue it last showed in its panel, while the playlist manager holds the live one. Undo and Play next read the old copy and failed on other pages ([ARC-ACC-35](../spec/06-architecture.md#6284-youtubes-queue-quiet-add-confirmation-and-undo)).
 
+**The cookie lines stay** ([R48](../spec/resolutions.md)). On youtube.com the account label, both playlist reads and create have the signed request alone, and it reads the session cookie.
+
 YouTube accepted a made-for-kids video into a playlist. Auto-add still skips those videos ([YT-AA-12](../spec/02-youtube.md)).
 
 YouTube shows its own "Added to Queue" when several videos join a queue that already exists. The add itself works. The same doesn't happen for a new queue.

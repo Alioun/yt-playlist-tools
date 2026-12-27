@@ -173,7 +173,7 @@ Toast copy, timing, hidden tabs and fullscreen are in [02 YouTube](02-youtube.md
   - A patch (hotfix) release never changes the version, and CI checks the constant ([REL-CON-19](08-release.md#43-consent-rules), [Q-CI-13](07-quality.md#774-the-hotfix-lane)).
 - **FT-37** Consent can be given or withdrawn from a private window.
 - **FT-38** Clear all data removes consent, and first run opens again (DATA-41).
-- **FT-39** The disclosure text, used in all three places, is in [08 Upgrade and release](08-release.md#41-the-disclosure) (REL-CON-12). Its cookie line is **PROVISIONAL** ([ticket 25](../issues/25-live-checks.md) L3/L4): if, after ticket 25, no shipped route reads the session cookie, it's removed, together with the privacy policy's cookie lines and Chrome's "Authentication information" disclosure (R48).
+- **FT-39** The disclosure text, used in all three places, is in [08 Upgrade and release](08-release.md#41-the-disclosure) (REL-CON-12). Its cookie line stays, with the privacy policy's cookie lines and Chrome's "Authentication information" disclosure, because the signed requests read the session cookie ([ticket 25](../issues/25-live-checks.md#signed-in-run-2026-12-27), R48).
 
 ### 1.6 First run
 

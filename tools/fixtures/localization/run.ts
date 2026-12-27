@@ -30,8 +30,7 @@ export function runLocalizationFixture(): readonly string[] {
       case: "disclosure",
       chrome: matchesRenderedDisclosure("chrome", text.disclosure),
       firefox: matchesRenderedDisclosure("firefox", text.disclosure),
-      pseudo: matchesRenderedDisclosure("chrome", pseudo.disclosure),
-      provisional: text.disclosure.items[3]?.provisional
+      pseudo: matchesRenderedDisclosure("chrome", pseudo.disclosure)
     },
     { case: "pseudo", heading: pseudo.copy.pick.heading, preservedValue: pseudo.copy.finish.chooseFor("TITLE_A"), englishHeading: text.copy.pick.heading }
   ]
