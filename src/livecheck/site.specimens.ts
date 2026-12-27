@@ -22,6 +22,7 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
   const reports: { key: string; status: Status; note: string }[] = []
   let journal: Journal | null = null
   let clock = 0
+  let toastsUntil = 0
   let serial = 1
   let page = 0
   let path = "/"
@@ -48,6 +49,8 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
     stopAt: undefined as Job["kind"] | undefined,
     keepDeleted: false,
     slowed: false,
+    /** How long YouTube Music's own toasts still show or wait their turn after a song is put back. */
+    toastsLast: 0,
     get journal() {
       return journal
     },
@@ -141,7 +144,10 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
         return { ...song }
       case "restoreLibrary":
         song.inLibrary = request.inLibrary
+        toastsUntil = clock + fake.toastsLast
         return true
+      case "toast":
+        return clock < toastsUntil
     }
   }
   function run(job: Job, route: string | undefined, envelope: Envelope): JobReply | undefined {
@@ -153,7 +159,7 @@ export function fakeSite(site: CheckSite, script: Script = () => undefined) {
     const refused = typeof data === "string"
     if (scripted === "lose") return { result: { ok: false, reason: "unconfirmed" }, sent: true, noise: false }
     const result = refused ? { ok: false, reason: "failed", status: data } : { ok: true, data, route: route ?? tables[site][job.kind][0]?.id }
-    return { result, sent: true, noise: scripted === "noise" }
+    return { result, sent: true, noise: scripted === "noise" || clock < toastsUntil }
   }
   /** The job's data, or YouTube's status code for a refusal. */
   function work(job: Job, { grant }: Envelope, route: string | undefined): unknown {

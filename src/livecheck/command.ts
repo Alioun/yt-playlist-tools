@@ -29,6 +29,8 @@ export type Ask =
   | { do: "queue" }
   | { do: "song"; videoId: string }
   | { do: "restoreLibrary"; videoId: string; inLibrary: boolean }
+  /** Whether one of YouTube's toasts shows. */
+  | { do: "toast" }
 export type Envelope = { ask: Ask; acct: string | null; grant: Grant }
 
 export type PageStatus = { page: string; path: string; ready: boolean; signedIn: boolean; acct: string | null }
@@ -45,5 +47,6 @@ export type Answers = {
   queue: { ids: (string | number)[]; current: number } | null
   song: Song | null
   restoreLibrary: boolean
+  toast: boolean
 }
 export type Reply<K extends Ask["do"] = Ask["do"]> = { ok: true; value: Answers[K] } | { ok: false; why: "account" | "error" }

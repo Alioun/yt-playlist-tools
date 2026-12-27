@@ -88,7 +88,8 @@ export function startAgent(win: Window, doc: Document): void {
   const id = win.crypto.randomUUID()
   let live: Live | undefined
   let chosen: Element | undefined
-  const visible = () => new Set([...doc.querySelectorAll(popups)].filter(node => node.getClientRects().length > 0 && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })))
+  const visible = (selector = popups) =>
+    new Set([...doc.querySelectorAll(selector)].filter(node => node.getClientRects().length > 0 && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })))
 
   async function listening<T>(work: () => Promise<T>): Promise<{ value: T; noise: boolean }> {
     const before = visible()
@@ -199,7 +200,8 @@ export function startAgent(win: Window, doc: Document): void {
       // Each toggle carries the token for the opposite state, so only a fresh one can put the old state back.
       if (slot.inLibrary !== inLibrary) at.musicPage.service(slot.endpoint)
       return true
-    }
+    },
+    toast: () => visible("tp-yt-paper-toast").size > 0
   }
 
   async function reply({ ask, acct, grant }: Envelope): Promise<Reply> {

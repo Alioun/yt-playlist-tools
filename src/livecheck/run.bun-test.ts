@@ -176,6 +176,12 @@ test("a YouTube toast, or Firefox's slow-page warning, fails quietness", async (
   expect((await run("music", slow)).results.quietness).toBe("fail")
 })
 
+test("YouTube Music's queued toasts for the song put back don't count against the next jobs", async () => {
+  const fake = fakeSite("music")
+  fake.toastsLast = 11_000
+  expect((await run("music", fake)).results.quietness).toBe("pass")
+})
+
 test("a refusal the product doesn't recognise fails the check that needs it", async () => {
   for (const [key, videoId] of [
     ["made-for-kids", "XqZsoesa55w"],

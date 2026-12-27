@@ -258,6 +258,15 @@ async function openRun(deps: Deps) {
     await songIs(videoId, { like, inLibrary })
     journal.song = null
     save()
+    await toastsGone()
+  }
+  /** YouTube Music queues its toasts for likes and library changes, 5 s each, and the last ones would land in the next job. */
+  async function toastsGone(): Promise<void> {
+    const end = now() + 30_000
+    for (let clear = 0; clear < 3 && now() < end;) {
+      clear = (await ask({ do: "toast" })) ? 0 : clear + 1
+      await deps.sleep(1_000)
+    }
   }
 
   /** Undoes everything the journal names. It sends each request once and passes only what a later read confirms. */
