@@ -1,3 +1,5 @@
+import { field } from "../../src/page/read-parsers"
+
 export type Outcome = "green" | "red" | "inconclusive"
 export type Site = "YouTube" | "YouTube Music"
 /** One thing the watch looked at. A reader who has never seen this repository must understand `what`, `breaks` and `detail`. */
@@ -38,9 +40,25 @@ export function wall({ url, status, text }: Answer): string | undefined {
   return undefined
 }
 
-/** YouTube serves the watch page behind a bot check as usual, and refuses only the video. */
-export function playerWall(status: unknown, reason: unknown): string | undefined {
-  return status === "LOGIN_REQUIRED" ? `YouTube refused to play a public video without an account${typeof reason === "string" && reason ? `: "${reason}"` : ""}` : undefined
+/**
+ * YouTube serves the page of a public video as usual and refuses only the video to an address it distrusts, at times with
+ * a sign-in demand and at times with "Video unavailable". That shows in what it tells the player.
+ */
+export function playerWall(player: unknown): string | undefined {
+  const playability = field(player, "playabilityStatus")
+  const [status, reason] = [field(playability, "status"), field(playability, "reason")]
+  if (typeof status !== "string" || status === "OK") return undefined
+  return `YouTube refused to play a public video: "${typeof reason === "string" && reason ? reason : status}"`
+}
+
+/** The same for the text of YouTube's answer about one video. An answer about a Short nests what it tells the player. */
+export function videoWall({ text }: Pick<Answer, "text">): string | undefined {
+  try {
+    const body: unknown = JSON.parse(text)
+    return playerWall(field(body, "playerResponse") ?? body)
+  } catch {
+    return undefined
+  }
 }
 
 export function report(watch: WatchReport["watch"], checks: readonly Check[], notes: readonly string[]): WatchReport {

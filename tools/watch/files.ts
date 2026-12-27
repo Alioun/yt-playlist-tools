@@ -1,5 +1,6 @@
-import type { Needle, Source } from "./needles"
-import { wall, type Answer, type Check, type Site } from "./outcome"
+import { playback, type Needle, type Source } from "./needles"
+import { playerWall, wall, type Answer, type Check, type Site } from "./outcome"
+import { initialPlayer } from "./public-reads"
 
 /** Desktop browsers get different builds, so the static watch reads YouTube as both. */
 export const agents = {
@@ -37,7 +38,7 @@ function attribute(html: string, pattern: RegExp): string[] {
   return [...html.matchAll(pattern)].map(match => match[1]!.replaceAll("&amp;", "&"))
 }
 /** Where a page loads its app code, its player code and its styles from. */
-export function links(html: string, origin: string): Record<Exclude<Source, "page">, string[]> {
+export function links(html: string, origin: string): Record<Exclude<Source, "page" | "video">, string[]> {
   const url = (path: string) => new URL(path, origin).href
   const app = attribute(html, /<script[^>]*\bid="base-js"[^>]*\bsrc="([^"]+)"/g).map(url)
   // YouTube splits its app: the page names a first file ending in /m=base, and that file loads the rest as `late,app`.
@@ -60,6 +61,14 @@ async function read(get: Fetch, urls: readonly string[]): Promise<File> {
   return { kind: "read", text: texts.join("\n") }
 }
 
+/** What a watch page tells the player about its video. YouTube leaves most of it out when it refuses to play the video. */
+export function videoFile(html: string): File {
+  const player = initialPlayer(html)
+  if (!player) return { kind: "lost", why: "the page no longer describes its video where the watch looks" }
+  const why = playerWall(player)
+  return why ? { kind: "blocked", why } : { kind: "read", text: JSON.stringify(player) }
+}
+
 export async function fetchFiles(agent: Agent, site: Site, get: Fetch): Promise<Files> {
   const answer = await get(pages[site])
   const why = wall(answer)
@@ -68,13 +77,14 @@ export async function fetchFiles(agent: Agent, site: Site, get: Fetch): Promise<
     : answer.status === 200 && answer.text.includes("ytcfg.set(")
       ? { kind: "read", text: answer.text }
       : { kind: "lost", why: `the page no longer holds YouTube's settings (HTTP ${answer.status})` }
-  if (page.kind !== "read") return { agent, site, files: { page, app: page, player: page, styles: page } }
+  if (page.kind !== "read") return { agent, site, files: { page, video: page, app: page, player: page, styles: page } }
+  const none = { kind: "read", text: "" } as const
   const found = links(page.text, pages[site])
-  const [app, player, styles] = await Promise.all([read(get, found.app), read(get, found.player), site === "YouTube" ? read(get, found.styles) : ({ kind: "read", text: "" } as const)])
-  return { agent, site, files: { page, app, player, styles } }
+  const [app, player, styles] = await Promise.all([read(get, found.app), read(get, found.player), site === "YouTube" ? read(get, found.styles) : none])
+  return { agent, site, files: { page, video: site === "YouTube" ? videoFile(page.text) : none, app, player, styles } }
 }
 
-const sources: Record<Source, string> = { page: "page", app: "app code", player: "player code", styles: "styles" }
+const sources: Record<Source, string> = { page: "page", video: "description of the video", app: "app code", player: "player code", styles: "styles" }
 
 /** One check for every kind of file, so losing track of a file is one miss and not one for every string in it. */
 export function judgeFiles(all: readonly Files[], breaks: readonly string[]): Check[] {
@@ -86,7 +96,7 @@ export function judgeFiles(all: readonly Files[], breaks: readonly string[]): Ch
         id: `${site === "YouTube" ? "www" : "music"}.file.${source}.${agent.toLowerCase()}`,
         site,
         what: `The watch can read the ${sources[source]} served to ${agent}`,
-        breaks: file.kind === "lost" ? [] : breaks,
+        breaks: file.kind === "lost" ? [] : source === "video" ? playback : breaks,
         outcome: file.kind === "read" ? "green" : file.kind === "lost" ? "red" : "inconclusive",
         detail: file.kind === "read" ? "Found" : file.why
       } satisfies Check

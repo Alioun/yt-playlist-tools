@@ -1,7 +1,7 @@
 import type { Site } from "./outcome"
 
-/** The kinds of file the static watch reads: the page itself, YouTube's app code, its player code and its styles. */
-export type Source = "page" | "app" | "player" | "styles"
+/** What the static watch reads: the page itself, what that page tells the player about its video, YouTube's app code, its player code and its styles. */
+export type Source = "page" | "video" | "app" | "player" | "styles"
 export type Needle = {
   readonly id: string
   readonly site: Site
@@ -29,7 +29,7 @@ export const feature = {
 } as const
 const saving = [feature.autoAdd, feature.keys, feature.quickSave, feature.save, feature.browserMenu, feature.gather]
 const cards = [feature.quickSave, feature.queue, feature.keys, feature.cardMenu]
-const playback = [feature.autoAdd, feature.keys, feature.save]
+export const playback = [feature.autoAdd, feature.keys, feature.save]
 const musicQueue = [feature.music, feature.musicKeys]
 const everything = [...new Set([...saving, ...cards, feature.shorts, feature.music, feature.musicKeys])]
 
@@ -57,7 +57,7 @@ export const needles: readonly Needle[] = [
       key("visitorData")
     ])
   ),
-  ...group("YouTube", "page", playback, [key("videoDetails"), key("channelId"), key("lengthSeconds")]),
+  ...group("YouTube", "video", playback, [key("videoDetails"), key("channelId"), key("lengthSeconds")]),
 
   // Requests, and how they name the account.
   ...group("YouTube", "app", saving, [

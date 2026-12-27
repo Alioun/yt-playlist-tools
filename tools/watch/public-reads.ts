@@ -12,7 +12,7 @@ import { field } from "../../src/page/read-parsers"
 import type { PageReadPort } from "../../src/page/read-port"
 import type { Fetch } from "./files"
 import { feature } from "./needles"
-import { playerWall, wall, type Answer, type Check } from "./outcome"
+import { playerWall, videoWall, wall, type Answer, type Check } from "./outcome"
 
 const origin = "https://www.youtube.com"
 const video = "jNQXAC9IVRw"
@@ -97,7 +97,7 @@ type Verdict = { readonly blocked?: string | undefined; readonly miss?: string |
 function check(id: string, what: string, breaks: readonly string[], { blocked, miss }: Verdict, site: Check["site"] = "YouTube"): Check {
   return { id, site, what, breaks, outcome: blocked ? "inconclusive" : miss ? "red" : "green", detail: blocked ?? miss ?? "Read correctly" }
 }
-const firstWall = (answers: readonly Answer[]) => answers.map(wall).find(why => why !== undefined)
+const firstWall = (answers: readonly Answer[]) => answers.map(answer => wall(answer) ?? videoWall(answer)).find(why => why !== undefined)
 
 export async function publicReads(html: string, get: Fetch): Promise<Check[]> {
   const config = pageConfig(html)
@@ -122,11 +122,10 @@ export async function publicReads(html: string, get: Fetch): Promise<Check[]> {
     })
   }
   const player = initialPlayer(html)
-  const status = field(player, "playabilityStatus")
   const details = field(player, "videoDetails")
   const videoId = field(details, "videoId")
   const page = check("www.read.player", "The watch page describes the video it plays", [feature.autoAdd, feature.save, feature.keys], {
-    blocked: playerWall(field(status, "status"), field(status, "reason")),
+    blocked: playerWall(player),
     miss: isVideoId(videoId) && videoId === video && field(details, "channelId") === videoChannel ? undefined : "The video's ID or channel is missing"
   })
   if (!isVideoId(video)) throw Error("The watch's own video ID is malformed")

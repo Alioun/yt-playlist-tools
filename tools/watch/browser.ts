@@ -4,8 +4,9 @@ import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { chromium, type BrowserContext, type Locator, type Page } from "playwright"
 import { feature } from "./needles"
-import { finish, playerWall, report, wall, type Check, type Site } from "./outcome"
+import { finish, report, wall, type Check, type Site } from "./outcome"
 import type {} from "./page"
+import { refusal, type NeedsVideo } from "./refusal"
 
 /**
  * Installs one built Chromium extension in a fresh profile and uses it on live YouTube and YouTube Music, signed out.
@@ -16,8 +17,17 @@ const { values } = parseArgs({ options: { build: { type: "string", default: ".ou
 
 /** Raised when YouTube stops the watch from looking, which says nothing about the product. */
 class Blocked extends Error {}
-/** One thing to look at. `look` answers with the miss in plain words, or undefined when all is well. */
-type Step = { readonly id: string; readonly what: string; readonly breaks: readonly string[]; look(page: Page): Promise<string | undefined> }
+/**
+ * One thing to look at. `look` answers with the miss in plain words, or undefined when all is well. A step that `needsVideo`
+ * may miss once YouTube refuses to play the video at this address, which then says nothing about the product.
+ */
+type Step = {
+  readonly id: string
+  readonly what: string
+  readonly breaks: readonly string[]
+  readonly needsVideo?: NeedsVideo
+  look(page: Page): Promise<string | undefined>
+}
 /** One page and what the watch does there, in order. */
 type Stage = { readonly site: Site; readonly url: string; readonly ready: string; readonly steps: readonly Step[] }
 
@@ -40,15 +50,8 @@ async function blockade(page: Page, status = 200): Promise<string | undefined> {
   const seen = wall({ url: page.url(), status, text: await body.innerText({ timeout: 2_000 }).catch(() => "") })
   if (seen) return seen
   if (await page.locator("ytd-consent-bump-v2-lightbox:visible").count()) return "YouTube's cookie banner covers the page"
-  const playability = await page
-    .evaluate(() => {
-      const player = document.querySelector("#movie_player") as (Element & { getPlayerResponse?(): { playabilityStatus?: { status?: string; reason?: string } } | null }) | null
-      return player?.getPlayerResponse?.()?.playabilityStatus
-    })
-    .catch(() => undefined)
-  return playerWall(playability?.status, playability?.reason)
+  return undefined
 }
-
 async function open(page: Page, { url, ready }: Stage, script: string): Promise<void> {
   const answer = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => undefined)
   const why = answer ? await blockade(page, answer.status()) : "The page didn't load"
@@ -62,8 +65,9 @@ async function attempt(context: BrowserContext, stage: Stage, script: string): P
   const page = await context.newPage()
   const checks: Check[] = []
   let opened: { outcome: Check["outcome"]; detail: string } | undefined
-  const judge = async (error: unknown) => {
-    const why = error instanceof Blocked ? error.message : await blockade(page).catch(() => undefined)
+  const judge = async (error: unknown, needsVideo?: NeedsVideo) => {
+    let why = error instanceof Blocked ? error.message : await blockade(page).catch(() => undefined)
+    if (!why && needsVideo) why = await refusal(page, needsVideo).catch(() => undefined)
     return { outcome: why ? ("inconclusive" as const) : ("red" as const), detail: why ?? firstLine(error).replace(/\.$/, "") }
   }
   try {
@@ -72,16 +76,16 @@ async function attempt(context: BrowserContext, stage: Stage, script: string): P
     } catch (error) {
       opened = await judge(error)
     }
-    for (const { id, what, breaks, look } of stage.steps) {
+    for (const { id, what, breaks, needsVideo, look } of stage.steps) {
       let result = opened
       const start = Date.now()
       try {
         if (!result) {
           const miss = await look(page)
-          result = miss === undefined ? { outcome: "green", detail: "Worked" } : await judge(miss)
+          result = miss === undefined ? { outcome: "green", detail: "Worked" } : await judge(miss, needsVideo)
         }
       } catch (error) {
-        result = await judge(error)
+        result = await judge(error, needsVideo)
       }
       checks.push({ id, site: stage.site, what, breaks, ...result })
       console.error(`${((Date.now() - start) / 1000).toFixed(1).padStart(5)} s  ${result.outcome}  ${id}${result.outcome === "green" ? "" : `: ${result.detail}`}`)
@@ -104,16 +108,20 @@ async function run(context: BrowserContext, stage: Stage, script: string): Promi
 async function clickable(buttons: Locator): Promise<string | undefined> {
   const button = buttons.first()
   if (!(await until(async () => ((await button.count()) ? true : undefined)))) return "The button never appeared"
-  const seen = await until(() =>
-    button.evaluate(node => {
+  let miss = ""
+  const seen = await until(async () => {
+    miss = await button.evaluate(node => {
       const { x, y, width, height } = node.getBoundingClientRect()
-      const top = (node.getRootNode() as Document | ShadowRoot).elementFromPoint(x + width / 2, y + height / 2)
-      return width >= 16 && height >= 16 && node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !node.matches(":disabled, [aria-disabled='true']") && node.contains(top)
-        ? true
-        : undefined
+      if (width < 16 || height < 16 || !node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return "hidden"
+      if (node.matches(":disabled, [aria-disabled='true']")) return "disabled"
+      const [middleX, middleY] = [x + width / 2, y + height / 2]
+      if (node.contains((node.getRootNode() as Document | ShadowRoot).elementFromPoint(middleX, middleY))) return ""
+      const top = document.elementFromPoint(middleX, middleY)
+      return top ? `covered by ${top.localName}${top.id && `#${top.id}`}` : "outside the window"
     })
-  )
-  return seen ? undefined : "The button is there, but it is hidden, disabled or covered"
+    return miss ? undefined : true
+  })
+  return seen ? undefined : `The button is there, but it is ${miss}`
 }
 const first = (page: Page, selector: string) => page.locator(selector).filter({ visible: true }).first()
 
@@ -186,6 +194,9 @@ const thumbnail = `${card} a#thumbnail`
 const shortId = (url: URL) => url.pathname.split("/")[2]
 const shortCard = "ytm-shorts-lockup-view-model"
 const gridCard = "ytd-rich-item-renderer yt-lockup-view-model:has(a[href^='/watch'])"
+const buttonRow = "ytd-watch-metadata #top-level-buttons-computed"
+/** A video beside the player. A mix links to a video too, but the product leaves mixes alone. */
+const suggestion = "#related yt-lockup-view-model:has(a[href^='/watch']):not(:has(a[href*='list=']))"
 /** YouTube draws a playlist's videos in either of two ways. */
 const playlistCard = "ytd-playlist-video-renderer, ytd-browse[page-subtype=playlist] yt-lockup-view-model:has(a[href^='/watch'])"
 const songs = (page: Page) => page.locator("ytmusic-responsive-list-item-renderer").filter({ visible: true })
@@ -293,11 +304,12 @@ const stages: readonly Stage[] = [
           return seen ? undefined : "The product didn't notice the new page"
         }
       },
-      { id: "www.watch.player", what: "The player reports how far the video has played", breaks: playing, look: page => plays(page, "watch") },
+      { id: "www.watch.player", what: "The player reports how far the video has played", breaks: playing, needsVideo: true, look: page => plays(page, "watch") },
       {
         id: "www.watch.channel",
         what: "The page says which channel the video is from",
         breaks: [feature.autoAdd],
+        needsVideo: "ytd-watch-metadata ytd-channel-name a",
         async look(page) {
           const found = await until(() =>
             page.evaluate(async () => {
@@ -314,7 +326,8 @@ const stages: readonly Stage[] = [
         id: "www.watch.button",
         what: "The save button shows in the row below the video",
         breaks: [feature.save],
-        look: page => clickable(page.locator("ytd-watch-metadata #top-level-buttons-computed > pp-watch-button button"))
+        needsVideo: buttonRow,
+        look: page => clickable(page.locator(`${buttonRow} > pp-watch-button button`))
       },
       {
         id: "www.watch.hooks",
@@ -326,13 +339,15 @@ const stages: readonly Stage[] = [
         id: "www.watch.suggestion",
         what: "A suggested video beside the player says which video it is",
         breaks: thumbnails,
-        look: page => readsVideo(page, "#related yt-lockup-view-model:has(a[href^='/watch'])")
+        needsVideo: suggestion,
+        look: page => readsVideo(page, suggestion)
       },
       {
         id: "www.watch.suggestion-queue-button",
         what: "The queue button, Perchling's or YouTube's own, shows on a suggested video",
         breaks: [feature.queue],
-        look: page => queueButton(page, "#related yt-lockup-view-model a.ytLockupViewModelContentImage[href^='/watch']")
+        needsVideo: suggestion,
+        look: page => queueButton(page, `${suggestion} a.ytLockupViewModelContentImage`)
       }
     ]
   },
@@ -379,7 +394,7 @@ const stages: readonly Stage[] = [
           return seen ? undefined : "The product didn't notice the Short"
         }
       },
-      { id: "www.shorts.player", what: "The Shorts player reports how far the Short has played", breaks: [feature.autoAdd, feature.keys], look: page => plays(page, "shorts") },
+      { id: "www.shorts.player", what: "The Shorts player reports how far the Short has played", breaks: [feature.autoAdd, feature.keys], needsVideo: true, look: page => plays(page, "shorts") },
       {
         id: "www.shorts.button",
         what: "The save button shows beside a Short, once its setting is on",
@@ -449,6 +464,7 @@ const stages: readonly Stage[] = [
         id: "music.search.song",
         what: "The playing song and how far it has played are noticed",
         breaks: music,
+        needsVideo: true,
         async look(page) {
           const { videos, current } = (await queue(page)) ?? { videos: [], current: 0 }
           const moving = await afterAds(page, () =>

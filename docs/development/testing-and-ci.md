@@ -65,7 +65,7 @@ The static watch downloads both sites' pages, scripts and styles as Chrome and a
 |---|---|---|
 | green | 0 | Every check passed |
 | red | 1 | At least one check failed. Each miss names the features it breaks |
-| inconclusive | 2 | YouTube showed a bot check or a consent page, or a page didn't load, so nothing is known |
+| inconclusive | 2 | YouTube showed a bot check or a consent page, refused to play a public video, or a page didn't load. The checks that needed it say nothing |
 
 When code starts to depend on something new in YouTube, add a needle for it. A test fails when a needle's string is no longer in `src/`.
 
