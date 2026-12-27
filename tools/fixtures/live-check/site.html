@@ -110,6 +110,10 @@
     document.addEventListener("keydown", event => {
       if (event.code !== "KeyI") return
       history.pushState(null, "", "/")
+      // YouTube moves the player into its miniplayer.
+      const mini = document.createElement("ytd-miniplayer")
+      document.body.append(mini)
+      mini.append(player)
       browsed()
       player.dispatchEvent(new Event("onVideoDataChange"))
     })

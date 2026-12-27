@@ -14,15 +14,16 @@ import type { GatewayRequestPort } from "../page/gateway/port"
 import { wwwGateway } from "../page/gateway/www"
 import { createJobsGateway } from "../page/jobs-gateway"
 import { targetRenderers } from "../page/live-reads"
-import { parseQueueReplay, parseQueueSnapshot } from "../page/parsers/music-queue"
+import { parseQueueSnapshot } from "../page/parsers/music-queue"
 import { answerFailure } from "../page/parsers/playlists"
-import { field, parseItem, queueRenderer } from "../page/read-parsers"
+import { field } from "../page/read-parsers"
 import { musicRoutes } from "../page/routes/music"
 import { wwwRoutes } from "../page/routes/www"
 import type { Answers, Ask, Envelope, LikeStatus, Reply, Song } from "./command"
 import { askEvent } from "./command"
 import { gateMusicPage, gateRequests, gateWwwQueue } from "./gate"
 import type { Turn } from "./gate"
+import { songItem, songLike } from "./song"
 
 const accountButtons = "#avatar-btn, ytmusic-settings-button button, ytmusic-settings-button tp-yt-paper-icon-button"
 const popups =
@@ -32,7 +33,6 @@ const popups =
  * A page read sends nothing, and the check opens YouTube's account menu itself for one.
  */
 const noisyJobs: readonly Job["kind"][] = ["openCardMenu", "like", "library"]
-const isLike = (value: unknown): value is LikeStatus => value === "LIKE" || value === "DISLIKE" || value === "INDIFFERENT"
 /** A toast can follow the answer, and stays for seconds. */
 const noiseTail = 1_000
 const noiseStep = 200
@@ -109,23 +109,16 @@ export function startAgent(win: Window, doc: Document): void {
   function snapshot(at: Live) {
     return parseQueueSnapshot(at.musicPage.items(), at.musicPage.current())
   }
-  async function songItem(at: Live, videoId: string) {
-    const items = parseQueueReplay(await at.musicPage.fetchQueue({ videoIds: [videoId] }))?.items ?? []
-    const info = items.length === 1 ? parseItem(queueRenderer(items[0]), false)?.info : undefined
-    return info?.videoId === videoId ? info : undefined
-  }
-  /** The queue answer leaves the like out, and the watch page's answer carries it. */
-  async function songLike(at: Live, videoId: string): Promise<LikeStatus | undefined> {
+  const readItem = async (at: Live, videoId: string) => songItem(await at.musicPage.fetchQueue({ videoIds: [videoId] }), videoId)
+  async function readLike(at: Live, videoId: string): Promise<LikeStatus | undefined> {
     const guard = createAccountGuard(at.page, at.account)
     const spec = { path: "next" as const, body: { videoId }, endpoint: { watchEndpoint: { videoId } } }
     const dispatch = await at.requests.send("music", spec, { check: () => guard.check(true), notice() {}, observe() {} })
     const answer = dispatch.kind === "pending" ? await Promise.race([dispatch.answer.catch(() => undefined), sleep(answerLimit)]) : undefined
-    const mutations = field(answer ? answer.body : undefined, "frameworkUpdates", "entityBatchUpdate", "mutations")
-    const found = (Array.isArray(mutations) ? mutations : []).map(entry => field(entry, "payload", "likeStatusEntity", "likeStatus")).filter(status => status !== undefined)
-    return found.length === 1 && isLike(found[0]) ? found[0] : undefined
+    return songLike(answer ? answer.body : undefined)
   }
   async function song(at: Live, videoId: string): Promise<Song | null> {
-    const [info, like] = await Promise.all([songItem(at, videoId), songLike(at, videoId)])
+    const [info, like] = await Promise.all([readItem(at, videoId), readLike(at, videoId)])
     return like && info?.endpoints.library ? { like, inLibrary: info.endpoints.library.inLibrary } : null
   }
 
@@ -201,7 +194,7 @@ export function startAgent(win: Window, doc: Document): void {
     },
     song: (at, { videoId }) => song(at, videoId),
     async restoreLibrary(at, { videoId, inLibrary }) {
-      const slot = (await songItem(at, videoId))?.endpoints.library
+      const slot = (await readItem(at, videoId))?.endpoints.library
       if (!slot || videoId !== at.turn.grant.song || createAccountGuard(at.page, at.account).check(true)) return false
       // Each toggle carries the token for the opposite state, so only a fresh one can put the old state back.
       if (slot.inLibrary !== inLibrary) at.musicPage.service(slot.endpoint)

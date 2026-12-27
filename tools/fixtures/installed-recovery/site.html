@@ -88,7 +88,7 @@
       body.actions[0].addedVideoId === videoId
     ) {
       counts.writes++
-      return { responseContext, status: "STATUS_SUCCEEDED", videoId }
+      return { responseContext, status: "STATUS_SUCCEEDED", playlistEditResults: [{ playlistEditVideoAddedResultData: { videoId, setVideoId: "SYNTHETIC" } }] }
     }
     counts.wrongItem++
     return {}

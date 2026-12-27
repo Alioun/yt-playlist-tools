@@ -16,7 +16,7 @@ const channel = "@BlenderOfficial"
 const watch = (id: string) => `https://www.youtube.com/watch?v=${id}`
 export const wwwStart = watch(film)
 /** An ad can run first, and the player says nothing about the video until it ends. */
-const adBreak = 120_000
+const adBreak = 240_000
 /** A new playlist takes a while to show up in YouTube's lists. */
 const listed = 45_000
 
