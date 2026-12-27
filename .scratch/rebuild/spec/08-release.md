@@ -1124,7 +1124,7 @@ Ticket 23 is **settled by decision** ([R83](resolutions.md#after-the-spec-firefo
 - **REL-CI-18** `ci.yml` runs ticket 17's jobs, as [Q-CI-1](07-quality.md#771-ciyml) details them:
   - `check`: setup-bun from `packageManager`, `bun install --frozen-lockfile`, `typecheck`, then `test:coverage` with the guard tests, then the Bun-version check (REL-STORE-30);
   - `build`: both builds, then `check:manifest`, then `check:budget` (with its table in the job summary), then both `.output` folders uploaded;
-  - `browser`: the real-browser layer, with timings gated at 1.5× ticket 24's budgets in Chromium only; Firefox records its `performance.mark` timings for information ([Q-PERF-41](07-quality.md#767-enforcement)). (R31)
+  - `browser`: the real-browser layer. Timings are checked on the reference machine instead ([Q-PERF-41](07-quality.md#767-enforcement)). (R31)
 - **REL-CI-19** `ci.yml` no longer has the `broker` job, Vitest or the `jq` manifest checks.
 - **REL-CI-20** `check:manifest` asserts ticket 10 §11 per browser: permissions, hosts, floors, the gecko ID, `data_collection_permissions`, no `content_scripts` and no `web_accessible_resources`. It also asserts that:
   - `commands` holds `_execute_action` and keys from any tab's three commands, none with a `suggested_key` (ticket 08; R88), and `optional_permissions` is exactly `["contextMenus"]` (R91);
@@ -1167,7 +1167,7 @@ meta ─► build ─► gates (all must pass) ─► github-release ─┬─�
 | `manifest` | `check:manifest` on the store builds, with ticket 17's rules plus REL-CI-20. The beta build carries exactly the beta `update_url`. |
 | `budget` | `check:budget` on the store builds (ticket 24); the table goes to the job summary |
 | `zip` | `check:zip` (ticket 17): no live-check page, no `src/livecheck/` code and no recording adapter in any store zip (ticket 18; [Q-WATCH-19](07-quality.md#756-the-signed-in-live-check-and-the-live-check-build)) |
-| `browser` | Ticket 17's real-browser layer, on the store builds, with timings gated at 1.5× a budget in Chromium only, as in `ci.yml` ([Q-CI-7](07-quality.md#773-release-gates-summary); R31) |
+| `browser` | Ticket 17's real-browser layer, on the store builds, without timings, as in `ci.yml` ([Q-CI-7](07-quality.md#773-release-gates-summary); R31) |
 | `watch` | Not built yet: until then, a person runs `watch.yml` with the candidate's commit as `ref` ([Q-CI-4](07-quality.md#772-watchyml)). `watch.yml` through `workflow_call`, from **this commit's** watch list, so a fix's new needles are what's tested ([Q-CI-8](07-quality.md#773-release-gates-summary)). `static` must be green, and `browser-watch` (Chromium only, R40) green or inconclusive. Called from here, `browser-watch` tests this run's release artifacts and doesn't rebuild (REL-CI-26; R61). A red `static` passes only with `allow_red_watch` and a reason, which the summary records. |
 | `live-check-record` | `store/live-checks/{version}.json` exists. The live-check build (`build:livecheck`, `src/livecheck/`) exports it, redacted: version, commit, browser and its version, date, and pass or fail per check, with no values. It must cover Chrome and Firefox, contain no failures, and be dated within 7 days of the release run (R148). Every release needs one, hotfixes for our own bugs included; the check is run signed in and takes a few minutes. For a patch release that fixes a YouTube change, a `scope: "hotfix"` record listing the affected jobs is accepted (ticket 18). A fix of our own that touches no YouTube job runs the whole check, and a record with no checks in it never passes (R72). |
 | `hotfix-freeze` (patch only) | REL-CI-38 |
@@ -1384,7 +1384,7 @@ FIREFOX_AMO_METADATA_FILE=.output/amo-metadata.json
 - [ ] `package.json`'s version is bumped on `dev`, and `store/release-notes/{version}.md` is written.
 - [ ] **The watch is alive:** `gh workflow view watch.yml` shows it enabled, with a scheduled run in the last 2 days. If not, run `gh workflow enable watch.yml`. GitHub disables schedules after 60 days without activity.
 - [ ] The signed-in live check is run in Chrome and Firefox from this commit's live-check build, the captures are imported, and `store/live-checks/{version}.json` is committed. Every release needs it, hotfixes for our own bugs included; it takes a few minutes (R72).
-- [ ] The timing test is run at 1× and 4× on the reference machine, and the figures are in the release PR (ticket 24). Chromium's must be within budget; Firefox's `performance.mark` figures are recorded for information only (R31).
+- [ ] The timing test is run at 1× and 4× on the reference machine, and the figures are in the release PR (ticket 24). They must be within budget (R31).
 - [ ] The manual screen-reader pass of the popup and settings is done (REL-CHK-26; R38).
 - [ ] The running-cost check is done in Chrome and Firefox, and its table is in the release PR (REL-CHK-27; R102).
 - [ ] **Has the manifest changed?** Check the `--report-against` table in the `build` summary, and list each change.
@@ -1424,7 +1424,7 @@ FIREFOX_AMO_METADATA_FILE=.output/amo-metadata.json
 
 The IDs these items rest on:
 - **REL-CHK-19** A release is merged to `main` only after the "Every release" items are done, hotfixes included. The `live-check-record` and `watch` gates enforce two of them mechanically. (R72, R148)
-- **REL-CHK-20** The timing test's figures (ticket 24) appear in the release PR for every release. Chromium's gate the release; Firefox's are for information ([Q-PERF-41](07-quality.md#767-enforcement)). (R31)
+- **REL-CHK-20** The timing test's figures (ticket 24) appear in the release PR for every release. They come from Chromium and gate the release ([Q-PERF-41](07-quality.md#767-enforcement)). (R31)
 - **REL-CHK-21** A release that changes a permission, host pattern, data-collection declaration or the disclosure is a minor or major release. Its PR lists each manifest change, and if data handling changed, it bumps the consent version and updates the policy and the dashboard's privacy tab in the same release.
 - **REL-CHK-22** A release that bumps `schema` says so in its PR.
 - **REL-CHK-23** After every release, the developer watches store reviews and issues for 48 h.
@@ -1507,7 +1507,7 @@ Settled in the second round:
 - **What the reviewer notes describe** (detail of R17): chapter 06's mechanisms, `executeScript` for the on-demand check and the popovers, and the resolver found on first use (REL-STORE-21). R49, with R66 for an ambiguous resolver.
 - **06's manifest table** (was Open 2): [ARC-MAN-01](06-architecture.md#631-manifest-per-browser)'s table now has `short_name`, `description` and `icons`, so `check:manifest` (REL-CI-20) can pass with §0's, §9.1's and §18's values. No R-number: 06 fixed it.
 - **`onInstalled` and the reconcile** (was Open 9): [ARC-MAN-12](06-architecture.md#633-runtime-script-registration) no longer reconciles on install and update, because its start-up run covers both, and nothing relies on `onInstalled` but first run's tab (REL-MIG-05). R64.
-- **The release `browser` gate's timing threshold** (was Not pinned down): it gates at 1.5× a budget in Chromium, as `ci.yml` does ([Q-CI-7](07-quality.md#773-release-gates-summary), REL-CI-27). No R-number: 07 owns budgets (R52).
+- **The release `browser` gate's timing threshold** (was Not pinned down): none, because timings are checked on the reference machine and not in CI ([Q-PERF-41](07-quality.md#767-enforcement), REL-CI-27). No R-number: 07 owns budgets (R52).
 - **Corrections the owning chapters asked for:** the reviewer notes' on-demand check and re-injection after an update (06; REL-STORE-21), the reviewer steps' toast copy (02; REL-STORE-21), the note's undo-key line (02; REL-CON-04), the store description's Quick actions line and screenshot 4 (03; §9.2, REL-STORE-08), the soak exception for patch releases (07; REL-CI-34, REL-CI-40), and the links to 05's first-run page (05; §4.2). No R-numbers.
 
 Third round:

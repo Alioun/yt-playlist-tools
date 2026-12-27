@@ -38,6 +38,8 @@ The [control recovery check](../../tools/fixtures/installed-recovery/README.md) 
 
 The [live-check rehearsal](../../tools/fixtures/live-check/README.md) runs the build that produces the [signed-in evidence](releasing.md#signed-in-evidence) against a local YouTube in both browsers. It covers the account question, an account switch and the cleanup.
 
+The [timing check](../../tools/fixtures/installed-timing/README.md) measures page loads, the picker, idle and playback cost, and the popup's first frame against the budgets. CI doesn't run it, because the limits are set for one idle reference machine. Run it there before a release.
+
 ## Check Music controls
 
 ```bash

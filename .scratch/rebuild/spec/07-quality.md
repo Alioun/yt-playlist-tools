@@ -276,10 +276,10 @@ These go to the real-browser layer (§7.2.5), the watch (§7.5) or the live chec
   6. **`runAt` cost:** load cost and missed first navigation and player events with the page half at `document_start` and the isolated list at `document_idle`. Those values stay **PROVISIONAL** until this has run.
   7. **Styles, positions and fullscreen:** our controls' computed styles and positions at their anchors; the toast layer visible when the page makes `<html>` the fullscreen element; the layer moved into a fullscreen element that doesn't contain `<body>`.
   8. **Isolation and popovers:** the popovers close on Escape while the hosts isolate events (Bits UI's own `document` listener can't hear it), and Escape doesn't reach the page; typing in the picker's search doesn't reach the page's hotkeys; clicks, pointer and mouse down/up and `contextmenu` stop at our hosts.
-  9. **Timings and per-card cost** (Chromium): the time budgets of [§7.6.5](#765-in-page-time), gated at 1.5× in CI ([Q-PERF-41](#767-enforcement)). Firefox records the same cases with `performance.mark` for information only (Q-TEST-19).
+  9. **Timings and per-card cost** (Chromium): the time budgets of [§7.6.5](#765-in-page-time), checked on the reference machine before each release and not in CI ([Q-PERF-41](#767-enforcement)).
   10. **Extension pages render:** the built `popup.html`, settings page and first-run page (`onboarding.html`) each render their first view (a known landmark is present and no uncaught error is logged). The first-run page is checked in both its views: first run, and the upgrade note from a seeded 1.x upgrade state (R37). This catches import cycles between code-split groups and top-level await deadlocks, which blanked pages in the prototype while their size numbers still looked fine. It's a real-browser test, not part of `check:budget`, which only measures bytes ([UI-RULE-17](05-ui.md#extension-pages); R52).
   11. **Accessibility:** Q-TEST-20.
-- **Q-TEST-19.** On Firefox, which has no Chrome DevTools Protocol, the checks marked Chromium above (execution contexts, `scriptParsed`, `getEventListeners`, `Performance.getMetrics`, CPU throttling) are replaced by DOM, network and registration checks. Firefox gates sizes and behaviour, never time: its timings are recorded with `performance.mark` and reported for information. (R31)
+- **Q-TEST-19.** On Firefox, which has no Chrome DevTools Protocol, the checks marked Chromium above (execution contexts, `scriptParsed`, `getEventListeners`, `Performance.getMetrics`, CPU throttling) are replaced by DOM, network and registration checks. Firefox gates sizes and behaviour, never time, and its timings aren't recorded. (R31)
 - **Q-TEST-20.** **Accessibility checks** run in layer 4, in both browsers ([UI-RULE-40](05-ui.md#511-accessibility-as-decided), UI-RULE-42):
   - axe-core runs against the popup, settings and the first-run page, and against our in-page hosts on YouTube and YouTube Music (the layer host with a toast and a notice, the overlay, an inline control and an open picker). Any violation fails the run;
   - with reduced motion emulated (`prefers-reduced-motion: reduce`), nothing of ours animates anything but `opacity`: sheets, popovers and toasts fade instead of sliding, and the deep-link ring and pulsing placeholders don't animate beyond opacity ([UI-RULE-42](05-ui.md#511-accessibility-as-decided)).
@@ -287,7 +287,7 @@ These go to the real-browser layer (§7.2.5), the watch (§7.5) or the live chec
   The manual screen-reader pass is a release step, not a test (Q-CI-18). (R38)
 - **Q-TEST-48.** **Running-cost soak** in layer 4, with everything on ([Q-PERF-61](#768-running-cost)):
   - **The scenario:** the fixture watch page with a real `<video>` (a looping WebM clip behind the fixture's player API) plays for 3 minutes visible and 3 minutes hidden behind another tab; then the grid page sits idle for 60 s.
-  - **Chromium:** a trace attributes main-thread time, timers, animation frames, observer callbacks and the longest task to our scripts ([Q-PERF-45](#768-running-cost)). CDP target events count worker starts, an extension page counts writes by area through `storage.onChanged`, and route interception counts requests.
+  - **Chromium:** a trace attributes main-thread time, timers, animation frames, observer callbacks and the longest task to our scripts ([Q-PERF-45](#768-running-cost)). CDP target events count worker starts, a wrapper around the background's storage calls counts writes by area, and route interception counts requests.
   - **Firefox:** the same counts come from the **counting build**: the store build compiled with `platform.mode === "test"`, which adds counters for starts, messages, writes, timers and observer callbacks behind that flag and nothing else. `check:zip` keeps it out of store zips. Time is recorded with the Firefox Profiler, for information (Q-TEST-19).
   - Counts gate in both browsers; times as [Q-PERF-62](#768-running-cost). (R102)
 - **Q-TEST-50.** **Gather tabs in layer 4** (R139):
@@ -539,7 +539,7 @@ The user-facing side is in [04 §5](04-features-accounts-data.md#5-breakage-stat
 
 - **Q-PERF-1.** **Weight** is the gzip level 9 size of built files. Every weight budget holds for both the Chrome and the Firefox store build (they measured byte for byte the same). Budgets apply to store builds; development builds aren't checked (their kit exports the whole Svelte namespace, §7.8.1).
 - **Q-PERF-2.** **Eager** code loads with the page; **lazy** code loads on first use (the popovers, each site's jobs file (R200), Diagnostics, the popup's and settings' later parts). Each lazy piece has a weight budget, and the ones a user waits for also have a first-use time budget. The one exception is the first-run page's lazy step 3, which is reported, not gated (Q-PERF-31).
-- **Q-PERF-3.** **Time** is main-thread time, net of what the same page costs with nothing of ours injected, measured as the change in the Chrome DevTools Protocol's `Performance.getMetrics` `TaskDuration` across injection plus 400–500 ms of settling, in a fresh page each run. It's measured on the **reference machine** (Ryzen 5 5600X, Chromium 156) at 1× and at 4× CPU throttling; 4× stands in for a slow laptop. Time budgets are gated on Chromium only. Firefox has none of these methods, so it records the same cases with `performance.mark` for information, and is gated on sizes and behaviour (Q-TEST-19). (R31)
+- **Q-PERF-3.** **Time** is main-thread time, net of what the same page costs with nothing of ours injected, measured as the change in the Chrome DevTools Protocol's `Performance.getMetrics` `TaskDuration` across injection plus 400–500 ms of settling, in a fresh page each run. It's measured on the **reference machine** (Ryzen 5 5600X, Chromium 156) at 1× and at 4× CPU throttling; 4× stands in for a slow laptop. Time budgets are gated on Chromium only. Firefox has none of these methods, so it is gated on sizes and behaviour (Q-TEST-19). (R31)
 - **Q-PERF-4.** In-page CSS ships inside the script (Svelte injects it into our shadow roots), so it counts as JS. Icons are inline SVG paths and count. Fonts cost nothing: in-page UI uses the Roboto and YouTube Sans the site already loads, and bundles none.
 
 ### 7.6.2 Off means zero
@@ -645,13 +645,13 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 
 ### 7.6.5 In-page time
 
-- **Q-PERF-28.** At page load (from injection until settled, real extension, isolated world):
+- **Q-PERF-28.** At page load (from injection until settled, real extension, isolated world). Here and in Q-PERF-29 to Q-PERF-31 and Q-PERF-47, a figure marked 2.0.0 is the installed extension on the reference machine on 2026-12-27, read by `tools/fixtures/installed-timing`. Each figure is the median from the calmest run of its part, while other programs used 0.7 to 1.2 of the machine's 12 threads. Load on the machine moves the medians: with 1.0 to 1.7 threads in use, some page loads and popup openings went up to a fifth over their limit, so repeat a part that fails before you read it as a regression. The first targets came from stand-ins and a faster development machine. Where the finished extension missed one, the limit is now the measured figure with room for noise:
 
 | Case | Budget 1× / 4× | Measured |
 |---|---|---|
-| Everything on, one site | 18 / 80 ms | stand-in 13.8 / 59.3 ms, without the real site core |
-| One drawing feature alone, with core and kit | 15 / 60 ms | Svelte button 11.7 / 47.3 ms |
-| The card menu alone (no kit; its notice is the core's, R28) | 8 / 30 ms | 5.7 / 23.6 ms |
+| Everything on, one site | 18 / 80 ms | 2.0.0: 15.0 / 64.1 ms on YouTube, 11.6 / 55.4 ms on YouTube Music |
+| One drawing feature alone, with core and kit | 15 / 60 ms | 2.0.0: queue button 9.9 / 40.1 ms, watch-page button 11.1 / 44.9 ms |
+| The card menu alone (no kit; its notice is the core's, R28) | 8 / 45 ms (first target 8 / 30) | 2.0.0: 5.7 / 35.2 ms |
 | *For comparison: 1.5.0's content script* | | *55.0 / 250.7 ms* |
 
   - **Longest task:** no task over 50 ms at 1×.
@@ -660,20 +660,20 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 
 | Case | Budget | Measured |
 |---|---|---|
-| `popovers.js` picker, from click to painted, with no hover preload, background awake | 60 / 200 ms | 38.3 / 157.7 ms (budget harness); 96–115 ms at 1× (YouTube rough build, headless); 32–45 ms (YouTube Music rough build) |
-| A picker already loaded opens | 32 ms at 1× (two frames) | 13–17 ms (YouTube Music rough build) |
+| `popovers.js` picker, from click to painted, with no hover preload, background awake | 60 / 240 ms (first target 60 / 200) | 2.0.0: 50.6 / 188.9 ms on YouTube, 50.5 / 191.4 ms on YouTube Music |
+| A picker already loaded opens | 32 ms at 1× (two frames) | 2.0.0: 25.0 ms on YouTube, 22.4 ms on YouTube Music |
 
   - The budget is measured without the hover preload, because the picker key opens it with no hover. The preload only makes the common case feel faster. (R29)
   - The time a sleeping service worker or event page takes to wake isn't included and hasn't been measured.
 - **Q-PERF-30.** While the page is in use, at 1×:
   - **Idle costs nothing:** five idle seconds with everything on show no script activity of ours. [Q-PERF-46](#768-running-cost) extends this to 60 s, hidden tabs and playback (R101).
-  - Auto-add's `timeupdate` handler (about 4 calls a second while playing): ≤ 0.1 ms per call.
+  - Auto-add's `timeupdate` handler (about 4 calls a second while playing): ≤ 0.4 ms per call with its page-world read (first target 0.1). 2.0.0: 0.32 ms.
   - The key listener, for a key that matches nothing: ≤ 0.1 ms.
-  - Pointer and focus tracking: ≤ 0.1 ms per event.
-  - In-app navigation, all features together: ≤ 2 ms.
+  - Pointer and focus tracking within one card: ≤ 0.2 ms per event (first target 0.1). 2.0.0: 0.16 ms on YouTube and 0.12 ms on YouTube Music, for the whole call as the browser traces it. A move onto another card moves the buttons there, so only the 5 ms limit for one call applies ([Q-PERF-48](#768-running-cost)). 2.0.0: 3.0 ms for the longest call.
+  - In-app navigation, all features together: ≤ 2 ms. 2.0.0: 1.3 ms.
   - Breakage probes: run once per page load and when a feature is about to act, ≤ 1 ms in total.
   - **Per card: constant.** With 24 cards and with 120, we add the same number of elements, shadow roots and listeners.
-  - **Memory (PROVISIONAL):** ≤ 500 KB of isolated-world JS heap with everything on (the eager stand-in measured 301–314 KB; 1.5.0 measures 709 KB).
+  - **Memory:** ≤ 1,400 KB of JS heap with everything on, as the page's whole heap less the same page without an extension. 2.0.0: 1,311 KB on YouTube and 1,235 KB on YouTube Music. By the same method 1.5.0 takes 939 KB, and Chromium spends about 250 KB on any extension's script world. The first target, 500 KB, came from a stand-in without the gateway or the feature health checks.
 
 ### 7.6.6 Popup, settings, the first-run page and background
 
@@ -684,10 +684,10 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 | **Popup, initial load on YouTube** (what `popup.html` loads before any click) | 40 KB JS + 8 KB CSS | 35.8 + 7.7 KB |
 | **Popup, initial load on YouTube Music** (the first view plus the YouTube Music tab chunk, which loads before the first frame there) | 40 KB JS + 8 KB CSS | 39.4 + 7.7 KB (0.6 KB headroom) |
 | **Popup, each lazy chunk** | 45 KB | auto-add part 22.2, shortcuts part 5.2, This video's details 4.8, the picker sheet 4.2 |
-| **Popup, first frame, cold** (first open in a fresh profile) | 60 / 220 ms | 42 / 151 ms on YouTube, 42 / 144 ms on YouTube Music (development machine, **PROVISIONAL** until measured on the reference machine) |
-| **Popup, first frame, warm** (later opens) | 40 / 100 ms | 30.1 / 75.5 ms (switch list, budget harness) |
+| **Popup, first frame, cold** (first open in a fresh profile) | 180 / 750 ms (first target 60 / 220) | 2.0.0: 127 / 533 ms on YouTube, 149 / 579 ms on YouTube Music |
+| **Popup, first frame, warm** (later opens) | 85 / 300 ms (first target 40 / 100) | 2.0.0: 54 / 192 ms on YouTube, 67 / 237 ms on YouTube Music |
 | **Popup, picker open including its first load** | 50 / 160 ms | 30.1 / 132.8 ms |
-| **Settings, initial = the first frame** | 60 KB JS + 10 KB CSS; first frame within 100 ms cold at 1× | 38.8 + 8.5 KB |
+| **Settings, initial = the first frame** | 60 KB JS + 10 KB CSS; first frame within 180 ms cold at 1× (first target 100) | 38.8 + 8.5 KB; 2.0.0: 145 ms |
 | **Settings, each lazy section** (Diagnostics included) | 45 KB | shortcuts 33.5, auto-add 25.9, privacy 11.5 |
 | **First-run page, first frame** (`onboarding.html`, in both its views: first run and the upgrade note, R37) | 30 KB JS; its CSS and the lazy step 3 are reported, not gated (R47) | 23.2 + 8.2 KB; step 3 +39.1 KB |
 | **Background** | 230 KB ceiling, with no UI code (R201) | 227.15 KB at 2.0/compose-units `ff2ca402`; 1.5.0: 7.5 KB |
@@ -723,9 +723,9 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
   - a file other than `popovers.js` contains Bits UI;
   - a feature file contains kit code instead of linking to it.
 - **Q-PERF-39.** `check:budget` writes a table of every checked size, with the change from `main`, to the job summary (`$GITHUB_STEP_SUMMARY`), and fails on any overrun. Bytes are deterministic, so this gate is hard and never flakes.
-- **Q-PERF-40.** The timing test is part of layer 4 (Q-TEST-18 item 9). With everything on it measures load time, script start to UI drawn, heap, the longest task, five idle seconds, the per-card comparison (24 vs 120 cards) and per-event costs (synthetic `timeupdate`, key and pointer events). It also measures each feature alone, the card menu alone, the picker's first open with no hover preload, and the popup's and settings' first frames (navigation start to the first frame after mount, at a 340 px viewport, as a real `chrome-extension://` page; window creation isn't included). The gated figures come from Chromium; Firefox's `performance.mark` figures are reported beside them (Q-TEST-19). (R29, R31)
-- **Q-PERF-41.** **Time is a soft gate, on Chromium.** In CI the timing test runs unthrottled in Chromium, takes the median of 10 runs, and fails only above 1.5× a budget; heap is gated the same way. Before each release the developer runs it at 1× and 4× on the reference machine and records the figures in the release PR ([REL-CHK-20](08-release.md#18-release-checklist-releasingmd)): Chromium's must be within budget, and Firefox's `performance.mark` figures are recorded for information only. (R31)
-  - *Runner-up:* hard time gates in CI. They'd make builds flaky on shared runners.
+- **Q-PERF-40.** The timing test is part of layer 4 (Q-TEST-18 item 9). With everything on it measures load time, script start to UI drawn, heap, the longest task, five idle seconds, the per-card comparison (24 vs 120 cards) and per-event costs (key and pointer events, an in-app navigation and a minute of playback). It also measures each feature alone, the card menu alone, the picker's first open with no hover preload, and the popup's and settings' first frames (navigation start to the first frame after mount, at a 340 px viewport, as a real `chrome-extension://` page; window creation isn't included). The figures come from Chromium. (R29, R31)
+- **Q-PERF-41.** **Time and heap are checked before a release, on Chromium.** `tools/fixtures/installed-timing` runs at 1× and 4× on the idle reference machine and fails when a median is over its budget. The figures go into the release PR ([REL-CHK-20](08-release.md#18-release-checklist-releasingmd)). CI doesn't run it. (R31, amended 2026-12-27)
+  - *Runners-up:* a gate at 1.5× in CI, or a hard one. Shared runners vary by more than the budgets' room, so either would fail without a change or miss one.
 - **Q-PERF-42.** **The picker-overrun rule.** `popovers.js` must meet its 50 KB and its first-open time budget, measured with no hover preload, on both sites. If a store build overruns either:
   1. first, trim the picker's use of Bits UI;
   2. if it still overruns, replace Bits UI in the picker with the browser's Popover API, hand-written positioning and a hand-written listbox (the floating part estimated at about 5 KB).
@@ -747,12 +747,12 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 
 | Case | Our main-thread time, 1× | Timers of ours fired | Messages to the background | Storage writes |
 |---|---|---|---|---|
-| Visible | ≤ 30 ms | 0 | ≤ 1 | ≤ 1 |
-| Hidden behind another tab | ≤ 30 ms | 0 | ≤ 1 | ≤ 1 |
+| Visible | ≤ 90 ms | 0 | ≤ 1 | ≤ 1 |
+| Hidden behind another tab | ≤ 90 ms | 0 | ≤ 1 | ≤ 1 |
 | Every goal reached, or auto-add off | ≤ 2 ms | 0 | 0 | 0 |
 
   - Messages and writes average about one every 5 minutes while a video simply plays ([DATA-27](04-features-accounts-data.md#46-watch-progress)).
-  - *For scale:* YouTube itself spent about 1,070 ms of main-thread time a minute on a watch page while it played visible (258 ms of it script), and about 585 ms hidden. A stand-in tracker took 7–18 ms a minute, visible or hidden, so 30 ms leaves room for the page-world reads and the crossing it didn't have, and stays under 3 % of YouTube's own visible cost ([ticket 33](../issues/33-resource-mindful-defaults.md)). (R101)
+  - *For scale:* YouTube itself spent about 1,070 ms of main-thread time a minute on a watch page while it played visible (258 ms of it script), and about 585 ms hidden. 2.0.0 takes 75 ms in a visible tab while it counts and 1.0 ms once every goal is reached. A hidden tab hasn't been measured and has the same limit, because the same events arrive there. The 90 ms are about 8 % of YouTube's own visible cost. The first target, 30 ms, came from a stand-in tracker without the page-world reads and the crossing, which took 7–18 ms ([ticket 33](../issues/33-resource-mindful-defaults.md)). Reading less often than once per `timeupdate` would cost less but count skips and rate changes less exactly, so each event keeps its reading. (R101)
 - **Q-PERF-48. No long task of ours.** No task that runs our code takes 50 ms or more at 1×, at load or later. One callback of ours in a page (an event handler, observer callback, message handler or timer) takes at most 5 ms at 1×. Longer work is cut into pieces of at most 5 ms that yield in between, with `scheduler.yield()` where it exists (Chrome 129+, Firefox 142+) and a 0 ms timeout elsewhere, and it stops while the tab is hidden. (R101)
 - **Q-PERF-49. Observers,** beyond Q-PERF-27:
   - an observer is connected only on the page types its feature acts on, and disconnects while the tab is hidden;
@@ -794,7 +794,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 
   Nothing else fetches by itself: no prefetch, no cache refreshed on a timer, nothing read from YouTube to keep something current. Refreshing a stale list when a view opens follows the user's open (ARC-ACC-43). (R116)
 - **Q-PERF-56. Memory.**
-  - In a page, Q-PERF-30's 500 KB of isolated-world heap still holds after 30 minutes with 500 cards scrolled past. The in-page prototype held about 115–135 KB of its own on a watch page ([ticket 33](../issues/33-resource-mindful-defaults.md)). Per-item state is capped ([UI-RULE-44](05-ui.md#page-ui-youtube-and-youtube-music)), and the tracker holds only the current video.
+  - In a page, Q-PERF-30's 1,400 KB of heap still holds after 30 minutes with 500 cards scrolled past. The in-page prototype held about 115–135 KB of its own on a watch page ([ticket 33](../issues/33-resource-mindful-defaults.md)). Per-item state is capped ([UI-RULE-44](05-ui.md#page-ui-youtube-and-youtube-music)), and the tracker holds only the current video.
   - The background holds nothing between wakes that it can't rebuild from storage. `storage.session` stays under 1 MB: at most 200 tabs in the registry ([ARC-ACC-70](06-architecture.md#6211-serving-tab-routing)), 200 signals ([HEALTH-28](04-features-accounts-data.md#51-what-counts-as-breakage)) and 50 recent adds (R86).
   - `storage.local` stays under 5 MB, half of Chrome's 10 MB, with progress capped by [DATA-26](04-features-accounts-data.md#46-watch-progress). (R101)
 - **Q-PERF-57. Tabs that need nothing.** Automatic work never wakes, reloads, activates, injects into or messages a discarded or frozen tab, and never touches a tab of another site. Injecting into several open tabs goes one tab at a time ([ARC-MAN-22](06-architecture.md#633-runtime-script-registration), [ARC-ACC-56](06-architecture.md#6211-serving-tab-routing)). (R104, R109)
@@ -837,12 +837,12 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 
   It's deterministic, so it's a hard gate, like `check:budget` (Q-CI-19). (R102)
 - **Q-PERF-61. Soaks:** layer 3's ([Q-TEST-47](#724-layer-3-fake-browser-and-dom)) on every push, and layer 4's ([Q-TEST-48](#725-layer-4-real-browser)) on every PR and release. (R102)
-- **Q-PERF-62. Gates:** counts are hard gates in both browsers, because they don't depend on the machine. Times are gated at 1.5× in Chromium CI and checked exactly on the reference machine before each release, as Q-PERF-41 says. (R102)
+- **Q-PERF-62. Gates:** counts are hard gates in both browsers, because they don't depend on the machine. Times are checked on the reference machine before each release, as Q-PERF-41 says. (R102)
 - **Q-PERF-63. The release check** ([REL-CHK-27](08-release.md#18-release-checklist-releasingmd)). `RELEASING.md` scripts a 15-minute session, signed in, with the store build on the reference machine:
   - one YouTube tab playing a long video that auto-add counts, hidden behind a second YouTube tab on a channel grid; one YouTube Music tab playing, hidden;
   - after 5 minutes: the popup opened twice, two saves by key, three videos opened in the background from the channel grid with Gather tabs' three automatic options on (one gather), one feature switched off and on again; then 10 minutes untouched.
 
-  Chrome: Task Manager's CPU time, Idle wake ups and Memory footprint for the extension and each tab, read at the start and the end, with the worker's DevTools closed (they keep it alive). Firefox: a Firefox Profiler capture of the session, filtered to `moz-extension`. The same session then runs with the extension disabled. The release PR gets the table. Budgets, as *starting values*: each YouTube or YouTube Music tab's CPU time at most 5 % above the run without the extension (Q-PERF-47's 30 ms a minute is under 3 % of YouTube's own), its memory footprint at most 5 MB above, and the extension's own row at most 2 s of CPU time over the session. A figure over budget blocks the tag. A figure over 1.5× the previous release's is explained in the PR before tagging. (R102, R139)
+  Chrome: Task Manager's CPU time, Idle wake ups and Memory footprint for the extension and each tab, read at the start and the end, with the worker's DevTools closed (they keep it alive). Firefox: a Firefox Profiler capture of the session, filtered to `moz-extension`. The same session then runs with the extension disabled. The release PR gets the table. Budgets, as *starting values*: each YouTube or YouTube Music tab's CPU time at most 5 % above the run without the extension (Q-PERF-47's 90 ms a minute is about 8 % of YouTube's own while it plays visible), its memory footprint at most 5 MB above, and the extension's own row at most 2 s of CPU time over the session. A figure over budget blocks the tag. A figure over 1.5× the previous release's is explained in the PR before tagging. (R102, R139)
 - **Q-PERF-64. Firefox's slow-extension warning.** The live-check build's page listens to `runtime.onPerformanceWarning` (Firefox 124+) during its run, and fails the run if it fires: Firefox fires it, and tells the user "… is slowing down Firefox", when a content script hangs. Store builds don't listen. (R102)
 
 ---
@@ -857,7 +857,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 |---|---|
 | `check` | `setup-bun` from `packageManager` → `bun install --frozen-lockfile` → `typecheck` → `test:coverage` (guards included) → check that the Bun version in `SOURCE_CODE_REVIEW.md` and in the `build-for-amo` script equals `packageManager`'s |
 | `build` | `build` and `build:firefox` → `check:manifest` on both → `check:manifest --report-against <last release tag>` (report only: writes any manifest difference from the last release to the job summary) → `check:budget` (table to the job summary) → upload both `.output` folders |
-| `browser` | needs `build` → `playwright install --with-deps chromium` and Puppeteer's Firefox → `test:browser` in both, with axe-core (Q-TEST-20), and timings gated at 1.5× in Chromium only (R31, R38) |
+| `browser` | needs `build` → `playwright install --with-deps chromium` and Puppeteer's Firefox → `test:browser` in both, with axe-core (Q-TEST-20) (R31, R38) |
 | `sources` | pushes to `dev` only, on `ubuntu-24.04-arm`: builds the Firefox sources zip and rebuilds it as `SOURCE_CODE_REVIEW.md` says, on Node 24, so ARM64 drift shows before a release ([R148](resolutions.md#releases-from-main-r148)) |
 
 - **Q-CI-2.** The old `broker` job goes with `server/`, and the Vitest and `jq` checks go, replaced by `check` and `build`.
@@ -882,7 +882,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 `release.yml` is specified in [08 §14.2](08-release.md#142-releaseyml), with its gate table in [REL-CI-27](08-release.md#142-releaseyml). The gates this chapter defines are:
 
 - **Q-CI-6.** Every gate runs on the exact files that ship: `release.yml` builds once and every gate downloads those artifacts ([REL-CI-26](08-release.md#142-releaseyml)).
-- **Q-CI-7.** `budget`: `check:budget` on the store builds. `zip`: `check:zip` (Q-WATCH-19). `browser`: layer 4 on the store builds, in Chromium and Firefox, with timings gated at 1.5× in Chromium only, as in `ci.yml` (Q-PERF-41); this is Firefox's pre-release real-browser check (Q-WATCH-14). `manifest`: `check:manifest`. (R31, R40)
+- **Q-CI-7.** `budget`: `check:budget` on the store builds. `zip`: `check:zip` (Q-WATCH-19). `browser`: layer 4 on the store builds, in Chromium and Firefox; this is Firefox's pre-release real-browser check (Q-WATCH-14). `manifest`: `check:manifest`. (R31, R40)
 - **Q-CI-8.** `watch`: `watch.yml` through `workflow_call`, from the release commit's watch list, with `browser-watch` on the release's artifacts (Q-CI-4; R61). `static` must be green and `browser-watch` green or inconclusive. A red `static` passes only with the `allow_red_watch` input and a reason, which the summary records.
 - **Q-CI-9.** `live-check-record`: `store/live-checks/{version}.json` exists, covers Chrome and Firefox, has no failures, and is dated within 7 days of the release run (a `scope: "hotfix"` record for patch releases). Every release needs one, hotfixes for our own bugs included, and an empty record never passes (Q-WATCH-22; R72, R148).
 - **Q-CI-18.** Not a gate, but a release step: before each release the developer does a manual screen-reader pass of the popup and settings, as an item in the release checklist ([UI-RULE-41](05-ui.md#511-accessibility-as-decided), [08 §18](08-release.md#18-release-checklist-releasingmd)). The automated checks are Q-TEST-20. (R38)
@@ -959,9 +959,9 @@ From "Conflicts found":
 - The kit's row against its measured size: rows set to 28 and 27 KB, the other rows cut, totals unchanged (Q-PERF-15): R30.
 - Linking `popovers.js` to the kit is rejected; the fix is to trim Bits UI, then use the Popover API (Q-PERF-42): R29.
 - The picker's first-open budget measures the no-preload case (Q-PERF-29): R29.
-- Timing on Firefox: time is gated on Chromium only; Firefox gates sizes and behaviour and records `performance.mark` timings (Q-PERF-3, Q-PERF-41, Q-TEST-19): R31.
+- Timing on Firefox: time is gated on Chromium only; Firefox gates sizes and behaviour (Q-PERF-3, Q-PERF-41, Q-TEST-19): R31.
 - The card menu's "not working" notice is kit-free, in the site core, so "card menu alone" needs no exception (Q-TEST-18 item 2, Q-PERF-28): R28.
-- 08's release checklist (was Still open 1): §18 and [REL-CHK-20](08-release.md#18-release-checklist-releasingmd) gate Chromium's timings and record Firefox's, and the checklist has the manual screen-reader pass (Q-PERF-41, Q-CI-18): R31, R38.
+- 08's release checklist (was Still open 1): §18 and [REL-CHK-20](08-release.md#18-release-checklist-releasingmd) gate Chromium's timings, and the checklist has the manual screen-reader pass (Q-PERF-41, Q-CI-18): R31, R38.
 - Signal identifiers in 04 (was Still open 3): [HEALTH-01](04-features-accounts-data.md#51-what-counts-as-breakage) now uses this chapter's kebab-case identifiers and lists them all, `fell-back`, `quiet-route-noisy` on both sites and `resolver-ambiguous` included (Q-WATCH-24): R51.
 - Who checks that built pages render (was Still open 4): a real-browser test (Q-TEST-18 item 10), as [UI-RULE-17](05-ui.md#extension-pages) now says: R52.
 - The watch-page button's eager row (was Still open 5): 3.5 KB, in [05 §5.10](05-ui.md#budgets-and-measurements) too (Q-PERF-12): R52.

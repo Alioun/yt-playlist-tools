@@ -16,7 +16,7 @@ bun run zip            # Chrome package
 bun run zip:firefox    # Firefox package + AMO sources zip
 ```
 
-Judge popup speed with `bun run build`. `wxt dev` serves unbundled modules and takes seconds to open the popup. The production build takes about 60 ms.
+Judge popup speed with `bun run build`. `wxt dev` serves unbundled modules and takes seconds to open the popup. The production build takes 50 to 150 ms on the reference machine.
 
 None of the [environment files](environment-files.md) is needed for `bun run dev`.
 
