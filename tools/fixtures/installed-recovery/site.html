@@ -78,6 +78,8 @@
     const responseContext = { mainAppWebResponseContext: { datasyncId: "synthetic-account" } }
     if (path.endsWith("/playlist/get_add_to_playlist")) return { responseContext, contents: [playlist] }
     if (path.endsWith("/browse")) return { responseContext, playlistRenderer: playlist.playlistAddToOptionRenderer }
+    // The video's channel, which the extension asks for after an update.
+    if (path.endsWith("/next") && body?.videoId === videoId) return { responseContext, videoOwnerRenderer: { navigationEndpoint: { browseEndpoint: { browseId: "UCsyntheticsyntheticsynt" } } } }
     if (path.endsWith("/account/account_menu")) return { responseContext, accountHeaderRenderer: { accountName: "Fixture account" } }
     if (
       path.endsWith("/browse/edit_playlist") &&
