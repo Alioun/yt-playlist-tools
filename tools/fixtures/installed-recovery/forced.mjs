@@ -860,10 +860,9 @@ const cases = {
     await t.works(tab, "before the update", { deadline: false })
     await t.quiet()
     await t.host.update()
-    await until(async () => (await t.hellos(tab)) > 1, "the open tab never got the new build", 15000)
-    await wait(1000)
     await t.host.activate(tab.tab)
     await t.start(tab)
+    await until(async () => (await t.hellos(tab)) > 1, "the open tab never got the new build", 15000)
     await t.works(tab, "the open tab after the update")
     assert.equal(await tab.page.locator(t.facts.host).count(), 1)
     Object.assign(tab.expected, { writes: 1, adds: 1 })
@@ -1019,8 +1018,7 @@ const cases = {
       [fresh, "with access again, the tab opened without it"]
     ]) {
       await t.back(page)
-      await page.page.locator(t.facts.host).waitFor()
-      await t.works(page, stage, { deadline: false })
+      await t.works(page, stage)
     }
   },
 
@@ -1071,19 +1069,42 @@ const cases = {
       await t.repair(tab)
       await t.works(tab, "the popup in the private window")
       await t.closePopup()
+      // A breakage signal from the tab, which the background keeps for that window alone.
+      const heard = await t.host.inTab(
+        tab.tab,
+        async site => {
+          const now = Date.now()
+          const signal = {
+            site,
+            feature: null,
+            job: "membership",
+            route: null,
+            kind: "rejected",
+            watchId: null,
+            shape: null,
+            clientVersion: null,
+            pageType: "watch",
+            count: 1,
+            firstSeen: now,
+            lastSeen: now
+          }
+          const payload = { acct: globalThis.__pp.core.link.view.acct, request: { reports: [{ kind: "signal", signal, evidence: "job", online: true, answered: true }] } }
+          const { runtime } = globalThis.browser?.runtime?.id ? browser : chrome
+          return (await runtime.sendMessage({ v: 1, build: globalThis.__pp.core.build, id: crypto.randomUUID(), kind: "tab.health", payload }))?.result
+        },
+        t.site
+      )
+      assert.equal(heard, true, "the background refused the signal")
       await t.quiet()
       const { count } = await t.since(mark)
       assert.deepEqual(count({ kind: "tab.lastView", tab: tab.tab }), [], "the private tab asked for the kept view")
       const after = await kept()
-      const views = area => Object.entries(area.session).filter(([key]) => key.startsWith("view:"))
-      assert.deepEqual(views(after), views(before), "the private tab changed the kept views")
-      assert.deepEqual(after.local, before.local, "the private tab changed storage")
+      assert.deepEqual(after, before, "the private tab changed storage")
       const report = await t.host.agent(async () => {
         const build = api.runtime.getManifest().version + "-production"
         return (await api.runtime.sendMessage({ v: 1, build, id: crypto.randomUUID(), kind: "ui.diagnostics", payload: { check: false } }))?.result
       })
-      assert.ok(report && report.kind !== "unavailable", "no diagnostics report")
-      for (const [name, value] of Object.entries({ session: after.session, report })) assert.ok(!JSON.stringify(value).includes(secret), "the private video is in the " + name)
+      assert.deepEqual(report, { kind: "diagnostics", signals: [], checks: [], tabs: { www: false, music: false } }, "the report knows of the private tab")
       t.report = report
     }
   },
@@ -1143,12 +1164,15 @@ async function runCase(engine, site, name, output, exercise, trace) {
     bench = new Bench(host, site, exercise)
     // Until the steps start, a problem says nothing about the build.
     await bench.setup(setup?.(bench))
+    let limit
     try {
-      await Promise.race([run(bench), wait(CASE_MS).then(() => Promise.reject(Error("the case didn't end")))])
+      await Promise.race([run(bench), new Promise((_, reject) => (limit = setTimeout(() => reject(Error("the case didn't end")), CASE_MS)))])
       row.result = "pass"
     } catch (error) {
       row.result = error instanceof Unproven ? "inconclusive" : "fail"
       reason = error
+    } finally {
+      clearTimeout(limit)
     }
     if (trace && reason) states = await bench.state()
     if (trace && reason)
