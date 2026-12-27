@@ -26,8 +26,11 @@ export type WatchButtonServices = {
 }
 
 export const row = "ytd-watch-metadata ytd-menu-renderer #top-level-buttons-computed"
-/** The active Short's action column and its sound button, which ours sits before (UI-YT-23). PROVISIONAL until a live check. */
-export const shortsColumn = "ytd-reel-video-renderer[is-active] reel-action-bar-view-model, ytd-reel-video-renderer[is-active] #actions"
+/**
+ * The action column of the Short being shown, which is the one with the player, and its sound button, which ours sits before
+ * (UI-YT-23). YouTube serves the Short under either name.
+ */
+export const shortsColumn = ":is(ytd-reel-video-renderer, ytd-reel-video-renderer-cow):has(#shorts-player) :is(reel-action-bar-view-model, #actions)"
 const shortsSound = "pivot-button-view-model, #pivot-button"
 /** Bounded re-placement after a navigation, while YouTube draws the action row (YT-WB-02). */
 export const retryMs = [0, 250, 1_000, 2_500] as const

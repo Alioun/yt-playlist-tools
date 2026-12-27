@@ -303,9 +303,11 @@ test("a resize measures the row before YouTube does and sizes the button to fit"
   expect(host.getAttribute("fit")).toBe("icon")
 })
 
-test("with On Shorts too, the button joins the Short's action column before its sound button, with its short labels (UI-YT-23)", async () => {
+test.each(["ytd-reel-video-renderer", "ytd-reel-video-renderer-cow"])("with On Shorts too, the button joins the action column of the Short in %s before its sound button, with its short labels (UI-YT-23)", async name => {
   const shortsNav = { pageType: "SHORTS", video: null, navigation: { kind: "shorts", videoId: video } } as unknown as NavData
-  const reel = document.createElement("ytd-reel-video-renderer"); reel.setAttribute("is-active", "")
+  const reel = document.createElement(name), player = document.createElement("div"); player.id = "shorts-player"
+  // YouTube can keep a neighbouring Short's column in the page. Only the reel with the player is the one shown.
+  const neighbour = document.createElement(name); neighbour.append(document.createElement("reel-action-bar-view-model")); document.body.append(neighbour); reel.append(player)
   const column = document.createElement("reel-action-bar-view-model"), sound = document.createElement("pivot-button-view-model")
   column.append(document.createElement("div"), sound); reel.append(column); document.body.append(reel)
   const off = setup("working", false)
