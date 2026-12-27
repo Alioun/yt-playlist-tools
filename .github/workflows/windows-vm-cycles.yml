@@ -134,6 +134,11 @@ jobs:
           path: base
           key: windows-vm-${{ hashFiles('tools/fixtures/windows-vm/image/**') }}
           fail-on-cache-miss: true
+      # The test page answers the requests of one version, so it comes from the candidate.
+      - name: Take the test page from the candidate
+        run: |
+          git fetch --quiet --depth 1 origin "$CANDIDATE"
+          git checkout FETCH_HEAD -- tools/fixtures/installed-recovery/site.html
       - uses: actions/download-artifact@v8
         with:
           name: packages
