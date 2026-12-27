@@ -332,6 +332,8 @@ async function startAgents(roles = ["user", "watch", "system"]) {
     }
     console.log("agent", role)
   }
+  // The Run dialog can drop the first characters while it opens. Windows then opens the script in Notepad, over the page.
+  await guest.run("user", "Stop-Process -Name Notepad -ErrorAction SilentlyContinue")
   await until(() => unlocked(lastWatch()), 10000, "unlocked desktop")
 }
 
