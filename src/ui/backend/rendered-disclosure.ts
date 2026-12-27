@@ -15,9 +15,7 @@ export function matchesRenderedDisclosure(browser: BrowserKind, text: Disclosure
   try {
     const canonical = text.canonical(browser)
     const shown = [text.headings["first-run"], text.intro, ...text.items.map(item => mark(item.parts)), text.closing[browser], text.policyLabel, text.policyUrl]
-    return (
-      sha256(JSON.stringify(canonical)) === expected[browser] && sha256(JSON.stringify(shown)) === expected[browser] && text.items.length === 9 && text.items[3]?.provisional === "ticket-25-cookie"
-    )
+    return sha256(JSON.stringify(canonical)) === expected[browser] && sha256(JSON.stringify(shown)) === expected[browser] && text.items.length === 9
   } catch {
     return false
   }

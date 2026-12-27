@@ -11,12 +11,10 @@ How it works
 - Gather tabs finds the YouTube videos in a window with tabs.query({ windowId, url }). Host access allows this without the tabs permission. It opens a watch_videos list, builds a queue in a new tab or adds the videos to a playlist. It closes source tabs only if requested. Automatic gathering is optional.
 
 Requests to YouTube
-- On www.youtube.com, playlist edits try YouTube's command resolver, its service handler and then a signed request. Listing playlists, checking membership and creating playlists start with a signed request. Channel lookups use unsigned requests for public data.
+- On www.youtube.com, playlist edits try YouTube's command resolver and then a signed request. Listing playlists, checking membership, creating playlists and reading the account's name use a signed request. Channel lookups use unsigned requests for public data.
 - Signed requests go to /youtubei/v1/ on the same origin. The page reads YouTube's session cookie to sign them. Perchling never stores or logs the cookie. There is no cookies permission or Origin rewriting.
-<!-- PROVISIONAL: reconcile signed routes and cookie disclosure with the signed-in route table before submission. -->
 - On music.youtube.com, the extension uses YouTube Music's own network, menu, queue and navigation handlers. For podcast episodes, it checks that the queue action targets the episode.
 - Request paths include playlist/get_add_to_playlist, browse, browse/edit_playlist, playlist/create, account/account_menu, navigation/resolve_url, next, reel/reel_item_watch and music/get_queue. YouTube's own commands handle the queue, likes and library changes.
-<!-- PROVISIONAL: confirm the endpoint list against the signed-in route table. -->
 
 Permissions
 - storage holds settings, account setups, playlist caches, watch progress and optional local queue saves. Perchling requests no history permission.

@@ -296,7 +296,7 @@ describe("step 2, Before you start", () => {
     expect(choice("Gather tabs")).toHaveAttribute("aria-checked", "true")
   })
 
-  test("shows the disclosure text exactly, its cookie line still provisional", async () => {
+  test("shows the disclosure text exactly, its cookie line included", async () => {
     show(scriptedOwner("firefox").owner)
     await reachConsentWithout()
     const section = screen.getByRole("region", { name: "Before you start" })
@@ -315,7 +315,6 @@ describe("step 2, Before you start", () => {
       "reads the YouTube link you choose on another site only if you enable the menu action. It sends the video ID to YouTube without reading the surrounding page. Optional notifications show no video or account details. Private windows use the toolbar icon.",
       "saves queues only if you opt in on this browser. It keeps video IDs in order, the current entry, playback time, activity dates and account and container references for seven days after you last watch or edit. It checks for a match after restart. Signed-out saves need a separate opt-in. Saves never sync or include private windows. Use Forget in the popup to delete one or turn off saving to delete all. Clearing browsing history may leave saves here."
     ])
-    expect(within(section).getAllByRole("listitem")[3]).toHaveAttribute("data-provisional", "ticket-25-cookie")
     expect(within(section).getByText("Perchling works inside your YouTube and YouTube Music tabs, as the account you're signed in to there. For the features you switch on, it:")).toBeVisible()
     expect(
       within(section).getByText(

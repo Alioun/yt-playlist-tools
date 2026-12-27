@@ -56,7 +56,6 @@ Use this chapter as the acceptance checklist: every row should trace to at least
 - PAR-CAP-47: the playlist-list route.
 - PAR-CAP-15: the add route.
 - PAR-CAP-11: made-for-kids detection.
-- PAR-CAP-59: signing with the session cookie, and with it the cookie disclosures (R48).
 - PAR-CAP-78 and PAR-DEF-35: adds when membership can't be read (L6).
 - PAR-DEF-24: queue confirmation.
 - PAR-DEF-25: stitched and Shorts ads.

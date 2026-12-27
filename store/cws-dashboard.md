@@ -54,8 +54,6 @@ Check these categories against the candidate and the published policy.
 | User activity | Yes | Playback progress, queue edits and their times, shortcut keys and clicks on extension controls |
 | Website content | Yes | Playlist names and thumbnails, video and channel titles, and ordered queue entries |
 
-<!-- PROVISIONAL: untick Authentication information only if the signed-in route checks confirm no shipped route reads the session cookie. -->
-
 Confirm all three certifications before checking them. Perchling does not sell user data, use it for unrelated purposes or use it for credit or lending decisions.
 
 ## Privacy policy URL

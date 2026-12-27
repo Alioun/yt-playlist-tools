@@ -466,7 +466,7 @@ Then **[Open YouTube]** **[Open Settings]**.
 > - **reads what you watch and listen to there,** meaning the video or song, its channel, and how much of it you've played;
 > - **reads and changes your playlists as you,** using YouTube's own requests. It lists them, checks which ones already hold a video, and adds or removes videos when you ask, or when auto-add or automatic gathering does;
 > - **reads the YouTube tabs open in a window when you gather them,** or when automatic gathering does: their addresses and titles, to collect their videos. It closes those tabs only if you've asked it to; *(R138)*
-> - **signs those requests the way YouTube's page does,** with YouTube's sign-in cookie, inside the YouTube tab. It never stores that cookie or sends it anywhere else; *(PROVISIONAL, ticket 25: removed if no shipped route reads the session cookie, R48)*
+> - **signs those requests the way YouTube's page does,** with YouTube's sign-in cookie, inside the YouTube tab. It never stores that cookie or sends it anywhere else;
 > - **watches for the shortcut keys you set** on YouTube and YouTube Music pages, and ignores every other key. Keys you set in your browser for Keys from any tab are caught by the browser itself; *(R88)*
 > - **keeps its settings in this browser,** including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days).
 >
@@ -787,7 +787,7 @@ Gather tabs is a port of [GatherTube](https://github.com/karimelgazar/gathertube
 
 ### 10.2 Text
 
-- **REL-STORE-17** `/privacy/` publishes this text. It's published under the user's name, so the user reads and approves it before it goes live (§19). The user approved the drafted text on 2026-11-01. Its cookie bullet stays PROVISIONAL on ticket 25 (R48). It takes effect from the first beta, 1.99.1, because Chrome's Privacy tab needs it for the first Unlisted upload and beta testers run 1.99.N (R18). Its "What's kept" lines match [DATA-03](04-features-accounts-data.md#41-where-data-lives) (R10, R43, R57). The cookie bullet is PROVISIONAL (ticket 25): it's removed if no shipped route reads the session cookie (R48). The Contact line has no e-mail, as the user decided (R89). It also covers recent adds, keys from any tab, the problem report and the settings file (R86, R88, R89, R90), and gathering tabs, with what a gather reads and what leaves (R138). (R10, R18, R43, R48, R57)
+- **REL-STORE-17** `/privacy/` publishes this text. It's published under the user's name, so the user reads and approves it before it goes live (§19). The user approved the drafted text on 2026-11-01. It takes effect from the first beta, 1.99.1, because Chrome's Privacy tab needs it for the first Unlisted upload and beta testers run 1.99.N (R18). Its "What's kept" lines match [DATA-03](04-features-accounts-data.md#41-where-data-lives) (R10, R43, R57). The cookie bullet stays, because the signed requests read the session cookie ([ticket 25](../issues/25-live-checks.md#signed-in-run-2026-12-27), R48). The Contact line has no e-mail, as the user decided (R89). It also covers recent adds, keys from any tab, the problem report and the settings file (R86, R88, R89, R90), and gathering tabs, with what a gather reads and what leaves (R138). (R10, R18, R43, R48, R57)
 
 > # Privacy policy: Perchling for YouTube™
 >
@@ -801,7 +801,7 @@ Gather tabs is a port of [GatherTube](https://github.com/karimelgazar/gathertube
 > - **Your playlists:** their names, privacy setting, number of items and thumbnail links, and which of them hold a given video. Used to let you choose playlists, to show where a video already is, and to never add it twice.
 > - **Your YouTube account's name, @handle and picture link,** and a code derived from YouTube's internal account ID (the ID itself is never stored). Used to keep a separate setup per account and to show which one is in use.
 > - **Keys you press on YouTube and YouTube Music pages:** only to recognise the shortcut keys you set. Other keys are ignored and never recorded. Keys you set in your browser for Keys from any tab are caught by the browser, which tells the extension only which of its actions you asked for.
-> - **YouTube's sign-in cookie, inside your YouTube tab:** to sign the extension's requests to YouTube the same way YouTube's own page does, where YouTube's code can't send a request itself. It's used on the spot and never stored, logged or sent anywhere but YouTube. *(PROVISIONAL, ticket 25: removed if no shipped route reads the session cookie, R48)*
+> - **YouTube's sign-in cookie, inside your YouTube tab:** to sign the extension's requests to YouTube the same way YouTube's own page does, where YouTube's code can't send a request itself. It's used on the spot and never stored, logged or sent anywhere but YouTube.
 > - **Channels you add to channel filters:** their IDs, names and @handles.
 > - **The YouTube tabs open in a window, when you gather them** (Gather tabs, or its automatic options if you switch them on): their addresses, titles, place in the window and when you last switched to them. Used to collect their videos in the order you chose, and to close those tabs if you asked. Only the videos' IDs leave your browser, sent to YouTube to build the list or add them to your playlist.
 >
@@ -904,7 +904,6 @@ These follow the privacy policy rather than the lightest precedent.
 | User activity | Yes | Playback progress, the shortcut keys pressed, and clicks on the extension's controls |
 | Website content | Yes | Playlist names and thumbnails, and video and channel titles |
 
-*(PROVISIONAL on ticket 25 (R48): untick Authentication information if no shipped route reads the session cookie.)*
 
 Tick all three certifications: the item doesn't sell user data to third parties, doesn't use it for purposes unrelated to its single purpose, and doesn't use it to determine creditworthiness or for lending.
 
@@ -936,9 +935,8 @@ The answers draw on ticket 03 (the data-usage ticks), ticket 10 §3 (the sign-in
     - `scripting.executeScript` for switching on in open tabs, the on-demand check when the popup or settings needs an account or fresh data (Playing now's read included), the popovers, and the gateway's jobs file on a page's first job (ARC-MAN-13, ARC-MAN-15, ARC-MAN-16, ARC-MAN-26; R200);
     - the start-up reconcile that registers again and re-injects into open tabs after an update ([ARC-MAN-17](06-architecture.md#633-runtime-script-registration));
     - the routes of [06 §6.2.2](06-architecture.md#622-routes) (ARC-ACC-10, ARC-ACC-11), and the resolver found by shape on first use and cached for the page ([§6.2.3](06-architecture.md#623-the-command-resolver-found-by-shape), ARC-ACC-13, ARC-ACC-14; R34, R66).
-  - If no shipped route reads the session cookie, route 4 is described as the same same-origin request without signing, and the `SAPISIDHASH` wording goes (R48).
   - **The residual risk the notes answer** (R83). 2.0 declares data collection `none` without asking AMO first. AMO's policy defines transmission broadly ("collected, used, transferred, shared, or handled outside of the add-on or the local browser"), and lists "access to and placement of cookies" as personal data. A strict reviewer could apply that to route 4, which reads YouTube's session cookie to sign requests sent only to YouTube. So:
-    - the **Data collection** paragraph explains route 4 before the reviewer has to ask (R49);
+    - the **Data collection** paragraph explains route 3 before the reviewer has to ask (R49);
     - if live checks L3/L4 leave no shipped route reading the cookie, the point disappears with the cookie lines, and that sentence goes too (R48);
     - if a reviewer objects anyway, [§13](#13-if-an-amo-reviewer-objects)'s fallback applies. The Firefox 140 floor it needs is already in place.
 
@@ -967,7 +965,6 @@ Routes, in order of preference
 1. YouTube's own command resolver, found by shape on first use and cached for the page. It is the first default_kevlar_base.<key> whose instance.resolveCommand is a function.
 2. YouTube Music's own ytmusic-app handlers (networkManager.fetch, app.queue).
 3. Only where neither of these can do a job quietly, a same-origin fetch to /youtubei/v1/… that the page signs from YouTube's session cookie the same way YouTube's code does (SAPISIDHASH).
-*(PROVISIONAL on ticket 25 (R48): if no shipped route reads the session cookie, route 3 becomes the same request without signing, and SAPISIDHASH goes.)*
 
 Public data that needs no account, such as looking up a typed channel or a video's channel when the page doesn't show it, uses the same same-origin fetch without signing.
 
@@ -975,7 +972,6 @@ There is no cookies permission, no Origin rewriting, and no remote code, config 
 
 Endpoints
 playlist/get_add_to_playlist, browse (FEplaylist_aggregation and channel pages), browse/edit_playlist (with several actions per request when gathering), watch_videos (opened as a page, never fetched), playlist/create, account/account_menu, navigation/resolve_url, next, reel/reel_item_watch, music/get_queue, YouTube's queue commands through its resolver (addToPlaylistCommand for the queue, playlistEditEndpoint on the queue list, refreshPlaylistCommand), and like and queue commands through YouTube Music's handlers.
-*(PROVISIONAL: the final list is ticket 25's route table (06 §6.2.6 and §6.2.7).)*
 
 Permissions
 - storage holds the settings.
@@ -985,8 +981,7 @@ Permissions
 - contextMenus is optional, and held only while "Save from the browser's menu" is on.
 
 Data collection: none
-Nothing is sent to the developer or any third party. The only requests are YouTube's own, from the user's YouTube tab, for actions the user takes or for auto-add, which the user switches on. Route 4 reads YouTube's session cookie in that tab only to sign requests that go to YouTube itself. The cookie is never stored, logged or sent anywhere else.
-*(PROVISIONAL on ticket 25 (R48): the two cookie sentences above go if no shipped route reads the session cookie.)*
+Nothing is sent to the developer or any third party. The only requests are YouTube's own, from the user's YouTube tab, for actions the user takes or for auto-add, which the user switches on. Route 3 reads YouTube's session cookie in that tab only to sign requests that go to YouTube itself. The cookie is never stored, logged or sent anywhere else.
 Settings sync is off by default and uses the browser's own storage.sync, which the developer never sees. A first-run screen discloses all of this and requires an explicit Agree before any feature runs. "Report a problem" only opens GitHub's new-issue page in a tab, with the version, browser, feature and status filled in for the user to see. Nothing reaches the developer unless the user submits the issue on GitHub.
 
 Private windows
@@ -1442,7 +1437,7 @@ The IDs these items rest on:
 **REL-CHK-25** These are the tasks only the user can do. They're tracked in [for-the-user.md](../for-the-user.md) until done.
 
 **Decisions:**
-- Read and approve the privacy policy (§10.2), which is published under the user's name. Done on 2026-11-01, as drafted. The cookie bullet stays PROVISIONAL on ticket 25 and goes if no shipped route reads the session cookie (R48). Ticket 25 runs after the first beta, which ships with the provisional line (R190).
+- Read and approve the privacy policy (§10.2), which is published under the user's name. Done on 2026-11-01, as drafted. The cookie bullet stays (R48).
 - Optionally, choose a custom domain (§10.1).
 
 The name is settled: Perchling for YouTube™, chosen on 2026-10-20 (R141). A support e-mail isn't wanted: the user decided on GitHub issues alone on 2026-10-20 (§16; R89).
@@ -1508,7 +1503,7 @@ Settled in the second round:
 - **The hotfix lane and fix-forward** (was Open 6): the lane takes any fix, our own bugs included, that changes no permission, disclosure, consent version or data schema, and no user-visible behaviour beyond the fix; `hotfix-freeze` also checks `schema` (REL-CI-06, REL-CI-38 to REL-CI-41, REL-STORE-22, REL-CHK-08, §18). R62.
 - **Repo-root files in 06's layout** (was Open 7): 06's folder layout has `store/`, `site/`, `RELEASING.md`, `SOURCE_CODE_REVIEW.md` and the release scripts. R63.
 - **The version in Diagnostics** (was Open 8): shown there with "(beta)" (REL-CI-15). R65.
-- **The cookie lines** (was a PROVISIONAL input): removed together if, after ticket 25, no shipped route reads the session cookie (§0, REL-CON-12, REL-STORE-17, §11, REL-STORE-21, §18). Whether they go is still PROVISIONAL on ticket 25. R48.
+- **The cookie lines** (was a PROVISIONAL input): they stay (§0, REL-CON-12, REL-STORE-17, §11, REL-STORE-21, §18). The signed-in run of 2026-12-27 left the signed request as the only route for four youtube.com jobs, and it reads the session cookie. R48.
 - **What the reviewer notes describe** (detail of R17): chapter 06's mechanisms, `executeScript` for the on-demand check and the popovers, and the resolver found on first use (REL-STORE-21). R49, with R66 for an ambiguous resolver.
 - **06's manifest table** (was Open 2): [ARC-MAN-01](06-architecture.md#631-manifest-per-browser)'s table now has `short_name`, `description` and `icons`, so `check:manifest` (REL-CI-20) can pass with §0's, §9.1's and §18's values. No R-number: 06 fixed it.
 - **`onInstalled` and the reconcile** (was Open 9): [ARC-MAN-12](06-architecture.md#633-runtime-script-registration) no longer reconciles on install and update, because its start-up run covers both, and nothing relies on `onInstalled` but first run's tab (REL-MIG-05). R64.

@@ -57,7 +57,7 @@
     <p>{disclosure.intro}</p>
     <ul class="space-y-1.5">
       {#each disclosure.items as item, index (index)}
-        <li class="flex gap-2.5" data-provisional={item.provisional}>
+        <li class="flex gap-2.5">
           <span class="bg-primary mt-[0.6em] size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
           <span><RichText parts={item.parts} /></span>
         </li>
