@@ -1346,6 +1346,7 @@ sequenceDiagram
 | Message (background → tab, frame 0) | Answer | Notes |
 |---|---|---|
 | `bg.view { TabView }` | — | Pushed after any change that alters that tab's view |
+| `bg.access Site[]` | — | Sent to every tab when a permission changes, with the sites Perchling may run on now (FT-51). Without access a tab ends its features, and with it a tab that has no confirmed view says hello again |
 | `bg.job { job }` | `JobResult` | Add-flow steps, serving-tab jobs, and the popup's Playing now (`nowPlaying`, ARC-ACC-68) |
 | `bg.ping` | `{ site, build, acct, signedIn }` | 2 s budget |
 | `bg.query { name }` | whatever the feature exposes | The popup's This video (auto-add's `status`) |

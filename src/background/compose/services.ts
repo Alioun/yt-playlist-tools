@@ -34,10 +34,10 @@ import type { LastViews, ScopeSource } from "../tab-view/last-view"
 import { pageStatuses } from "../monitor/derive"
 import { decodeSettings } from "../../shared/model/decodeSettings"
 import { createViewPublication } from "../tab-view/publication"
+import { siteBundles } from "../../shared/features/registration"
 import { createTabs } from "../tabs/tabs"
 import type { BuildId, RouteId } from "../../shared/contracts"
 import type { AccountKey } from "../../shared/model"
-import { siteBundles } from "../../shared/features/registration"
 
 async function readAccess(native: NativeBrowser) {
   const has = (origins: string[]) => native.permissions.contains({ origins })
@@ -120,6 +120,8 @@ export type Services = {
   readonly anyTab: ReturnType<typeof composeAnyTab>
   readonly badge: ToolbarBadge
   readonly gather: ReturnType<typeof composeGather>
+  /** The browser granted or removed a permission: the menu and the badge follow. */
+  accessChanged(): void
   dispose(): void
 }
 
@@ -247,8 +249,6 @@ export function composeServices(deps: {
     void anyTab.reconcileMenu()
   }
   const stopMenuSettings = owner.subscribe(reconcileMenu)
-  native.permissions.onAdded.addListener(reconcileMenu)
-  native.permissions.onRemoved.addListener(reconcileMenu)
   reconcileMenu()
   const claiming = createClaiming({
     owner,
@@ -486,8 +486,6 @@ export function composeServices(deps: {
   }
   const stopRepaint = monitor.subscribeView(repaint)
   native.storage.onChanged.addListener(changed)
-  native.permissions.onAdded.addListener(repaint)
-  native.permissions.onRemoved.addListener(repaint)
   repaint()
   return {
     refreshQueueGrants: publication.refresh,
@@ -496,12 +494,14 @@ export function composeServices(deps: {
     anyTab,
     badge,
     gather,
+    accessChanged() {
+      reconcileMenu()
+      repaint()
+    },
     dispose() {
       for (const stop of [
         stopRepaint,
         () => native.storage.onChanged.removeListener(changed),
-        () => native.permissions.onAdded.removeListener(repaint),
-        () => native.permissions.onRemoved.removeListener(repaint),
         () => badge.dispose(),
         () => router.retire(),
         () => autoAddRoutes.dispose(),
@@ -512,8 +512,6 @@ export function composeServices(deps: {
         playingQueue.dispose,
         () => gather.dispose(),
         stopMenuSettings,
-        () => native.permissions.onAdded.removeListener(reconcileMenu),
-        () => native.permissions.onRemoved.removeListener(reconcileMenu),
         () => anyTab.dispose(),
         () => actions.dispose(),
         () => playlists.dispose(),

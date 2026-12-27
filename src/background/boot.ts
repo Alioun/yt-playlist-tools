@@ -11,6 +11,7 @@ import { composeStore } from "./compose/store"
 import type { Platform } from "../shared/platform"
 import type { QueueMount } from "./queue-restore/compose"
 import type { SiteDiagnostics } from "./monitor/ports"
+import { createAccessNotice } from "./tabs/access"
 import { tearDownOpenTabs } from "./tabs/teardown"
 
 /**
@@ -44,6 +45,14 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
   native.contextMenus?.onClicked.addListener((info, tab) => {
     void ready.then(() => services?.anyTab.clicked(info, tab))
   })
+  // Removed site access ends the features in open tabs, and returned access brings them back without a reload (FT-51).
+  const tellAccess = createAccessNotice(native, platform.build)
+  const accessChanged = () => {
+    void tellAccess()
+    void ready.then(() => services?.accessChanged())
+  }
+  native.permissions.onAdded.addListener(accessChanged)
+  native.permissions.onRemoved.addListener(accessChanged)
   // The upgrade note reopens only at a browser start, which this first-turn listener is the one witness of (REL-CON-25).
   let browserStart = false,
     noteChecked = false,

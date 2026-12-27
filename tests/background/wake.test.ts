@@ -68,6 +68,50 @@ for (const mode of ["running", "just woken"] as const) {
   }
 }
 
+type Permissions = { contains(request: { origins?: string[] }): Promise<boolean>; onAdded: { listeners: Set<() => void> }; onRemoved: { listeners: Set<() => void> } }
+const hear = (event: { listeners: Set<() => void> }) => {
+  for (const listener of [...event.listeners]) listener()
+}
+
+for (const mode of ["running", "just woken"] as const) {
+  test(`a permission change in a ${mode} worker tells every tab which sites Perchling may run on (FT-51)`, async () => {
+    const { world: w, worker } = await watching(mode)
+    const permissions = worker.native.permissions as unknown as Permissions
+    const contains = permissions.contains
+    permissions.contains = async () => false
+    // Without the site's access the browser leaves out the tab's address.
+    w.tabs.tabs.get(1)!.url = ""
+    hear(permissions.onRemoved)
+    await eventually(() => w.site.access.length > 0, "the tab to hear of it")
+    await worker.background.ready
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(w.site.access.every(sites => sites.length === 0)).toBe(true)
+
+    permissions.contains = contains
+    hear(permissions.onAdded)
+    await eventually(() => w.site.access.at(-1)?.includes("www") === true, "the tab to hear that access is back")
+  })
+}
+
+test("a slow answer about removed access doesn't reach a tab after access has returned (FT-51)", async () => {
+  const { world: w, worker } = await watching("running")
+  const permissions = worker.native.permissions as unknown as Permissions
+  const contains = permissions.contains
+  let answer = (_: boolean) => {}
+  const slow = new Promise<boolean>(resolve => {
+    answer = resolve
+  })
+  permissions.contains = () => slow
+  hear(permissions.onRemoved)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  permissions.contains = contains
+  hear(permissions.onAdded)
+  await eventually(() => w.site.access.length > 0, "the tab to hear that access is back")
+  answer(false)
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(w.site.access.every(sites => sites.includes("www"))).toBe(true)
+})
+
 test("a tab whose hello wakes the worker is registered", async () => {
   const w = browser({})
   await w.seed()
