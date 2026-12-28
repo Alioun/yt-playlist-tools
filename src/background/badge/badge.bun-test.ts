@@ -172,31 +172,34 @@ test("a tab that had a title of its own follows every later every-tab title", as
   expect(calls).toEqual(["text all ", "title all Perchling", "text 7 null", "title 7 Perchling"])
 })
 
-test.each(["while a key's answer shows", "while it shows on a page that just loaded", "after it", "while a feature isn't working there"])("a tab's own badge doesn't outlive the owner that painted it, replaced %s", async when => {
-  const queueButton = { "doc:settings": { v: 1, gen: "g", at: 1, by: "d", data: { queueButton: { on: true, feedback: true, corner: "top-left" } } } }
-  const own = new Set<number>()
-  const records: Record<string, unknown> = { ...agreedRecords, ...queueButton }
-  const before = driver(records, { broken: when.startsWith("while a feature") ? [7] : [] }, own)
-  await before.badge.refresh()
-  if (!when.startsWith("while a feature")) before.badge.flash(7, true, "Added to Watch later")
-  await Bun.sleep(0)
-  if (when.endsWith("just loaded")) before.badge.loaded(7)
-  if (when === "after it") before.fire()
-  await Bun.sleep(0)
-  before.calls.length = 0
-  records.device = { id: "d", consent: null, syncOn: false }
-  before.badge.dispose()
-  await Bun.sleep(0)
-  const waiting = "Perchling is waiting for your OK"
-  expect(before.calls).toEqual(["text all !", "color all #7b5cd6", `title all ${waiting}`, "text 7 null", "color 7 #7b5cd6", `title 7 ${waiting}`])
-  before.fire()
-  before.badge.flash(8, true, "Added to Watch later")
-  await before.badge.refresh()
-  expect(before.calls).toHaveLength(6)
-  const after = driver({ ...agreedRecords, ...queueButton }, {}, own)
-  await after.badge.refresh()
-  expect(after.calls).toEqual([...cleared, "text 7 null", "title 7 Perchling"])
-})
+test.each(["while a key's answer shows", "while it shows on a page that just loaded", "after it", "while a feature isn't working there"])(
+  "a tab's own badge doesn't outlive the owner that painted it, replaced %s",
+  async when => {
+    const queueButton = { "doc:settings": { v: 1, gen: "g", at: 1, by: "d", data: { queueButton: { on: true, feedback: true, corner: "top-left" } } } }
+    const own = new Set<number>()
+    const records: Record<string, unknown> = { ...agreedRecords, ...queueButton }
+    const before = driver(records, { broken: when.startsWith("while a feature") ? [7] : [] }, own)
+    await before.badge.refresh()
+    if (!when.startsWith("while a feature")) before.badge.flash(7, true, "Added to Watch later")
+    await Bun.sleep(0)
+    if (when.endsWith("just loaded")) before.badge.loaded(7)
+    if (when === "after it") before.fire()
+    await Bun.sleep(0)
+    before.calls.length = 0
+    records.device = { id: "d", consent: null, syncOn: false }
+    before.badge.dispose()
+    await Bun.sleep(0)
+    const waiting = "Perchling is waiting for your OK"
+    expect(before.calls).toEqual(["text all !", "color all #7b5cd6", `title all ${waiting}`, "text 7 null", "color 7 #7b5cd6", `title 7 ${waiting}`])
+    before.fire()
+    before.badge.flash(8, true, "Added to Watch later")
+    await before.badge.refresh()
+    expect(before.calls).toHaveLength(6)
+    const after = driver({ ...agreedRecords, ...queueButton }, {}, own)
+    await after.badge.refresh()
+    expect(after.calls).toEqual([...cleared, "text 7 null", "title 7 Perchling"])
+  }
+)
 
 test("a new background clears the badge an earlier one left, once", async () => {
   const { badge, calls } = driver(agreedRecords)
