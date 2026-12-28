@@ -127,16 +127,16 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
     settle()
     emit(event, detail)
   }
-  function listen(node: EventTarget, event: string, changed: EventListener): () => void {
+  function listen(node: EventTarget, event: string, changed: EventListener, capture = false): () => void {
     let active = true
     const listener: EventListener = value => {
       if (active && !disposed) changed(value)
     }
-    node.addEventListener(event, listener)
+    node.addEventListener(event, listener, capture)
     return () => {
       if (active) {
         active = false
-        node.removeEventListener(event, listener)
+        node.removeEventListener(event, listener, capture)
       }
     }
   }
@@ -210,13 +210,12 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
               const song = sinks.player.size === 0
               if (song && sinks.music.size === 0) return
               // The player has moved on already, and the event that says so comes next.
-              if (video.seeking || video.paused) return
+              if (video.seeking || video.paused || !playing()) return
               const at = video.currentTime
               if (ticking === root && at >= tick && at < tick + tickDistance(closeTicks, at, video.duration, song)) {
                 held = at
                 return
               }
-              if (!playing()) return
               if (ticking !== root || at < tick) settle()
               // Nobody could read the player, so the next tick tries again.
               if (!emit("player") && !song) return
@@ -252,8 +251,9 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
         listen(win, "load", () => {
           if (!rawNavigation && siteReads.opened?.()) report("navigation")
         }),
-        listen(win, "beforeunload", settle),
-        listen(win, "pagehide", settle)
+        // Auto-add saves on these events too, and a capturing listener runs first, whichever half listened first.
+        listen(win, "beforeunload", settle, true),
+        listen(win, "pagehide", settle, true)
       )
     } else if (!needsNavigation) {
       clear(navigationStops)

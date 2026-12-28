@@ -555,6 +555,28 @@ test.each(["pause", "beforeunload", "pagehide", "yt-navigate-finish", "onVideoDa
   expect(h.readings).toEqual([])
 })
 
+test.each(["beforeunload", "pagehide"])("a save at %s that was set up before the page listened still finds the held-back seconds", name => {
+  const saved: number[] = []
+  let page: ReturnType<typeof countedPage> | undefined
+  const save = () => saved.push(page ? progress(page.tracker).counted : 0)
+  window.addEventListener(name, save)
+  cleanups.push(() => window.removeEventListener(name, save))
+  page = countedPage()
+  page.play(0, 44.75)
+  page.fire(name, window)
+  expect(saved).toEqual([44.75])
+})
+
+test("a replaced video that plays on adds nothing to what the player had played", () => {
+  const h = countedPage()
+  h.play(0, 7.25)
+  const old = h.player.video
+  old.replaceWith(h.doc.createElement("video"))
+  h.play(7.5, 11.75)
+  h.fire("yt-navigate-finish", h.doc)
+  expect(progress(h.tracker).counted).toBe(7.25)
+})
+
 test("a tick whose player can't be read yet is tried again at the next one", () => {
   const h = countedPage()
   h.player.update(rawPlayer(syntheticNextVideo, { currentTime: 0 }))
