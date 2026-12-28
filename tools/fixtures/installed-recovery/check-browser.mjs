@@ -62,12 +62,14 @@ async function configure(mode) {
   // An ordinary tab exposes just the message counts. Firefox excludes extension pages from automation.
   let starts = 0,
     recoveries = 0,
-    loads = 0
-  const status = () => ({ url: "https://setup.invalid/ready#" + [starts, recoveries, loads].join(",") })
+    loads = 0,
+    stopped = 0
+  const status = () => ({ url: "https://setup.invalid/ready#" + [starts, recoveries, loads, stopped].join(",") })
   const marker = await api.tabs.create(status())
   api.runtime.onMessage.addListener(message => {
     if (message.kind === "tab.hello") {
-      if (message.payload.recovery) recoveries++
+      if (message.payload.broken) stopped++
+      else if (message.payload.recovery) recoveries++
       else starts++
     } else if (message.kind === "tab.need" && message.payload.features) loads++
     else return
@@ -217,6 +219,10 @@ async function check(context, site, marker, mode) {
     await page.evaluate(() => window.dispatchEvent(new Event("focus")))
     await exercise(page, site, "fresh return after two lost replies", 0, { started: refocused })
     assert.deepEqual(messages(marker), { starts: 1, recoveries: 2, loads: 0 })
+    // 2.0.0 repeats the report for each return that waited on the same check.
+    const stopped = Number(new URL(marker.url()).hash.split(",")[3])
+    console.log("reports of a page that could not start", stopped)
+    assert.ok(stopped >= 1 && stopped <= 3)
     const before = await page.evaluate(() => {
       window.ytcfg.get = key => ({ LOGGED_IN: true, DATASYNC_ID: "another-fixture" })[key]
       return { ...window.fixture.counts, requests: window.fixture.requests }
