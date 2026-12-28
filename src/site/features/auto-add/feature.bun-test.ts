@@ -319,6 +319,17 @@ test("what played up to a pause counts, however long ago the last reading was", 
   expect(h.views.at(-1)?.watched).toBe(60)
 })
 
+test("a pause counts up to its own position, also when it brings an earlier one that was held back", async () => {
+  const h = world()
+  h.navigate(first)
+  h.reading(0)
+  h.later(50_000)
+  h.reading(50, { playing: false, passed: 49.75 })
+  await settle()
+  expect(h.views.at(-1)?.watched).toBe(50)
+  expect(h.adds).toHaveLength(1)
+})
+
 test.each(["an ad", "a seek"])("what played since the last reading counts when %s ends it", async what => {
   const h = world()
   h.navigate(first)

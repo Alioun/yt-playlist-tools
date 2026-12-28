@@ -87,9 +87,12 @@ export function rememberEarlier(tracker: Tracker, remembered: RememberedProgress
   return updateTracker({ ...tracker, remembered: { length: remembered.length, parts: merge(remembered.parts) } }, {})
 }
 
-/** Counts what played up to `position`, which the reading that brings it no longer says: an ad has its own position, and a seek has moved on. */
+/**
+ * Counts what played up to `position`, which the reading that brings it may no longer say: an ad has its own position, and
+ * a seek has moved on. The last reading stays, so a reading that does go on from there, such as a pause, counts up to itself.
+ */
 export function recordPassed(tracker: Tracker, at: number, position: number | undefined): Tracker {
-  return position === undefined || tracker.last?.kind !== "playing" ? tracker : recordReading(tracker, { ...tracker.last, at, position })
+  return position === undefined || tracker.last?.kind !== "playing" ? tracker : { ...tracker, parts: recordReading(tracker, { ...tracker.last, at, position }).parts }
 }
 
 export function recordReading(tracker: Tracker, reading: Reading): Tracker {
