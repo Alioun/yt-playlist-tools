@@ -286,8 +286,8 @@ export const pickerCases = {
     await user.expectWrites(add(list, user.video(1)))
   }),
 
-  ...both("18-7 lost settings reply, stored", async (bench, site) => {
-    const user = await start(bench, site)
+  ...all("18-7 lost settings reply, stored", async (bench, site, kind) => {
+    const user = await start(bench, site, kind)
     await user.choose(1)
     await bench.fault({ "tab.destination": "lost" })
     await user.row(list).click()

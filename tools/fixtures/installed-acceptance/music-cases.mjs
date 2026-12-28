@@ -189,6 +189,8 @@ async function lostPicker({ bench }, { unreadable = false, last = false } = {}) 
   await user.bar.click()
   await until("one-click Save still reaches YouTube", user.writes, count => count === before + 1)
   assert.deepEqual(bench.server.writes.at(-1), { playlist: "PL_synthetic", actions: [["add", another]] })
+  // Until the save has told its result, it can still report on an account that the next step changes.
+  await user.expectToast(unreadable ? "Saved “Playing song”" : "Saved “Playing song” to Fixture list")
 
   await bench.destination("music-save", "PL_synthetic", null)
   if (last) {
