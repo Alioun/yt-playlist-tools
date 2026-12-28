@@ -24,6 +24,8 @@ function dependencies(feature: EnabledMonitorFeature, facts: HealthFacts): Healt
   return { ...health, required: [...new Set([...health.required, ...required])], optional: feature.options.to === "playlist" ? [...health.optional, "playlists"] : health.optional }
 }
 const unique = <T>(rows: readonly T[]): T[] => [...new Set(rows)]
+// YouTube gets these requests once. A refusal or an unreadable answer ends the job, so a second route that could still send it helps nobody.
+const oneAnswer = new Set<JobId>(["playlists", "add", "remove", "addBatch", "removeBatch"])
 const routeFailures = new Set<string>(["missing", "threw", "timeout", "rejected", "unrecognised"])
 /** A route's own active signal says how it last failed in this tab; a route with none keeps the authority's fact. */
 function withEvidence(routes: JobRoutes | undefined, records: readonly MonitorRecord[]): JobRoutes | undefined {
@@ -87,8 +89,7 @@ export function deriveStatus(input: {
         records.filter(row => row.signal.job === job)
       )
       if (failure.some(row => row.signal.kind === "no-effect")) return true
-      // Both playlist-list transports use the same response parser, and a rejection ends the request.
-      if (job === "playlists" && failure.some(row => row.signal.kind === "unrecognised" || row.signal.kind === "rejected")) return true
+      if (oneAnswer.has(job) && failure.some(row => row.signal.kind === "unrecognised" || row.signal.kind === "rejected")) return true
       if (!routes || routes.routes.some(route => route.state === "usable")) return false
       return routes.routes.every(route => route.state !== "timeout" || failure.some(row => row.signal.kind === "timeout"))
     }
