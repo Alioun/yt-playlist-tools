@@ -1,6 +1,7 @@
 import { isBreakageSignal, type WatchId } from "../../shared/contracts/diagnostics"
 import { supportsJob } from "../../shared/contracts/jobs"
 import { warrantsNotice, isTabViewFacts, sameTabViewFacts, isPageFeatureId, type FeatureStatus, type TabFeature } from "../../shared/contracts/tab-view"
+import type { JsonObject } from "../../shared/contracts/json"
 import type { AccountKey } from "../../shared/model/validation"
 import type { FeatureId, JobId } from "../../shared/contracts/vocabulary"
 import type { AnchorId } from "../../shared/features/registry"
@@ -50,6 +51,8 @@ export function createMonitor(ports: MonitorPorts) {
   let pending: Pending[] = [],
     acknowledged: Acknowledged[] = []
   const privateJournals = new Map<AccountKey | null, MonitorJournal>()
+  const noBucket: JsonObject = {}
+  const journals = new WeakMap<JsonObject, { readonly state: MonitorJournal; readonly operations: readonly MonitorOperation[] }>()
   const shownNormal = new Set<string>(),
     shownPrivate = new Set<string>(),
     notices = new Map<string, PendingNotice>()
@@ -182,14 +185,18 @@ export function createMonitor(ports: MonitorPorts) {
     const facts = captured.lease.facts,
       acct = facts.acct
     if (facts.private) return structuredClone(privateJournals.get(acct) ?? emptyMonitorJournal)
-    const bucket = acct === null ? captured.read.memory.breakage.global : (captured.read.memory.breakage.accounts.get(acct) ?? {})
-    let state = readMonitorBucket(bucket, vocabulary)
+    const bucket = acct === null ? captured.read.memory.breakage.global : (captured.read.memory.breakage.accounts.get(acct) ?? noBucket)
+    const operations = pending.filter(item => item.acct === acct && sessionAccountCurrent(item.revision, captured.read.revision, acct)).map(item => item.operation)
+    const earlier = journals.get(bucket)
+    // Every status reads the journal, and it rarely changed since the last one. New operations go on top of what was read then.
+    const known = earlier?.operations.every((operation, index) => operation === operations[index]) ? earlier : undefined
+    let state = known ? known.state : readMonitorBucket(bucket, vocabulary)
     if (!state) return
-    for (const item of pending)
-      if (item.acct === acct && sessionAccountCurrent(item.revision, captured.read.revision, acct)) {
-        if (!Object.hasOwn(state.seen, item.operation.instance) && Object.keys(state.seen).length >= MONITOR_SIGNALS) return
-        state = applyMonitorOperation(state, item.operation)
-      }
+    for (const operation of operations.slice(known?.operations.length)) {
+      if (!Object.hasOwn(state.seen, operation.instance) && Object.keys(state.seen).length >= MONITOR_SIGNALS) return
+      state = applyMonitorOperation(state, operation)
+    }
+    journals.set(bucket, { state, operations })
     return state
   }
   function armFlush(): void {
@@ -608,7 +615,7 @@ export function createMonitor(ports: MonitorPorts) {
     },
     async diagnostics(context: TabContext) {
       const captured = await capture(context)
-      return captured && current(captured) ? journal(captured) : undefined
+      return captured && current(captured) ? structuredClone(journal(captured)) : undefined
     },
     subscribeView(listener: (event: MonitorViewChange) => void, revoked: () => void = () => {}) {
       if (disposed) {
