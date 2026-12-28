@@ -7,6 +7,7 @@ import {
   agreementOrigin,
   agreementAccess,
   freezeAgreement,
+  hasPlainFields,
   parseAgreementChoice,
   readCanonicalAgreement,
   prepareCanonicalAgreement,
@@ -262,18 +263,7 @@ export function createOwnerAgreement(owner: Owner) {
     const version = CONSENT_VERSION
     const stopped = agreementUnavailable()
     if (stopped) return Promise.resolve(stopped)
-    if (
-      !agreementOrigin(origin) ||
-      !Number.isSafeInteger(at) ||
-      at < 0 ||
-      !input ||
-      typeof input !== "object" ||
-      Array.isArray(input) ||
-      Reflect.ownKeys(input).length !== 4 ||
-      Reflect.ownKeys(input).some(
-        key => typeof key !== "string" || !["review", "displayedVersion", "choice", "access"].includes(key) || !("value" in (Object.getOwnPropertyDescriptor(input, key) ?? {}))
-      )
-    )
+    if (!agreementOrigin(origin) || !Number.isSafeInteger(at) || at < 0 || !hasPlainFields(input, ["review", "displayedVersion", "choice", "access"]))
       return Promise.resolve({ kind: "refused", reason: "invalid" })
     const choice = parseAgreementChoice(input.choice),
       displayedVersion = input.displayedVersion

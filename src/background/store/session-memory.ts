@@ -1,6 +1,6 @@
 import { isAccountKey, isPlaylistId, isVideoId, type AccountKey, type PlaylistId, type VideoId } from "../../shared/model"
 import { isSetVideoId, type SetVideoId } from "../../shared/contracts"
-import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { copyJson, isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import type { RemovalSessionCollection, RemovalSessionKey } from "./account-removal-session"
 import type { AccountRemovalHost } from "./account-removal-execution"
 import { isTabId, isTabRecord, parseTabRecords, replaceTab, sameTabRecord, tabRecordsJson, type TabRecord } from "../tabs/records"
@@ -199,11 +199,7 @@ export type SessionPort = {
   read(): Promise<SessionRead>
   change(change: SessionChange): Promise<SessionWrite>
 }
-function copy(raw: JsonObject): JsonObject {
-  const value: unknown = JSON.parse(JSON.stringify(raw))
-  if (!isJsonObject(value)) throw new TypeError("Invalid session snapshot")
-  return value
-}
+const copy = copyJson<JsonObject>
 const ONCE_PER_ACCOUNT = /^(missing|full):/
 
 function envelope(raw: JsonValue | undefined): ({ v: 1; global: JsonObject; accounts: JsonObject } & JsonObject) | undefined {

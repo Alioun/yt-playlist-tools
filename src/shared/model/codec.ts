@@ -16,6 +16,17 @@ export function isRecord(raw: unknown): raw is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null
 }
 
+/** A record whose properties are all plain values: none hidden, computed or named by a symbol. */
+export function isDataRecord(raw: unknown): raw is Record<string, unknown> {
+  return (
+    isRecord(raw) &&
+    Reflect.ownKeys(raw).every(key => {
+      const property = Object.getOwnPropertyDescriptor(raw, key)
+      return typeof key === "string" && property?.enumerable === true && "value" in property
+    })
+  )
+}
+
 export function isNatural(raw: unknown): raw is number {
   return typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0
 }

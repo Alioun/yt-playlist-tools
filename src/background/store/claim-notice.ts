@@ -1,3 +1,5 @@
+import { freezeConsentValue } from "./consent-withdrawal"
+import { isDataRecord } from "../../shared/model/codec"
 import { classifyRetainedAuthority, archivedKeys } from "./interim-canonical-authority"
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION, DecodeError, decodeDevice, type ClaimNotice } from "../../shared/model"
 import { isJsonObject, copyJson } from "../../shared/contracts/json"
@@ -26,26 +28,10 @@ export type ClaimNoticeAcknowledgement =
   | { readonly kind: "failed"; readonly stage: "before-set" | "set-not-observed"; readonly error: unknown }
   | { readonly kind: "unconfirmed"; readonly write: NoticeWriteObservation; readonly cause: { readonly kind: "readback" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown } }
 
-function freeze(value: object): void {
-  for (const child of Object.values(value)) if (child !== null && typeof child === "object") freeze(child)
-  Object.freeze(value)
-}
-
 export function projectClaimNotice(input: { readonly records: Readonly<Record<string, unknown>> }): ClaimNoticeRead {
   const records = input.records
   try {
-    if (
-      records === null ||
-      typeof records !== "object" ||
-      Array.isArray(records) ||
-      ![Object.prototype, null].includes(Object.getPrototypeOf(records)) ||
-      Object.keys(Object.prototype).length > 0 ||
-      Reflect.ownKeys(records).some(key => {
-        const descriptor = Object.getOwnPropertyDescriptor(records, key)
-        return typeof key !== "string" || !descriptor || !("value" in descriptor) || !descriptor.enumerable
-      })
-    )
-      return { kind: "invalid", field: "records" }
+    if (!isDataRecord(records) || Object.keys(Object.prototype).length > 0) return { kind: "invalid", field: "records" }
     if (!Object.hasOwn(records, "schema")) return { kind: "unavailable", reason: "startup" }
     if (typeof records.schema !== "number" || !Number.isSafeInteger(records.schema) || records.schema < 1) return { kind: "invalid", field: "schema" }
     if (records.schema > STORAGE_SCHEMA_VERSION) return { kind: "unavailable", reason: "newer-layout" }
@@ -65,8 +51,7 @@ export function projectClaimNotice(input: { readonly records: Readonly<Record<st
     if (device.consent?.v !== CONSENT_VERSION) return { kind: "held", reason: "consent" }
     if (device.upgradeNote?.state === "pending") return { kind: "held", reason: "upgrade-note" }
     if (device.claimNotice === null) return { kind: "empty" }
-    freeze(device.claimNotice)
-    return { kind: "pending", notice: device.claimNotice }
+    return { kind: "pending", notice: freezeConsentValue(device.claimNotice) }
   } catch {
     return { kind: "invalid", field: "records" }
   }
