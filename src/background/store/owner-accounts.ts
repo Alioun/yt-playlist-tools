@@ -448,25 +448,25 @@ export function createOwnerAccounts(owner: Owner) {
     if (first.kind !== "records") return first
     const session = await readSessionSnapshotInLane()
     if (session.kind !== "memory") return session
-    const projection = projectTabStorage({
-      records: first.records,
-      request,
-      memory: session.memory,
-      pickerSortAZ: first.device.pickerSortAZ,
-      newPlaylistVisibility: first.device.newPlaylistVisibility,
-      recentAdds: first.device.recentAdds
-    })
+    const project = ({ records, device }: typeof first) =>
+      projectTabStorage({
+        records,
+        request,
+        memory: session.memory,
+        pickerSortAZ: device.pickerSortAZ,
+        newPlaylistVisibility: device.newPlaylistVisibility,
+        recentAdds: device.recentAdds
+      })
     const latest = await readProjectionRecordsInLane()
     if (latest.kind !== "records") return latest
-    const current = projectTabStorage({
-      records: latest.records,
-      request,
-      memory: session.memory,
-      pickerSortAZ: latest.device.pickerSortAZ,
-      newPlaylistVisibility: latest.device.newPlaylistVisibility,
-      recentAdds: latest.device.recentAdds
-    })
-    if (!isJsonValue(projection) || !isJsonValue(current) || !sameSyncJson(projection, current)) return { kind: "unavailable", reason: "stale" }
+    const current = project(latest)
+    // The same records give the same projection.
+    const unchanged = JSON.stringify(first.records) === JSON.stringify(latest.records)
+    if (!isJsonValue(current)) return { kind: "unavailable", reason: "stale" }
+    if (!unchanged) {
+      const projection = project(first)
+      if (!isJsonValue(projection) || !sameSyncJson(projection, current)) return { kind: "unavailable", reason: "stale" }
+    }
     return { kind: "projection", projection: current }
   }
   async function changeSessionInLane(change: SessionChange): Promise<SessionWrite> {

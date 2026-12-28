@@ -461,7 +461,15 @@ function gatherEnvelope(raw: JsonValue | undefined, memory: GatherMemory): JsonO
 }
 
 // Parses the names AddFlow owns. Unknown names and unknown fields stay untouched in the raw record.
+const parsed = new WeakMap<object, SessionMemory>()
+/** The parsed session record. A frozen one never changes, so it is parsed once. */
 export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
+  if (raw === null || typeof raw !== "object" || !Object.isFrozen(raw)) return parseSession(raw)
+  const memory = parsed.get(raw) ?? parseSession(raw)
+  if (memory) parsed.set(raw, memory)
+  return memory
+}
+function parseSession(raw: unknown): SessionMemory | undefined {
   if (!isJsonObject(raw)) return
   const tabs = parseTabRecords(raw.tabs)
   if (!tabs) return

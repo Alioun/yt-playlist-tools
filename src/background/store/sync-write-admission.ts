@@ -37,11 +37,11 @@ export type SyncWritePlan =
   | { kind: "unavailable" }
 
 export function sameSyncJson(left: JsonValue, right: JsonValue): boolean {
-  const pending: [JsonValue, JsonValue][] = [[left, right]]
+  const pending: [JsonValue, JsonValue, boolean?][] = [[left, right]]
   while (pending.length) {
     const pair = pending.pop()
     if (!pair) break
-    const [a, b] = pair
+    const [a, b, checked] = pair
     if (a === b) continue
     if (a === null || b === null || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false
     const keys = Object.keys(a)
@@ -49,8 +49,9 @@ export function sameSyncJson(left: JsonValue, right: JsonValue): boolean {
     for (const key of keys) {
       const av: unknown = Object.getOwnPropertyDescriptor(a, key)?.value
       const bv: unknown = Object.getOwnPropertyDescriptor(b, key)?.value
-      if (!Object.hasOwn(b, key) || !isJsonValue(av) || !isJsonValue(bv)) return false
-      pending.push([av, bv])
+      // A checked value holds only checked values.
+      if (!Object.hasOwn(b, key) || !(checked || (isJsonValue(av) && isJsonValue(bv)))) return false
+      pending.push([av as JsonValue, bv as JsonValue, true])
     }
   }
   return true

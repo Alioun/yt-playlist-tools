@@ -8,7 +8,7 @@ import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persiste
 import type { SyncJoinHost } from "./sync-join-execution"
 import { type AgreementResult, type AgreementReview } from "./consent-agreement"
 import { readFirstEditProvenance } from "./first-edit-provenance"
-import { isJsonValue, type JsonObject, type JsonValue, isJsonObject, copyJson } from "../../shared/contracts/json"
+import { isFrozenJson, isJsonValue, type JsonObject, type JsonValue, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { sameSyncJson, type SyncDocumentRecord, sameJson } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { AutoAddChoiceChange, AutoAddLifetime } from "../../shared/contracts/auto-add-choice"
@@ -377,10 +377,10 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
       for (const name of names) {
         const before = observedAgreementValues.get(name),
           present = Object.hasOwn(records, name)
-        if (observedAgreementValues.has(name) ? !present || !sameConsentValue(before!, records[name]!) : observedComplete && present) ownerState.agreementRevision++
-        if (observedAgreementValues.has(name) && name === "device" && !sameSyncJson(cacheDeviceAuthority(before), cacheDeviceAuthority(records[name]))) ownerState.sessionRevision++
-        if (observedAgreementValues.has(name) && (name === "schema" || name === "consent:state") && !sameConsentValue(before!, records[name] ?? null)) ownerState.sessionRevision++
-        if (present) observedAgreementValues.set(name, snapshot({ value: records[name]! }).value!)
+        if (observedAgreementValues.has(name) ? !present || !sameConsentValue(before!, raw[name]!) : observedComplete && present) ownerState.agreementRevision++
+        if (observedAgreementValues.has(name) && name === "device" && !sameSyncJson(cacheDeviceAuthority(before), cacheDeviceAuthority(raw[name]))) ownerState.sessionRevision++
+        if (observedAgreementValues.has(name) && (name === "schema" || name === "consent:state") && !sameConsentValue(before!, raw[name] ?? null)) ownerState.sessionRevision++
+        if (present) observedAgreementValues.set(name, isFrozenJson(raw[name]) ? raw[name]! : snapshot({ value: raw[name]! }).value!)
         else observedAgreementValues.delete(name)
       }
       if (keys === null) observedComplete = true

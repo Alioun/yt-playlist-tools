@@ -142,8 +142,8 @@ export function freezeConsentValue<T>(value: T): T {
 }
 
 export function sameConsentValue(left: unknown, right: unknown): boolean {
-  if (!isJsonValue(left) || !isJsonValue(right)) return false
-  const pending: [JsonValue, JsonValue][] = [[left, right]]
+  if (!isJsonValue(left) || !(left === right || isJsonValue(right))) return false
+  const pending: [JsonValue, JsonValue][] = [[left, right as JsonValue]]
   while (pending.length) {
     const pair = pending.pop()
     if (!pair) break
