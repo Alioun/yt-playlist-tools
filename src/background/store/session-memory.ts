@@ -1,6 +1,6 @@
 import { isAccountKey, isPlaylistId, isVideoId, type AccountKey, type PlaylistId, type VideoId } from "../../shared/model"
 import { isSetVideoId, type SetVideoId } from "../../shared/contracts"
-import { copyJson, isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { copyJson, isFrozenJson, isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import type { RemovalSessionCollection, RemovalSessionKey } from "./account-removal-session"
 import type { AccountRemovalHost } from "./account-removal-execution"
 import { isTabId, isTabRecord, parseTabRecords, replaceTab, sameTabRecord, tabRecordsJson, type TabRecord } from "../tabs/records"
@@ -200,6 +200,7 @@ export type SessionPort = {
   change(change: SessionChange): Promise<SessionWrite>
 }
 const copy = copyJson<JsonObject>
+const kept = (value: JsonObject) => (isFrozenJson(value) ? value : copy(value))
 const ONCE_PER_ACCOUNT = /^(missing|full):/
 
 function envelope(raw: JsonValue | undefined): ({ v: 1; global: JsonObject; accounts: JsonObject } & JsonObject) | undefined {
@@ -457,15 +458,7 @@ function gatherEnvelope(raw: JsonValue | undefined, memory: GatherMemory): JsonO
 }
 
 // Parses the names AddFlow owns. Unknown names and unknown fields stay untouched in the raw record.
-const parsed = new WeakMap<object, SessionMemory>()
-/** The parsed session record. A frozen one never changes, so it is parsed once. */
 export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
-  if (raw === null || typeof raw !== "object" || !Object.isFrozen(raw)) return parseSession(raw)
-  const memory = parsed.get(raw) ?? parseSession(raw)
-  if (memory) parsed.set(raw, memory)
-  return memory
-}
-function parseSession(raw: unknown): SessionMemory | undefined {
   if (!isJsonObject(raw)) return
   const tabs = parseTabRecords(raw.tabs)
   if (!tabs) return
@@ -518,7 +511,7 @@ function parseSession(raw: unknown): SessionMemory | undefined {
   const breakageAccounts = new Map<AccountKey, JsonObject>()
   for (const [acct, value] of Object.entries(breakageRaw.accounts)) {
     if (!isAccountKey(acct) || !isJsonObject(value)) return
-    breakageAccounts.set(acct, copy(value))
+    breakageAccounts.set(acct, kept(value))
   }
   const recentUndos = (Array.isArray(raw.recentAdds) ? raw.recentAdds : []).flatMap(row =>
     isJsonObject(row) && isAccountKey(row.acct) && typeof row.undo === "string" ? [{ acct: row.acct, undo: row.undo }] : []
@@ -532,7 +525,7 @@ function parseSession(raw: unknown): SessionMemory | undefined {
     shown: { global: new Set(globalShown), accounts: accountsShown },
     gathers,
     gather,
-    breakage: { global: copy(breakageRaw.global), accounts: breakageAccounts },
+    breakage: { global: kept(breakageRaw.global), accounts: breakageAccounts },
     monitorClaims,
     recentUndos
   }

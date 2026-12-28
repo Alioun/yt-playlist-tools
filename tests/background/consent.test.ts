@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, render, screen } from "@testing-library/svelte"
+import { cleanup, render, screen, waitFor } from "@testing-library/svelte"
 import userEvent from "@testing-library/user-event"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { Background } from "../../src/background/boot"
@@ -34,6 +34,25 @@ test("withdrawing consent in Settings sends every open YouTube tab a view with n
 
   expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
   expect(world.site.views.at(-1)).toMatchObject({ site: "www", signedIn: true, acct, features: [], statuses: [], notices: [] })
+})
+
+test("withdrawing consent leaves the toolbar icon saying that Perchling waits for it", async () => {
+  const { world, w } = await queueButtonTab()
+  const shown = () => world.badges.filter(badge => Array.isArray(badge) && badge[0] === "text" && !("tabId" in badge[1])).at(-1)
+  expect(shown()).toBeUndefined()
+
+  expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
+  await waitFor(() => expect(shown()).toEqual(["text", { text: "!" }]))
+})
+
+test("a storage change from elsewhere while consent is held doesn't stop the next Agree", async () => {
+  const { w } = await queueButtonTab()
+  expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
+  expect(await w.settings.call("ui.pausedWork", { action: "read" })).toEqual({ kind: "answered", result: { kind: "work", jobs: [] } })
+
+  await fakeBrowser.storage.local.set({ "synthetic:elsewhere": 1 })
+  expect(await w.onboarding.call("ui.heldAgree", { action: "agree", displayedVersion: 1 })).toMatchObject({ kind: "answered", result: { kind: "agreed" } })
+  expect(await fakeBrowser.storage.local.get("synthetic:elsewhere")).toEqual({ "synthetic:elsewhere": 1 })
 })
 
 test("Clear all in Settings answers that it cleared this browser, after the open tab's features are torn down", async () => {

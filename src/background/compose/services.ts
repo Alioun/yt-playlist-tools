@@ -148,8 +148,6 @@ export function composeServices(deps: {
   readonly consented: () => boolean
   readonly menuClicksHeard: boolean
   readonly lastViews: LastViews
-  /** Hears each storage change, so records read before it are read again. */
-  readonly storageChanged: (changes: StorageChanges, area: string) => void
   /** Each site's shipped routes and diagnostics vocabulary, from the page halves (HEALTH-01). */
   readonly sites?: SiteDiagnostics
 }): Services {
@@ -464,7 +462,6 @@ export function composeServices(deps: {
     })
   }
   const changed = (changes: StorageChanges, area: string) => {
-    deps.storageChanged(changes, area)
     if (badgeReads(area, Object.keys(changes))) repaint()
   }
   const stopRepaint = monitor.subscribeView(repaint)
@@ -483,9 +480,13 @@ export function composeServices(deps: {
     dispose() {
       for (const stop of [
         stopRepaint,
-        () => cancelRepaint?.(),
         () => native.storage.onChanged.removeListener(changed),
-        () => badge.dispose(),
+        () => {
+          if (!cancelRepaint) return badge.dispose()
+          // The change that ended these services, such as withdrawn consent, still shows on the badge.
+          cancelRepaint()
+          void badge.refresh().finally(() => badge.dispose())
+        },
         () => router.retire(),
         () => autoAddRoutes.dispose(),
         () => healthRoutes.dispose(),

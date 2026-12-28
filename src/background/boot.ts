@@ -24,6 +24,8 @@ export type Background = { readonly lifecycle: StoreLifecycle; readonly ready: P
 
 export function boot(browser: NativeBrowser, platform: Platform, sites?: SiteDiagnostics): Background {
   const { native, changed: storageChanged } = snapshotStorage(browser)
+  // Added before every other listener and kept while consent is held, so whoever reads after a change reads it anew.
+  native.storage.onChanged.addListener(storageChanged)
   const gate = createRuntimeGate(native.runtime)
   // A page's hello waits behind the gate while the store's IndexedDB opens, which took 0.8 to 4.4 s after a wake in
   // Firefox. Its last view answers from session storage in the meantime, so the page's features start at once.
@@ -163,7 +165,6 @@ export function boot(browser: NativeBrowser, platform: Platform, sites?: SiteDia
       consented,
       menuClicksHeard,
       lastViews,
-      storageChanged,
       sites,
       lifecycle: routed
     })
@@ -205,6 +206,7 @@ export function boot(browser: NativeBrowser, platform: Platform, sites?: SiteDia
       held?.dispose()
       current.registrar.dispose()
       await lifecycle.dispose()
+      native.storage.onChanged.removeListener(storageChanged)
     }
   }
 }

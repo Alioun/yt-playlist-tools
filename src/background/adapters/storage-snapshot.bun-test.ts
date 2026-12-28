@@ -1,6 +1,7 @@
 import { beforeEach, expect, mock, spyOn, test } from "bun:test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { NativeBrowser } from "./browser"
+import { acquireLocalFilterWriterArea } from "./starting-owner-area"
 import { snapshotStorage } from "./storage-snapshot"
 
 beforeEach(() => {
@@ -131,4 +132,50 @@ for (const area of areas) {
     await storage.set({ a: { list: [2] } })
     expect(await storage.get(null)).toBe(after)
   })
+
+  test(`${area}: a write is refused when the records changed behind the copy its caller read`, async () => {
+    await fakeBrowser.storage[area].set({ device: { consent: 1 }, a: 1 })
+    const storage = start().native.storage[area]
+    const read = await storage.get(null)
+    await fakeBrowser.storage[area].remove("device")
+    await expect(storage.set({ ...read, a: 2 })).rejects.toThrow("changed elsewhere")
+    await storage.get("a")
+    await fakeBrowser.storage[area].set({ a: 3 })
+    await expect(storage.remove("a")).rejects.toThrow("changed elsewhere")
+    expect(await storage.get(null)).toEqual({ a: 3 })
+    await storage.set({ a: 4 })
+    expect(await storage.get(null)).toEqual({ a: 4 })
+    await fakeBrowser.storage[area].set({ a: 5 })
+    await storage.clear()
+    expect(await fakeBrowser.storage[area].get(null)).toEqual({})
+  })
+
+  test(`${area}: writes keep their order when only the first is compared`, async () => {
+    await fakeBrowser.storage[area].set({ a: 1 })
+    const storage = start().native.storage[area]
+    await storage.get(null)
+    await Promise.all([storage.set({ a: 2 }), storage.set({ a: 3 })])
+    expect(await fakeBrowser.storage[area].get(null)).toEqual({ a: 3 })
+  })
+
+  test(`${area}: a read asked for after a change never joins one that started before it`, async () => {
+    await fakeBrowser.storage[area].set({ device: 1 })
+    const { native, changed } = start()
+    let answer = (_records: object) => {}
+    spyOn(fakeBrowser.storage[area], "get").mockImplementationOnce((() => new Promise(resolve => (answer = resolve))) as never)
+    const early = native.storage[area].get("device")
+    await fakeBrowser.storage[area].remove("device")
+    changed({ device: {} }, area)
+    expect(await native.storage[area].get("device")).toEqual({})
+    answer({ device: 1 })
+    expect(await early).toEqual({ device: 1 })
+    expect(await native.storage[area].get("device")).toEqual({})
+  })
 }
+
+test("two snapshots of one browser count as one area for its owner", () => {
+  const release = acquireLocalFilterWriterArea(start().native.storage.local)
+  expect(() => acquireLocalFilterWriterArea(start().native.storage.local)).toThrow("already owned")
+  release()
+  acquireLocalFilterWriterArea(start().native.storage.local)()
+})

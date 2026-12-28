@@ -41,6 +41,15 @@ test("edits touch only their names and keep every unknown field, other account a
   expect(removal.kind).toBe("supported")
 })
 
+test("the parsed memory stays as it was when the caller changes the record it came from", () => {
+  const session = { breakage: { v: 1, global: { seen: { a: 1 } }, accounts: { [acct]: { seen: { a: 1 } } } } }
+  const memory = parseSessionMemory(session)
+  session.breakage.global.seen.a = 2
+  session.breakage.accounts[acct]!.seen.a = 2
+  expect(memory?.breakage.global).toEqual({ seen: { a: 1 } })
+  expect(memory?.breakage.accounts.get(acct)).toEqual({ seen: { a: 1 } })
+})
+
 test("persisted windows end early when wall time moves backwards and never stretch", () => {
   const memory = parseSessionMemory({ recent: [{ acct, playlist, video, at: 1_000 }] })
   expect(memory?.recent).toEqual([{ acct, playlist, video, at: 1_000 }])
