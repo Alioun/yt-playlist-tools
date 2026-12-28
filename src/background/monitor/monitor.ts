@@ -289,7 +289,7 @@ export function createMonitor(ports: MonitorPorts) {
     if (!current(captured) || health.kind !== "health" || !health.current() || health.facts.site !== captured.lease.facts.site) return unavailable
     const state = journal(captured)
     if (!state) return unavailable
-    const derived = deriveStatus({ enabled: structuredClone(enabled), facts: structuredClone(health.facts), journal: state, tabId: captured.lease.facts.tabId })
+    const derived = deriveStatus({ enabled, facts: health.facts, journal: state, tabId: captured.lease.facts.tabId })
     if (derived.kind !== "statuses") return unavailable
     // A reloaded tab has lost its local signal list. Include unresolved jobs even below a feature's failure threshold.
     const pendingJobs = new Set<JobId>()
@@ -303,7 +303,7 @@ export function createMonitor(ports: MonitorPorts) {
     return {
       kind: "statuses",
       facts: structuredClone(captured.lease.facts),
-      statuses: structuredClone(derived.statuses),
+      statuses: derived.statuses,
       ...(pendingJobs.size ? { pendingJobs: [...pendingJobs] } : {}),
       current: () => current(captured) && healthLease.current()
     } as const
