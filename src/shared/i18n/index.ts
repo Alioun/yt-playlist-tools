@@ -70,8 +70,8 @@ export function createSiteI18n(native: NativeMessagePort, locale = "en", canonic
 }
 
 function localized(native: NativeMessagePort, placeholderNames: (key: MessageKey, values: object) => readonly string[], canonicalText: (key: SimpleMessageKey) => string, locale: string) {
-  const plurals = new Intl.PluralRules(locale)
-  const numbers = new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 20 })
+  // Each tab runs this, and few ever format a number, so the formatters wait for their first use.
+  let plurals: Intl.PluralRules | undefined, numbers: Intl.NumberFormat | undefined
   function message<K extends MessageKey, const P extends MessageValues<K>>(key: K, ...args: Arguments<K, P>): string {
     const values: object = args[0] ?? {}
     const placeholders = placeholderNames(key, values)
@@ -97,10 +97,10 @@ function localized(native: NativeMessagePort, placeholderNames: (key: MessageKey
       return richParts(nativeText(key))
     },
     plural(count: number): "one" | "other" {
-      return plurals.select(count) === "one" ? "one" : "other"
+      return (plurals ??= new Intl.PluralRules(locale)).select(count) === "one" ? "one" : "other"
     },
     number(value: number): string {
-      return numbers.format(value)
+      return (numbers ??= new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 20 })).format(value)
     },
     date(value: Date | number, options?: Intl.DateTimeFormatOptions): string {
       return new Intl.DateTimeFormat(locale, options).format(value)
