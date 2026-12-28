@@ -52,4 +52,5 @@ Each case checks the buttons, picker, notices, badge, popup and Settings text it
 - The automatic gathering cases use the number of video tabs in a window. The trigger for tabs opened in the background stays untested, because Playwright reports every Chromium page as visible.
 - The background faults imitate a lost message or a full disk. The way a real browser fails can differ.
 - Two playlist reads that cross within one tab can't happen on the page, because it sends them one at a time. In `05-6`, YouTube Music asks two YouTube tabs, and their answers arrive in the wrong order.
+- A `KNOWN GAP` line names something a ticket requires and Perchling can't do yet, with the ticket that will add it. The case still passes. Once Perchling meets the requirement, the case fails until someone removes the marker. Today this covers the queue actions in `04-5`, which should work without a known account ([ticket 27](../../../.scratch/feature-health/issues/27-queue-without-account.md)).
 - A `NOTE` line means Perchling missed the start of a video tab on a slow machine and the case loaded that tab again.

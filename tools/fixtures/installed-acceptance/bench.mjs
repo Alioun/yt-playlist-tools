@@ -22,6 +22,24 @@ export async function until(what, read, check, ms = 12000) {
   }
 }
 
+/** A requirement Perchling doesn't meet yet, with the ticket that will meet it. Once the check passes, the case fails until someone removes this marker. */
+export async function knownGap(ticket, requirement, check) {
+  try {
+    await check()
+  } catch (error) {
+    if (!(error instanceof assert.AssertionError)) throw error
+    console.log("KNOWN GAP", `${ticket}: ${requirement}.`, error.message.split("\n")[0])
+    return
+  }
+  assert.fail(`"${requirement}" works now, so remove its known gap for ${ticket}`)
+}
+/** A promise that a case ends by hand, to hold an answer back until something else has happened. */
+export function gate() {
+  let open
+  const opened = new Promise(resolve => (open = resolve))
+  return { opened, open }
+}
+
 // These run in an extension page.
 async function send(kind, payload) {
   const api = globalThis.browser ?? chrome

@@ -154,6 +154,11 @@ async function lostPicker({ bench }, { unreadable = false, last = false } = {}) 
   // The first pick from the button becomes the quick-save playlist.
   await user.bar.click()
   await user.pick("Fixture list", playing, "PL_synthetic")
+  await until(
+    "the pick is stored",
+    async () => (await bench.stored())?.musicSave,
+    playlist => playlist === "PL_synthetic"
+  )
   // Perchling forgets an account that has no playlist left. Another choice keeps this one known when its quick-save playlist goes.
   if (!last) await bench.destination("gather", null, "PL_spare")
   await user.play(another)

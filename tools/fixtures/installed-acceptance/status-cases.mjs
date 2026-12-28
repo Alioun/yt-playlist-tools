@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { until, wait } from "./bench.mjs"
+import { gate, knownGap, until, wait } from "./bench.mjs"
 import * as music from "./music-page.mjs"
 import * as youtube from "./www-page.mjs"
 
@@ -72,6 +72,31 @@ async function lostSite({ bench }, site) {
   for (const feature of features) await bench.expectRating(feature, site, "Not working")
   await bench.expectBadge(page, "2 features aren't working in this tab")
   await bench.expectBadge(healthy.page, null)
+}
+
+/** A site that couldn't start and then does. Only the failed start is over. A command or a mark that was missing before still is. */
+async function restarted({ bench }, site) {
+  const onMusic = site === "music"
+  const features = onMusic ? [actions, shortcuts] : [cardKeys, watchButton]
+  const user = onMusic ? await music.start(bench, ["queue", "like"], ["queue", "like"], { lost: ["like"] }) : await youtube.start(bench)
+  const older = onMusic ? "Like" : lostMarks
+  if (onMusic) {
+    await user.strike("like", waiting)
+    await user.expectToast("Like isn't working right now")
+  } else await loseMarks(bench, user)
+  const usual = bench.server.lost
+  for (const feature of features) await rate(bench, user, feature, "Partly working", older)
+
+  bench.server.lost = [...usual, "config"]
+  await user.page.reload()
+  for (const feature of features) await bench.expectRating(feature, site, "Not working")
+  await bench.expectBadge(user.page, "2 features aren't working in this tab")
+
+  bench.server.lost = usual
+  await user.page.reload()
+  await (onMusic ? music : youtube).settled(user.page)
+  for (const feature of features) await rate(bench, user, feature, "Partly working", older)
+  await bench.expectBadge(user.page, null)
 }
 
 /**
@@ -153,12 +178,13 @@ async function failedSave({ bench }, site, { switched = false, both = false } = 
  */
 async function lateFromBefore({ bench }) {
   const user = await youtube.start(bench)
+  const held = gate()
   let asked = 0
   let arrived = 0
   bench.server.fault = async path => {
     if (!path.endsWith("/get_add_to_playlist")) return
     asked++
-    await wait(4000)
+    await held.opened
     arrived++
     return { body: {} }
   }
@@ -169,6 +195,8 @@ async function lateFromBefore({ bench }) {
     count => count > 0
   )
   await user.page.evaluate(() => window.fixture.navigate())
+  await wait(1500)
+  held.open()
   await until(
     "the answer arrives",
     () => arrived,
@@ -185,13 +213,14 @@ async function crossed({ bench }, late) {
   const fast = await bench.open("https://www.youtube.com/watch?v=syntheticW2", { windowId: user.page.windowId })
   await wait(4500)
   const names = { contents: [...bench.server.playlists].map(([playlistId, { title }]) => ({ playlistAddToOptionRenderer: { playlistId, title: { simpleText: title } } })) }
+  const held = gate()
   const arrived = []
   bench.server.fault = async (path, body, from) => {
     if (!path.endsWith("/get_add_to_playlist")) return
     // YouTube Music itself only names the playlists.
     if (from.startsWith("https://music.")) return { body: names }
     const older = from.includes("syntheticW1")
-    if (older) await wait(6000)
+    if (older) await held.opened
     arrived.push(older ? "older" : "newer")
     return older === (late === "failure") ? { body: {} } : undefined
   }
@@ -209,6 +238,12 @@ async function crossed({ bench }, late) {
   }
   await look(slow)
   await look(fast)
+  await until(
+    "the newer answer arrives",
+    () => arrived.join(),
+    order => order === "newer"
+  )
+  held.open()
   await until(
     "both answers arrive",
     () => arrived.join(),
@@ -373,12 +408,27 @@ export const statusCases = {
 
   async "04-5 unknown account on YouTube Music"({ bench }) {
     bench.server.named = false
-    const user = await music.start(bench, ["queue", "save"], ["queue", "save"])
+    const user = await music.start(bench, ["save"], ["save"])
     await user.strike("save", "#row1")
     await wait(1500)
     assert.deepEqual(bench.server.writes, [], "nothing is saved to an account nobody can name")
     for (const feature of [actions, shortcuts]) await bench.expectRating(feature, "music", "Not working")
     await bench.expectBadge(user.page, "2 features aren't working in this tab")
+  },
+  async "04-5 queue actions without an account on YouTube Music"({ bench }) {
+    bench.server.named = false
+    const user = await music.start(bench, ["queue", "save"], ["queue", "save"])
+    await knownGap("ticket 27", "the Add to queue key works without an account", async () => {
+      await user.strike("queue", "#row1")
+      await until("the song goes in", user.queue, queue => queue.at(-1) === "syntheticR1")
+    })
+    await knownGap("ticket 27", "a waiting song shows its Add to queue button without an account", async () => {
+      assert.deepEqual(await user.labelsAt(waiting), [buttons.queue])
+    })
+    await knownGap("ticket 27", "a feature with a working queue action is Partly working without an account", async () => {
+      for (const feature of [actions, shortcuts]) await bench.expectRating(feature, "music", "Partly working")
+    })
+    assert.deepEqual(bench.server.writes, [])
   },
   async "04-5 unknown account on YouTube"({ bench }) {
     bench.server.named = false
@@ -499,6 +549,9 @@ export const statusCases = {
     )
     assert.deepEqual(await user.page.evaluate(() => window.fixture.liked), [])
   },
+
+  "05-5 started after a failed start on YouTube": check => restarted(check, "www"),
+  "05-5 started after a failed start on YouTube Music": check => restarted(check, "music"),
 
   "05-6 late failure after a newer success": check => crossed(check, "failure"),
   "05-6 late success after a newer failure": check => crossed(check, "success"),
