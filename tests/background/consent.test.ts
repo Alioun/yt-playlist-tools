@@ -39,7 +39,7 @@ test("withdrawing consent in Settings sends every open YouTube tab a view with n
 test("withdrawing consent leaves the toolbar icon saying that Perchling waits for it", async () => {
   const { world, w } = await queueButtonTab()
   const shown = () => world.badges.filter(badge => Array.isArray(badge) && badge[0] === "text" && !("tabId" in badge[1])).at(-1)
-  expect(shown()).toBeUndefined()
+  await waitFor(() => expect(shown()).toEqual(["text", { text: "" }]))
 
   expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
   await waitFor(() => expect(shown()).toEqual(["text", { text: "!" }]))
@@ -52,6 +52,11 @@ test("the toolbar icon says so too when the browser reports the withdrawal's sto
   fakeBrowser.storage.onChanged.removeAllListeners()
   expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
   await waitFor(() => expect(world.badges).toContainEqual(["text", { text: "!" }]))
+
+  const before = world.badges.length
+  expect(await w.onboarding.call("ui.heldAgree", { action: "agree", displayedVersion: 1 })).toMatchObject({ kind: "answered", result: { kind: "agreed" } })
+  await waitFor(() => expect(world.badges.slice(before)).toContainEqual(["text", { text: "" }]))
+  expect(world.badges.at(-1)).toEqual(["title", { title: "Perchling" }])
 })
 
 test("a storage change from elsewhere while consent is held doesn't stop the next Agree", async () => {

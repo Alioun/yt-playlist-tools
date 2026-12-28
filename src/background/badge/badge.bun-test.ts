@@ -86,6 +86,8 @@ function driver(records: Record<string, unknown>, options: { www?: boolean; brok
   })
   return { badge, calls, fire: () => fire?.() }
 }
+/** What the first look paints when there is nothing to say: the toolbar may still show an earlier background's badge. */
+const cleared = ["text all ", "title all Perchling"]
 const agreedRecords = { schema: 1, device: { id: "d", consent: { v: 1, at: 1 }, syncOn: false } }
 
 test("before consent every tab shows a violet ! titled that Perchling is waiting", async () => {
@@ -98,7 +100,7 @@ test("a feature not working shows an amber ! on its tab only, and clears back to
   const records = { ...agreedRecords, "doc:settings": { v: 1, gen: "g", at: 1, by: "d", data: { queueButton: { on: true, feedback: true, corner: "top-left" } } } }
   const broken = driver(records, { broken: [7] })
   await broken.badge.refresh()
-  expect(broken.calls).toEqual(["text 7 !", "color 7 #c27803", "title 7 Queue button on thumbnails isn't working in this tab"])
+  expect(broken.calls).toEqual([...cleared, "text 7 !", "color 7 #c27803", "title 7 Queue button on thumbnails isn't working in this tab"])
 })
 
 test("site access missing for a switched-on feature shows a violet ! everywhere", async () => {
@@ -110,6 +112,7 @@ test("site access missing for a switched-on feature shows a violet ! everywhere"
 test("a key's answer shows for 3 s over everything, then the tab returns to its badge", async () => {
   const { badge, calls, fire } = driver(agreedRecords)
   await badge.refresh()
+  calls.length = 0
   badge.flash(7, false, "No YouTube tab is playing a video.")
   await Bun.sleep(0)
   expect(calls).toEqual(["text 7 ✕", "color 7 #d14343", "title 7 No YouTube tab is playing a video."])
@@ -129,7 +132,7 @@ test("auto-add's tick shows on its tab until the video changes, and not while th
   await badge.refresh()
   badge.tick(7)
   await badge.refresh()
-  expect(calls).toEqual(["text 7 ✓", "color 7 #14a39a", "title 7 Auto-added this tab's video"])
+  expect(calls).toEqual([...cleared, "text 7 ✓", "color 7 #14a39a", "title 7 Auto-added this tab's video"])
   calls.length = 0
   badge.untick(7)
   await Bun.sleep(0)
@@ -165,9 +168,17 @@ test("a tab that had a title of its own follows every later every-tab title", as
   expect(calls).toEqual(["text all !", "color all #7b5cd6", "title all Perchling needs site access"])
 })
 
+test("a new background clears the badge an earlier one left, once", async () => {
+  const { badge, calls } = driver(agreedRecords)
+  await badge.refresh()
+  await badge.refresh()
+  expect(calls).toEqual(cleared)
+})
+
 test("a stopped worker forgets its ticks, so the tab's video changing still clears the tab's own badge", async () => {
   const { badge, calls } = driver(autoAdd(true))
   await badge.refresh()
+  calls.length = 0
   badge.untick(8)
   await Bun.sleep(0)
   expect(calls).toEqual(["text 8 null", "title 8 Perchling"])

@@ -6,10 +6,6 @@ type Records = Record<string, unknown>
 export type StorageChanges = Readonly<Record<string, { readonly newValue?: unknown }>>
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-const differ = (a: Records, b: Records) => {
-  const names = Object.keys(a)
-  return names.length !== Object.keys(b).length || names.some(name => !Object.hasOwn(b, name) || (a[name] !== b[name] && !same(a[name], b[name])))
-}
 
 const originals = new WeakMap<object, object>()
 /** The browser's own area behind a snapshot, so whoever tells areas apart sees one per browser. */
@@ -20,9 +16,10 @@ export const originalArea = (area: object): object => originals.get(area) ?? are
  * step, so one save of watch progress read the whole area about 60 times, and Firefox opens a cursor for each read.
  * Only the background writes storage (ADR-0006), and its writes all go through here. Each one drops the copy when it
  * starts and when it settles, so a read back after a write reads the browser. `changed` drops a copy that a write from
- * anywhere else made old. Its event reached the background at most 2 ms after a read showed the change (300 writes in
- * each browser and area), so the copy leaves about the gap there always was between a read and the write after it. Every caller gets the same frozen records, and a record that a new read finds unchanged stays
- * the same object, so its readers needn't check, copy or parse it again.
+ * anywhere else made old. Until that event arrives, a write can miss the other one, as it could between a read and the
+ * write after it before there was a copy. In 300 writes in each browser and area the event came within 2 ms.
+ * Every caller gets the same frozen records, and a record that a new read finds unchanged stays the same object, so its
+ * readers needn't check, copy or parse it again.
  */
 function snapshotArea<A extends Area>(native: A): { area: A; changed(changes: StorageChanges): void } {
   let held: { readonly read: Promise<Records>; records?: Records } | undefined
@@ -30,7 +27,8 @@ function snapshotArea<A extends Area>(native: A): { area: A; changed(changes: St
   let writing = 0
   function keep(records: Records): Records {
     const kept = Object.fromEntries(Object.entries(records).map(([name, value]) => [name, Object.hasOwn(last, name) && same(last[name], value) ? last[name] : freezeJson(value)]))
-    if (differ(kept, last)) last = freezeJson(kept)
+    const names = Object.keys(kept)
+    if (names.length !== Object.keys(last).length || names.some(name => kept[name] !== last[name])) last = freezeJson(kept)
     return last
   }
   function whole(): Promise<Records> {

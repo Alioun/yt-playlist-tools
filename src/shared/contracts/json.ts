@@ -82,10 +82,14 @@ export function isJsonObject(value: unknown): value is JsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value) && isJsonValue(value)
 }
 
-// Callers validate the value as JSON first, so no serialization hook runs while it is copied.
+// Callers validate the value as JSON first, so no serialization hook runs while it is copied. Like `walk`, it doesn't call itself.
 export function copyJson<T>(value: T): T {
-  if (value === null || typeof value !== "object") return value
-  return (Array.isArray(value) ? value.map(copyJson) : Object.fromEntries(Object.entries(value).map(([key, child]) => [key, copyJson(child)]))) as T
+  const root: Record<string, unknown> = { value }
+  const pending = [root]
+  for (let object = pending.pop(); object; object = pending.pop())
+    for (const [key, child] of Object.entries(object))
+      if (child !== null && typeof child === "object") pending.push((object[key] = (Array.isArray(child) ? [...child] : { ...child }) as Record<string, unknown>))
+  return root.value as T
 }
 
 export function exactKeys(value: JsonObject, keys: readonly string[]): boolean {

@@ -46,6 +46,8 @@ export type ToolbarBadge = {
 export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
   const i18n: I18n = createSiteI18n(ports.i18n)
   let shown: Badge = { text: "", color: null, reason: "none" }
+  /** Whether the toolbar shows `shown`. It keeps what an earlier background or owner painted until this one paints. */
+  let painted = false
   const perTab = new Map<number, Badge>()
   const flashes = new Map<number, () => void>()
   const ticks = new Set<number>()
@@ -138,9 +140,11 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
     const read = await facts()
     if (disposed) return
     const next = everyTabBadge(read.facts)
-    if (!sameBadge(next, shown)) {
+    if (!painted || !sameBadge(next, shown)) {
       shown = next
+      painted = false
       await paint(next)
+      painted = true
       for (const tabId of titled) if (!perTab.has(tabId) && !flashes.has(tabId)) await ports.action.setTitle({ title: title(next), tabId }).catch(() => titled.delete(tabId))
     }
     for (const tabId of new Set([...read.tabs, ...perTab.keys()])) {

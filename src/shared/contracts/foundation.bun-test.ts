@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { objectShape } from "./object-shape"
 import { CONTRACT_VERSION, inspectMessageHeader, isBreakageKind, isBuildId, isChangeResult, isFeatureId, isJobFailure, isJobId, isJsonValue, isPrivacy, isSite, isStream, parseJsonText } from "./index"
-import { freezeJson, isFrozenJson } from "./json"
+import { copyJson, freezeJson, isFrozenJson } from "./json"
 import type { BreakageKind, BuildId, ChangeResult, FeatureId, JobFailure, JobFailureReason, JobId, JsonValue, Origin, Privacy, Site, Stream } from "./index"
 
 function build(value: string): BuildId {
@@ -182,6 +182,26 @@ describe("strict JSON data boundary", () => {
     ]) {
       expect(isJsonValue(value)).toBe(false)
     }
+  })
+
+  test("copies every level of JSON, however deep, and keeps a field named __proto__ as data", () => {
+    const source = JSON.parse('{"list":[1,{"on":true}],"__proto__":{"inner":[null]}}')
+    const copy = copyJson(source)
+    expect(JSON.stringify(copy)).toBe(JSON.stringify(source))
+    expect(Object.getPrototypeOf(copy)).toBe(Object.prototype)
+    copy.list[1].on = false
+    Object.getOwnPropertyDescriptor(copy, "__proto__")?.value.inner.push(1)
+    expect(JSON.stringify(source)).toBe('{"list":[1,{"on":true}],"__proto__":{"inner":[null]}}')
+
+    let deep: Record<string, unknown> = {}
+    for (let i = 0; i < 100_000; i++) deep = { child: deep }
+    let level: unknown = copyJson(deep),
+      depth = 0
+    while (level && typeof level === "object" && "child" in level) {
+      level = level.child
+      depth++
+    }
+    expect(depth).toBe(100_000)
   })
 
   test("rejects cycles but permits shared acyclic references and deep data", () => {
