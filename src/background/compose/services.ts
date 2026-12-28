@@ -482,9 +482,8 @@ export function composeServices(deps: {
         stopRepaint,
         () => native.storage.onChanged.removeListener(changed),
         () => {
-          if (!cancelRepaint) return badge.dispose()
-          // The change that ended these services, such as withdrawn consent, still shows on the badge.
-          cancelRepaint()
+          // What ended these services, such as withdrawn consent, still shows on the badge, also when its storage event comes later.
+          cancelRepaint?.()
           void badge.refresh().finally(() => badge.dispose())
         },
         () => router.retire(),

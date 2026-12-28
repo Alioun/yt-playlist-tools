@@ -45,6 +45,15 @@ test("withdrawing consent leaves the toolbar icon saying that Perchling waits fo
   await waitFor(() => expect(shown()).toEqual(["text", { text: "!" }]))
 })
 
+test("the toolbar icon says so too when the browser reports the withdrawal's storage change late", async () => {
+  const { world, w } = await queueButtonTab()
+  // No repaint is due any more.
+  await Bun.sleep(400)
+  fakeBrowser.storage.onChanged.removeAllListeners()
+  expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
+  await waitFor(() => expect(world.badges).toContainEqual(["text", { text: "!" }]))
+})
+
 test("a storage change from elsewhere while consent is held doesn't stop the next Agree", async () => {
   const { w } = await queueButtonTab()
   expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
