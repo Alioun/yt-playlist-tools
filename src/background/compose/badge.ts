@@ -11,11 +11,11 @@ import type { StatusProducer } from "../tab-view/producer"
 import type { TabLookup } from "../tabs/ports"
 import type { BuildId } from "../../shared/contracts/vocabulary"
 
-type BadgeDetails = { text?: string | null; color?: string; title?: string | null; tabId?: number }
+type BadgeDetails = { text?: string | null; color?: string; title?: string; tabId?: number }
 export type BadgeAction = {
   setBadgeText(details: { text: string | null; tabId?: number }): Promise<void>
   setBadgeBackgroundColor(details: { color: string; tabId?: number }): Promise<void>
-  setTitle(details: { title: string | null; tabId?: number }): Promise<void>
+  setTitle(details: { title: string; tabId?: number }): Promise<void>
 }
 export type BadgePorts = {
   readonly action: BadgeAction
@@ -49,11 +49,13 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
   const perTab = new Map<number, Badge>()
   const flashes = new Map<number, () => void>()
   const ticks = new Set<number>()
+  // Chromium keeps a tab's own title until the tab gets another one, so these tabs hear of each every-tab title.
+  const titled = new Set<number>()
   let running: Promise<void> | undefined,
     again = false,
     disposed = false
 
-  function title(badge: Badge): string | null {
+  function title(badge: Badge): string {
     switch (badge.reason) {
       case "consent":
         return i18n.message("badge_waiting")
@@ -72,7 +74,7 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
           : i18n.message("badge_notWorking_other", { count: i18n.number(badge.features.length) })
       }
       default:
-        return null
+        return i18n.message("actionTitle")
     }
   }
   const names: Readonly<Record<FeatureId, SimpleMessageKey>> = {
@@ -94,12 +96,14 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
     const scope = tabId === undefined ? {} : { tabId }
     await ports.action.setBadgeText({ text: badge.text, ...scope })
     if (badge.color) await ports.action.setBadgeBackgroundColor({ color: badgeColors[badge.color], ...scope })
+    if (tabId !== undefined) titled.add(tabId)
     await ports.action.setTitle({ title: title(badge), ...scope })
   }
   async function reset(tabId: number) {
     await ports.action.setBadgeText({ text: null, tabId })
     if (shown.color) await ports.action.setBadgeBackgroundColor({ color: badgeColors[shown.color], tabId })
-    await ports.action.setTitle({ title: null, tabId })
+    titled.add(tabId)
+    await ports.action.setTitle({ title: title(shown), tabId })
   }
   async function facts(): Promise<{ facts: BadgeFacts; tabs: readonly number[] }> {
     const records = await ports.local.get(null)
@@ -137,6 +141,7 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
     if (!sameBadge(next, shown)) {
       shown = next
       await paint(next)
+      for (const tabId of titled) if (!perTab.has(tabId) && !flashes.has(tabId)) await ports.action.setTitle({ title: title(next), tabId }).catch(() => titled.delete(tabId))
     }
     for (const tabId of new Set([...read.tabs, ...perTab.keys()])) {
       if (flashes.has(tabId)) continue
@@ -173,6 +178,7 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
     flash(tabId, ok, label) {
       if (disposed) return
       flashes.get(tabId)?.()
+      titled.add(tabId)
       void ports.action
         .setBadgeText({ text: ok ? "✓" : "✕", tabId })
         .then(() => ports.action.setBadgeBackgroundColor({ color: ok ? badgeColors.teal : badgeColors.crimson, tabId }))
@@ -202,6 +208,7 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
         .then(() => refresh())
     },
     loaded(tabId) {
+      titled.delete(tabId)
       ticks.delete(tabId)
       perTab.delete(tabId)
     },

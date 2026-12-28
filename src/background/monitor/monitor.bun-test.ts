@@ -971,6 +971,23 @@ test("confirmed commands recover only missing routes and do not clear a failed s
   }
 })
 
+for (const kind of ["rejected", "unrecognised"] as const)
+  test(`one ${kind} answer to a YouTube save fails it although its other route is usable`, async () => {
+    const { h, c } = seeded()
+    const enabled = [pageFeature("shortcuts")]
+    try {
+      h.routes(c, "add", "usable", "usable")
+      await h.monitor.signal(c, signalValue(kind, { feature: null, job: "add", firstSeen: 10, lastSeen: 10 }), answered)
+      expect((await statuses(h, c, enabled))[0]).toMatchObject({ state: "not-working", retrySave: true, jobs: ["add"] })
+      await h.monitor.succeeded(c, "add", 11)
+      expect(await state(h, c, enabled)).toBe("working")
+      await h.monitor.signal(c, signalValue(kind, { feature: null, job: "remove", firstSeen: 12, lastSeen: 12 }), answered)
+      expect(await state(h, c, enabled)).toBe("partly-working")
+    } finally {
+      await h.dispose()
+    }
+  })
+
 test("finding a config field does not prove which account owns the tab", async () => {
   const { h, c } = seeded()
   try {
