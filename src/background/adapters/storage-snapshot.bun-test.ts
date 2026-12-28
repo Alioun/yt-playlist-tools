@@ -38,6 +38,14 @@ for (const area of areas) {
     expect(await storage.get(null)).toEqual({})
   })
 
+  test(`${area}: the key inventory works on the copy and reads the browser after a clear`, async () => {
+    await fakeBrowser.storage[area].set({ a: 1, b: 1 })
+    const storage: { getKeys?(): Promise<string[]> } & Pick<typeof fakeBrowser.storage.local, "clear"> = start().native.storage[area]
+    expect(await storage.getKeys?.()).toEqual(["a", "b"])
+    await storage.clear()
+    expect(await storage.getKeys?.()).toEqual([])
+  })
+
   test(`${area}: a write the browser refuses or changes shows in the read back`, async () => {
     await fakeBrowser.storage[area].set({ a: 1 })
     const { native } = start()

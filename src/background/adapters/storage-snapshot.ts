@@ -52,8 +52,8 @@ function snapshotArea<A extends Area>(native: A): { area: A; changed(changes: St
     }
   }
   const area = {
-    ...native,
     get,
+    getKeys: async () => Object.keys(await whole()),
     set: (items: Records) => write(() => native.set(items)),
     remove: (keys: string | string[]) => write(() => native.remove(keys)),
     clear: () => write(() => native.clear())
