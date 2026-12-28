@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { fetchFiles, judgeFiles, judgeNeedle, type Files } from "../../tools/watch/files"
+import { fetchFiles, judgeFiles, judgeNeedle, videoFile, type Files } from "../../tools/watch/files"
 import { feature, needles, type Needle } from "../../tools/watch/needles"
 import { exitCodes, overall, playerWall, report, text, wall, type Answer, type Check } from "../../tools/watch/outcome"
 
@@ -29,16 +29,17 @@ describe("a page that says nothing about YouTube's code", () => {
     expect(wall(answer())).toBeUndefined()
     expect(wall(answer({ status: 404 }))).toBeUndefined()
   })
-  test("a player that asks for an account is a wall, and a removed video is not", () => {
-    expect(playerWall("LOGIN_REQUIRED", "Sign in to confirm you're not a bot")).toContain("not a bot")
-    expect(playerWall("ERROR", "Video unavailable")).toBeUndefined()
-    expect(playerWall("OK", undefined)).toBeUndefined()
+  test("a video YouTube refuses to play is a wall, and one it plays is not", () => {
+    expect(playerWall({ playabilityStatus: { status: "LOGIN_REQUIRED", reason: "Sign in to confirm you're not a bot" } })).toContain("not a bot")
+    expect(playerWall({ playabilityStatus: { status: "UNPLAYABLE", reason: "Video unavailable" } })).toContain("Video unavailable")
+    expect(playerWall({ playabilityStatus: { status: "OK" } })).toBeUndefined()
+    expect(playerWall(undefined)).toBeUndefined()
   })
 })
 
 const files = (app: Files["files"]["app"], agent: Files["agent"] = "Chrome"): Files => {
   const empty = { kind: "read", text: "" } as const
-  return { agent, site: "YouTube", files: { page: empty, player: empty, styles: empty, app } }
+  return { agent, site: "YouTube", files: { page: empty, video: empty, player: empty, styles: empty, app } }
 }
 const needle: Needle = { id: "www.app.example", site: "YouTube", source: "app", name: "yt-example", pattern: /yt-example/, breaks: [feature.queue] }
 
@@ -55,6 +56,21 @@ describe("a needle", () => {
     expect(judgeFiles([lost], [feature.queue]).map(({ id, outcome }) => [id, outcome])).toEqual([["www.file.app.chrome", "red"]])
     expect(judgeNeedle(needle, [lost]).outcome).toBe("inconclusive")
   })
+})
+
+describe("what a watch page says about its video", () => {
+  const html = (player: unknown) => `<script>var ytInitialPlayerResponse = ${JSON.stringify(player)};</script>`
+  const length = needles.find(({ name }) => name === "lengthSeconds")!
+  const judged = (page: string) => {
+    const entry = files({ kind: "read", text: "" })
+    return judgeNeedle(length, [{ ...entry, files: { ...entry.files, video: videoFile(page) } }]).outcome
+  }
+  test("a video YouTube plays has to name its length", () => {
+    expect(judged(html({ playabilityStatus: { status: "OK" }, videoDetails: { lengthSeconds: "19" } }))).toBe("green")
+    expect(judged(html({ playabilityStatus: { status: "OK" }, videoDetails: {} }))).toBe("red")
+  })
+  test("a video YouTube refuses to play says nothing about the length", () => expect(judged(html({ playabilityStatus: { status: "LOGIN_REQUIRED" }, videoDetails: {} }))).toBe("inconclusive"))
+  test("a page without the description is a lost file", () => expect(videoFile("<html>").kind).toBe("lost"))
 })
 
 test("a bot check on the page leaves every file blocked and asks for nothing else", async () => {

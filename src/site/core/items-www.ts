@@ -155,8 +155,10 @@ export function recogniseWwwItem(element: Element): WwwPointed {
     const family = families.find(row => card.matches(row.selector))?.family
     if (linked.size !== 1 || !video || !family) return { kind: "unrecognised-item", element: card }
     const kind = family === "shorts" ? "short" : video.kind
+    // YouTube draws hover buttons and the duration inside the thumbnail link, so that link's text changes while the video stays.
     const signature = JSON.stringify({
-      links: [...card.querySelectorAll("a[href]")].filter(link => linkedVideo(link)).map(link => [link.getAttribute("href"), link.textContent]),
+      links: [...card.querySelectorAll("a[href]")].filter(link => linkedVideo(link))
+        .map(link => [link.getAttribute("href"), link.querySelector("img, yt-image, yt-thumbnail-view-model") ? null : link.textContent]),
       title: card.querySelector("#video-title, #video-title-link, .ytLockupMetadataViewModelTitle, .yt-lockup-metadata-view-model__title, h3")?.textContent ?? null
     })
     return { kind: "pointed-item", target: { element: card, family, identity: { ...video, kind, signature } } }

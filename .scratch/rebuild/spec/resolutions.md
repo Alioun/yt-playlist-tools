@@ -96,7 +96,7 @@ Items that are genuinely the user's call are **not** settled here; they stay in 
   - If the picker overruns, first trim its Bits UI use. If it still overruns, replace Bits UI in the picker with the native Popover API and a hand-written listbox.
   - The first-open budget measures the no-preload case, because the picker key opens it without a hover.
 - **R30 — Kit rows rebalanced.** The kit's row is set from the measured builds: about 28 KB on YouTube and 27 KB on YouTube Music. Feature rows are adjusted so the site totals stay **49 KB (YouTube)** and **43 KB (YouTube Music)**. Chapter 07 sets the exact rows.
-- **R31 — Timing gates run on Chromium.** Firefox gates sizes and behaviour, and records `performance.mark` timings for information only.
+- **R31 — Timing gates run on Chromium.** Firefox gates sizes and behaviour. Amended 2026-12-27: the gate runs on the reference machine before a release and not in CI, and Firefox's timings aren't recorded (Q-PERF-41).
 - **R33 — Ticket 10's tab-picking order is kept only for Playing now** (R8). Live check M4 no longer covers keyboard commands beyond `_execute_action`.
 - **R34 — Finding the resolver.** It's found by shape on first use, cached for the page, and retried once. If several properties match, the first whose `resolveCommand` is a function is used, and a `resolver-ambiguous` breakage signal is recorded. Chapter 06's job and result names are adopted.
 - **R40 — Quality details.**

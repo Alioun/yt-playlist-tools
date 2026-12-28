@@ -193,6 +193,27 @@ test("detached and recycled targets reject delayed page answers", async () => {
   }
 })
 
+test("YouTube's own hover buttons on the thumbnail leave the item the same, and a new title does not", async () => {
+  const h = await fixture()
+  h.items.track(h.owner())
+  const row = card()
+  const thumbnail = document.createElement("a")
+  thumbnail.id = "thumbnail"
+  thumbnail.href = row.anchor.href
+  thumbnail.append(document.createElement("img"))
+  row.element.prepend(thumbnail)
+  h.point(row.button)
+  for (const change of ["hover buttons", "title"] as const) {
+    h.delayAnswers()
+    const pending = h.items.resolve()
+    await flush()
+    if (change === "title") row.anchor.textContent = "Another title"
+    else thumbnail.append(Object.assign(document.createElement("ytd-thumbnail-overlay-toggle-button-renderer"), { textContent: "Add to queue" }))
+    h.releaseAnswers()
+    expect((await pending).kind).toBe(change === "title" ? "stale-target" : "pointed-item")
+  }
+})
+
 test("old navigation and released lifetimes cannot accept delayed details", async () => {
   const h = await fixture()
   const owner = h.owner(), release = h.items.track(owner), row = card()

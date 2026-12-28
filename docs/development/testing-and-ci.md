@@ -38,6 +38,8 @@ The [control recovery check](../../tools/fixtures/installed-recovery/README.md) 
 
 The [live-check rehearsal](../../tools/fixtures/live-check/README.md) runs the build that produces the [signed-in evidence](releasing.md#signed-in-evidence) against a local YouTube in both browsers. It covers the account question, an account switch and the cleanup.
 
+The [timing check](../../tools/fixtures/installed-timing/README.md) measures page loads, the picker, idle and playback cost, and the popup's first frame against the budgets. CI doesn't run it, because the limits are set for one idle reference machine. Run it there before a release.
+
 ## Check Music controls
 
 ```bash
@@ -65,7 +67,7 @@ The static watch downloads both sites' pages, scripts and styles as Chrome and a
 |---|---|---|
 | green | 0 | Every check passed |
 | red | 1 | At least one check failed. Each miss names the features it breaks |
-| inconclusive | 2 | YouTube showed a bot check or a consent page, or a page didn't load, so nothing is known |
+| inconclusive | 2 | YouTube showed a bot check or a consent page, refused to play a public video, or a page didn't load. The checks that needed it say nothing |
 
 When code starts to depend on something new in YouTube, add a needle for it. A test fails when a needle's string is no longer in `src/`.
 
