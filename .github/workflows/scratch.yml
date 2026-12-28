@@ -1,0 +1,140 @@
+name: Scratch candidate checks
+on:
+  push:
+    branches: [ci/scratch-next]
+permissions:
+  contents: read
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox]
+        ref: ["4247004b7ed7834364cafd7fbfe830269d1070de", "270d3a818b52c9c235fee9c7c53643f88feeddcb"]
+        copy: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+          path: candidate
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: mv candidate "$RUNNER_TEMP/candidate" && bun install --frozen-lockfile
+      - run: cd "$RUNNER_TEMP/candidate" && bun install --frozen-lockfile && bun run build && bun run build:firefox
+      - run: bunx --no-install playwright install --with-deps --no-shell ${{ matrix.browser }}
+      - env:
+          BROWSER: ${{ matrix.browser }}
+        run: |
+          failed=0
+          for i in 1 2 3 4 5; do
+            node tools/fixtures/installed-acceptance/check-browser.mjs "$BROWSER" "08-4 lost picker, only playlist" "$RUNNER_TEMP/candidate/.output" || failed=$((failed+1))
+          done
+          echo "failed $failed of 5"
+          [ "$failed" = 0 ]
+  forced:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, chromium]
+        site: [www, music]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 4247004b7ed7834364cafd7fbfe830269d1070de
+          path: candidate
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: mv candidate "$RUNNER_TEMP/candidate" && bun install --frozen-lockfile
+      - run: cd "$RUNNER_TEMP/candidate" && bun install --frozen-lockfile && bun run build && bun run build:firefox
+      - run: bunx --no-install playwright install --with-deps --no-shell ${{ matrix.browser }}
+      - env:
+          BROWSER: ${{ matrix.browser }}
+          SITE: ${{ matrix.site }}
+        run: |
+          set -o pipefail
+          node tools/fixtures/installed-recovery/check-browser.mjs --forced --trace --browser "$BROWSER" --site "$SITE" --output "$RUNNER_TEMP/candidate/.output" --json forced.json | tee forced.log
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: forced-${{ matrix.browser }}-${{ matrix.site }}
+          path: |
+            forced.json
+            forced.log
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, chromium]
+        part: ["03-", "04-", "05-2", "05-3", "05-4", "05-5", "05-6", "08-1", "08-2", "08-3", "08-4", "08-5", "08-6", "09-1", "09-2", "09-3", "09-4", "09-5", "18-1", "18-2", "18-3", "18-4", "18-5", "18-6", "18-7", "18-8", "18-9"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: 4247004b7ed7834364cafd7fbfe830269d1070de
+          path: candidate
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: mv candidate "$RUNNER_TEMP/candidate" && bun install --frozen-lockfile
+      - run: cd "$RUNNER_TEMP/candidate" && bun install --frozen-lockfile && bun run build && bun run build:firefox
+      - run: bunx --no-install playwright install --with-deps --no-shell ${{ matrix.browser }}
+      - env:
+          BROWSER: ${{ matrix.browser }}
+          PART: ${{ matrix.part }}
+        run: node tools/fixtures/installed-acceptance/check-browser.mjs "$BROWSER" "$PART" "$RUNNER_TEMP/candidate/.output"
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, fixtures, build]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: 4247004b7ed7834364cafd7fbfe830269d1070de
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - env:
+          PART: ${{ matrix.part }}
+        run: |
+          case "$PART" in
+            fixtures) bun run test:fixtures ;;
+            build) bun run lint && bun run compile && bun run check:build ;;
+            *) bun run test:bun --shard "$PART/4" ;;
+          esac
