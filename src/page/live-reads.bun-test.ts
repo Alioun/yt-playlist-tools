@@ -23,6 +23,9 @@ import {
 import { field } from "./read-parsers"
 import { readRoutes, readWatches } from "./read-port"
 import { accountLabelRoute } from "./gateway/port"
+import type { PlayerData } from "../shared/contracts/streams"
+import type { PlaylistId, VideoId } from "../shared/model"
+import { createTracker, evaluateGoals, progress, recordReading } from "../site/features/auto-add/tracker"
 import { readLiveAccountMenu } from "./adapters/live-account-menu"
 
 const siteGateways = { www: wwwGateway(), music: musicGateway() }
@@ -468,6 +471,50 @@ test("a playing video is read each hundredth of its length, each second at first
   // A two-second Short that loops is read up to its end each time.
   expect(play(0, 2, 2)).toEqual([0, 1, 1.25, 1.5, 1.75])
   expect(play(0, 2, 2)).toEqual([0, 1, 1.25, 1.5, 1.75])
+})
+
+test.each(["ad", "seeking"] as const)("what played before %s counts whole, though the last ticks before it were held back", interruption => {
+  const h = localPage(),
+    player = installRawPlayer(h.doc)
+  let now = 0,
+    tracker = createTracker({
+      video: syntheticVideo as VideoId,
+      kind: "videos",
+      facts: { content: "video", duration: 600, listedDuration: 600 },
+      settings: { playlists: [{ pl: "PL-fixture" as PlaylistId, takes: "both", pct: 100 }], defaultPct: 100, paused: false, skipped: [] }
+    })
+  h.gateway.watch("player", raw => {
+    const data = raw as PlayerData
+    const position = { kind: "playing", video: tracker.video, at: now, position: data.ad ? 0 : data.pos, rate: 1 } as const
+    tracker = recordReading(tracker, data.ad ? { kind: "ad" } : data.seeking ? { kind: "seeking" } : position, { at: now, position: data.passed })
+  })
+  const show = (at: number, more = {}) =>
+    player.update({ ...rawPlayer(syntheticVideo, { currentTime: at, video: { currentTime: at, duration: 600, paused: false, seeking: false, playbackRate: 1, ...more } }) })
+  const play = (from: number, to: number) => {
+    for (let at = from; at <= to; at += 0.25, now += 0.25) {
+      show(at)
+      player.video.dispatchEvent(new Event("timeupdate"))
+    }
+  }
+  play(0, 304.75)
+  if (interruption === "ad") {
+    show(0)
+    player.root.dispatchEvent(new Event("onVideoDataChange"))
+    player.root.dispatchEvent(new Event("onAdStart"))
+    play(0, 15)
+    show(304.75)
+    player.root.dispatchEvent(new Event("onAdEnd"))
+  } else {
+    show(10, { seeking: true })
+    player.video.dispatchEvent(new Event("seeking"))
+    play(10, 20)
+    show(304.75, { seeking: true })
+    player.video.dispatchEvent(new Event("seeking"))
+  }
+  expect(progress(tracker).counted).toBe(304.75)
+  play(304.75, 600)
+  expect(progress(tracker).counted).toBe(600)
+  expect(evaluateGoals(tracker).due).toEqual(["PL-fixture" as PlaylistId])
 })
 
 test("a song that keeps playing is read every five seconds, and sooner after an event, so late details show", () => {

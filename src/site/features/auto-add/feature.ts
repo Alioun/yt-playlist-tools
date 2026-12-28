@@ -204,7 +204,7 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
   function onPlayer(data: PlayerData) {
     if (scope.disposed) return
     if (data.ad) {
-      if (playback && playback.player === data.player) playback.tracker = recordReading(playback.tracker, { kind: "ad" })
+      if (playback && playback.player === data.player) playback.tracker = recordReading(playback.tracker, { kind: "ad" }, { at: clock.now() / 1000, position: data.passed })
       return
     }
     if (!playback || playback.tracker.video !== data.videoId || playback.player !== data.player) begin(data)
@@ -218,7 +218,7 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     const before = active.tracker.parts
     // What played since the last reading ends at the pause.
     if (reading.kind === "paused" && !prompting) active.tracker = recordReading(active.tracker, position)
-    active.tracker = recordReading(active.tracker, reading)
+    active.tracker = recordReading(active.tracker, reading, reading.kind === "seeking" ? { at: now / 1000, position: data.passed } : undefined)
     if (reading.kind === "playing") {
       active.playingSince ??= now
       if (now - Math.max(active.playingSince, active.savedAt) >= SAVE_WHILE_PLAYING_MS) save(active, "continuous")

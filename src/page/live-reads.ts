@@ -44,6 +44,8 @@ type Root = {
   stops: (() => void)[]
   /** The media time of the last tick passed on. Any other event clears it, so the tick after it passes. */
   tick: number | null
+  /** The media time of the last tick held back since then, so an ad or a seek, which moves the player away, doesn't lose what played before it. */
+  passed: number | undefined
   /** The close ticks still to pass on. Any other event starts them again. */
   closeTicks: number
 }
@@ -156,7 +158,7 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
         roots.delete(id)
       }
       if (!node) continue
-      const root: Root = { node, video, ad: old?.node === node && old.video === video && old.ad, media: needsMedia(), stops: [], tick: null, closeTicks }
+      const root: Root = { node, video, ad: old?.node === node && old.video === video && old.ad, media: needsMedia(), stops: [], tick: null, passed: undefined, closeTicks }
       roots.set(id, root)
       const current = () => !disposed && roots.get(id) === root && doc.getElementById(id) === node
       const restartTicks = () => {
@@ -167,6 +169,7 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
         restartTicks()
         emit("player")
         emit("music")
+        root.passed = undefined
       }
       const changed = () => {
         if (!current()) return
@@ -206,9 +209,13 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
               const song = sinks.player.size === 0
               if (song && sinks.music.size === 0) return
               const at = video.currentTime
-              if (root.tick !== null && at >= root.tick && at < root.tick + tickDistance(root, at, video.duration, song)) return
+              if (root.tick !== null && at >= root.tick && at < root.tick + tickDistance(root, at, video.duration, song)) {
+                root.passed = at
+                return
+              }
               if (!playing()) return
               root.tick = at
+              root.passed = undefined
               if (root.closeTicks > 0) root.closeTicks--
               emit("player")
               emit("music")
@@ -275,6 +282,7 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
     return {
       adShowing: root.classList.contains("ad-showing"),
       adActive: roots.get(id)?.node === root && roots.get(id)?.ad === true,
+      passed: roots.get(id)?.node === root ? roots.get(id)?.passed : undefined,
       // YouTube moves its one player here while a page other than the video's is open.
       miniplayer: root.closest("ytd-miniplayer") !== null,
       get presentingPlayerType() {

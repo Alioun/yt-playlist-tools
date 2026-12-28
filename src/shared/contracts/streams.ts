@@ -10,7 +10,8 @@ import { objectShape } from "./object-shape"
 import type { Check } from "./object-shape"
 
 export type PlayerData =
-  | { ad: true; at: number; player: "watch" | "shorts" }
+  /** `passed` is the last content position before an ad or a seek, when no reading has carried it yet. */
+  | { ad: true; at: number; player: "watch" | "shorts"; passed?: number }
   | {
       ad: false
       at: number
@@ -27,6 +28,7 @@ export type PlayerData =
       isLive: boolean
       isUpcoming: boolean
       isLiveContent: boolean
+      passed?: number
     }
 export type NavData = {
   pageType: PageType
@@ -42,26 +44,31 @@ const nonnegative: Check = value => typeof value === "number" && Number.isFinite
 const positive: Check = value => typeof value === "number" && Number.isFinite(value) && value > 0
 const duration: Check = value => value === null || positive(value)
 const player: Check = value => value === "watch" || value === "shorts"
+const passed = { passed: nonnegative }
 function playerData(value: unknown): boolean {
   return (
-    objectShape(value, { ad: v => v === true, at: nonnegative, player }) ||
-    objectShape(value, {
-      ad: v => v === false,
-      at: nonnegative,
-      player,
-      videoId: isVideoId,
-      pos: nonnegative,
-      len: duration,
-      listedLength: duration,
-      rate: positive,
-      playing: boolean,
-      seeking: boolean,
-      content: v => v === "video" || v === "clip" || v === "made-for-kids",
-      isPostLiveDvr: boolean,
-      isLive: boolean,
-      isUpcoming: boolean,
-      isLiveContent: boolean
-    })
+    objectShape(value, { ad: v => v === true, at: nonnegative, player }, passed) ||
+    objectShape(
+      value,
+      {
+        ad: v => v === false,
+        at: nonnegative,
+        player,
+        videoId: isVideoId,
+        pos: nonnegative,
+        len: duration,
+        listedLength: duration,
+        rate: positive,
+        playing: boolean,
+        seeking: boolean,
+        content: v => v === "video" || v === "clip" || v === "made-for-kids",
+        isPostLiveDvr: boolean,
+        isLive: boolean,
+        isUpcoming: boolean,
+        isLiveContent: boolean
+      },
+      passed
+    )
   )
 }
 function navData(value: unknown): boolean {

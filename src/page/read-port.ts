@@ -109,6 +109,7 @@ export const readVocabulary: DiagnosticVocabulary = {
     "video",
     "adShowing",
     "adActive",
+    "passed",
     "presentingPlayerType",
     "artist",
     "album"
