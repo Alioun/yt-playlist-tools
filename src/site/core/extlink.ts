@@ -35,6 +35,8 @@ export interface ExtLink<View extends TabViewScope> {
   readonly startup: Promise<void>
   recover(refresh?: boolean): Promise<boolean>
   cancelRecovery(): void
+  /** Tells the background that this page never started, so the popup and the badge can say so. */
+  reportBroken(): void
   onView(listener: (view: View | null) => void): () => void
   dispose(): void
 }
@@ -219,6 +221,9 @@ export function createExtLink<View extends TabViewScope, Sender>(options: ExtLin
         epoch++
         cancel()
         pending = undefined
+      },
+      reportBroken() {
+        if (live()) void hello.call("tab.hello", { signedIn: false, acct: null, site, build, hidden: false, fresh: false, broken: true }).catch(() => {})
       },
       get view() { return live() ? current : null },
       onView(listener) {
