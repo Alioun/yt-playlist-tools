@@ -1,5 +1,5 @@
 import { objectShape } from "../contracts/object-shape"
-import { CONTRACT_VERSION, inspectMessageHeader } from "../contracts/protocol"
+import { CONTRACT_VERSION } from "../contracts/protocol"
 import type { BuildId } from "../contracts/vocabulary"
 import type { Delivery, Transport } from "./transport"
 
@@ -52,7 +52,6 @@ export function createRpcCaller<M extends RpcMap>(transport: Pick<Transport<neve
     return { v: (v: unknown) => v === CONTRACT_VERSION, build: (v: unknown) => v === build, id: (v: unknown) => v === id, kind: (v: unknown) => v === kind, ...body }
   }
   function readAnswer<K extends RpcKind<M>>(kind: K, id: string, raw: unknown): RpcOutcome<M[K]["result"]> {
-    if (inspectMessageHeader(raw, build).kind !== "ok") return failed("invalid-answer")
     if (objectShape(raw, envelope(id, kind, { result: () => true }))) {
       const result = raw.result
       return contract[kind].result(result) ? { kind: "answered", result } : failed("invalid-answer")
@@ -142,7 +141,7 @@ export function createRpc<M extends RpcMap, Sender>(transport: Transport<Sender>
     }
 
     function receive({ message, sender }: Delivery<Sender>): Promise<unknown> | undefined {
-      if (!active || inspectMessageHeader(message, build).kind !== "ok") return undefined
+      if (!active) return undefined
       if (
         !objectShape(message, {
           v: v => v === CONTRACT_VERSION,
