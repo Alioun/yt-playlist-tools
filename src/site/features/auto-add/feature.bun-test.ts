@@ -101,7 +101,7 @@ function world(initial: SiteView<"www"> = wwwView(), options: { stored?: TabProg
       streams.player?.({ ad: false, at: now, player: "watch", videoId: first, pos, len: 100, listedLength: 100, rate: 1, playing: true, seeking: false,
         content: "video", isPostLiveDvr: false, isLive: false, isUpcoming: false, isLiveContent: false, ...extra })
     },
-    ad(extra: { passed?: number } = {}) { streams.player?.({ ad: true, at: now, player: "watch", ...extra }) },
+    ad() { streams.player?.({ ad: true, at: now, player: "watch" }) },
     async play(from: number, to: number, extra: Partial<Extract<PlayerData, { ad: false }>> = {}) {
       for (let pos = from; pos <= to; pos++) { result.reading(pos, extra); now += 1000; await settle() }
     },
@@ -301,45 +301,19 @@ test("once auto-add has run the stored progress is dropped and the player is no 
   expect(h.watching).toBe(false)
 })
 
-test("what played up to a pause counts, however long ago the last reading was", async () => {
-  const h = world()
-  h.navigate(first)
-  for (const [from, to] of [[0, 45], [45, 60]] as const) {
-    h.reading(from)
-    h.later((to - from) * 1000)
-    h.reading(to, { playing: false })
-    await settle()
-  }
-  expect(h.views.at(-1)?.watched).toBe(60)
-  expect(h.adds).toHaveLength(1)
-  // Nothing plays between a pause and the next start.
-  h.later(20_000)
-  h.reading(61, { playing: false })
-  await settle()
-  expect(h.views.at(-1)?.watched).toBe(60)
-})
-
-test("a pause counts up to its own position, also when it brings an earlier one that was held back", async () => {
-  const h = world()
-  h.navigate(first)
-  h.reading(0)
-  h.later(50_000)
-  h.reading(50, { playing: false, passed: 49.75 })
-  await settle()
-  expect(h.views.at(-1)?.watched).toBe(50)
-  expect(h.adds).toHaveLength(1)
-})
-
-test.each(["an ad", "a seek"])("what played since the last reading counts when %s ends it", async what => {
+test.each(["an ad", "a seek", "a pause", "the next video"])("a reading long after the last one counts before %s", async what => {
   const h = world()
   h.navigate(first)
   h.reading(0)
   h.later(40_000)
-  // YouTube loads an ad, and the player starts again from 0, before it says that it is one.
-  if (what === "an ad") {
-    h.reading(0, { passed: 40 })
-    h.ad({ passed: 40 })
-  } else h.reading(80, { seeking: true, passed: 40 })
+  h.reading(40)
+  if (what === "an ad") h.ad()
+  else if (what === "a seek") h.reading(80, { seeking: true })
+  else if (what === "a pause") h.reading(40.2, { playing: false })
+  else h.navigate(second)
+  await settle()
+  if (what === "the next video") return expect(h.saves).toEqual([{ video: first, progress: { len: 100, parts: [[0, 40]] } }])
+  // Nothing plays until the video goes on.
   h.later(15_000)
   h.reading(40)
   await settle()
@@ -349,18 +323,33 @@ test.each(["an ad", "a seek"])("what played since the last reading counts when %
   expect(h.adds).toHaveLength(1)
 })
 
-test("what played since the last reading is saved when the next video starts", async () => {
+test.each(["an ad", "the next video"])("a goal met just before %s adds the video", async what => {
   const h = world()
   h.navigate(first)
   h.reading(0)
-  h.later(40_000)
-  h.reading(0, { videoId: second, passed: 40 })
+  h.later(50_000)
+  h.reading(50)
+  if (what === "an ad") h.ad()
+  else h.navigate(second)
   await settle()
-  expect(h.saves).toEqual([{ video: first, progress: { len: 100, parts: [[0, 40]] } }])
-  h.later(1000)
-  h.reading(1, { videoId: second })
+  expect(h.adds).toHaveLength(1)
+})
+
+test("what played before YouTube asks whether to continue counts, and nothing after it does", async () => {
+  const h = world()
+  const container = document.createElement("ytd-popup-container")
+  document.body.append(container)
+  h.navigate(first)
+  h.reading(0)
+  h.later(20_000)
+  container.innerHTML = "<tp-yt-paper-dialog><yt-confirm-dialog-renderer></yt-confirm-dialog-renderer></tp-yt-paper-dialog>"
+  await Bun.sleep(0)
+  h.reading(20)
+  h.later(20_000)
+  h.reading(40)
   await settle()
-  expect(h.states.at(-1)).toMatchObject({ watched: 1 })
+  expect(h.states.at(-1)).toMatchObject({ watched: 20 })
+  container.remove()
 })
 
 test("seeking ahead never counts towards the goal", async () => {

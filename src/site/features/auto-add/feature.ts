@@ -16,7 +16,7 @@ import type { ToastAction } from "../../kit/toaster/types"
 import type { ThisVideo } from "../../../shared/contracts/this-video"
 import { autoAddState, thisVideo, type AutoAddState } from "./state"
 import {
-  createTracker, evaluateGoals, progress, recordOutcome, recordPassed, recordReading, rememberEarlier, updateTracker,
+  createTracker, evaluateGoals, progress, recordOutcome, recordReading, rememberEarlier, updateTracker,
   type DestinationOutcome, type PlaybackFacts, type Reading, type RememberedProgress, type Tracker, type TrackerSettings
 } from "./tracker"
 
@@ -203,26 +203,21 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
 
   function onPlayer(data: PlayerData) {
     if (scope.disposed) return
-    const now = clock.now()
-    let before = playback?.tracker.parts
-    // This comes first, because everything below can replace the position those seconds count from.
-    if (playback && playback.player === data.player) playback.tracker = recordPassed(playback.tracker, now / 1000, data.passed)
     if (data.ad) {
       if (playback && playback.player === data.player) playback.tracker = recordReading(playback.tracker, { kind: "ad" })
       return
     }
-    if (!playback || playback.tracker.video !== data.videoId || playback.player !== data.player) {
-      begin(data)
-      before = playback?.tracker.parts
-    }
+    if (!playback || playback.tracker.video !== data.videoId || playback.player !== data.player) begin(data)
     const active = playback
     if (!active || active.tracker.video !== data.videoId) { sync(); return }
     const facts = factsOf(data)
     if (!sameFacts(facts, active.tracker.facts)) active.tracker = updateTracker(active.tracker, { facts })
+    const now = clock.now()
     const position: Reading = { kind: "playing", video: data.videoId, at: now / 1000, position: data.pos, rate: data.rate }
     const reading: Reading = data.seeking ? { kind: "seeking" } : !data.playing || prompting ? { kind: "paused" } : position
-    // What played since the last reading ends at the pause.
-    if (reading.kind === "paused" && !prompting) active.tracker = recordReading(active.tracker, position)
+    const before = active.tracker.parts
+    // What played before YouTube's "Continue watching?" prompt still counts.
+    if (prompting && data.playing && !data.seeking) active.tracker = recordReading(active.tracker, position)
     active.tracker = recordReading(active.tracker, reading)
     if (reading.kind === "playing") {
       active.playingSince ??= now
@@ -263,7 +258,8 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     if (!view || view.paused) return
     const checked = needsChannel(view, reserved)
     const answer = await (checked ? page.run<JobOf<"channelOf">>({ job: { kind: "channelOf", videoId: video } }) : null)
-    if (scope.disposed || target !== playback) return
+    // The next video can start in the same moment as this one's last reading, and only a lookup takes any time.
+    if (scope.disposed || (checked && target !== playback)) return
     const latest = current()
     if (!latest || latest.acct !== view.acct) {
       playback = null

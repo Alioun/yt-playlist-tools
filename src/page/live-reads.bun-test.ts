@@ -25,7 +25,7 @@ import { readRoutes, readWatches } from "./read-port"
 import { accountLabelRoute } from "./gateway/port"
 import type { PlayerData } from "../shared/contracts/streams"
 import type { PlaylistId, VideoId } from "../shared/model"
-import { createTracker, evaluateGoals, progress, recordPassed, recordReading } from "../site/features/auto-add/tracker"
+import { createTracker, evaluateGoals, progress, recordReading } from "../site/features/auto-add/tracker"
 import { readLiveAccountMenu } from "./adapters/live-account-menu"
 
 const siteGateways = { www: wwwGateway(), music: musicGateway() }
@@ -461,23 +461,26 @@ test("a playing video is read each hundredth of its length, each second at first
   }
   expect(play(20, 40, 3600)).toEqual([20, 21, 22, 27, 32, 37])
   expect(player.calls).toEqual([])
-  expect(event("pause")).toBe(1)
+  // The seconds held back since 37 come first, then the pause.
+  expect(event("pause")).toBe(2)
   // The first tick after an event passes, and so does one that moved back.
   expect(play(39.75, 45, 300)).toEqual([39.75, 40.75, 41.75, 44.75])
-  expect(play(5, 10, 300)).toEqual([5, 8])
-  expect(event("durationchange")).toBe(1)
+  expect(play(5, 10, 300)).toEqual([5, 6, 7])
+  expect(event("durationchange")).toBe(2)
   expect(play(20, 25, 60)).toEqual([20, 21, 22, 23, 24])
   expect(play(588, 595, 600)).toEqual([588, 590.25, 591.25, 592.25, 593.25, 594.25])
-  // A two-second Short that loops is read up to its end each time.
-  expect(play(0, 2, 2)).toEqual([0, 1, 1.25, 1.5, 1.75])
+  // A two-second Short that loops is read up to its end each time. The first 0 brings what was held back before it.
+  expect(play(0, 2, 2)).toEqual([0, 0, 1, 1.25, 1.5, 1.75])
   expect(play(0, 2, 2)).toEqual([0, 1, 1.25, 1.5, 1.75])
 })
 
-test.each(["ad", "seeking"] as const)("what played before %s counts whole, though the last ticks before it were held back", interruption => {
+/** A page whose video plays, and what auto-add's own tracker counts from the readings. */
+function countedPage() {
   const h = localPage(),
     player = installRawPlayer(h.doc)
+  const readings: PlayerData[] = []
   let now = 0,
-    tracker = createTracker({
+    counted = createTracker({
       video: syntheticVideo as VideoId,
       kind: "videos",
       facts: { content: "video", duration: 600, listedDuration: 600 },
@@ -485,36 +488,80 @@ test.each(["ad", "seeking"] as const)("what played before %s counts whole, thoug
     })
   h.gateway.watch("player", raw => {
     const data = raw as PlayerData
-    const position = { kind: "playing", video: tracker.video, at: now, position: data.ad ? 0 : data.pos, rate: 1 } as const
-    tracker = recordReading(recordPassed(tracker, now, data.passed), data.ad ? { kind: "ad" } : data.seeking ? { kind: "seeking" } : position)
+    readings.push(data)
+    const kind = data.ad ? "ad" : data.seeking ? "seeking" : "paused"
+    counted = recordReading(counted, !data.ad && data.playing && !data.seeking ? { kind: "playing", video: counted.video, at: now, position: data.pos, rate: 1 } : { kind })
   })
-  const show = (at: number, more = {}) =>
-    player.update({ ...rawPlayer(syntheticVideo, { currentTime: at, video: { currentTime: at, duration: 600, paused: false, seeking: false, playbackRate: 1, ...more } }) })
-  const play = (from: number, to: number) => {
-    for (let at = from; at <= to; at += 0.25, now += 0.25) {
-      show(at)
-      player.video.dispatchEvent(new Event("timeupdate"))
+  const show = (at: number, more: Record<string, unknown> = {}, clock = at) =>
+    player.update({ ...rawPlayer(syntheticVideo, { currentTime: clock, video: { currentTime: at, duration: 600, paused: false, seeking: false, playbackRate: 1, ...more } }) })
+  const fire = (name: string, on: EventTarget = player.video) => on.dispatchEvent(new Event(name))
+  return {
+    ...h,
+    player,
+    readings,
+    show,
+    fire,
+    get tracker() {
+      return counted
+    },
+    play(from: number, to: number, ahead = 0) {
+      for (let at = from; at <= to; at += 0.25, now += 0.25) {
+        show(at, {}, at + ahead)
+        fire("timeupdate")
+      }
     }
   }
-  play(0, 304.75)
+}
+
+test.each(["ad", "seeking"] as const)("what played before %s counts whole, though the last ticks before it were held back", interruption => {
+  const h = countedPage()
+  h.play(0, 304.75)
   if (interruption === "ad") {
-    show(0)
-    player.root.dispatchEvent(new Event("onVideoDataChange"))
-    player.root.dispatchEvent(new Event("onAdStart"))
-    play(0, 15)
-    show(304.75)
-    player.root.dispatchEvent(new Event("onAdEnd"))
+    h.show(0)
+    h.fire("onVideoDataChange", h.player.root)
+    h.fire("onAdStart", h.player.root)
+    h.play(0, 15)
+    h.show(304.75)
+    h.fire("onAdEnd", h.player.root)
   } else {
-    show(10, { seeking: true })
-    player.video.dispatchEvent(new Event("seeking"))
-    play(10, 20)
-    show(304.75, { seeking: true })
-    player.video.dispatchEvent(new Event("seeking"))
+    // This tick was on its way when the seek moved the player.
+    h.show(10, { seeking: true })
+    h.fire("timeupdate")
+    h.fire("seeking")
+    h.show(304.75, { seeking: true })
+    h.fire("seeking")
   }
-  expect(progress(tracker).counted).toBe(304.75)
-  play(304.75, 600)
-  expect(progress(tracker).counted).toBe(600)
-  expect(evaluateGoals(tracker).due).toEqual(["PL-fixture" as PlaylistId])
+  expect(progress(h.tracker).counted).toBe(304.75)
+  h.play(304.75, 600)
+  expect(progress(h.tracker).counted).toBe(600)
+  expect(evaluateGoals(h.tracker).due).toEqual(["PL-fixture" as PlaylistId])
+})
+
+test.each(["pause", "beforeunload", "pagehide", "yt-navigate-finish", "onVideoDataChange"])("the held-back seconds arrive as a reading of their own before %s", name => {
+  const h = countedPage()
+  // The player's own clock can differ from the video element's.
+  h.play(0, 44.75, 30)
+  expect(h.readings.at(-1)).toMatchObject({ pos: 72 })
+  if (name === "pause") h.show(44.75, { paused: true }, 74.75)
+  // By then the player has the next video, whose data don't match the page yet.
+  else if (name.startsWith("yt-") || name.startsWith("on")) h.player.update(rawPlayer(syntheticNextVideo, { currentTime: 0 }))
+  h.readings.length = 0
+  h.fire(name, name === "pause" ? h.player.video : name === "onVideoDataChange" ? h.player.root : name === "yt-navigate-finish" ? h.doc : window)
+  expect(h.readings[0]).toMatchObject({ videoId: syntheticVideo, pos: 74.75, playing: true })
+  expect(progress(h.tracker).counted).toBe(44.75)
+  // They arrive once.
+  h.readings.length = 0
+  h.fire("pagehide", window)
+  expect(h.readings).toEqual([])
+})
+
+test("a tick whose player can't be read yet is tried again at the next one", () => {
+  const h = countedPage()
+  h.player.update(rawPlayer(syntheticNextVideo, { currentTime: 0 }))
+  h.fire("timeupdate")
+  expect(h.readings).toEqual([])
+  h.play(0.25, 0.25)
+  expect(h.readings).toMatchObject([{ pos: 0.25 }])
 })
 
 test("a song that keeps playing is read every five seconds, and sooner after an event, so late details show", () => {
@@ -543,6 +590,20 @@ test("a song that keeps playing is read every five seconds, and sooner after an 
   expect(songs).toHaveLength(17)
   expect(songs.at(-4)).not.toMatchObject({ title: `Song ${syntheticNextVideo}` })
   expect(songs.at(-1)).toMatchObject({ videoId: syntheticNextVideo, title: `Song ${syntheticNextVideo}` })
+})
+
+test("an ad that ends while nobody follows the player is over for the next one who does", () => {
+  const h = localPage(),
+    player = installRawPlayer(h.doc)
+  h.gateway.watch("nav", () => {})
+  const stop = h.gateway.watch("player", () => {})
+  player.root.dispatchEvent(new Event("onAdStart"))
+  stop()
+  player.root.dispatchEvent(new Event("onAdEnd"))
+  const values: unknown[] = []
+  h.gateway.watch("player", value => values.push(value))
+  player.video.dispatchEvent(new Event("play"))
+  expect(values).toMatchObject([{ ad: false, videoId: syntheticVideo }])
 })
 
 test("an ad event survives media listener release and reacquisition while nav remains watched", () => {

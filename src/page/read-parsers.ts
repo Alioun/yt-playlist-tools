@@ -171,10 +171,8 @@ export function parseTargetVideo(raw: unknown): VideoInfo | undefined {
 
 export function parsePlayer(args: { raw: unknown; navigation: Navigation | undefined; player: "watch" | "shorts"; at: number }): PlayerData | undefined {
   const { raw, navigation, player, at } = args
-  const before = field(raw, "passed")
-  const passed = typeof before === "number" ? { passed: before } : {}
   if (field(raw, "adShowing") === true || field(raw, "adActive") === true || (player === "shorts" && navigation?.ad === true) || field(raw, "presentingPlayerType") === 2) {
-    const value = { ad: true, at, player, ...passed }
+    const value = { ad: true, at, player }
     return isStreamData("player", value) ? value : undefined
   }
   const response = field(raw, "response") ?? (player === "shorts" ? navigation?.response : undefined)
@@ -217,8 +215,7 @@ export function parsePlayer(args: { raw: unknown; navigation: Navigation | undef
     isPostLiveDvr: field(details, "isPostLiveDvr") === true,
     isLive: field(details, "isLive") === true,
     isUpcoming: field(details, "isUpcoming") === true,
-    isLiveContent: field(details, "isLiveContent") === true,
-    ...passed
+    isLiveContent: field(details, "isLiveContent") === true
   }
   return isStreamData("player", value) ? value : undefined
 }

@@ -35,30 +35,25 @@ export type SiteReads = {
 }
 export type LiveSite = (page: LivePage) => SiteReads
 
-type Sink = (detail: unknown) => void
+/** Returns true when the event brought someone a reading. */
+type Sink = (detail: unknown) => unknown
 type Root = {
   node: Element
   video: HTMLVideoElement | null
   ad: boolean
   media: boolean
   stops: (() => void)[]
-  /** The media time of the last tick passed on. Any other event clears it, so the tick after it passes. */
-  tick: number | null
-  /** The media time of the last tick held back since then, so an ad or a seek, which moves the player away, doesn't lose what played before it. */
-  passed: number | undefined
-  /** The close ticks still to pass on. Any other event starts them again. */
-  closeTicks: number
 }
 /** After an event these ticks pass a second of media apart, so a low goal is met at once and YouTube Music's late song details show soon. */
-const closeTicks = 3
+const closeTicksAfterEvent = 3
 /**
  * A playing video ticks four times a second. After the close ticks, one passes per hundredth of the video, a second to five seconds apart, or every five seconds for a song.
  * Near the end they come closer again, and every tick of the last second passes, so a short video that loops is counted whole.
  */
-function tickDistance(root: Root, at: number, duration: number, song: boolean): number {
+function tickDistance(closeTicks: number, at: number, duration: number, song: boolean): number {
   const left = duration - at
   if (left < 1) return 0
-  if (root.closeTicks > 0 || left < 10) return 1
+  if (closeTicks > 0 || left < 10) return 1
   return song ? 5 : Math.min(5, Math.max(1, duration / 100 || 1))
 }
 const mediaEvents = ["play", "pause", "seeking", "seeked", "ratechange", "durationchange", "loadedmetadata", "emptied"]
@@ -102,16 +97,35 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
   let queueStop: (() => void) | undefined
   let rawNavigation: unknown
   let disposed = false
+  /** The player whose ticks are held back, from the media time of the last one passed on, `tick`, up to `held`. */
+  let ticking: Root | undefined,
+    tick = 0,
+    held = 0,
+    closeTicks = closeTicksAfterEvent
   const siteReads = options.site({ window: win, document: doc, bindings, player })
 
-  function emit(event: PageEvent, detail?: unknown): void {
-    if (disposed) return
+  function emit(event: PageEvent, detail?: unknown): boolean {
+    let read = false
     for (const sink of [...sinks[event]]) {
       if (!sinks[event].has(sink) || disposed) continue
       try {
-        sink(detail)
+        if (sink(detail) === true) read = true
       } catch {}
     }
+    return read
+  }
+  /** Reports the seconds that played in ticks held back. The next tick passes. */
+  function settle(): void {
+    const played = held - tick
+    ticking = undefined
+    held = tick
+    closeTicks = closeTicksAfterEvent
+    if (played > 0) emit("player", played)
+  }
+  /** Every event but a tick can move the player on, so what played before it goes first. */
+  function report(event: PageEvent, detail?: unknown): void {
+    settle()
+    emit(event, detail)
   }
   function listen(node: EventTarget, event: string, changed: EventListener): () => void {
     let active = true
@@ -158,43 +172,30 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
         roots.delete(id)
       }
       if (!node) continue
-      const root: Root = { node, video, ad: old?.node === node && old.video === video && old.ad, media: needsMedia(), stops: [], tick: null, passed: undefined, closeTicks }
+      const root: Root = { node, video, ad: old?.node === node && old.video === video && old.ad, media: needsMedia(), stops: [] }
       roots.set(id, root)
       const current = () => !disposed && roots.get(id) === root && doc.getElementById(id) === node
-      const restartTicks = () => {
-        root.tick = null
-        root.closeTicks = closeTicks
-      }
       const happened = () => {
-        restartTicks()
-        emit("player")
+        report("player")
         emit("music")
-        root.passed = undefined
       }
       const changed = () => {
         if (!current()) return
-        restartTicks()
         reconcileRoots()
-        emit("playerIdentity", { id })
+        report("playerIdentity", { id })
       }
       root.stops.push(listen(node, "onVideoDataChange", changed))
+      // Nobody may follow the player when an ad starts or ends, and whoever does next still has to know.
+      for (const event of ["onAdStart", "onAdEnd"])
+        root.stops.push(
+          listen(node, event, () => {
+            if (current()) {
+              root.ad = event === "onAdStart"
+              happened()
+            }
+          })
+        )
       if (needsMedia()) {
-        root.stops.push(
-          listen(node, "onAdStart", () => {
-            if (current()) {
-              root.ad = true
-              happened()
-            }
-          })
-        )
-        root.stops.push(
-          listen(node, "onAdEnd", () => {
-            if (current()) {
-              root.ad = false
-              happened()
-            }
-          })
-        )
         if (video) {
           const playing = () => current() && node.querySelector("video") === video
           for (const event of mediaEvents) {
@@ -208,17 +209,21 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
             listen(video, "timeupdate", () => {
               const song = sinks.player.size === 0
               if (song && sinks.music.size === 0) return
+              // The player has moved on already, and the event that says so comes next.
+              if (video.seeking || video.paused) return
               const at = video.currentTime
-              if (root.tick !== null && at >= root.tick && at < root.tick + tickDistance(root, at, video.duration, song)) {
-                root.passed = at
+              if (ticking === root && at >= tick && at < tick + tickDistance(closeTicks, at, video.duration, song)) {
+                held = at
                 return
               }
               if (!playing()) return
-              root.tick = at
-              root.passed = undefined
-              if (root.closeTicks > 0) root.closeTicks--
-              emit("player")
+              if (ticking !== root || at < tick) settle()
+              // Nobody could read the player, so the next tick tries again.
+              if (!emit("player") && !song) return
               emit("music")
+              ticking = root
+              tick = held = at
+              if (closeTicks > 0) closeTicks--
             })
           )
         }
@@ -231,21 +236,24 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
     const known = target.closest("#movie_player, #shorts-player, ytd-player[context='WEB_PLAYER_CONTEXT_CONFIG_ID_KEVLAR_WATCH']")
     if (!known) return
     reconcileRoots()
-    emit("playerIdentity", { id: known.id === "movie_player" || known.id === "shorts-player" ? known.id : known.querySelector("#movie_player")?.id })
+    report("playerIdentity", { id: known.id === "movie_player" || known.id === "shorts-player" ? known.id : known.querySelector("#movie_player")?.id })
   }
   function updateEvents(): void {
+    settle()
     const needsNavigation = sinks.navigation.size > 0 || needsIdentity()
     if (needsNavigation && navigationStops.length === 0) {
       navigationStops.push(
         listen(doc, "yt-navigate-finish", event => {
           rawNavigation = "detail" in event ? event.detail : undefined
           reconcileRoots()
-          emit("navigation", rawNavigation)
+          report("navigation", rawNavigation)
         }),
         // A page half that came after the event but before the page finished loading reports the video once it has.
         listen(win, "load", () => {
-          if (!rawNavigation && siteReads.opened?.()) emit("navigation")
-        })
+          if (!rawNavigation && siteReads.opened?.()) report("navigation")
+        }),
+        listen(win, "beforeunload", settle),
+        listen(win, "pagehide", settle)
       )
     } else if (!needsNavigation) {
       clear(navigationStops)
@@ -282,7 +290,6 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
     return {
       adShowing: root.classList.contains("ad-showing"),
       adActive: roots.get(id)?.node === root && roots.get(id)?.ad === true,
-      passed: roots.get(id)?.node === root ? roots.get(id)?.passed : undefined,
       // YouTube moves its one player here while a page other than the video's is open.
       miniplayer: root.closest("ytd-miniplayer") !== null,
       get presentingPlayerType() {
