@@ -64,6 +64,7 @@ The user reports that Perchling's buttons on a YouTube Music card trigger a prom
 - [What evidence clears each store for publication?](issues/16-launch-checks.md) Verify the public Firefox upgrade from 1.4.5 before counting seven stable days. Chrome also requires approval and fresh checks on the matching build.
 - [How should a video reach the YouTube queue already playing?](issues/21-playing-queue.md) After 2.0, the Perchling button and optional link menu prefer the only playing queue. Ask when the target is unclear and start a queue only where playback can continue uninterrupted.
 - [How should YouTube restore a queue when the browser reopens?](issues/22-restore-queue.md) After opt-in, restore only the last watched queue at the same entry and time, paused. Keep other unfinished queues available locally for seven days.
+- [Should one-click Save go ahead when the playlist list can't be read?](issues/23-save-with-unreadable-list.md) Yes, once Perchling has checked the account. An account it can't check still stops the save.
 
 ## Not yet specified
 

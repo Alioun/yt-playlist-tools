@@ -3,6 +3,7 @@
   const fixture = window.fixture
   fixture.toasts = []
   let shown = ""
+  fixture.showing = () => shown
   /** Starts the record afresh, so a message that is still on screen or comes back counts again. */
   fixture.clearToasts = () => {
     fixture.toasts.length = 0

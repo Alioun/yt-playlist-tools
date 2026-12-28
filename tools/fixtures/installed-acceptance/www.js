@@ -1,13 +1,41 @@
 // Runs after ../installed-recovery/site.html on www.youtube.com. It adds YouTube's queue and the command that fills it.
 // Requests go to server.mjs.
 {
-  const { account, lost } = window.setup
+  const { account, lost, items } = window.setup
   const fixture = window.fixture
+  // The recovery page repeats this event for everyone who starts to listen. YouTube says it once per page, and a repeat reads as a new page.
+  let arrived = false
+  window.addEventListener(
+    "yt-navigate-finish",
+    event => {
+      if (arrived) event.stopImmediatePropagation()
+      arrived = true
+    },
+    true
+  )
+  /** Another page without a reload, as YouTube moves between videos. */
+  fixture.navigate = () => {
+    arrived = false
+    const response = document.querySelector("#movie_player").getPlayerResponse()
+    document.dispatchEvent(new CustomEvent("yt-navigate-finish", { detail: { pageType: "WATCH", endpoint: { watchEndpoint: { videoId } }, playerResponse: response } }))
+  }
   const panel = document.createElement("ytd-playlist-panel-renderer")
   document.querySelector("ytd-app").append(panel)
   let entries = 0
   const entry = videoId => ({ playlistPanelVideoRenderer: { videoId, playlistSetVideoId: "queued" + ++entries } })
   fixture.queue = () => (panel.data?.contents ?? []).map(row => row.playlistPanelVideoRenderer.videoId)
+
+  // Video cards. A damaged one opens another video than the one it names.
+  const cards = document.createElement("section")
+  document.querySelector("ytd-app").append(cards)
+  for (const { id, video, opens = video } of items) {
+    const card = document.createElement("ytd-video-renderer")
+    card.id = id
+    card.style.cssText = "display:block;width:420px;height:50px"
+    card.innerHTML = `<a href="/watch?v=${video}">Fixture card ${id}</a>`
+    card.data = { videoId: video, title: { runs: [{ text: "Fixture card " + id }] }, navigationEndpoint: { watchEndpoint: { videoId: opens } } }
+    cards.append(card)
+  }
 
   const post = (path, body) => window.send(path, { method: "POST", body: JSON.stringify(body) })
   async function resolve(endpoint, controller) {

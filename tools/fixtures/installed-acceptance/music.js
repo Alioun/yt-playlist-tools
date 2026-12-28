@@ -1,7 +1,7 @@
 // Runs after ../installed-recovery/site.html on music.youtube.com. It adds songs, a queue that YouTube Music's own commands change,
 // and a switch for each command the page can lose. Requests go to server.mjs.
 {
-  const { account, lost } = window.setup
+  const { account, lost, items } = window.setup
   const app = document.querySelector("ytmusic-app")
   const fixture = window.fixture
   const names = { [videoId]: "Playing song", syntheticQ1: "Waiting one", syntheticQ2: "Waiting two", syntheticQ3: "Waiting three" }
@@ -47,6 +47,53 @@
     list.append(row)
   }
   app.append(list)
+
+  // Podcast episodes and album headers, as a case describes them. `links` are what the page shows, and the rest is the data behind it.
+  const episodePlay = videoId => ({ watchEndpoint: { videoId, watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { musicVideoType: "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" } } } })
+  const command = ({ position, target, start }) => service({ queueAddEndpoint: { queueInsertPosition: position, queueTarget: { videoId: target, onEmptyQueue: episodePlay(start) } } })
+  const albumCommand = playlistId => queueInsertPosition => service({ queueAddEndpoint: { queueInsertPosition, queueTarget: { playlistId, onEmptyQueue: { watchEndpoint: { playlistId } } } } })
+  const positions = ["INSERT_AFTER_CURRENT_VIDEO", "INSERT_AT_END"]
+  function describe(element, { name, video, album, titled, links = [], commands = positions.map(position => ({ position, target: video, start: video })) }) {
+    const anchors = links.map(href => `<a href="${href}">${name}</a>`).join(" ") || `<span>${name}</span>`
+    const title = { runs: [{ text: name, ...(titled ? { navigationEndpoint: { browseEndpoint: { browseId: "MPED" + titled } } } : {}) }] }
+    const playButton = { musicPlayButtonRenderer: { playNavigationEndpoint: album ? { watchPlaylistEndpoint: { playlistId: album } } : episodePlay(video) } }
+    const menu = { menuRenderer: { items: album ? positions.map(albumCommand(album)) : commands.map(command) } }
+    names[album ?? video] = name
+    if (element.localName === "ytmusic-responsive-header-renderer") {
+      element.innerHTML = `${anchors}<div id="action-buttons"><ytmusic-menu-renderer></ytmusic-menu-renderer></div>`
+      element.data = { title, buttons: [playButton, menu] }
+    } else {
+      element.innerHTML = `${anchors}<ytmusic-menu-renderer></ytmusic-menu-renderer>`
+      element.data = {
+        flexColumns: [{ musicResponsiveListItemFlexColumnRenderer: { text: title } }],
+        playlistItemData: { videoId: video },
+        overlay: { musicItemThumbnailOverlayRenderer: { content: playButton } },
+        menu
+      }
+    }
+  }
+  for (const item of items) {
+    const element = document.createElement(item.header ? "ytmusic-responsive-header-renderer" : "ytmusic-responsive-list-item-renderer")
+    element.id = item.id
+    element.style.cssText = box
+    describe(element, item)
+    list.append(element)
+  }
+  fixture.describe = (id, item) => describe(document.getElementById(id), item)
+  /** The next read of this item finds it as it was. By the time that read ends, the page shows another one. */
+  fixture.changeDuringRead = (id, item) => {
+    const element = document.getElementById(id)
+    const { data } = element
+    Object.defineProperty(element, "data", {
+      configurable: true,
+      get() {
+        delete element.data
+        element.data = data
+        queueMicrotask(() => describe(element, item))
+        return data
+      }
+    })
+  }
   const bar = document.querySelector("ytmusic-player-bar")
   if (lost.includes("bar") || lost.includes("hidden-bar")) bar.querySelector("#like-button-renderer").remove()
   if (lost.includes("hidden-bar")) bar.style.display = "none"
@@ -101,7 +148,7 @@
     "ytmusic-menu-service-item-renderer",
     class extends HTMLElement {
       ytmusicServiceMenuItemBehavior = {
-        handleCommand: ({ queueAddEndpoint: { queueInsertPosition, queueTarget } }) => insert(queueTarget.videoId, queueInsertPosition === "INSERT_AT_END")
+        handleCommand: ({ queueAddEndpoint: { queueInsertPosition, queueTarget } }) => insert(queueTarget.videoId ?? "syntheticA1", queueInsertPosition === "INSERT_AT_END")
       }
     }
   )
