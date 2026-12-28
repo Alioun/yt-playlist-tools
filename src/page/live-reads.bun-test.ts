@@ -465,33 +465,36 @@ test("a playing video is read each hundredth of its length, each second at first
   expect(event("durationchange")).toBe(1)
   expect(play(20, 25, 60)).toEqual([20, 21, 22, 23, 24])
   expect(play(588, 595, 600)).toEqual([588, 590.25, 591.25, 592.25, 593.25, 594.25])
+  // A two-second Short that loops is read up to its end each time.
+  expect(play(0, 2, 2)).toEqual([0, 1, 1.25, 1.5, 1.75])
+  expect(play(0, 2, 2)).toEqual([0, 1, 1.25, 1.5, 1.75])
 })
 
-test("a song that keeps playing isn't read again, and the ticks after an event still bring late details", () => {
+test("a song that keeps playing is read every five seconds, and sooner after an event, so late details show", () => {
   const h = localPage("music"),
     player = installRawPlayer(h.doc)
   const session = { metadata: { title: "Earlier song", artist: "Artist", artwork: [] } }
   cleanups.push(defineRaw(window.navigator, "mediaSession", session))
   const songs: unknown[] = []
   h.gateway.watch("nowPlaying", value => songs.push(value))
-  const play = (from: number, videoId = syntheticVideo) => {
+  const play = (from: number, videoId = syntheticVideo, late = 1) => {
     for (let at = from; at < from + 20; at += 0.25) {
-      if (at === from + 1) session.metadata = { title: `Song ${videoId}`, artist: "Artist", artwork: [] }
+      if (at === from + late) session.metadata = { title: `Song ${videoId}`, artist: "Artist", artwork: [] }
       player.update(rawPlayer(videoId, { currentTime: at, video: { currentTime: at, duration: 180, paused: false, seeking: false, playbackRate: 1 } }))
       player.video.dispatchEvent(new Event("timeupdate"))
     }
   }
   play(20)
-  expect(songs).toHaveLength(3)
-  expect(songs.at(-1)).toMatchObject({ videoId: syntheticVideo, title: `Song ${syntheticVideo}` })
+  expect(songs).toHaveLength(6)
+  expect(songs[1]).toMatchObject({ videoId: syntheticVideo, title: `Song ${syntheticVideo}` })
   player.calls.length = 0
   play(40)
-  expect(songs).toHaveLength(3)
-  expect(player.calls).toEqual([])
+  expect(songs).toHaveLength(10)
   player.update(rawPlayer(syntheticNextVideo))
   player.root.dispatchEvent(new Event("onVideoDataChange"))
-  play(0, syntheticNextVideo)
-  expect(songs).toHaveLength(7)
+  play(0, syntheticNextVideo, 4)
+  expect(songs).toHaveLength(17)
+  expect(songs.at(-4)).not.toMatchObject({ title: `Song ${syntheticNextVideo}` })
   expect(songs.at(-1)).toMatchObject({ videoId: syntheticNextVideo, title: `Song ${syntheticNextVideo}` })
 })
 

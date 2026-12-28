@@ -208,7 +208,7 @@ Jobs cover reads and writes alike. Each job runs through its site's route table 
 |---|---|---|
 | `player` | www | Ticket 07's readings on each media event, and every 1 to 5 seconds of media while it plays (YT-AA-14), of `#movie_player` or `#shorts-player`: `{ at, videoId, pos, len, rate, playing, seeking, ad, player: "watch" \| "shorts", live flags }` |
 | `nav` | www, music | Page type and current video, from YouTube's own navigation and player events |
-| `nowPlaying` | music | As the job, on each media event and on the three readings after it. A song that keeps playing reads nothing. |
+| `nowPlaying` | music | As the job, on each media event, on three readings a second apart after it, and every 5 seconds of media while the song plays |
 | `queue` | music | The queue's item IDs, in order, on each change |
 
 ### 6.2.6 Route table: youtube.com

@@ -47,15 +47,17 @@ type Root = {
   /** The close ticks still to pass on. Any other event starts them again. */
   closeTicks: number
 }
-/**
- * After an event these ticks pass a second of media apart, so a low goal is met at once and YouTube Music has time to fill in a new song's details.
- * Then only an event can change the song.
- */
+/** After an event these ticks pass a second of media apart, so a low goal is met at once and YouTube Music's late song details show soon. */
 const closeTicks = 3
-/** A playing video ticks four times a second. After the close ticks, one passes per hundredth of the video, a second to five seconds apart, and each second near the end. */
-function tickDistance(root: Root, at: number, duration: number): number {
-  if (root.closeTicks > 0 || duration - at < 10) return 1
-  return Math.min(5, Math.max(1, duration / 100 || 1))
+/**
+ * A playing video ticks four times a second. After the close ticks, one passes per hundredth of the video, a second to five seconds apart, or every five seconds for a song.
+ * Near the end they come closer again, and every tick of the last second passes, so a short video that loops is counted whole.
+ */
+function tickDistance(root: Root, at: number, duration: number, song: boolean): number {
+  const left = duration - at
+  if (left < 1) return 0
+  if (root.closeTicks > 0 || left < 10) return 1
+  return song ? 5 : Math.min(5, Math.max(1, duration / 100 || 1))
 }
 const mediaEvents = ["play", "pause", "seeking", "seeked", "ratechange", "durationchange", "loadedmetadata", "emptied"]
 export const targetRenderers = [
@@ -201,16 +203,15 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
           }
           root.stops.push(
             listen(video, "timeupdate", () => {
-              if (sinks.player.size === 0 && root.closeTicks === 0) return
+              const song = sinks.player.size === 0
+              if (song && sinks.music.size === 0) return
               const at = video.currentTime
-              if (root.tick !== null && at >= root.tick && at < root.tick + tickDistance(root, at, video.duration)) return
+              if (root.tick !== null && at >= root.tick && at < root.tick + tickDistance(root, at, video.duration, song)) return
               if (!playing()) return
               root.tick = at
+              if (root.closeTicks > 0) root.closeTicks--
               emit("player")
-              if (root.closeTicks > 0) {
-                root.closeTicks--
-                emit("music")
-              }
+              emit("music")
             })
           )
         }
