@@ -111,10 +111,10 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   const health = createSiteHealth({ site, page: link_, send: reports => actions.health(reports), now: () => Date.now(),
     checkAccount: () => page.run({ job: { kind: "account" } }),
     async checkMembership(video) {
-      if (site !== "music" || document.hidden || !link.view?.signedIn) return
+      if (document.hidden || !link.view?.signedIn) return
       const acct = link.view.acct
       const answer = await actions.membership(video)
-      if (root.disposed || link.view?.acct !== acct) return
+      if (site !== "music" || root.disposed || link.view?.acct !== acct) return
       const need = answer.kind === "read" ? answer.rows.filter(row => row.contains === null).map(row => row.id) : null
       if (need === null || need.length) await actions.membership(video, { need })
     },

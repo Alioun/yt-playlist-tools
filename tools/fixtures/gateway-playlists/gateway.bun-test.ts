@@ -441,7 +441,7 @@ test("unknown shapes repeated continuations and continuation account changes fai
     p.scripts.push(response(mode === "unknown" ? { ...identity(), contents: [] } : page))
     if (mode !== "unknown") p.scripts.push(response(mode === "repeated" ? page : { ...page, ...identity("continuation-other-account") }, mode === "account" ? 403 : 200))
     const result = await p.gateway.run({ kind: "membership", videoId: video })
-    check(!result.ok && result.reason === (mode === "account" ? "accountChanged" : "unavailable"), "Invalid paging became an empty success")
+    check(!result.ok && result.reason === (mode === "account" ? "accountChanged" : "unreadable"), "Invalid paging became an empty success")
     check(p.calls.length <= 2, "Continuation loop was not bounded")
     p.gateway.dispose()
   }
