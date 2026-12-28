@@ -461,7 +461,7 @@ export function createOwnerAccounts(owner: Owner) {
     if (latest.kind !== "records") return latest
     const current = project(latest)
     // The same records give the same projection.
-    const unchanged = JSON.stringify(first.records) === JSON.stringify(latest.records)
+    const unchanged = sameJson(first.records, latest.records)
     if (!isJsonValue(current)) return { kind: "unavailable", reason: "stale" }
     if (!unchanged) {
       const projection = project(first)

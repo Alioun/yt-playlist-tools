@@ -120,6 +120,30 @@ for (const area of areas) {
     expect(() => first.a.list.push(2)).toThrow(TypeError)
   })
 
+  test(`${area}: a record nested deeper than calls can go is read, and its changes too`, async () => {
+    const nested = (leaf: number) => {
+      let value: unknown = leaf
+      for (let level = 0; level < 100_000; level++) value = [value]
+      return value
+    }
+    const leaf = (value: unknown) => {
+      while (Array.isArray(value)) value = value[0]
+      return value
+    }
+    // The fake browser copies what it holds with calls, so this one hands out its records as they are.
+    let records: Record<string, unknown> = { deep: nested(1), b: 1 }
+    const plain = { get: async () => ({ ...records }), set: async (items: Record<string, unknown>) => void (records = { ...records, ...items }) }
+    const { native, changed } = snapshotStorage({ storage: { local: plain, session: plain } } as unknown as NativeBrowser)
+    const storage = native.storage[area]
+    expect(leaf((await storage.get(null)).deep)).toBe(1)
+    await storage.set({ b: 2 })
+    const after = await storage.get(null)
+    expect([leaf(after.deep), after.b]).toEqual([1, 2])
+    records = { ...records, deep: nested(3) }
+    changed({ deep: { newValue: records.deep } }, area)
+    expect(leaf((await storage.get(null)).deep)).toBe(3)
+  })
+
   test(`${area}: a write keeps the other records as the same objects`, async () => {
     await fakeBrowser.storage[area].set({ a: { list: [1] }, b: { list: [1] } })
     const { native } = start()

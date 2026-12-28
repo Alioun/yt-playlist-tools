@@ -5,7 +5,14 @@ type Area = NativeBrowser["storage"]["local"] | NativeBrowser["storage"]["sessio
 type Records = Record<string, unknown>
 export type StorageChanges = Readonly<Record<string, { readonly newValue?: unknown }>>
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+/** Whether two values read the same. A record nested deeper than calls can go can't be written out, so it counts as changed. */
+function same(a: unknown, b: unknown): boolean {
+  try {
+    return JSON.stringify(a) === JSON.stringify(b)
+  } catch {
+    return false
+  }
+}
 
 const originals = new WeakMap<object, object>()
 /** The browser's own area behind a snapshot, so whoever tells areas apart sees one per browser. */
