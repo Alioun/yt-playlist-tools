@@ -197,6 +197,13 @@ async function setups() {
   const api = globalThis.browser ?? chrome
   return Object.entries(await api.storage.local.get(null)).filter(([name]) => name.startsWith("doc:setup:"))
 }
+/** Whether local storage stays the same for `ms`. */
+async function quiet(ms) {
+  const { local } = (globalThis.browser ?? chrome).storage
+  const before = JSON.stringify(await local.get(null))
+  await new Promise(resolve => setTimeout(resolve, ms))
+  return before === JSON.stringify(await local.get(null))
+}
 async function store(name, value) {
   await (globalThis.browser ?? chrome).storage.local.set({ [name]: value })
 }
@@ -330,8 +337,12 @@ export async function createBench(engine, { build, privateWindows, faults = fals
       const [first] = await extension.call(setups)
       return first?.[1].data ?? null
     },
-    /** Leaves the account's choices in a form nobody can read. Answers the way back. */
+    /**
+     * Leaves the account's choices in a form nobody can read. Answers the way back. Only the background writes storage (ADR-0006), and it stops its store when another write
+     * lands inside one of its own. A new setup can start a check of the account's name, so this waits until the background has written nothing for half a second.
+     */
     async breakStored() {
+      await until("the background's writes are done", () => extension.call(quiet, 500), Boolean)
       const [[name, value]] = await extension.call(setups)
       await extension.call(store, name, "unreadable")
       return { still: async () => (await extension.call(setups))[0]?.[1] === "unreadable", repair: () => extension.call(store, name, value) }
