@@ -20,15 +20,19 @@ export function createServer() {
   const server = {
     account: "synthetic-account",
     signedIn: true,
+    /** Whether a page of a signed-in user says which account it belongs to. */
+    named: true,
     /** The account YouTube answers as when the user has switched since the page loaded. Otherwise a page is answered as its own account. */
     switched: null,
-    /** What a page lacks from its first moment, such as "rows" or "bar". */
+    /** What a page lacks from its first moment, such as "rows" or "bar". Without "config" Perchling has nothing to start on. */
     lost: [],
+    /** The extra items a page shows: episodes and album headers on YouTube Music, video cards on YouTube. */
+    items: [],
     /** Whether a playlist listing says which lists hold the video. Without the marks YouTube Music lists only names, and YouTube answers nothing useful. */
     marks: true,
     /** Turns YouTube's temporary player list on or off. */
     player: true,
-    /** Answers a request in its own way: `{ status }`, `{ body }`, or "lost" for a write that arrives and whose reply doesn't. It may take its time. */
+    /** Answers a request in its own way: `{ status }`, `{ body }`, "lost" for a write that arrives and whose reply doesn't, or "vanished" for one that never arrives. It may take its time. */
     fault: () => undefined,
     /** Which of the videos sent to a queue YouTube really adds. */
     accepts: videos => videos,
@@ -86,12 +90,15 @@ export function createServer() {
       const [first] = videos
       return `<!doctype html><script>location.replace(${JSON.stringify(watchPage(first, "TLGGsynthetic"))})</script>`
     }
-    const state = JSON.stringify({ account: server.account, signedIn: server.signedIn, lost: server.lost })
+    const state = JSON.stringify({ account: server.account, signedIn: server.signedIn, lost: server.lost, items: server.items })
     let html = swap(base, "synthetic-account", server.account)
     html = swap(html, '!new URLSearchParams(location.search).has("signedout")', String(server.signedIn))
+    if (!server.named) html = swap(html, "DATASYNC_ID: signedIn ?", "DATASYNC_ID: false ?")
     // The recovery page answers its own requests. Here each one travels to this server.
     html = swap(html, "<main></main>", "<main></main><script>window.send = window.fetch.bind(window)</script>")
-    return html + `<script>window.setup = ${state}</script><script>${scripts[address.hostname]}</script><script>${notices}</script>`
+    if (server.lost.includes("config")) html = swap(html, "window.ytcfg =", "window.renamedConfig =")
+    html += `<script>window.setup = ${state}</script><script>${scripts[address.hostname]}</script><script>${notices}</script>`
+    return html
   }
 
   async function handle({ url, method, body: text, from }) {
@@ -105,6 +112,7 @@ export function createServer() {
     }
     server.requests.push({ path: pathname, body, from })
     const fault = await server.fault(pathname, body, from)
+    if (fault === "vanished") return "lost"
     const write = pathname.endsWith("/edit_playlist")
     if (write)
       server.writes.push({

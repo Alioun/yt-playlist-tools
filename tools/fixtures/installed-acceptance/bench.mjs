@@ -1,15 +1,18 @@
 import assert from "node:assert/strict"
 import { isDeepStrictEqual } from "node:util"
-import { configure, install } from "../installed-diagnostics/extension.mjs"
+import { configure, install, press } from "../installed-diagnostics/extension.mjs"
 import { createServer } from "./server.mjs"
 import { serveWeb } from "./web.mjs"
 
 export const key = (code, rest) => ({ code, char: code.at(-1).toLowerCase(), ctrl: false, alt: true, shift: false, meta: false, ...rest })
 export const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
+/** How many times longer than usual to wait for something to show. A busy machine needs more. */
+const patience = Number(process.env.PATIENCE ?? 1)
+
 /** Reads until `check` accepts what it finds, and says what it last saw when that never happens. */
 export async function until(what, read, check, ms = 12000) {
-  const end = Date.now() + ms
+  const end = Date.now() + ms * patience
   let seen
   for (;;) {
     seen = await read()
@@ -54,6 +57,15 @@ async function setupAccount(existing) {
   const names = Object.keys(await api.storage[existing ? "local" : "session"].get(null))
   return names.map(name => (existing ? /^doc:setup:(.+)$/ : /^view:(?:www|music):(.+)$/).exec(name)?.[1]).find(Boolean)
 }
+/** Reads the Diagnostics report once Check now can be pressed again. */
+async function readReport() {
+  for (let i = 0; i < 300; i++) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+    if ([...document.querySelectorAll("button:enabled")].some(node => node.textContent.trim() === "Check now" && node.getAttribute("aria-disabled") !== "true"))
+      return { text: document.querySelector("[data-report]").textContent, said: [...document.querySelectorAll('[role="status"] p')].map(node => node.textContent.trim()) }
+  }
+  throw Error("Check now never became available")
+}
 const textOf = selector => document.querySelector(selector)?.innerText.replace(/\s+/g, " ").trim() ?? null
 
 /** Presses the button with exactly these words in one feature's row, once it can be used. */
@@ -90,23 +102,98 @@ const recorders = section => {
   const titles = verb => [...document.querySelectorAll(`#${section} [aria-label^="${verb} "]`)].map(node => node.ariaLabel.slice(verb.length + 1))
   return { all: titles("Record"), withKey: titles("Clear") }
 }
+/** Withdraws the consent in Settings, and confirms it there. */
+async function withdraw() {
+  for (const words of ["Withdraw and pause everything", "Withdraw"]) {
+    for (let i = 0; ; i++) {
+      const found = [...document.querySelectorAll("button:enabled")].find(node => node.textContent.trim() === words)
+      if (found) {
+        found.click()
+        break
+      }
+      if (i === 100) throw Error("Missing " + words)
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+  }
+}
 function strike(key) {
   const facts = { key: key.char, code: key.code, altKey: key.alt, bubbles: true, cancelable: true }
   document.activeElement.dispatchEvent(new KeyboardEvent("keydown", facts))
   document.activeElement.dispatchEvent(new KeyboardEvent("keyup", { ...facts, altKey: false }))
 }
 
+/**
+ * Runs in the background before the built script. `fault` names what goes wrong from now on, by message kind:
+ * "unheard" is a request that never arrives, "lost" one that is carried out and whose reply is lost, "held" one that waits until the fault changes,
+ * and "outdated" one that reaches the background as if the page had last seen another choice, which the background refuses.
+ * `write: "refused"` makes the browser refuse to store an account's playlist choices.
+ */
+function prelude(api) {
+  let fault = {}
+  const channel = new BroadcastChannel("fixture")
+  channel.onmessage = ({ data }) => {
+    if (!data.fault) return
+    fault = data.fault
+    channel.postMessage({ taken: true })
+  }
+  const store = api.storage.local.set.bind(api.storage.local)
+  api.storage.local.set = async items => {
+    if (fault.write === "refused" && Object.keys(items).some(name => name.startsWith("doc:setup:"))) throw Error("Fixture refused this write")
+    return store(items)
+  }
+  const listen = api.runtime.onMessage.addListener.bind(api.runtime.onMessage)
+  api.runtime.onMessage.addListener = listener =>
+    listen((message, sender, send) => {
+      const now = () => fault[message?.kind]
+      if (now() === "unheard") return void send()
+      if (now() === "lost") return listener(message, sender, () => send())
+      if (now() === "outdated") {
+        const { request } = message.payload
+        return listener({ ...message, payload: { ...message.payload, request: { ...request, expected: { setup: "live", playlist: "PL_outdated" } } } }, sender, send)
+      }
+      if (now() !== "held") return listener(message, sender, send)
+      const wait = setInterval(() => {
+        if (now() === "held") return
+        clearInterval(wait)
+        if (now() === "unheard") send()
+        else listener(message, sender, send)
+      }, 50)
+      return true
+    })
+}
+/** Sets the fault from an extension page and waits until the background knows it. */
+async function setFault(fault) {
+  const channel = new BroadcastChannel("fixture")
+  for (let i = 0; i < 20; i++) {
+    const taken = new Promise(resolve => {
+      channel.onmessage = ({ data }) => data.taken && resolve(true)
+      setTimeout(resolve, 250)
+    })
+    channel.postMessage({ fault })
+    if (await taken) return channel.close()
+  }
+  throw Error("The background never took the fault")
+}
+/** The playlists every account has chosen, as the browser stores them. */
+async function setups() {
+  const api = globalThis.browser ?? chrome
+  return Object.entries(await api.storage.local.get(null)).filter(([name]) => name.startsWith("doc:setup:"))
+}
+async function store(name, value) {
+  await (globalThis.browser ?? chrome).storage.local.set({ [name]: value })
+}
+
 const amber = [194, 120, 3, 255]
 
 /** One installed copy with its own profile and its own synthetic YouTube, for one case. */
-export async function createBench(engine, { build, privateWindows }) {
+export async function createBench(engine, { build, privateWindows, faults = false }) {
   const server = createServer()
   const web = await serveWeb(["www.youtube.com", "music.youtube.com"], server.handle)
-  const { context, extension, version, close } = await install(engine, { build, proxy: web.port, privateWindows }).catch(error => {
+  const { context, extension, version, close } = await install(engine, { build, proxy: web.port, privateWindows, ...(faults ? { prelude } : {}) }).catch(error => {
     web.close()
     throw error
   })
-  context.setDefaultTimeout(20000)
+  context.setDefaultTimeout(20000 * patience)
   const bench = {
     server,
     context,
@@ -140,17 +227,25 @@ export async function createBench(engine, { build, privateWindows }) {
         // Settings can read the ratings again up to 15 seconds after the page reported.
         25000
       ),
+    /** Presses Check now under Diagnostics and reads the report: its lines about breakage, and what Check now said. */
+    async report() {
+      await extension.call(press, { button: "Check now" })
+      const { text, said } = await extension.call(readReport)
+      const signals = text.split("Breakage signals:\n")[1].split("\n")
+      return { said, signals: signals.map(line => line.trim()).filter(line => line !== "none this session") }
+    },
     badge: tabId => extension.call(badgeOf, tabId),
     async expectBadge(page, title) {
       const { color } = await until(
         "the toolbar badge",
         () => bench.badge(page.tabId),
-        badge => (title ? badge.text === "!" && badge.title.includes(title) : badge.text === "")
+        badge => (title !== null ? badge.text === "!" && badge.title.includes(title) : badge.text === "")
       )
-      if (title) assert.deepEqual(color, amber)
+      if (title !== null) assert.deepEqual(color, amber)
     },
     /** The addresses open in a window, from left to right. */
     tabs: async windowId => (await extension.call(tabsIn, windowId)).map(tab => tab.url),
+    tabIds: async windowId => (await extension.call(tabsIn, windowId)).map(tab => tab.id),
     /** Opens a window with these addresses, the first one in front. It works where Playwright sees no page, as in a private window. */
     async window(urls, { incognito = false } = {}) {
       const [first, ...rest] = urls
@@ -196,25 +291,45 @@ export async function createBench(engine, { build, privateWindows }) {
         await tab.close()
       }
     },
-    /** Changes the one signed-in account's playlist for a kind of save from `before` to `playlist`. `null` means no playlist, and `undefined` an account without any choice yet. */
-    async destination(kind, before, playlist) {
+    async withdraw() {
+      const tab = await extension.tab("options.html#privacy")
+      await tab.call(withdraw)
+      await wait(1500)
+      await tab.close()
+    },
+    /** Changes the one signed-in account's playlist for a kind of save, or for `{ kind: "shortcut", shortcut }`, from `before` to `playlist`. `null` means no playlist, and `undefined` an account without any choice yet. */
+    async destination(target, before, playlist) {
+      const destination = typeof target === "string" ? { kind: target } : target
       const acct = await until("the account has its setup", () => extension.call(setupAccount, before !== undefined), Boolean)
       const expected = before === undefined ? { setup: "none" } : { setup: "live", playlist: before }
-      const answer = await bench.send("ui.change", { change: { kind: "setup-destination", acct, destination: { kind }, expected, playlist } })
+      const answer = await bench.send("ui.change", { change: { kind: "setup-destination", acct, destination, expected, playlist } })
       assert.deepEqual(answer?.outcome, { kind: "confirmed", playlist }, JSON.stringify(answer))
     },
-    /** Opens the toolbar popup over a page's window, lets `use` read and press in it, and closes it. */
-    async popup(windowId, site, use) {
+    /** What goes wrong in the background from now on, see `prelude`. */
+    fault: fault => extension.call(setFault, fault),
+    /** The one account's stored choices, or null when it has none. */
+    async stored() {
+      const [first] = await extension.call(setups)
+      return first?.[1].data ?? null
+    },
+    /** Leaves the account's choices in a form nobody can read. Answers the way back. */
+    async breakStored() {
+      const [[name, value]] = await extension.call(setups)
+      await extension.call(store, name, "unreadable")
+      return { still: async () => (await extension.call(setups))[0]?.[1] === "unreadable", repair: () => extension.call(store, name, value) }
+    },
+    /** Opens the toolbar popup over a page's window, lets `use` read and press in it, and closes it. `known` is false where Perchling can't name the account. */
+    async popup(windowId, site, use, { known = server.signedIn } = {}) {
       const tab = await extension.popup(windowId)
       try {
         await until("the popup shows its features", () => tab.call(textOf, "[data-popup]"), Boolean)
         await until("the popup's " + site + " tab", () => tab.call(pick, site), Boolean)
         // The popup shows a status once it knows the page's account.
-        if (server.signedIn)
+        if (known)
           await until(
             "the popup knows the account",
             () => tab.call(textOf, "[data-popup]"),
-            text => text.includes("Fixture account")
+            text => /(Fixture|Unnamed) account/.test(text)
           )
         await wait(300)
         const row = feature => tab.call(textOf, `[data-feature-row="${feature}"]`)

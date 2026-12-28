@@ -1,118 +1,11 @@
 import assert from "node:assert/strict"
-import { key, until, wait } from "./bench.mjs"
+import { until, wait } from "./bench.mjs"
+import { actions, buttons, keys, notice, playing, rate, shortcuts, start, startQueue } from "./music-page.mjs"
 
 // Ticket 08, .scratch/feature-health/issues/08-music-controls.md. Each case below is one numbered acceptance case, or one repeat of it.
-const buttons = { bar: "Save on the player bar", next: "Play next", queue: "Add to queue", save: "Save to playlist", like: "Like" }
-const keys = { picker: key("KeyP"), next: key("KeyN"), queue: key("KeyQ"), save: key("KeyS"), like: key("KeyL") }
 const recorded = ["Play next", "Add to queue", "Save to playlist", "Like", "Remove from queue", "Save to library", "Start mix", "Go to album", "Go to artist", "Save to playlist…"]
-const actions = "music-actions"
-const shortcuts = "music-keys"
-const site = "YouTube Music"
-const playing = "syntheticP0"
 /** Perchling remembers what a page saved, so a check that saves the playing song twice moves on to another song. */
 const another = "syntheticP1"
-const address = video => `https://music.youtube.com/watch?v=${video}`
-const startQueue = [playing, "syntheticQ1", "syntheticQ2", "syntheticQ3"]
-const only = (all, chosen) => Object.fromEntries(Object.keys(all).map(name => [name, chosen.includes(name) ? (all[name].code ? all[name] : true) : all[name].code ? null : false]))
-const settings = (shown, pressed) => ({
-  musicActions: { preset: true, buttons: only(buttons, shown) },
-  musicKeys: { preset: true, keys: only(keys, pressed) }
-})
-const notice = /isn't working right now because YouTube Music changed something|aren't working right now because YouTube Music changed something/
-
-async function start(bench, shown, pressed, { lost = [], youtube = false } = {}) {
-  bench.server.lost = lost
-  const features = [...(shown.length ? [actions] : []), ...(pressed.length ? [shortcuts] : []), ...(youtube ? ["watch-button"] : [])]
-  await bench.setup({ ...settings(shown, pressed), watchButton: { on: youtube } }, features, youtube ? 4 : 2)
-  return openMusic(bench, lost)
-}
-async function openMusic(bench, lost = []) {
-  bench.server.lost = lost
-  const page = await bench.open(address(playing))
-  await settled(page)
-  return use(bench, page)
-}
-async function settled(page) {
-  await page.waitForFunction(() => window.fixture?.queue.length === 4)
-  // Perchling looks at a page once it has settled, 3 to 3.5 seconds in.
-  await wait(4500)
-}
-function use(bench, page) {
-  const writes = () => bench.server.writes.length
-  const user = {
-    page,
-    writes,
-    async play(video) {
-      await page.goto(address(video))
-      await settled(page)
-    },
-    queue: () => page.evaluate(() => window.fixture.queue),
-    take: name => page.evaluate(name => window.fixture.take(name), name),
-    give: name => page.evaluate(name => window.fixture.give(name), name),
-    resetQueue: () => page.evaluate(() => window.fixture.reset()),
-    toasts: () => page.evaluate(() => window.fixture.toasts),
-    async notices(own) {
-      const toasts = await user.toasts()
-      // A failed press names its key in brackets. That is an answer, not the one-time notice.
-      return toasts.filter(text => notice.test(text) && !/^[^(]+ \([^)]+\) (isn't|aren't)/.test(text) && (!own || text.includes(own)))
-    },
-    async clearToasts() {
-      await page.evaluate(() => window.fixture.clearToasts())
-    },
-    expectToast: words => until("the page said " + words, user.toasts, toasts => toasts.some(text => text.includes(words))),
-    /** Points at an item, or at nothing. */
-    async point(at) {
-      await page.mouse.move(2, 2)
-      if (at) await page.locator(at).locator("a, span").first().hover()
-      await wait(400)
-    },
-    labels: at =>
-      page
-        .locator(at)
-        .locator("pp-music-actions button")
-        .evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label").split(":")[0])),
-    async labelsAt(at) {
-      await user.point(at)
-      return user.labels(at)
-    },
-    async click(at, name) {
-      await user.point(at)
-      await page.locator(at).locator("pp-music-actions").getByRole("button", { name }).click()
-    },
-    async strike(name, at) {
-      await user.point(at)
-      await page.keyboard.press("Alt+" + keys[name].char)
-    },
-    bar: page.locator("pp-music-actions[data-kind=bar]").getByRole("button").first(),
-    picker: page.locator("pp-picker"),
-    row: name => user.picker.getByRole("checkbox", { name }),
-    /** Picks a playlist in the open picker and waits for the one write that follows. */
-    async pick(name, video, playlist) {
-      const before = writes()
-      await user.row(name).click()
-      await until("the save reached YouTube", writes, count => count > before)
-      await wait(700)
-      assert.deepEqual(bench.server.writes.slice(before), [{ playlist, actions: [["add", video]] }])
-      await page.keyboard.press("Escape")
-      await user.picker.waitFor({ state: "detached" })
-    },
-    /** A press that must open no picker and write nothing. */
-    async opensNothing(press) {
-      const before = writes()
-      await press()
-      await wait(1200)
-      assert.equal(await user.picker.count(), 0, "no picker opens")
-      assert.equal(writes(), before, "nothing is written")
-    }
-  }
-  return user
-}
-
-/** Checks one feature's rating in Settings, and the popup's line for it. The popup leaves out the rating where the reason says enough. */
-async function rate(bench, user, feature, rating, ...words) {
-  await bench.expectRating(feature, "music", rating, words[0])
-  await bench.popup(user.page.windowId, site, popup => (rating === "Working" ? popup.expectQuiet(feature) : popup.expect(feature, ...(words.length ? words : [rating]))))
-}
 
 async function sharedSave({ bench }, control) {
   const button = control === "bar"
@@ -252,7 +145,7 @@ async function queueAction({ bench }, action, way) {
 
 /**
  * The picker lost for the button and for the key. Usually YouTube Music still names the playlists but nobody can say which hold the song,
- * not even an open YouTube tab. With `unreadable`, its whole answer makes no sense, and then one-click Save writes nothing and says so. With `last`, the quick-save playlist is all the account has.
+ * not even an open YouTube tab. With `unreadable`, its whole answer makes no sense, and one-click Save still saves. With `last`, the quick-save playlist is all the account has.
  */
 async function lostPicker({ bench }, { unreadable = false, last = false } = {}) {
   // The watch-page button makes Perchling run on YouTube too. YouTube Music's picker asks a YouTube tab for its check marks.
@@ -289,13 +182,8 @@ async function lostPicker({ bench }, { unreadable = false, last = false } = {}) 
   )
   const before = user.writes()
   await user.bar.click()
-  if (unreadable) {
-    await user.expectToast("Couldn't save")
-    await wait(1500)
-  } else {
-    await until("one-click Save still reaches YouTube", user.writes, count => count === before + 1)
-    assert.deepEqual(bench.server.writes.at(-1), { playlist: "PL_synthetic", actions: [["add", another]] })
-  }
+  await until("one-click Save still reaches YouTube", user.writes, count => count === before + 1)
+  assert.deepEqual(bench.server.writes.at(-1), { playlist: "PL_synthetic", actions: [["add", another]] })
 
   await bench.destination("music-save", "PL_synthetic", null)
   if (last) {
@@ -321,7 +209,7 @@ async function lostPicker({ bench }, { unreadable = false, last = false } = {}) 
     () => user.bar.count(),
     count => count === 0
   )
-  assert.equal(user.writes(), unreadable ? before : before + 1, "nothing more is written")
+  assert.equal(user.writes(), before + 1, "nothing more is written")
 }
 
 export const musicCases = {

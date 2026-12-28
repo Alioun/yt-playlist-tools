@@ -85,8 +85,57 @@ async function chromiumExtension(context, page) {
     close: () => page.close()
   })
   const first = handle(page)
+  async function find(session, url) {
+    for (let i = 0; i < 50; i++) {
+      const target = (await session.send("Target.getTargets")).targetInfos.find(info => info.url === url)
+      if (target) return target.targetId
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    throw Error("Missing " + url)
+  }
+  async function attach(session, targetId) {
+    const { sessionId } = await session.send("Target.attachToTarget", { targetId, flatten: false })
+    const waiting = new Map()
+    session.on("Target.receivedMessageFromTarget", ({ message }) => {
+      const { id, result } = JSON.parse(message)
+      waiting.get(id)?.(result)
+      waiting.delete(id)
+    })
+    let id = 0
+    return async (method, params) => {
+      const reply = new Promise((resolve, reject) => {
+        waiting.set(++id, resolve)
+        setTimeout(() => reject(Error("The page closed")), 20000).unref()
+      })
+      await session.send("Target.sendMessageToTarget", { sessionId, message: JSON.stringify({ id, method, params }) })
+      return reply
+    }
+  }
+  const call =
+    send =>
+    async (fn, ...args) => {
+      const { result, exceptionDetails } = await send("Runtime.evaluate", { expression: `(${fn.toString()})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true, userGesture: true })
+      assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description)
+      return result.value
+    }
   return {
     ...first,
+    /** A page of a private window, which Playwright doesn't list. It takes real keys, with Alt held, and real clicks. */
+    privatePage: async url => {
+      const session = await context.browser().newBrowserCDPSession()
+      const send = await attach(session, await find(session, url))
+      return {
+        call: call(send),
+        async press({ code, char }) {
+          const facts = { code, key: char, modifiers: 1, windowsVirtualKeyCode: char.toUpperCase().charCodeAt(0) }
+          await send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...facts })
+          await send("Input.dispatchKeyEvent", { type: "keyUp", ...facts, modifiers: 0 })
+        },
+        async click(x, y) {
+          for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 })
+        }
+      }
+    },
     tab: async (file, windowId) => {
       const address = new URL(file, page.url()).href
       const opened = context.waitForEvent("page", { predicate: tab => tab.waitForURL(address).then(() => true) })
@@ -98,35 +147,13 @@ async function chromiumExtension(context, page) {
       const session = await context.browser().newBrowserCDPSession()
       await first.call(openPopup, windowId)
       const url = new URL("/popup.html", page.url()).href
-      let target
-      for (let i = 0; i < 50 && !target; i++) {
-        target = (await session.send("Target.getTargets")).targetInfos.find(info => info.url === url)
-        if (!target) await new Promise(resolve => setTimeout(resolve, 100))
-      }
-      assert.ok(target, "the popup opened")
-      const { sessionId } = await session.send("Target.attachToTarget", { targetId: target.targetId, flatten: false })
-      const waiting = new Map()
-      session.on("Target.receivedMessageFromTarget", ({ message }) => {
-        const { id, result } = JSON.parse(message)
-        waiting.get(id)?.(result)
-        waiting.delete(id)
-      })
-      let id = 0
+      const target = await find(session, url)
+      const send = await attach(session, target)
       return {
-        call: async (fn, ...args) => {
-          const reply = new Promise((resolve, reject) => {
-            waiting.set(++id, resolve)
-            setTimeout(() => reject(Error("The popup closed")), 20000).unref()
-          })
-          const params = { expression: `(${fn.toString()})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true, userGesture: true }
-          await session.send("Target.sendMessageToTarget", { sessionId, message: JSON.stringify({ id, method: "Runtime.evaluate", params }) })
-          const { result, exceptionDetails } = await reply
-          assert.equal(exceptionDetails, undefined, exceptionDetails?.exception?.description)
-          return result.value
-        },
+        call: call(send),
         close: async () => {
           // A popup closes by itself once a new tab takes the focus.
-          await session.send("Target.closeTarget", { targetId: target.targetId }).catch(() => {})
+          await session.send("Target.closeTarget", { targetId: target }).catch(() => {})
           await session.detach()
         }
       }
@@ -267,6 +294,43 @@ async function firefoxExtension(profile, path, { privateWindows, anyCertificate 
         close: () => reach(null)
       }
     },
+    privatePage: async url => {
+      const { context } = (await contexts()).find(tab => tab.url === url)
+      return {
+        call: handle(context).call,
+        press: ({ char }) =>
+          command("input.performActions", {
+            context,
+            actions: [
+              {
+                type: "key",
+                id: "keys",
+                actions: [
+                  { type: "keyDown", value: "\uE00A" },
+                  { type: "keyDown", value: char },
+                  { type: "keyUp", value: char },
+                  { type: "keyUp", value: "\uE00A" }
+                ]
+              }
+            ]
+          }),
+        click: (x, y) =>
+          command("input.performActions", {
+            context,
+            actions: [
+              {
+                type: "pointer",
+                id: "mouse",
+                actions: [
+                  { type: "pointerMove", x: Math.round(x), y: Math.round(y) },
+                  { type: "pointerDown", button: 0 },
+                  { type: "pointerUp", button: 0 }
+                ]
+              }
+            ]
+          })
+      }
+    },
     addresses: async () => (await contexts()).map(tab => tab.url),
     close: async () => socket.close()
   }
@@ -275,8 +339,9 @@ async function firefoxExtension(profile, path, { privateWindows, anyCertificate 
 /**
  * Installs a copy of the built extension in a disposable profile. `route` answers every web request, and `hosts` are the addresses Firefox may look up.
  * With `proxy`, a port on this machine, every request goes there instead, and the browser accepts its certificate.
+ * `prelude` runs in the background before the built script, which stays as it is.
  */
-export async function install(engine, { build = ".output", hosts = [], route, proxy, privateWindows = false }) {
+export async function install(engine, { build = ".output", hosts = [], route, proxy, prelude, privateWindows = false }) {
   // Chromium needs room for its socket filename under the profile path.
   const temp = await mkdtemp(join(process.platform === "linux" ? "/tmp" : tmpdir(), "installed-"))
   let context, extension
@@ -295,6 +360,15 @@ export async function install(engine, { build = ".output", hosts = [], route, pr
     assert.deepEqual(manifest.optional_host_permissions, ["https://music.youtube.com/*"])
     manifest.host_permissions.push(...manifest.optional_host_permissions)
     delete manifest.optional_host_permissions
+    if (prelude) {
+      await writeFile(join(path, "prelude.js"), `(${prelude.toString()})(globalThis.browser ?? chrome)`)
+      const { background } = manifest
+      if (background.scripts) background.scripts.unshift("prelude.js")
+      else {
+        await writeFile(join(path, "worker.js"), `importScripts("prelude.js", ${JSON.stringify(background.service_worker)})`)
+        background.service_worker = "worker.js"
+      }
+    }
     await writeFile(file, JSON.stringify(manifest))
     const proxied = proxy && {
       "network.proxy.type": 1,
