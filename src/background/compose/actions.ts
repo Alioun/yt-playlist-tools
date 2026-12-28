@@ -44,7 +44,12 @@ import type { AccountKey, Filter, PlaylistId, Settings, Setup, VideoId } from ".
 import { createRpc } from "../../shared/rpc/rpc"
 
 type Switch = { readonly on: boolean; readonly feedback?: boolean }
-type AccountView = { readonly setup: Setup | null; readonly filters: ReadonlyMap<PlaylistId, Filter>; readonly titles: PlaylistTitles; readonly created: Readonly<Partial<Record<PlaylistId, number>>> }
+type AccountView = {
+  readonly setup: Setup | null
+  readonly filters: ReadonlyMap<PlaylistId, Filter>
+  readonly titles: Partial<Record<PlaylistId, string>>
+  readonly created: Readonly<Partial<Record<PlaylistId, number>>>
+}
 
 const switches: Partial<Record<FeatureId, (settings: Settings) => Switch>> = {
   "auto-add": s => s.autoAdd,
