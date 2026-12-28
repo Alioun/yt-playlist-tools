@@ -59,6 +59,24 @@ test("a tab's pending diagnostic jobs never reach another tab through the kept v
   expect(await recallLastView(native, signedIn)).toEqual(view)
 })
 
+test("a view that is kept already isn't written again, and a changed one is", async () => {
+  const { native } = area()
+  const writes: Record<string, unknown>[] = []
+  const views = createLastViews({ ...native, set: items => (writes.push(items), native.set(items)) })
+  let view = wireView("www")
+  const answers = views.remember(producer(async () => view))
+  for (let i = 0; i < 3; i++) {
+    await answers.produce(context)
+    await settle()
+  }
+  expect(writes).toHaveLength(1)
+  view = { ...view, paused: !view.paused }
+  await answers.produce(context)
+  await settle()
+  expect(writes).toHaveLength(2)
+  expect(await recallLastView(native, signedIn)).toEqual(view)
+})
+
 test("a private tab's view is never kept", async () => {
   const { native, items } = area()
   await createLastViews(native)

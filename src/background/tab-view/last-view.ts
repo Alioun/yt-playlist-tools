@@ -45,8 +45,14 @@ export function createLastViews(area: LastViewArea) {
   let generation = 0
   // Notices and pending diagnostics belong to a single tab. The kept view is shared across tabs.
   const entry = ({ pendingJobs: _pending, ...view }: TabView) => [keyOf(view.site, view.acct), { ...view, notices: [] }] as const
-  function keep(started: number, view: TabView) {
-    if (!view.private && started === generation) void area.set(Object.fromEntries([entry(view)])).catch(() => {})
+  async function keep(started: number, view: TabView) {
+    if (view.private || started !== generation) return
+    const [key, next] = entry(view)
+    try {
+      // Every open tab asks for its view, and most answers are the one kept already.
+      if (JSON.stringify((await area.get(key))[key]) === JSON.stringify(next) || started !== generation) return
+      await area.set({ [key]: next })
+    } catch {}
   }
   async function kept(): Promise<string[]> {
     return Object.keys(await area.get(null)).filter(key => key.startsWith(prefix))
@@ -57,7 +63,7 @@ export function createLastViews(area: LastViewArea) {
       async produce(context) {
         const started = generation
         const result = await producer.produce(context)
-        if (result.kind === "view") keep(started, result.view)
+        if (result.kind === "view") void keep(started, result.view)
         return result
       }
     }
