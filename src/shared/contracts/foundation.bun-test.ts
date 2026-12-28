@@ -176,6 +176,8 @@ describe("strict JSON data boundary", () => {
       Object.assign({}, { [Symbol("synthetic")]: 1 }),
       Object.assign([], { [Symbol("synthetic")]: 1 }),
       Object.defineProperty({}, "hidden", { value: 1 }),
+      Object.defineProperty({}, "writeOnly", { set() {}, enumerable: true }),
+      Object.defineProperty([1], "hidden", { value: 1 }),
       Object.defineProperty([1], "0", { value: 1, enumerable: false })
     ]) {
       expect(isJsonValue(value)).toBe(false)

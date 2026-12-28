@@ -10,38 +10,37 @@ let walked: Map<object, boolean> | undefined
 
 const isPrimitive = (value: unknown): value is JsonPrimitive => value === null || typeof value === "boolean" || typeof value === "string" || Number.isFinite(value)
 
-/** Every object in a JSON value, or nothing when the value isn't JSON. */
+/** Every object in a JSON value, or nothing when the value isn't JSON. It runs for every message, so it creates nothing per field, such as a property descriptor. */
 function walk(value: unknown): Map<object, boolean> | undefined {
-  const pending: [value: unknown, checked?: true][] = [[value]]
   // False while an object's children are being checked, so a cycle is refused, and true once they passed.
   const seen = new Map<object, boolean>()
   try {
-    for (let next = pending.pop(); next; next = pending.pop()) {
-      const [current, checked] = next
-      if (isPrimitive(current)) continue
-      if (typeof current !== "object") return
-      if (checked || frozen.has(current) || seen.has(current)) {
-        if (!checked && seen.get(current) === false) return
-        seen.set(current, true)
-        continue
-      }
-      const array = Array.isArray(current)
-      const prototype: unknown = Object.getPrototypeOf(current)
-      if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) return
-      seen.set(current, false)
-      pending.push([current, true])
-      const keys = Reflect.ownKeys(current)
-      // An array without holes or extra keys lists each index in order and then its length.
-      if (array && keys.pop() !== "length") return
-      if (array && keys.length !== current.length) return
-      for (const [index, key] of keys.entries()) {
-        const property = Object.getOwnPropertyDescriptor(current, key)
-        if (typeof key !== "string" || (array && key !== String(index)) || !property?.enumerable || !("value" in property)) return
-        if (!isPrimitive(property.value)) pending.push([property.value])
-      }
-    }
-    return seen
+    // A value nested too deep for the stack throws, so it is refused too.
+    return visit(value, seen) ? seen : undefined
   } catch {}
+}
+function visit(value: unknown, seen: Map<object, boolean>): boolean {
+  if (isPrimitive(value)) return true
+  if (typeof value !== "object") return false
+  if (frozen.has(value)) return !!seen.set(value, true)
+  const known = seen.get(value)
+  if (known !== undefined) return known
+  const array = Array.isArray(value)
+  const prototype: unknown = Object.getPrototypeOf(value)
+  if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) return false
+  seen.set(value, false)
+  // Listing names and symbols apart costs a quarter of what `Reflect.ownKeys` does.
+  const names = Object.getOwnPropertyNames(value)
+  if (Object.getOwnPropertySymbols(value).length > 0 || (array && names.length !== value.length + 1)) return false
+  // An array with one name more than it has items, its length, has no holes or extra names when every index is there.
+  const count = array ? value.length : names.length
+  const methods = Object.prototype as unknown as Record<"__lookupGetter__" | "propertyIsEnumerable", (this: object, key: PropertyKey) => unknown>
+  for (let index = 0; index < count; index++) {
+    const key = array ? index : names[index]!
+    // A getter is refused before anything reads it. A property with only a setter reads as undefined, which isn't JSON.
+    if (!methods.propertyIsEnumerable.call(value, key) || methods.__lookupGetter__.call(value, key) !== undefined || !visit((value as Record<PropertyKey, unknown>)[key], seen)) return false
+  }
+  return !!seen.set(value, true)
 }
 
 export function isJsonValue(value: unknown): value is JsonValue {

@@ -65,8 +65,12 @@ export type PageGatewayMessage = PageAnswerByKind[keyof PageAnswerByKind]
 
 function envelope(value: unknown, build: BuildId, kind: string, fields: Record<string, (value: unknown) => boolean>): value is JsonObject {
   // Every received message is offered to several guards, so one of another kind is turned away before its whole value is walked.
-  if (value === null || typeof value !== "object" || Object.getOwnPropertyDescriptor(value, "kind")?.value !== kind) return false
-  return objectShape(value, { v: v => v === CONTRACT_VERSION, build: v => v === build, kind: v => v === kind, ...fields })
+  try {
+    if (value === null || typeof value !== "object" || Object.getOwnPropertyDescriptor(value, "kind")?.value !== kind) return false
+    return objectShape(value, { v: v => v === CONTRACT_VERSION, build: v => v === build, kind: v => v === kind, ...fields })
+  } catch {
+    return false
+  }
 }
 
 export function isPageRequestMessage(value: unknown, expectedBuild: BuildId): value is PageRequestMessage {

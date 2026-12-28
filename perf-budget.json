@@ -131,9 +131,9 @@
     },
     {
       "row": "www/auto-add",
-      "kb": 5.9,
+      "kb": 5.95,
       "since": "2026-12-23",
-      "why": "Restoring a page preserves progress. Auto-add waits for a new playback sample before acting on a restored goal. Auto-add checks the goal after reading the channel and releases a canceled reservation. It asks for earlier progress again once the background has confirmed the tab, which adds 0.04 KB. It saves at beforeunload as well as pagehide, because Firefox can end a closing page before its pagehide message leaves, which adds 0.02 KB."
+      "why": "Restoring a page preserves progress. Auto-add waits for a new playback sample before acting on a restored goal. Auto-add checks the goal after reading the channel and releases a canceled reservation. It asks for earlier progress again once the background has confirmed the tab, which adds 0.04 KB. It saves at beforeunload as well as pagehide, because Firefox can end a closing page before its pagehide message leaves, which adds 0.02 KB. An ad or a seek counts the seconds that played since the last event the page passed on, which adds 0.04 KB."
     },
     {
       "row": "www/shortcuts",
@@ -155,9 +155,9 @@
     },
     {
       "row": "background",
-      "kb": 235.98,
+      "kb": 236.05,
       "since": "2026-12-23",
-      "why": "The background verifies script registrations per site, isolates Gather retries by destination, checks playlist assignments and keeps recovery evidence for each tab. The registrar checks the requesting document for missing files. Gather restores unresolved attempts by video after navigation or a worker restart. The 1.x setup claim reads the account's playlists outside the store's lane and tells open tabs when it commits, which adds 0.09 KB. A second lookup after one with no answer adds 0.1 KB. Accepting a watch-progress save from a closing Firefox tab, which arrives without its tab or window, adds 0.09 KB. Registration after an update waits longer than a repair, a claim waits for a busy page, and a view that a page's report interrupts is built again, which adds 0.16 KB. It tells every open tab which sites Perchling may run on when a permission changes, which adds 0.11 KB. A gather hands an unsent batch to the next tab after an account change or an unreadable answer, and a private window's pages read the health of its own tabs, which adds 0.09 KB. It keeps which pages could not start, restores a tab's own title after a recovery, rates a refused save as a failure, and tells an unreadable playlist list from other failures, which adds 0.21 KB. A save names its playlist from the list YouTube just sent, which adds 0.04 KB. Number and text formatters are created on first use, which adds 0.01 KB."
+      "why": "The background verifies script registrations per site, isolates Gather retries by destination, checks playlist assignments and keeps recovery evidence for each tab. The registrar checks the requesting document for missing files. Gather restores unresolved attempts by video after navigation or a worker restart. The 1.x setup claim reads the account's playlists outside the store's lane and tells open tabs when it commits, which adds 0.09 KB. A second lookup after one with no answer adds 0.1 KB. Accepting a watch-progress save from a closing Firefox tab, which arrives without its tab or window, adds 0.09 KB. Registration after an update waits longer than a repair, a claim waits for a busy page, and a view that a page's report interrupts is built again, which adds 0.16 KB. It tells every open tab which sites Perchling may run on when a permission changes, which adds 0.11 KB. A gather hands an unsent batch to the next tab after an account change or an unreadable answer, and a private window's pages read the health of its own tabs, which adds 0.09 KB. It keeps which pages could not start, restores a tab's own title after a recovery, rates a refused save as a failure, and tells an unreadable playlist list from other failures, which adds 0.21 KB. A save names its playlist from the list YouTube just sent, which adds 0.04 KB. Number and text formatters are created on first use, which adds 0.01 KB. A write compares the browser's records with those its caller read, and withdrawn consent still repaints the badge, which adds 0.07 KB."
     }
   ]
 }

@@ -23,10 +23,12 @@ function dataText(value: JsonValue): string {
 }
 
 function byteLength(value: ShapeOutline): number {
+  const text = dataText(value)
   let bytes = 0
-  for (const character of dataText(value)) {
-    const point = character.codePointAt(0) ?? 0
-    bytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index)
+    // A character above U+FFFF takes four bytes and two units. `JSON.stringify` escapes half of such a pair on its own.
+    bytes += unit <= 0x7f ? 1 : unit <= 0x7ff || (unit >= 0xd800 && unit <= 0xdfff) ? 2 : 3
   }
   return bytes
 }

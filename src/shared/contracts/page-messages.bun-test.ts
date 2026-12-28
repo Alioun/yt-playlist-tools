@@ -295,6 +295,12 @@ test("all envelope and nested evidence rejects accessors without calling getters
   expect(getterCalls).toBe(0)
 })
 
+test("a value that throws when read is refused by every guard", () => {
+  const { proxy, revoke } = Proxy.revocable({}, {})
+  revoke()
+  for (const { guard } of fixtures) expect(guard(proxy)).toBe(false)
+})
+
 test("JSON failures, prototype-looking data and inherited catalogue keys stay invalid", () => {
   const cycle: Record<string, unknown> = {}
   cycle.self = cycle
