@@ -27,6 +27,7 @@ export const entry = checked(isSetVideoId, "synthetic-entry-1")
 export const secondEntry = checked(isSetVideoId, "synthetic-entry-2")
 export const channel = checked(isChannelId, `UC${"a".repeat(22)}`)
 export const unavailable: JobFailure = { ok: false, reason: "unavailable" }
+export const unreadable: JobFailure = { ok: false, reason: "unreadable" }
 export const unconfirmed: JobFailure = { ok: false, reason: "unconfirmed" }
 export function identity(id = syntheticIdentity) {
   return { responseContext: { mainAppWebResponseContext: { datasyncId: id } } }

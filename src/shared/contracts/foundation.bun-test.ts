@@ -255,7 +255,7 @@ describe("strict JSON data boundary", () => {
 
 describe("exact result branches", () => {
   test("accepts all gateway failure reasons and HTTP boundaries", () => {
-    const reasons = ["signedOut", "accountChanged", "unavailable", "unconfirmed", "failed"] satisfies JobFailureReason[]
+    const reasons = ["signedOut", "accountChanged", "unavailable", "unreadable", "unconfirmed", "failed"] satisfies JobFailureReason[]
     for (const reason of reasons) {
       const failure: JobFailure = { ok: false, reason }
       expect(isJobFailure(failure)).toBe(true)
