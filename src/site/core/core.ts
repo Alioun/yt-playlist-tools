@@ -279,7 +279,11 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   function check(first: () => Promise<boolean>) {
     const round = stops
     void checks.start(true, first).then(ok => {
-      if (!ok && round === stops && eligible() && page.state.kind !== "ready" && document.querySelector("ytd-app,ytmusic-app")) link.reportBroken()
+      if (!ok && round === stops && eligible() && page.state.kind !== "ready" && document.querySelector("ytd-app,ytmusic-app")) {
+        // Every return during one run waits for the same result. The first one reports it.
+        stops++
+        link.reportBroken()
+      }
     })
   }
   // Count ordinary startup as the first attempt. A missing reply gets just the delayed recheck.

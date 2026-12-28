@@ -62,12 +62,14 @@ async function configure(mode) {
   // An ordinary tab exposes just the message counts. Firefox excludes extension pages from automation.
   let starts = 0,
     recoveries = 0,
-    loads = 0
-  const status = () => ({ url: "https://setup.invalid/ready#" + [starts, recoveries, loads].join(",") })
+    loads = 0,
+    stopped = 0
+  const status = () => ({ url: "https://setup.invalid/ready#" + [starts, recoveries, loads, stopped].join(",") })
   const marker = await api.tabs.create(status())
   api.runtime.onMessage.addListener(message => {
     if (message.kind === "tab.hello") {
-      if (message.payload.recovery) recoveries++
+      if (message.payload.broken) stopped++
+      else if (message.payload.recovery) recoveries++
       else starts++
     } else if (message.kind === "tab.need" && message.payload.features) loads++
     else return
@@ -186,8 +188,8 @@ async function checkInputs(page, site, stage, cycle, { select, cached }) {
 }
 
 function messages(marker) {
-  const [starts, recoveries, loads] = new URL(marker.url()).hash.slice(1).split(",").map(Number)
-  return { starts, recoveries, loads }
+  const [starts, recoveries, loads, stopped] = new URL(marker.url()).hash.slice(1).split(",").map(Number)
+  return { starts, recoveries, loads, stopped }
 }
 
 async function check(context, site, marker, mode) {
@@ -223,12 +225,12 @@ async function check(context, site, marker, mode) {
     }
     if (mode === "missing") {
       await exercise(page, site, "missing feature scripts", 0)
-      assert.deepEqual(messages(marker), { starts: initial.starts + 1, recoveries: 0, loads: initial.loads + 1 })
+      assert.deepEqual(messages(marker), { starts: initial.starts + 1, recoveries: 0, loads: initial.loads + 1, stopped: 0 })
       assert.equal(documents, 1)
       return
     }
     await exercise(page, site, "baseline", 0)
-    assert.deepEqual(messages(marker), { starts: 1, recoveries: 0, loads: 0 })
+    assert.deepEqual(messages(marker), { starts: 1, recoveries: 0, loads: 0, stopped: 0 })
     const other = await context.newPage()
     // Headless Chromium can keep both tabs visible. Also send focus so every cycle reaches the return listener.
     for (let i = 0; i < 10; i++) {
@@ -246,7 +248,7 @@ async function check(context, site, marker, mode) {
     await page.bringToFront()
     await page.evaluate(() => window.dispatchEvent(new Event("focus")))
     await exercise(page, site, "row replacement", 2)
-    assert.deepEqual(messages(marker), { starts: 1, recoveries: 0, loads: 0 })
+    assert.deepEqual(messages(marker), { starts: 1, recoveries: 0, loads: 0, stopped: 0 })
     await other.close()
     if (context.browser().browserType() === chromium) {
       const worker = context.serviceWorkers()[0]
@@ -263,7 +265,7 @@ async function check(context, site, marker, mode) {
     assert.equal(documents, 1, "recovery must preserve the document")
     await page.goto(url + "&stall=1")
     const hellos = await exercise(page, site, "first reply withheld", 0, { lostReply: true })
-    assert.deepEqual(messages(marker), { starts: 1, recoveries: 1, loads: 0 })
+    assert.deepEqual(messages(marker), { starts: 1, recoveries: 1, loads: 0, stopped: 0 })
     console.log("reply delay", Math.round(hellos[1] - hellos[0]))
     assert.equal(hellos.length, 2)
     assert.ok(hellos[1] - hellos[0] >= 2900 && hellos[1] <= 5000)
@@ -278,7 +280,7 @@ async function check(context, site, marker, mode) {
       window.dispatchEvent(new Event("focus"))
     })
     await exercise(page, site, "fresh return after two lost replies", 0)
-    assert.deepEqual(messages(marker), { starts: 1, recoveries: 2, loads: 0 })
+    assert.deepEqual(messages(marker), { starts: 1, recoveries: 2, loads: 0, stopped: 1 })
     const before = await page.evaluate(() => {
       window.ytcfg.get = key => ({ LOGGED_IN: true, DATASYNC_ID: "another-fixture" })[key]
       return { ...window.fixture.counts, requests: window.fixture.requests }
@@ -525,7 +527,7 @@ async function run(engine, mode) {
     const marker = context.pages().find(p => p.url().startsWith("https://setup.invalid/")) ?? (await context.waitForEvent("page", { timeout: 8000 }))
     await marker.waitForURL(url => url.hostname === "setup.invalid")
     assert.equal(new URL(marker.url()).pathname, "/ready", "extension setup failed")
-    assert.deepEqual(messages(marker), { starts: 0, recoveries: 0, loads: 0 })
+    assert.deepEqual(messages(marker), { starts: 0, recoveries: 0, loads: 0, stopped: 0 })
     if (mode === "update") return await checkUpdate(context, engine, path, profile)
     for (const site of mode === "music" ? [mode] : Object.keys(sites)) {
       try {

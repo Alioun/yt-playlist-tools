@@ -37,7 +37,7 @@ Playwright serves local pages at the two site origins and blocks other page requ
 
 - Click the watch button and its Save to menu item on YouTube, or the player bar button on Music. Then press Alt+P. Each action must open one picker for the playing item.
 - Switch tabs ten times and replace the controls. The runner sends a focus event on return because headless Chromium can keep both tabs visible. The extension must send no recovery hello or feature load request.
-- Drop one page handshake reply. Check the combined two-second timeout and one-second delay. Ignore an early key press and require both inputs to show the playlist within five seconds of site readiness. Drop two replies and check for a third attempt before a new focus event.
+- Drop one page handshake reply. Check the combined two-second timeout and one-second delay. Ignore an early key press and require both inputs to show the playlist within five seconds of site readiness. Drop two replies and check for a third attempt before a new focus event. The tab must report once that Perchling could not start there.
 - Remove feature files from both sites' registrations while retaining the page, core and kit. Require one feature load request per site and working controls in the same document.
 - Check disabled controls and missing Music access. After an account switch, the page guard must reject the first membership check or a pending YouTube playlist refresh before any request. The loading picker must close and a second shortcut must do nothing.
 - In Chromium, stop the extension worker and verify its next instance handles fresh input. Remove both registrations for one site, reload with no handshake, open the popup and verify the registrations and controls return.

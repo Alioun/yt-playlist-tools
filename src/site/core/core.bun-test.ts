@@ -810,6 +810,8 @@ for (const [page, app, reports] of [["an app page that never tells its account",
     // A navigation during the first check starts over instead of reporting the page it interrupted.
     history.pushState(null, "", "/watch?v=abcdefghijk")
     document.dispatchEvent(new Event("yt-navigate-finish"))
+    // Returns during a check wait for its result and add no report of their own.
+    for (let i = 0; i < 3; i++) window.dispatchEvent(new Event("focus"))
     await settle()
     expect(heard).toEqual([])
     await new Promise(resolve => setTimeout(resolve, 150))
