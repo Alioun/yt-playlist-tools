@@ -51,6 +51,16 @@ export function createBrowserTabs(browser: TabsBrowser, options: { readonly buil
   let disposed = false
   const active = new Set<() => void>()
   const receivers = new Set<() => void>()
+  // A window stays private or normal for as long as it is open, so each one is asked once.
+  const privacy = new Map<number, boolean>()
+  async function isPrivate(windowId: number): Promise<boolean | undefined> {
+    const known = privacy.get(windowId)
+    if (known !== undefined) return known
+    const window = await browser.windows.get(windowId)
+    if (window.id !== windowId || typeof window.incognito !== "boolean") return
+    privacy.set(windowId, window.incognito)
+    return window.incognito
+  }
   async function facts(tab: BrowserTab): Promise<NativeTab | undefined> {
     if (disposed) return
     if (
@@ -63,8 +73,7 @@ export function createBrowserTabs(browser: TabsBrowser, options: { readonly buil
       (tab.lastAccessed !== undefined && (typeof tab.lastAccessed !== "number" || !Number.isFinite(tab.lastAccessed) || tab.lastAccessed < 0))
     )
       return
-    const window = await browser.windows.get(tab.windowId)
-    if (disposed || window.id !== tab.windowId || window.incognito !== tab.incognito) return
+    if ((await isPrivate(tab.windowId)) !== tab.incognito || disposed) return
     return {
       tabId: tab.id,
       windowId: tab.windowId,
