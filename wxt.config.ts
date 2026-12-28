@@ -15,7 +15,7 @@ import { features } from "./src/shared/features/registry"
 const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url))
 const kitIndex = path("./src/site/kit/index.ts")
 const coreLib = path("./src/site/core/lib.ts")
-// Page scripts share one copy of each module: features link to the kit, which carries Svelte, and the kit links to the core (06 §6.7.2).
+// Page scripts share one copy of each module: features link to the kit, and the kit links to the core (06 §6.7.2).
 const link = createPageLink({ siteRoot: path("./src/site"), kitIndex, evidenceDir: path("./.output/page-link"), entries: { ...pageLinkEntries(features), "livecheck-agent": { kind: "page" } } })
 
 export default defineConfig({
@@ -40,10 +40,7 @@ export default defineConfig({
   hooks: {
     ...link.hooks,
     "entrypoints:resolved": keepLiveCheckApart,
-    "entrypoints:grouped": (wxt, groups) => {
-      buildPagesApart(wxt, groups)
-      link.hooks["entrypoints:grouped"](wxt, groups)
-    },
+    "entrypoints:grouped": buildPagesApart,
     "vite:build:extendConfig": (entries, config) => {
       link.hooks["vite:build:extendConfig"](entries, config)
       firstViewChunk(entries, config)

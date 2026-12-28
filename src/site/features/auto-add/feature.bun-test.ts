@@ -301,6 +301,57 @@ test("once auto-add has run the stored progress is dropped and the player is no 
   expect(h.watching).toBe(false)
 })
 
+test.each(["an ad", "a seek", "a pause", "the next video"])("a reading long after the last one counts before %s", async what => {
+  const h = world()
+  h.navigate(first)
+  h.reading(0)
+  h.later(40_000)
+  h.reading(40)
+  if (what === "an ad") h.ad()
+  else if (what === "a seek") h.reading(80, { seeking: true })
+  else if (what === "a pause") h.reading(40.2, { playing: false })
+  else h.navigate(second)
+  await settle()
+  if (what === "the next video") return expect(h.saves).toEqual([{ video: first, progress: { len: 100, parts: [[0, 40]] } }])
+  // Nothing plays until the video goes on.
+  h.later(15_000)
+  h.reading(40)
+  await settle()
+  expect(h.states.at(-1)).toEqual({ kind: "counting", goal: 50, watched: 40 })
+  expect(h.adds).toEqual([])
+  await h.play(41, 50)
+  expect(h.adds).toHaveLength(1)
+})
+
+test.each(["an ad", "the next video"])("a goal met just before %s adds the video", async what => {
+  const h = world()
+  h.navigate(first)
+  h.reading(0)
+  h.later(50_000)
+  h.reading(50)
+  if (what === "an ad") h.ad()
+  else h.navigate(second)
+  await settle()
+  expect(h.adds).toHaveLength(1)
+})
+
+test("what played before YouTube asks whether to continue counts, and nothing after it does", async () => {
+  const h = world()
+  const container = document.createElement("ytd-popup-container")
+  document.body.append(container)
+  h.navigate(first)
+  h.reading(0)
+  h.later(20_000)
+  container.innerHTML = "<tp-yt-paper-dialog><yt-confirm-dialog-renderer></yt-confirm-dialog-renderer></tp-yt-paper-dialog>"
+  await Bun.sleep(0)
+  h.reading(20)
+  h.later(20_000)
+  h.reading(40)
+  await settle()
+  expect(h.states.at(-1)).toMatchObject({ watched: 20 })
+  container.remove()
+})
+
 test("seeking ahead never counts towards the goal", async () => {
   const h = world()
   h.navigate(first)

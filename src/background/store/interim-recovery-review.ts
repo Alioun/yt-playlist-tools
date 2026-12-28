@@ -1,5 +1,5 @@
 import { isJsonValue, type JsonValue, copyJson } from "../../shared/contracts/json"
-import { DecodeError, isRecord, type Decoder } from "../../shared/model/codec"
+import { isDataRecord, DecodeError, isRecord, type Decoder } from "../../shared/model/codec"
 import { decodeFilter } from "../../shared/model/decodeFilter"
 import { decodeSettings } from "../../shared/model/decodeSettings"
 import { decodeSetup } from "../../shared/model/decodeSetup"
@@ -9,7 +9,6 @@ import type { Filter, Settings, Setup, Shortcut } from "../../shared/model/types
 import { parseDocumentKey, type AccountKey, type PlaylistId, type ShortcutId } from "../../shared/model/validation"
 import type { InterimConversionInput, InterimConversionPlan, ReviewInspection } from "./interim-conversion"
 import { sameSyncJson, sameJson } from "./sync-write-admission"
-import { dataRecord } from "./interim-persistence"
 
 export type RecoveryItemId = {
   readonly captureId: string
@@ -165,7 +164,7 @@ function snapshot(current: RecoveryObservation): Snapshot {
   if (kind === "not-interim" || kind === "newer-layout") return { kind: "held", reason: kind }
   const source = ownValue(ownValue(conversion, "retention"), "source")
   if (!isJsonValue(source)) return { kind: "held", reason: "unrepresentable-source" }
-  if (!dataRecord(current) || typeof current.captureId !== "string" || !isJsonValue(conversion) || !dataRecord(current.canonical)) return { kind: "held", reason: "invalid-comparison" }
+  if (!isDataRecord(current) || typeof current.captureId !== "string" || !isJsonValue(conversion) || !isDataRecord(current.canonical)) return { kind: "held", reason: "invalid-comparison" }
   const schema = selectedField(current, "schema"),
     device = selectedField(current.canonical, "device"),
     unclaimed = selectedField(current.canonical, "unclaimed")

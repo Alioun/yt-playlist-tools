@@ -35,7 +35,7 @@ This chapter says how 2.0 reaches YouTube and YouTube Music, what ships in each 
  ┌─ a youtube.com tab ────────────────────────────────────────────────────────────┴───▼───────────────────────────────────────┐
  │ ISOLATED world, registration pp-www, injected in this order:                                                              │
  │   core-www.js      SiteCore: ExtLink · PageLink · TabView · FeatureHost · Scope · Items · Pointer · Keys                   │
- │   kit-www.js       Kit: Svelte runtime (linked exports) · shadow hosts · Toaster · Overlay · components · YouTube skin     │
+ │   kit-www.js       Kit: shadow hosts · Toaster · Overlay · components · YouTube skin                                        │
  │   feature-*.js     one file per feature that is on: definePageFeature({ id, site, start(ctx) })                           │
  │   popovers.js      lazy, by scripting.executeScript: playlist picker + watch-page menu (own Svelte + Bits UI)             │
  │        ▲▼ PageChannel: CustomEvents with JSON-string detail; item jobs are dispatched on the item's element               │
@@ -61,7 +61,7 @@ Two more targets exist only at build time: the live-check build ([§6.4.6](#646-
 **Rules that shape everything below:**
 - Every request to YouTube goes from an open YouTube tab's page world, as that tab's account (ADR-0001).
 - Only the gateway runs in the page world (ADR-0007).
-- Page code is WXT unlisted scripts, registered at runtime as two registrations per site, with one shared Svelte runtime (ADR-0008).
+- Page code is WXT unlisted scripts, registered at runtime as two registrations per site, drawn with plain DOM (ADR-0017).
 - Everything that spans tabs or writes storage runs in the background. Tabs only run jobs and draw.
 - Messages are one-shot. There are no long-lived ports.
 
@@ -206,9 +206,9 @@ Jobs cover reads and writes alike. Each job runs through its site's route table 
 
 | Stream | Sites | What it carries |
 |---|---|---|
-| `player` | www | Ticket 07's readings on each `timeupdate` of `#movie_player` or `#shorts-player`: `{ at, videoId, pos, len, rate, playing, seeking, ad, player: "watch" \| "shorts", live flags }` |
+| `player` | www | Ticket 07's readings on each media event, and every 1 to 5 seconds of media while it plays (YT-AA-14), of `#movie_player` or `#shorts-player`: `{ at, videoId, pos, len, rate, playing, seeking, ad, player: "watch" \| "shorts", live flags }` |
 | `nav` | www, music | Page type and current video, from YouTube's own navigation and player events |
-| `nowPlaying` | music | As the job, on each change |
+| `nowPlaying` | music | As the job, on each media event, on three readings a second apart after it, and every 5 seconds of media while the song plays |
 | `queue` | music | The queue's item IDs, in order, on each change |
 
 ### 6.2.6 Route table: youtube.com
@@ -664,7 +664,7 @@ Gather tabs ([02 §2.16](02-youtube.md#216-gather-tabs); R120–R135) reads a wi
 
 ### 6.3.3 Runtime script registration
 
-Page code is WXT **unlisted scripts** (`defineUnlistedScript`), registered by the background with `scripting.registerContentScripts`. There are no WXT content scripts, no manifest `content_scripts` and no web-accessible resources (ADR-0008).
+Page code is WXT **unlisted scripts** (`defineUnlistedScript`), registered by the background with `scripting.registerContentScripts`. There are no WXT content scripts, no manifest `content_scripts` and no web-accessible resources (ADR-0017).
 
 | ID | World | `js`, in order | `runAt` | Registered while |
 |---|---|---|---|---|
@@ -800,7 +800,7 @@ What it hides:
 - **ExtLink:** the tab's side of [§6.8.2](#682-tab--background): `hello`, the tab view, pushes, jobs from the background, and noticing that the extension context is orphaned after an update.
 - **PageLink:** the isolated side of the page channel: request IDs, timeouts, the `hello` handshake, and the account-key digest (ARC-ACC-46). It checks a job's account key against the tab's before forwarding it (ARC-ACC-47).
 - **FeatureHost:** feature definitions arrive as their files run (`__pp.core.define`). A feature starts when its definition is present *and* the tab view says it's on, and is disposed when the view says off. Defining twice is a no-op, which makes injection idempotent.
-- **Scope:** `on(target, type, fn, opts)`, `observe(el, init, fn)`, `timeout(fn, ms)`, `mount(Component, props, where)` and `add(dispose)`. Disposing the scope removes everything the feature made, so teardown is guaranteed by construction.
+- **Scope:** `on(target, type, fn, opts)`, `observe(el, init, fn)`, `timeout(fn, ms)` and `add(dispose)`. Disposing the scope removes everything the feature made, so teardown is guaranteed by construction.
 - **Items** (`items-www.ts`, `items-music.ts`):
   - the card and row selectors;
   - "pointer or focus, whichever moved last", tracked by delegated `pointerover` and `focusin` listeners that exist only while some feature tracks;
@@ -829,8 +829,7 @@ interface Kit {
 ```
 
 What it hides:
-- the Svelte runtime and its linked exports ([§6.7.2](#672-linking-svelte));
-- **the hosts:** one top-level layer for toasts and popovers, one moving overlay, and one inline host per in-flow control, made with `scope.mount(…, where)`.
+- **the hosts:** one top-level layer for toasts and popovers, one moving overlay, and one inline host per in-flow control.
   - Every host is built with `@webext-core/isolated-element`, with `mode: "open"` and `isolateEvents: true`.
   - Each carries an inline `all: initial` reset.
   - Each stops keys, clicks, pointer events, mouse down and up, and `contextmenu` from reaching the page.
@@ -1221,7 +1220,7 @@ type FeatureDef = {
 | `page-www.js` | MAIN | Gateway's page half: page channel, hello, account, streams, their parsers and the live read port | any www feature is on, or the popup's on-demand probe |
 | `page-jobs-www.js` | MAIN, lazy | Gateway's jobs: www route table, lanes, account guard, playlist and queue parsers, live www request and queue adapters (R200) | a page's first job, injected into that tab once (ARC-MAN-26) |
 | `core-www.js` | isolated | SiteCore with www items, and the card menu's kit-free notice (ARC-MOD-32) | same |
-| `kit-www.js` | isolated | Svelte runtime (linked exports), hosts, toaster, overlay, components, YouTube skin, icons | any www feature that needs the kit is on: every www feature except the card menu |
+| `kit-www.js` | isolated | hosts, toaster, overlay, components, YouTube skin, icons | any www feature that needs the kit is on: every www feature except the card menu |
 | `feature-auto-add.js` | isolated | tracker, player feed, status | on |
 | `feature-shortcuts-www.js` | isolated | bindings and actions | on |
 | `feature-quick-save.js` | isolated | split button | on |
@@ -1235,46 +1234,41 @@ type FeatureDef = {
 | `feature-music-actions.js` | isolated | overlay, availability, actions | on |
 | `feature-music-keys.js` | isolated | bindings | on |
 | `feature-shortcuts-music.js` | isolated | bindings and actions | on, with "Also on YouTube Music" |
-| `popovers.js` | isolated, lazy | picker and watch-page menu, with their own Svelte and Bits UI | first open, or hover intent |
+| `popovers.js` | isolated, lazy | picker and watch-page menu, with Svelte and Bits UI | first open, or hover intent |
 
 - **ARC-MOD-09.** With every feature off, no file in this table reaches any page, except the on-demand probe's page half and core in one tab, once the user opens the popup or settings (ARC-MAN-15, [FT-16](04-features-accounts-data.md#13-off-costs-nothing)). With the section switch off, no `*-music.js` file reaches music.youtube.com (R1).
 - **ARC-MOD-10.** The gateway carries every job of its site and stays inert until asked (ADR-0007). Its jobs half loads on a page's first job, so a page that runs no job loads no job code (ARC-MAN-26; R200).
 - **Size budgets** per file, per site and for the lazy picker, with the CI size gate, are in [07 §7.6](07-quality.md#76-performance-budgets): [Q-PERF-12](07-quality.md#763-in-page-weight) to Q-PERF-14 and [Q-PERF-37](07-quality.md#767-enforcement).
 
-### 6.7.2 Linking Svelte
+### 6.7.2 Linking the page scripts
 
-The eager page scripts share one copy of each module: the kit carries the Svelte runtime and features link to it, and the kit links to the core's modules.
+The eager page scripts share one copy of each module: features link to the kit's library, and the kit links to the core's modules.
 
-- **ARC-MOD-11.** The kit bundles Svelte and installs its module namespaces on `globalThis.__pp.svelte`, and its own library on `__pp.kit.lib`. The core lends the kit its `Scope` and notice layer host as `__pp.core.lib` (`src/site/core/lib.ts`), so neither runs twice in the isolated world.
-- **ARC-MOD-12.** Feature builds mark `svelte`, `svelte/*`, `$kit` and `$core` as external, and kit builds mark `$core`, mapped to those globals with `output.globals`, through WXT's `vite:build:extendConfig` hook (`build/page-link.ts`). An unknown Svelte specifier fails the build.
-- **ARC-MOD-13.** A transform hook records every name the linked builds import from `svelte` and `svelte/internal/client`.
-  - `entrypoints:grouped` moves both kit groups to the end of the build.
-  - The kit imports a generated virtual module that exports exactly those names, using property access, because some runtime names are reserved words.
-  - Development builds export the full namespaces.
+- **ARC-MOD-11.** The kit installs its own library on `__pp.kit.lib`. The core lends the kit its `Scope` and notice layer host as `__pp.core.lib` (`src/site/core/lib.ts`), so neither runs twice in the isolated world.
+- **ARC-MOD-12.** Feature builds mark `$kit` and `$core` as external, and kit builds mark `$core`, mapped to those globals with `output.globals`, through WXT's `vite:build:extendConfig` hook (`build/page-link.ts`).
+- **ARC-MOD-13.** The built page scripts are plain ASCII, with every other character escaped. One character outside Latin-1 makes the browser hold a whole script at two bytes a character, in every tab.
 - **ARC-MOD-14.** Page code under `src/site/**` compiles with `css: "injected"`, so styles land in the shadow roots and no `.css` file is emitted. Our own files compile with `runes: true`, set through vite-plugin-svelte's `dynamicCompileOptions`. Runes are never forced on `node_modules`, because that breaks Bits UI. The popup, settings and the first-run page keep emitted CSS files.
 - **ARC-MOD-15.** The build fails if:
-  - any page file other than the kits and `popovers.js` contains the Svelte runtime;
-  - any file other than `popovers.js` contains Bits UI;
+  - any page file other than `popovers.js` contains the Svelte runtime or Bits UI;
   - any feature file contains kit code;
   - any `.css` file is emitted for page code.
 - The gateway, the cores, `popovers.js`, the popup and settings aren't linked.
 
 ### 6.7.3 The shared global
 
-- **ARC-MOD-16.** `globalThis.__pp` in the isolated world holds `core`, `kit`, `svelte` and `popovers`.
+- **ARC-MOD-16.** `globalThis.__pp` in the isolated world holds `core`, `kit` and `popovers`.
   - Every isolated script of ours in one frame shares it, because each browser keeps one isolated world per extension per frame, for registered and `executeScript` scripts alike.
   - The page world never sees it.
 
 ### 6.7.4 Lazy popovers
 
-- **ARC-MOD-17.** `popovers.js` holds the playlist picker and the watch-page button's menu, with Bits UI and its own Svelte copy (ADR-0008). It's injected by `scripting.executeScript` on first use, or on hover intent. If it hasn't loaded within 5 s, every explicit open, by click or key, shows the loader's failure toast; only a hover preload fails silently ([§6.4.2](#642-isolated-world-srcsite)'s Popovers).
-  - So a page briefly holds two Svelte copies once a popover opens.
-  - It mounts into the kit's layer as plain DOM, never as a child component of the kit, because components from two Svelte copies can't nest.
+- **ARC-MOD-17.** `popovers.js` holds the playlist picker and the watch-page button's menu, with Bits UI and the only Svelte in a page (ADR-0017). It's injected by `scripting.executeScript` on first use, or on hover intent. If it hasn't loaded within 5 s, every explicit open, by click or key, shows the loader's failure toast; only a hover preload fails silently ([§6.4.2](#642-isolated-world-srcsite)'s Popovers).
+  - It mounts into the kit's layer.
 - **ARC-MOD-18. If `popovers.js` misses its weight or first-open budget** (ticket 27 measured 54.5 KB against 50), the fix order is:
   1. trim the picker's use of Bits UI;
   2. if it still overruns, replace Bits UI in the picker with the native Popover API and a hand-written listbox.
 
-  `popovers.js` is never linked to the kit's Svelte runtime, so the kit doesn't grow on every page (ADR-0008). The first-open budget is measured with no hover preload, because the picker key opens it without a hover ([Q-PERF-42](07-quality.md#767-enforcement), [Q-PERF-29](07-quality.md#765-in-page-time)). (R29)
+  `popovers.js` carries its own Svelte, so the kit doesn't grow on every page (ADR-0017). The first-open budget is measured with no hover preload, because the picker key opens it without a hover ([Q-PERF-42](07-quality.md#767-enforcement), [Q-PERF-29](07-quality.md#765-in-page-time)). (R29)
 
 ## 6.8 Messaging contracts
 
@@ -1510,8 +1504,8 @@ src/
   page/                   MAIN world: start · channel · gateway/ (gateway, lanes, guard, sign, effects) · routes/{www,music} · parsers/ · port · adapters/{live-www,live-music,recorded,recording}
   site/                   isolated world:
     core/                 core · ext-link · page-link · view · host · scope · items-www · items-music · pointer · keys · adapters/runtime
-    kit/                  kit · index ($kit) · toaster/ · overlay/ · components/*.svelte · skins/{www,music} · icons/
-    features/<id>/        feature.ts · *.svelte · pure helpers (auto-add/tracker.ts)
+    kit/                  kit · index ($kit) · toaster/ · overlay/ · skins/{www,music} · icons/
+    features/<id>/        feature.ts · pure helpers (auto-add/tracker.ts)
     popovers/             popovers · Picker.svelte · WatchMenu.svelte
     feature.ts            definePageFeature
   background/             boot · router · store/ · registrar/ · tabs/ · adds/ · monitor/ · playlists/ · accounts/ · diagnostics/ · commands/ · menus/ · recent/ · settings-file/ · gather/ · adapters/browser*.ts

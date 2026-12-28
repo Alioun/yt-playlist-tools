@@ -13,7 +13,6 @@ export type PageGlobal = {
   queueActions?: typeof import("./features/queue-button/playing").playingActions
   queueSeek?: ReturnType<typeof import("./core/queue-seek").pausedQueueSeek>
   kit?: Kit
-  svelte?: unknown
   /** Installed by `popovers.js` (ARC-MOD-16, ARC-MOD-17). */
   popovers?: Popovers
   /** Opens waiting for `popovers.js`, which wakes them once it installs (each bundle has its own module state). */

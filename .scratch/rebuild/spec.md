@@ -103,7 +103,7 @@ These are the user's, and every chapter follows them.
 | [0005](../../docs/adr/0005-breakage-caught-on-device-fixed-by-releases.md) | YouTube breakage is caught on the device and fixed only by releases |
 | [0006](../../docs/adr/0006-local-truth-sync-copies-documents.md) | Each browser keeps its own settings; settings sync copies whole documents |
 | [0007](../../docs/adr/0007-only-the-gateway-runs-in-the-page-world.md) | Only the gateway runs in YouTube's page world |
-| [0008](../../docs/adr/0008-unlisted-scripts-one-ordered-registration-per-site.md) | Page scripts are unlisted scripts in one ordered registration per site, sharing one Svelte runtime |
+| [0017](../../docs/adr/0017-page-scripts-draw-with-plain-dom.md) | Page scripts are unlisted scripts in one ordered registration per site, drawn with plain DOM |
 | [0009](../../docs/adr/0009-upgraders-keep-what-1-4-5-did.md) | Upgraders keep what 1.4.5 did, not what its popup showed; amended 2026-10-20 so upgraders whose 1.4.5 never got access default to 50 % |
 | [0010](../../docs/adr/0010-one-consent-gates-every-feature.md) | One consent of our own gates every feature, in every browser |
 | [0011](https://github.com/Alioun/yt-playlist-tools/blob/d49a93e9c76385e61a2e3ced964401ac81887f01/docs/adr/0011-betas-from-github-pages.md) | Betas are unlisted builds of the same add-on, served from this repo's GitHub Pages |

@@ -1,7 +1,7 @@
 import type { BuildId, Site, Stream } from "./vocabulary"
 import { isBuildId, isSite, isStream } from "./vocabulary"
 import type { MessageHeader } from "./protocol"
-import { CONTRACT_VERSION, inspectMessageHeader } from "./protocol"
+import { CONTRACT_VERSION } from "./protocol"
 import type { Job } from "./jobs"
 import { isJob } from "./jobs"
 import type { PageAccountData, PageJobResult } from "./page"
@@ -64,20 +64,18 @@ export type PageAnswerByKind = {
 export type PageGatewayMessage = PageAnswerByKind[keyof PageAnswerByKind]
 
 function envelope(value: unknown, build: BuildId, kind: string, fields: Record<string, (value: unknown) => boolean>): value is JsonObject {
-  return (
-    inspectMessageHeader(value, build).kind === "ok" &&
-    objectShape(value, {
-      v: v => v === CONTRACT_VERSION,
-      build: v => v === build,
-      kind: v => v === kind,
-      ...fields
-    })
-  )
+  // Every received message is offered to several guards, so one of another kind is turned away before its whole value is walked.
+  try {
+    if (value === null || typeof value !== "object" || Object.getOwnPropertyDescriptor(value, "kind")?.value !== kind) return false
+    return objectShape(value, { v: v => v === CONTRACT_VERSION, build: v => v === build, kind: v => v === kind, ...fields })
+  } catch {
+    return false
+  }
 }
 
 export function isPageRequestMessage(value: unknown, expectedBuild: BuildId): value is PageRequestMessage {
   try {
-    if (inspectMessageHeader(value, expectedBuild).kind !== "ok" || value === null || typeof value !== "object" || !Object.hasOwn(value, "kind")) return false
+    if (value === null || typeof value !== "object") return false
     const kind: unknown = Object.getOwnPropertyDescriptor(value, "kind")?.value
     switch (kind) {
       case "hello":

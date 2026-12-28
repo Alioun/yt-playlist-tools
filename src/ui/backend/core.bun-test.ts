@@ -225,6 +225,23 @@ test("watch ignores sync, session and unrelated local keys and removes one liste
   fake.dispose()
   expect(fake.listening()).toBe(0)
 })
+test("a burst of status changes tells a page once, and none after it closes", async () => {
+  const fake = createScriptedBackend({ ...options, records: seed, answers: [] })
+  let told = 0
+  fake.backend.watchStatus(() => told++)
+  for (let i = 0; i < 5; i++) fake.replace({ tabs: { [i]: {} } }, "session")
+  fake.replace({ breakage: {} }, "session")
+  fake.replace({ recent: [] }, "session")
+  await Bun.sleep(400)
+  expect(told).toBe(1)
+  fake.replace({ tabs: {} }, "session")
+  await Bun.sleep(400)
+  expect(told).toBe(2)
+  fake.replace({ tabs: {} }, "session")
+  fake.dispose()
+  await Bun.sleep(400)
+  expect(told).toBe(2)
+})
 test("the picker and playlist key recorders both wait for current settings when mounted together", async () => {
   const c = controlled()
   const picker = c.backend.keys.load()

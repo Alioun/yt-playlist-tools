@@ -1,14 +1,15 @@
+import { isDataRecord } from "../../shared/model/codec"
 import { createKeySettingsExecution } from "./key-settings-execution"
 import { createSettingsImportExecution, type SettingsImportResult } from "./settings-import-execution"
 import { createOwnerAccess } from "./owner-access"
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION, DecodeError, decodeDevice, decodeSyncState, type AccountKey, type PlaylistId } from "../../shared/model"
 import { cacheDeviceAuthority } from "./playlist-cache"
-import { readConsentDevice, sameConsentValue } from "./consent-withdrawal"
+import { readConsentDevice } from "./consent-withdrawal"
 import { pendingSyncJoinKey, readSyncJoinCheckpoint } from "./sync-join-persistence"
 import type { SyncJoinHost } from "./sync-join-execution"
 import { type AgreementResult, type AgreementReview } from "./consent-agreement"
 import { readFirstEditProvenance } from "./first-edit-provenance"
-import { isJsonValue, type JsonObject, type JsonValue, isJsonObject, copyJson } from "../../shared/contracts/json"
+import { isFrozenJson, isJsonValue, type JsonObject, type JsonValue, isJsonObject, copyJson } from "../../shared/contracts/json"
 import { sameSyncJson, type SyncDocumentRecord, sameJson } from "./sync-write-admission"
 import type { Snapshot } from "../../shared/model/settings-view"
 import type { AutoAddChoiceChange, AutoAddLifetime } from "../../shared/contracts/auto-add-choice"
@@ -41,17 +42,7 @@ export function hasInterimMarkers(records: Readonly<Record<string, unknown>>): b
 
 export function authority(records: Readonly<Record<string, unknown>>) {
   const unavailable = (reason: Extract<LocalFilterWriteResult, { kind: "unavailable" }>["reason"]) => ({ kind: "unavailable", reason }) as const
-  if (
-    records === null ||
-    typeof records !== "object" ||
-    Array.isArray(records) ||
-    ![Object.prototype, null].includes(Object.getPrototypeOf(records)) ||
-    Reflect.ownKeys(records).some(key => {
-      const descriptor = Object.getOwnPropertyDescriptor(records, key)
-      return typeof key !== "string" || !descriptor || !("value" in descriptor) || !descriptor.enumerable
-    })
-  )
-    return unavailable("startup")
+  if (!isDataRecord(records)) return unavailable("startup")
   const schema = records.schema
   if (typeof schema === "number" && Number.isSafeInteger(schema) && schema > STORAGE_SCHEMA_VERSION) return unavailable("newer-layout")
   if (!Object.hasOwn(records, "schema") || !Object.hasOwn(records, "device") || schema !== STORAGE_SCHEMA_VERSION || !isJsonObject(records.device) || Object.keys(Object.prototype).length > 0)
@@ -101,22 +92,7 @@ export function repairedHistory(raw: JsonObject, repairs: readonly SyncDocumentR
   return next
 }
 
-export function snapshot(raw: JsonObject): JsonObject {
-  const copy: JsonObject = {}
-  const pending: { source: JsonObject | JsonValue[]; target: JsonObject | JsonValue[] }[] = [{ source: raw, target: copy }]
-  while (pending.length > 0) {
-    const entry = pending.pop()
-    if (!entry) break
-    for (const [name, value] of Object.entries(entry.source)) {
-      const child: JsonValue = value !== null && typeof value === "object" ? (Array.isArray(value) ? [] : {}) : value
-      Object.defineProperty(entry.target, name, { value: child, enumerable: true, writable: true, configurable: true })
-      if (value !== null && typeof value === "object" && child !== null && typeof child === "object") {
-        pending.push({ source: value, target: child })
-      }
-    }
-  }
-  return copy
-}
+export const snapshot = copyJson<JsonObject>
 
 export type SyncEvent = { readonly kind: "edit" | "start" | "sync" | "manual"; readonly mono: number; readonly wall: number; readonly epoch: number }
 type CanonicalOwner = {
@@ -373,10 +349,10 @@ export function createOwnerCoordinator(deps: LocalFilterWriterDependencies, star
       for (const name of names) {
         const before = observedAgreementValues.get(name),
           present = Object.hasOwn(records, name)
-        if (observedAgreementValues.has(name) ? !present || !sameConsentValue(before!, records[name]!) : observedComplete && present) ownerState.agreementRevision++
-        if (observedAgreementValues.has(name) && name === "device" && !sameSyncJson(cacheDeviceAuthority(before), cacheDeviceAuthority(records[name]))) ownerState.sessionRevision++
-        if (observedAgreementValues.has(name) && (name === "schema" || name === "consent:state") && !sameConsentValue(before!, records[name] ?? null)) ownerState.sessionRevision++
-        if (present) observedAgreementValues.set(name, snapshot({ value: records[name]! }).value!)
+        if (observedAgreementValues.has(name) ? !present || !sameJson(before!, raw[name]!) : observedComplete && present) ownerState.agreementRevision++
+        if (observedAgreementValues.has(name) && name === "device" && !sameSyncJson(cacheDeviceAuthority(before), cacheDeviceAuthority(raw[name]))) ownerState.sessionRevision++
+        if (observedAgreementValues.has(name) && (name === "schema" || name === "consent:state") && !sameJson(before!, raw[name] ?? null)) ownerState.sessionRevision++
+        if (present) observedAgreementValues.set(name, isFrozenJson(raw[name]) ? raw[name]! : copyJson(raw[name]!))
         else observedAgreementValues.delete(name)
       }
       if (keys === null) observedComplete = true

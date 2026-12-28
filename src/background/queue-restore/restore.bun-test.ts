@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { freezeJson } from "../../shared/contracts/json"
 import { isQueueCopy, type QueueCopy } from "../../shared/contracts/queue-copy"
 import { createQueueRestoration, pausedPlayer, type QueueProbe, type PausedCapability } from "./restore"
 import type { QueueArea, QueueContext } from "./saves"
@@ -7,7 +8,7 @@ function area(): QueueArea {
   const data: Record<string, unknown> = {}
   return {
     async get(key) {
-      return structuredClone({ [key]: data[key] })
+      return freezeJson(structuredClone({ [key]: data[key] }))
     },
     async set(items) {
       Object.assign(data, structuredClone(items))

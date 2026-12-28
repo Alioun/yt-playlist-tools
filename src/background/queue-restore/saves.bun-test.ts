@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { freezeJson } from "../../shared/contracts/json"
 import { isQueueCopy } from "../../shared/contracts/queue-copy"
 import { createQueueSaves, type QueueContext } from "./saves"
 import { isAccountKey } from "../../shared/model/validation"
@@ -19,9 +20,10 @@ function setup() {
     live: QueueContext | undefined = context
   let wait: Promise<void> | undefined
   let fail = false
+  // The background answers reads from memory, and every reader gets the same frozen records.
   const area = {
     async get() {
-      return structuredClone(storage)
+      return freezeJson(structuredClone(storage))
     },
     async set(items: Record<string, unknown>) {
       writes++

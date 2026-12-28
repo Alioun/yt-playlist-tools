@@ -931,7 +931,7 @@ The answers draw on ticket 03 (the data-usage ticks), ticket 10 §3 (the sign-in
   - It lives in `store/notes/reviewer-full.md`.
   - CI fills the `{…}` placeholders from `store/notes/` and the `amo` environment's secrets (REL-CI-46), only through a design the owner approved (REL-STORE-24; R186).
   - The notes describe chapter 06's mechanisms, not ticket 19's draft wording, because reviewer notes must describe the shipped package (R17, R49):
-    - ADR-0008's two registrations per site ([§6.3.3](06-architecture.md#633-runtime-script-registration), ARC-MAN-08 to ARC-MAN-12);
+    - ADR-0017's two registrations per site ([§6.3.3](06-architecture.md#633-runtime-script-registration), ARC-MAN-08 to ARC-MAN-12);
     - `scripting.executeScript` for switching on in open tabs, the on-demand check when the popup or settings needs an account or fresh data (Playing now's read included), the popovers, and the gateway's jobs file on a page's first job (ARC-MAN-13, ARC-MAN-15, ARC-MAN-16, ARC-MAN-26; R200);
     - the start-up reconcile that registers again and re-injects into open tabs after an update ([ARC-MAN-17](06-architecture.md#633-runtime-script-registration));
     - the routes of [06 §6.2.2](06-architecture.md#622-routes) (ARC-ACC-10, ARC-ACC-11), and the resolver found by shape on first use and cached for the page ([§6.2.3](06-architecture.md#623-the-command-resolver-found-by-shape), ARC-ACC-13, ARC-ACC-14; R34, R66).
@@ -1481,7 +1481,7 @@ Ticket 23's message to AMO isn't sent: R83 settled its questions from Mozilla's 
 ### Resolved during assembly
 
 Settled by the main session in [resolutions.md](resolutions.md), or by the ticket's own correction:
-- **The reviewer notes' registrations** (was Open 1): they describe ADR-0008's two registrations per site, as this chapter corrected them (REL-STORE-21). R17.
+- **The reviewer notes' registrations** (was Open 1): they describe ADR-0017's two registrations per site, as this chapter corrected them (REL-STORE-21). R17.
 - **The privacy policy's scope and date** (was Open 2): it takes effect from the first beta, 1.99.1, and covers "version 1.99 (beta) and later" (REL-STORE-17). R18.
 - **Ticket 23's Q4** (was Open 3): corrected on 2026-10-19, before sending, to say Bun installs and Node builds (§0, §13). No R-number: the fix is in [ticket 23](../issues/23-ask-amo.md) itself. The message was then never sent (R83, below).
 - **Where the screenshots come from** (was Open 4): the release candidate; the prototypes are layout references only (REL-STORE-10). R19.

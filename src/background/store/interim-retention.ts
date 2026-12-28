@@ -1,11 +1,9 @@
-import { isJsonValue, copyJson } from "../../shared/contracts/json"
+import { isJsonObject, isJsonValue, copyJson } from "../../shared/contracts/json"
 import { sameJson } from "./sync-write-admission"
 import {
-  dataRecord,
   fact,
   isInterimSourceKey,
   isInterimCanonicalKey,
-  jsonObject,
   readRetainedInterim,
   retainedAgreementDevice,
   interimConversionKey,
@@ -26,7 +24,7 @@ import {
   type InterimInstallationDifference
 } from "./interim-installation"
 import { coversArchivedSource, currentAuthorityAnchor } from "./interim-canonical-authority"
-import { isRecord } from "../../shared/model/codec"
+import { isDataRecord, isRecord } from "../../shared/model/codec"
 import { STORAGE_SCHEMA_VERSION } from "../../shared/model/documents"
 import type { Device } from "../../shared/model/types"
 import type { Snapshot } from "../../shared/model/settings-view"
@@ -79,16 +77,16 @@ export type InterimNoteRead =
   | { readonly kind: "unavailable"; readonly reason: "startup" | "stale" | "disposed" }
 
 function newer(current: unknown): number | undefined {
-  if (!dataRecord(current) || !dataRecord(current.canonical)) return
+  if (!isDataRecord(current) || !isDataRecord(current.canonical)) return
   const schema = Object.getOwnPropertyDescriptor(current.canonical, "schema")?.value
   return typeof schema === "number" && Number.isSafeInteger(schema) && schema > STORAGE_SCHEMA_VERSION ? schema : undefined
 }
 function snapshotIssue(current: InterimPersistenceSnapshot): Extract<InterimRetentionResult, { kind: "invalid" | "unrepresentable" }> | undefined {
   if (
-    !dataRecord(current) ||
+    !isDataRecord(current) ||
     !isRecord(current.source) ||
     !isRecord(current.canonical) ||
-    !dataRecord(current.checkpoint) ||
+    !isDataRecord(current.checkpoint) ||
     !fact(current.historicalAuthorization) ||
     !fact(current.priorCredentialPresence) ||
     Object.keys(current.source).some(key => !isInterimSourceKey(key)) ||
@@ -99,8 +97,8 @@ function snapshotIssue(current: InterimPersistenceSnapshot): Extract<InterimRete
     )
   )
     return { kind: "invalid", reason: "snapshot" }
-  if (!jsonObject(current.source)) return { kind: "unrepresentable", reason: "source" }
-  if (!jsonObject(current.canonical)) return { kind: "unrepresentable", reason: "canonical" }
+  if (!isJsonObject(current.source)) return { kind: "unrepresentable", reason: "source" }
+  if (!isJsonObject(current.canonical)) return { kind: "unrepresentable", reason: "canonical" }
 }
 function difference(
   saved: { readonly source: unknown; readonly canonical: unknown; readonly historicalAuthorization: unknown; readonly priorCredentialPresence: unknown },
@@ -123,7 +121,7 @@ export function retainedCheckpointDifference(
   if (checkpoint.v === 1) return difference(checkpoint, current)
   const original = checkpoint.retained
   const canonical: unknown = original.canonical
-  if (!jsonObject(canonical)) return "canonical"
+  if (!isJsonObject(canonical)) return "canonical"
   const after = { ...canonical, device: Object.getOwnPropertyDescriptor(checkpoint.agreement.effect, "device")?.value }
   if (checkpoint.agreement.kind === "accepted" && sameJson(original.canonical, current.canonical)) return difference(original, current)
   return difference({ ...original, canonical: after }, current)
@@ -141,7 +139,7 @@ export function recoveredRetainedAgreementDifference(
   const original = checkpoint.retained
   const effectDevice: unknown = checkpoint.agreement.effect.device,
     canonical: unknown = original.canonical
-  if (!jsonObject(effectDevice) || !jsonObject(canonical)) return "canonical"
+  if (!isJsonObject(effectDevice) || !isJsonObject(canonical)) return "canonical"
   return difference({ ...original, canonical: { ...canonical, device: { ...effectDevice, consent: { ...currentAgreement } } } }, current)
 }
 export function recoveredRetainedV1AgreementDifference(
@@ -159,7 +157,7 @@ export function recoveredRetainedV1AgreementDifference(
   if (current.checkpoint.kind !== "present" || !sameJson(expected, current.checkpoint.value)) return "checkpoint"
   const device = retainedAgreementDevice(retained, currentAgreement),
     canonical: unknown = retained.canonical
-  if (!device || !jsonObject(canonical) || !Object.hasOwn(canonical, "device")) return "canonical"
+  if (!device || !isJsonObject(canonical) || !Object.hasOwn(canonical, "device")) return "canonical"
   return difference({ ...retained, canonical: { ...canonical, device } }, current)
 }
 export function projectInterimNote(input: { readonly checkpoint: unknown; readonly current: InterimPersistenceSnapshot }): InterimNoteRead {
@@ -232,7 +230,7 @@ export async function executeInterimRetention(deps: {
     if (read.kind === "authority") {
       try {
         const raw = await deps.local.get(null)
-        if (!jsonObject(raw)) return { kind: "invalid", reason: "snapshot" }
+        if (!isJsonObject(raw)) return { kind: "invalid", reason: "snapshot" }
         const records = copyJson(raw),
           current = await deps.snapshot()
         if (deps.isStopped()) return { kind: "stale", reason: "stopped" }
@@ -262,7 +260,7 @@ export async function executeInterimRetention(deps: {
     if (read.kind === "recovery") {
       try {
         const raw = await deps.local.get(null)
-        if (!jsonObject(raw)) return { kind: "invalid", reason: "snapshot" }
+        if (!isJsonObject(raw)) return { kind: "invalid", reason: "snapshot" }
         const records = copyJson(raw),
           history = recoveryHistory(records),
           current = await deps.snapshot()
@@ -287,7 +285,7 @@ export async function executeInterimRetention(deps: {
     if (read.kind === "installation") {
       try {
         const rawRecords = await deps.local.get(null)
-        if (!jsonObject(rawRecords)) return { kind: "invalid", reason: "snapshot" }
+        if (!isJsonObject(rawRecords)) return { kind: "invalid", reason: "snapshot" }
         const records = copyJson(rawRecords)
         const history = readInterimInstallationHistory(records)
         if (history.kind !== "history") return { kind: "stale", reason: "history" }
@@ -322,7 +320,7 @@ export async function executeInterimRetention(deps: {
   const suppliedContext = deps.context(initial)
   if (!conversionContext(suppliedContext)) return { kind: "invalid", reason: "context" }
   const context = copyJson(suppliedContext)
-  if (!jsonObject(initial.source) || !jsonObject(initial.canonical)) return { kind: "invalid", reason: "snapshot" }
+  if (!isJsonObject(initial.source) || !isJsonObject(initial.canonical)) return { kind: "invalid", reason: "snapshot" }
   const base = { source: initial.source, canonical: initial.canonical, historicalAuthorization: initial.historicalAuthorization, priorCredentialPresence: initial.priorCredentialPresence }
   const outcome = planInterimConversion(inputFor(base), context)
   if (outcome.kind !== "blocked" && outcome.kind !== "inactive-proposal") return { kind: "invalid", reason: "snapshot" }

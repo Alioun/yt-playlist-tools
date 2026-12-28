@@ -35,6 +35,8 @@ type View = {
 const disposedView = (): UiSnapshot => ({ kind: "unavailable", reason: "disposed" })
 // The background's `storage.session` keys for the tab registry and the Monitor's signals.
 const statusKeys = ["tabs", "breakage"] as const
+// One save or gather writes them several times in a row, and each status read asks about every open tab.
+const STATUS_MS = 250
 
 export function createBackend(ports: BackendPorts, options: BackendOptions): Backend {
   const keys = createKeySettingsSource(ports.local)
@@ -67,6 +69,7 @@ export function createBackend(ports: BackendPorts, options: BackendOptions): Bac
   const views = new Map<string, View>()
   const pageListeners = new Set<(event: PageEvent) => void>()
   const statusListeners = new Set<() => void>()
+  let statusTimer: ReturnType<typeof setTimeout> | undefined
   let pageEpoch = 0
   let disposed = false
   let listening = false
@@ -130,12 +133,15 @@ export function createBackend(ports: BackendPorts, options: BackendOptions): Bac
   const changed: LocalListener = (changes, area) => {
     if (disposed) return
     if (area === "session") {
-      if (statusKeys.some(key => Object.hasOwn(changes, key)))
-        for (const listener of [...statusListeners]) {
-          try {
-            listener()
-          } catch {}
-        }
+      if (statusListeners.size && statusKeys.some(key => Object.hasOwn(changes, key)))
+        statusTimer ??= setTimeout(() => {
+          statusTimer = undefined
+          for (const listener of [...statusListeners]) {
+            try {
+              listener()
+            } catch {}
+          }
+        }, STATUS_MS)
       return
     }
     if (area !== "local") return
@@ -342,6 +348,8 @@ export function createBackend(ports: BackendPorts, options: BackendOptions): Bac
     rpc.dispose()
     for (const entry of views.values()) entry.listeners.clear()
     pageListeners.clear()
+    statusListeners.clear()
+    clearTimeout(statusTimer)
     gatherListeners.clear()
     stopPushes?.()
     stopPushes = null

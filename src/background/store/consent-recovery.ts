@@ -3,7 +3,7 @@ import { featureProgressKey, readFeatureProgress } from "./feature-settings-prog
 import type { LocalSettingsWriteResult } from "./settings-transaction"
 import type { Origin } from "../../shared/contracts/results"
 import type { JsonObject } from "../../shared/contracts/json"
-import { freezeAgreement, agreementOrigin, type AgreementWrite } from "./consent-agreement"
+import { freezeAgreement, agreementOrigin, hasPlainFields, type AgreementWrite } from "./consent-agreement"
 import { readConsentDevice, freezeConsentValue, type Agreement } from "./consent-withdrawal"
 import type { RemovalResult } from "./account-removal-execution"
 import { sameSyncJson } from "./sync-write-admission"
@@ -295,13 +295,7 @@ export function createConsentRecovery(deps: ConsentRecoveryDependencies) {
     }
   }
   async function recover(origin: UiOrigin, input: { readonly review: WithdrawnWorkReview; readonly job: HeldJobSelection }): Promise<ExactRecoveryResult> {
-    if (
-      !input ||
-      typeof input !== "object" ||
-      Array.isArray(input) ||
-      Reflect.ownKeys(input).length !== 2 ||
-      !["review", "job"].every(key => "value" in (Object.getOwnPropertyDescriptor(input, key) ?? {}))
-    ) {
+    if (!hasPlainFields(input, ["review", "job"])) {
       const descriptor = input && typeof input === "object" ? Object.getOwnPropertyDescriptor(input, "review") : undefined
       const attempted = descriptor && "value" in descriptor ? reviews.get(descriptor.value) : undefined
       if (

@@ -11,6 +11,8 @@ import { tabAskContract, type TabAskMessages } from "../../shared/contracts/tab-
 import { createRpcCaller } from "../../shared/rpc/rpc"
 import { createSiteI18n } from "../../shared/i18n"
 import type { NativeBrowser } from "../adapters/browser"
+import type { StorageChanges } from "../adapters/storage-snapshot"
+import { pageViewKeeps } from "../../shared/model/page-view"
 import { runtimeTransport, tabTarget, timerDeadline, type RuntimePort } from "../adapters/runtime"
 import { createBrowserTabs } from "../adapters/tabs"
 import { createPlaylists } from "../playlists/playlists"
@@ -125,6 +127,18 @@ export type Services = {
   dispose(): void
 }
 
+// One action changes storage several times in a row, and each repaint reads every tab's statuses.
+const REPAINT_MS = 250
+const after = (milliseconds: number, run: () => void) => {
+  const timer = setTimeout(run, milliseconds)
+  return () => clearTimeout(timer)
+}
+/** Whether the badge shows anything these changed names hold. Watch progress and the kept tab views change most often, and it shows neither. */
+function badgeReads(area: string, names: readonly string[]): boolean {
+  if (area === "local") return names.some(pageViewKeeps)
+  return area === "session" && names.some(name => name === "tabs" || name === "paused" || name === "breakage")
+}
+
 /** Everything that needs a live store owner: Tabs and the tab view, Playlists, Accounts and the UI routes. */
 export function composeServices(deps: {
   readonly native: NativeBrowser
@@ -139,6 +153,8 @@ export function composeServices(deps: {
   readonly queues?: ReturnType<import("../queue-restore/compose").QueueMount>
   readonly refreshQueues?: () => Promise<void>
   readonly lastViews: LastViews
+  /** The tabs with a toolbar badge of their own, which outlives these services. */
+  readonly badged: Set<number>
   /** Each site's shipped routes and diagnostics vocabulary, from the page halves (HEALTH-01). */
   readonly sites?: SiteDiagnostics
 }): Services {
@@ -190,6 +206,7 @@ export function composeServices(deps: {
       setBadgeBackgroundColor: details => native.action.setBadgeBackgroundColor(details),
       setTitle: details => native.action.setTitle(details as never)
     },
+    own: deps.badged,
     local: { get: () => native.storage.local.get(null) },
     owner,
     statuses: monitor.statusProducer,
@@ -197,12 +214,7 @@ export function composeServices(deps: {
     tab: tabId => browserTabs.port.get(tabId),
     build,
     i18n: { getMessage: (name, substitutions) => native.i18n.getMessage(name as never, substitutions) },
-    clock: {
-      after: (milliseconds, run) => {
-        const timer = setTimeout(run, milliseconds)
-        return () => clearTimeout(timer)
-      }
-    }
+    clock: { after }
   })
   const playlists = createPlaylists({ owner, tabs, now: () => Date.now() })
   const actions = composeActions({
@@ -479,11 +491,15 @@ export function composeServices(deps: {
       now: () => Date.now()
     }
   })
+  let cancelRepaint: (() => void) | undefined
   const repaint = () => {
-    void badge.refresh()
+    cancelRepaint ??= after(REPAINT_MS, () => {
+      cancelRepaint = undefined
+      void badge.refresh()
+    })
   }
-  const changed = (_changes: unknown, area: string) => {
-    if (area === "local" || area === "session") repaint()
+  const changed = (changes: StorageChanges, area: string) => {
+    if (badgeReads(area, Object.keys(changes))) repaint()
   }
   const stopRepaint = monitor.subscribeView(repaint)
   native.storage.onChanged.addListener(changed)
@@ -503,6 +519,7 @@ export function composeServices(deps: {
       for (const stop of [
         stopRepaint,
         () => native.storage.onChanged.removeListener(changed),
+        () => cancelRepaint?.(),
         () => badge.dispose(),
         () => router.retire(),
         () => autoAddRoutes.dispose(),

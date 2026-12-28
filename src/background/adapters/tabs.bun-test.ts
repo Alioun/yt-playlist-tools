@@ -55,9 +55,30 @@ test("privacy and site come from native get and window facts", async () => {
         frozen: false
       }
     })
+  } finally {
+    h.dispose()
+  }
+})
+
+test("a tab whose window reports the other privacy is unavailable", async () => {
+  const made = await tab(true, "https://music.youtube.com/watch?v=aaaaaaaaaaa"),
+    h = createBrowserTabs(fakeBrowser, { build, deadline: manualClock().after })
+  try {
     const window = await fakeBrowser.windows.get(made.windowId)
     spyOn(fakeBrowser.windows, "get").mockImplementation(async () => ({ ...window, incognito: false }))
     expect(await h.port.get(made.id)).toEqual({ kind: "unavailable" })
+  } finally {
+    h.dispose()
+  }
+})
+
+test("each window is asked once whether it is private", async () => {
+  const made = await tab(false, "https://music.youtube.com/watch?v=aaaaaaaaaaa"),
+    h = createBrowserTabs(fakeBrowser, { build, deadline: manualClock().after })
+  const windows = spyOn(fakeBrowser.windows, "get")
+  try {
+    for (let read = 0; read < 3; read++) expect(await h.port.get(made.id)).toMatchObject({ kind: "tab", tab: { incognito: false } })
+    expect(windows).toHaveBeenCalledTimes(1)
   } finally {
     h.dispose()
   }

@@ -59,6 +59,27 @@ test("concurrent instances keep their own native port and locale", async () => {
   expect(first.time(0, { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })).toBe("00:00")
 })
 
+test("an English whole number reads the same with and without its formatter, and never makes one", () => {
+  const formatter = new Intl.NumberFormat("en", { useGrouping: false, maximumFractionDigits: 20 })
+  const native = Intl.NumberFormat
+  let made = 0
+  const i18n = createI18n(scriptedMessages(), catalogue)
+  Intl.NumberFormat = new Proxy(native, {
+    construct(target, args) {
+      made++
+      return Reflect.construct(target, args)
+    }
+  })
+  try {
+    for (const value of [0, 1, 80, 100, 1000, 1234567, -5, Number.MAX_SAFE_INTEGER]) expect(i18n.number(value)).toBe(formatter.format(value))
+    expect(made).toBe(0)
+    for (const value of [0.1, 1.5, 1e-7, -0, 1e21]) expect(i18n.number(value)).toBe(formatter.format(value))
+    expect(made).toBe(1)
+  } finally {
+    Intl.NumberFormat = native
+  }
+})
+
 test("emphasis is structured text and rejects unbalanced or nested markers", () => {
   expect(richParts('[[strong]]<img onerror="bad">[[/strong]] rest')).toEqual([
     { kind: "strong", text: '<img onerror="bad">' },

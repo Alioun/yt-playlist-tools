@@ -1,5 +1,5 @@
 import { objectShape } from "../contracts/object-shape"
-import { CONTRACT_VERSION, inspectMessageHeader } from "../contracts/protocol"
+import { CONTRACT_VERSION } from "../contracts/protocol"
 import type { BuildId } from "../contracts/vocabulary"
 import type { Delivery, Transport } from "./transport"
 
@@ -56,11 +56,8 @@ export function createRpcCaller<M extends RpcMap>(transport: Pick<Transport<neve
     return { v: (v: unknown) => v === CONTRACT_VERSION, build: (v: unknown) => v === build, id: (v: unknown) => v === id, kind: (v: unknown) => v === kind, ...body }
   }
   function readAnswer<K extends RpcKind<M>>(kind: K, id: string, raw: unknown): RpcOutcome<M[K]["result"]> {
-    if (inspectMessageHeader(raw, build).kind !== "ok") return failed("invalid-answer")
-    if (objectShape(raw, envelope(id, kind, { result: () => true }))) {
-      const result = raw.result
-      return contract[kind].result(result) ? { kind: "answered", result } : failed("invalid-answer")
-    }
+    // The result is checked inside its envelope, so the message is walked once.
+    if (objectShape(raw, envelope(id, kind, { result: v => contract[kind].result(v) }))) return { kind: "answered", result: raw.result as M[K]["result"] }
     return objectShape(raw, envelope(id, kind, { failure: v => v === "receiver" })) ? failed("receiver-failed") : failed("invalid-answer")
   }
 
@@ -122,10 +119,7 @@ export function createRpc<M extends RpcMap, Sender>(transport: Transport<Sender>
     const inflight = new Set<() => void>()
     let active = true
 
-    function bind<K extends RpcKind<M>>(kind: K, id: string, payload: unknown): ((sender: Sender) => Promise<unknown>) | undefined {
-      const entry = contract[kind]
-      if (!entry.payload(payload)) return undefined
-      const accepted: M[K]["payload"] = payload
+    function bind<K extends RpcKind<M>>(kind: K, id: string, accepted: M[K]["payload"]): (sender: Sender) => Promise<unknown> {
       const request: RpcRequest<M, K> = { kind, payload: accepted }
       const handler = receiver.handlers[kind]
       return async sender => {
@@ -146,21 +140,20 @@ export function createRpc<M extends RpcMap, Sender>(transport: Transport<Sender>
     }
 
     function receive({ message, sender }: Delivery<Sender>): Promise<unknown> | undefined {
-      if (!active || inspectMessageHeader(message, build).kind !== "ok") return undefined
+      if (!active) return undefined
       if (
         !objectShape(message, {
           v: v => v === CONTRACT_VERSION,
           build: v => v === build,
           id: v => typeof v === "string" && v.length > 0,
           kind: isKind,
-          payload: () => true
+          payload: v => contract[(message as { kind: RpcKind<M> }).kind].payload(v)
         })
       )
         return undefined
       const { id, kind, payload } = message
       if (typeof id !== "string" || !isKind(kind)) return undefined
-      const answer = bind(kind, id, payload)
-      if (!answer) return undefined
+      const answer = bind(kind, id, payload as M[typeof kind]["payload"])
       return new Promise(resolve => {
         const release = () => {
           if (inflight.delete(release)) resolve(undefined)

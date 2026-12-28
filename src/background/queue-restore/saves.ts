@@ -134,7 +134,8 @@ export function createQueueSaves(ports: QueueStorage) {
       await write({ ...raw, queues })
       await unbind(raw.queues.filter(q => !queues.includes(q)).map(q => q.ref))
     }
-    return { ...raw, queues }
+    // Storage hands every reader the same frozen records, and the callers here edit theirs.
+    return { ...raw, queues: queues.map(q => ({ ...q })) }
   }
   function withBook<T>(run: (book: Book | undefined, write: (book: Book) => Promise<void>) => T | Promise<T>) {
     return serial(async () => run(await read(), write))

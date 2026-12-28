@@ -1,15 +1,6 @@
-import type { Component } from "svelte"
-
 export type Dispose = () => void
-export type ScopeMountTarget = Element | ShadowRoot
-export interface ScopeMountPort {
-  mount<Props extends Record<string, unknown>, Exports extends Record<string, unknown>, Bindings extends keyof Props | "">(
-    component: Component<Props, Exports, Bindings>, props: NoInfer<Props>, where: ScopeMountTarget
-  ): Dispose
-}
 export interface ScopeOptions {
   readonly document: Document
-  readonly mount?: ScopeMountPort
   onError(error: unknown): void
 }
 type Events<T extends EventTarget> = T extends Window ? WindowEventMap
@@ -142,15 +133,6 @@ export class Scope {
         if (!this.ended) fn()
       }, ms)
       return () => realm.clearTimeout(id)
-    })
-  }
-
-  mount<Props extends Record<string, unknown>, Exports extends Record<string, unknown>, Bindings extends keyof Props | "">(
-    component: Component<Props, Exports, Bindings>, props: NoInfer<Props>, where: ScopeMountTarget
-  ): Dispose {
-    return this.acquire(() => {
-      if (!this.options.mount) throw new Error("Scope mounting port is unavailable")
-      return this.options.mount.mount(component, props, where)
     })
   }
 

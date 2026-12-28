@@ -7,7 +7,6 @@ import type { MusicQuick } from "./music/quick"
 import { toasterNoticePresenter } from "./feedback/notice"
 import { createFeedbackSession } from "./feedback/session"
 import type { createOverlayKit, OverlayKit } from "./overlay"
-import { svelteScopeMount } from "./scope-mount"
 
 export type Kit = {
   readonly site: Site
@@ -23,7 +22,7 @@ export type Kit = {
 const ignore = () => {}
 export type KitParts = { readonly music?: typeof installMusic; readonly overlay?: typeof createOverlayKit }
 
-/** One kit per page (06 §6.4.2): the toaster, the moving overlay and Svelte mounting for feature scopes. */
+/** One kit per page (06 §6.4.2): the toaster and the moving overlay. */
 export function installKit(core: AnySiteCore, lib: typeof import("./index"), { music: installMusic, overlay: makeOverlay }: KitParts): Kit {
   const { document, i18n, keys, root, site, link } = core
   const labels = siteFeedbackText(i18n)
@@ -43,7 +42,6 @@ export function installKit(core: AnySiteCore, lib: typeof import("./index"), { m
   const music = core.site === "music" ? installMusic?.(core, own, session) : undefined
   const asks = tabAsks({ document, actions: core.actions, i18n, feedback: session, anchor: music?.anchor })
   core.attachKit({
-    mount: svelteScopeMount(ignore),
     asks: music ? { ...asks, music: music.ask } : asks,
     notices: toaster ? toasterNoticePresenter({ source: toaster, scope: own, document }) : { present: () => ignore }
   })

@@ -213,9 +213,11 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     const facts = factsOf(data)
     if (!sameFacts(facts, active.tracker.facts)) active.tracker = updateTracker(active.tracker, { facts })
     const now = clock.now()
-    const reading: Reading = data.seeking ? { kind: "seeking" } : !data.playing || prompting ? { kind: "paused" }
-      : { kind: "playing", video: data.videoId, at: now / 1000, position: data.pos, rate: data.rate }
+    const position: Reading = { kind: "playing", video: data.videoId, at: now / 1000, position: data.pos, rate: data.rate }
+    const reading: Reading = data.seeking ? { kind: "seeking" } : !data.playing || prompting ? { kind: "paused" } : position
     const before = active.tracker.parts
+    // What played before YouTube's "Continue watching?" prompt still counts.
+    if (prompting && data.playing && !data.seeking) active.tracker = recordReading(active.tracker, position)
     active.tracker = recordReading(active.tracker, reading)
     if (reading.kind === "playing") {
       active.playingSince ??= now
@@ -256,7 +258,8 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     if (!view || view.paused) return
     const checked = needsChannel(view, reserved)
     const answer = await (checked ? page.run<JobOf<"channelOf">>({ job: { kind: "channelOf", videoId: video } }) : null)
-    if (scope.disposed || target !== playback) return
+    // The next video can start in the same moment as this one's last reading, and only a lookup takes any time.
+    if (scope.disposed || (checked && target !== playback)) return
     const latest = current()
     if (!latest || latest.acct !== view.acct) {
       playback = null

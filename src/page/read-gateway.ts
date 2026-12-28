@@ -257,22 +257,31 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
       }
     }
   }
-  function publish(stream: Stream, sinks: Iterable<(raw: unknown) => void> = slots[stream].subscribers): void {
+  /** The last reading of the player, which seconds that played on since then continue. */
+  let last: unknown
+  function playedOn(seconds: number): unknown {
+    if (!isStreamData("player", last) || last.ad || !last.playing || last.seeking) return undefined
+    return { ...last, at: stamp(), pos: last.pos + seconds }
+  }
+  /** Returns whether there was a reading. */
+  function publish(stream: Stream, sinks: Iterable<(raw: unknown) => void> = slots[stream].subscribers, played?: unknown): boolean {
     const slot = slots[stream]
-    if (disposed || slot.subscribers.size === 0) return
+    if (disposed || slot.subscribers.size === 0) return false
     let data: unknown
     try {
-      data = streamReading(stream)
+      data = typeof played === "number" ? playedOn(played) : streamReading(stream)
     } catch {
-      return
+      return false
     }
-    if (!isStreamData(stream, data)) return
+    if (data === undefined) return false
+    if (stream === "player") last = data
     for (const sink of [...sinks]) {
       if (disposed || !slot.subscribers.has(sink)) continue
       try {
         sink(data)
       } catch {}
     }
+    return true
   }
   function present(id: WatchId): boolean {
     try {
@@ -288,10 +297,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
     let attaching: WatchId = readWatches.navigation
     const add = (event: PageEvent) => {
       attaching = event === "queue" ? readWatches.queueChanges : event === "music" ? readWatches.mediaMetadata : event === "navigation" ? readWatches.navigation : readWatches.watchPlayer
-      const changed = () => {
-        if (!active || disposed) return
-        publish(stream)
-      }
+      const changed = (detail: unknown) => active && !disposed && publish(stream, undefined, event === "player" ? detail : undefined)
       releases.push(page.on(event, changed))
     }
     const stop = () => {
@@ -309,6 +315,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
         add("playerIdentity")
       }
       if (stream === "player") {
+        last = undefined
         add("navigation")
         add("playerIdentity")
         add("player")

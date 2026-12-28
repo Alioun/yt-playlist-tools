@@ -15,7 +15,8 @@ const budget: PerfBudget = {
     www: { page: 5, core: 5, kit: 28, "auto-add": 3, shortcuts: 1, "quick-save": 2, "queue-button": 1, "watch-button": 3.5, "card-menu": 1.25 },
     music: { page: 5, core: 4, kit: 27, shortcuts: 1, "music-actions": 5, "music-keys": 1 }
   },
-  totals: { www: 49.75, music: 43 },
+  totals: { www: 51.7, music: 43 },
+  queue: { "queue-client": 1.1, "queue-seek": 0.85 },
   lazy: { popovers: 50, "page-jobs-www": 20, "page-jobs-music": 18 },
   popup: { www: { js: 40, css: 8 }, music: { js: 40, css: 8 }, lazy: 45 },
   settings: { js: 60, css: 10, lazy: 45 },
@@ -119,12 +120,15 @@ describe("check:budget", () => {
   test("charges the optional queue client once to the button and the full YouTube registration", async () => {
     const result = checkBudget([await build("chrome")], budget)
     expect(row(result, "www/queue-button alone")?.kb).toBeCloseTo(3, 1)
-    expect(row(result, "queue-seek")?.kb).toBeCloseTo(0.75, 1)
+    expect([row(result, "queue-client")?.kind, row(result, "queue-seek")?.kb]).toEqual(["piece", expect.closeTo(0.75, 1)])
     expect(row(result, "www everything on")?.kb).toBeCloseTo(6.25, 1)
     expect(row(result, "music everything on")?.kb).toBeCloseTo(3, 1)
-    const tight = { ...budget, sites: { ...budget.sites, www: { ...budget.sites.www, page: 0.6, core: 0.6, kit: 0.6 } } }
-    const over = checkBudget([await build("chrome")], { ...tight, totals: { ...budget.totals, www: 13.55 } })
-    expect(over.failures.some(f => f.includes("www/queue-button alone"))).toBe(true)
+  })
+
+  test("fails a queue file over its own budget, whatever room the page's other files leave", async () => {
+    const directory = await build("chrome", { files: { "queue-client.js": weighing(1.3), "queue-seek.js": weighing(1) } })
+    const { failures } = checkBudget([directory], budget)
+    expect(["queue-client", "queue-seek"].map(id => failures.some(failure => failure.includes(id)))).toEqual([true, true])
   })
 
   test("counts the popup's first view by its scripts, modulepreloads and their static imports, once each", async () => {
@@ -184,16 +188,20 @@ describe("check:budget", () => {
     expect(checkBudget([directory], missing).failures).toContainEqual(expect.stringContaining("www pieces are auto-add, card-menu-old,"))
     const unbalanced = { ...budget, sites: { ...budget.sites, music: { ...budget.sites.music, kit: 28 } } }
     expect(checkBudget([directory], unbalanced).failures).toEqual([expect.stringContaining("music rows sum to 44 KB, not the site total 43 KB")])
+    const { "queue-seek": _seek, ...queue } = budget.queue
+    const unnamed = checkBudget([directory], { ...budget, queue: queue as PerfBudget["queue"] }).failures
+    expect(unnamed).toContain("perf-budget.json queue files are queue-client; the registration's are queue-client, queue-seek")
     const stray = { ...budget, exceptions: [{ row: "www/nothing", kb: 1, since: "2026-11-02", why: "x" }] }
     expect(checkBudget([directory], stray).failures).toEqual([expect.stringContaining("names no gated row: www/nothing")])
   })
 
-  test("fails Svelte's runtime outside the kits and popovers, Bits UI outside popovers, kit code in a feature, core code in a kit, page CSS and manifest injection", async () => {
+  test("fails Svelte's runtime outside popovers, Bits UI outside popovers, kit code in a feature, core code in a kit, page CSS and manifest injection", async () => {
     const directory = await build("chrome", {
       manifest: { manifest_version: 3, content_scripts: [], web_accessible_resources: [] },
       files: { "assets/page-www-IIIIIIII.css": "a{}" },
       evidence: {
         "core-www": ["/repo/node_modules/svelte/src/internal/client/runtime.js"],
+        "kit-music": ["/repo/node_modules/svelte/src/internal/client/runtime.js"],
         "kit-www": ["/repo/node_modules/bits-ui/dist/index.js", "/repo/src/site/core/notice/host.ts"],
         "feature-quick-save": ["/repo/src/site/kit/overlay/index.ts"]
       }
@@ -204,6 +212,7 @@ describe("check:budget", () => {
       "chrome: assets/page-www-IIIIIIII.css belongs to no extension page; page scripts inject their CSS (Q-PERF-21)",
       "chrome: core-www.js carries Svelte's runtime (/repo/node_modules/svelte/src/internal/client/runtime.js)",
       "chrome: feature-quick-save.js carries kit code instead of linking it (/repo/src/site/kit/overlay/index.ts)",
+      "chrome: kit-music.js carries Svelte's runtime (/repo/node_modules/svelte/src/internal/client/runtime.js)",
       "chrome: kit-www.js carries Bits UI (/repo/node_modules/bits-ui/dist/index.js)",
       "chrome: kit-www.js carries core code instead of linking it (/repo/src/site/core/notice/host.ts)"
     ])

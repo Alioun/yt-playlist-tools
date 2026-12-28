@@ -10,11 +10,15 @@ type Kb = number
 type JsCss = { readonly js: Kb; readonly css: Kb }
 /** Files a page loads only on use: the picker, and each site's jobs file on a page's first job (G42). */
 type LazyFile = typeof popoversBundle | (typeof siteBundles)[Site]["jobs"]
+/** YouTube's files for the playing queue, which its registration runs right after the core. */
+const queueFiles = [queueBundle, seekBundle] as const
+type QueueFile = (typeof queueFiles)[number]
 export type BudgetException = { readonly row: string; readonly kb: Kb; readonly since: string; readonly why: string }
 /** `perf-budget.json` (Q-PERF-36): the decided numbers, keyed by site and registry ID or library name, and dated exceptions. */
 export type PerfBudget = {
   readonly sites: Readonly<Record<Site, Readonly<Record<string, Kb>>>>
   readonly totals: Readonly<Record<Site, Kb>>
+  readonly queue: Readonly<Record<QueueFile, Kb>>
   readonly lazy: Readonly<Record<LazyFile, Kb>>
   readonly popup: { readonly www: JsCss; readonly music: JsCss; readonly lazy: Kb }
   readonly settings: JsCss & { readonly lazy: Kb }
@@ -59,9 +63,12 @@ export function budgetProblems(budget: PerfBudget, gatedRows: ReadonlySet<string
     const expected = pieces[site].map(piece => piece.id).sort()
     const actual = Object.keys(budget.sites[site] ?? {}).sort()
     if (JSON.stringify(expected) !== JSON.stringify(actual)) problems.push(`perf-budget.json ${site} pieces are ${actual.join(", ")}; the registry's are ${expected.join(", ")}`)
-    const sum = Object.values(budget.sites[site] ?? {}).reduce((total, kb) => total + kb, 0)
-    if (Math.abs(sum - budget.totals[site]) > 0.001) problems.push(`perf-budget.json ${site} rows sum to ${round(sum)} KB, not the site total ${budget.totals[site]} KB (Q-PERF-16)`)
+    const rows = [...Object.values(budget.sites[site] ?? {}), ...(site === "www" ? queueFiles.map(file => budget.queue[file]) : [])]
+    const sum = rows.reduce((total, kb) => total + kb, 0)
+    if (!(Math.abs(sum - budget.totals[site]) <= 0.001)) problems.push(`perf-budget.json ${site} rows sum to ${round(sum)} KB, not the site total ${budget.totals[site]} KB (Q-PERF-16)`)
   }
+  if (JSON.stringify(Object.keys(budget.queue).sort()) !== JSON.stringify([...queueFiles].sort()))
+    problems.push(`perf-budget.json queue files are ${Object.keys(budget.queue).join(", ")}; the registration's are ${queueFiles.join(", ")}`)
   const seen = new Set<string>()
   for (const exception of budget.exceptions) {
     if (seen.has(exception.row)) problems.push(`perf-budget.json has two exceptions for ${exception.row}`)
@@ -192,7 +199,7 @@ function provenanceProblems(directory: string, browser: Browser): string[] {
     for (const module of evidence.chunks.flatMap(chunk => chunk.modules)) {
       if (label !== queueBundle && /\/src\/site\/(?:core\/(?:queue-checkpoints|playing-queue)|features\/queue-button\/playing)\.ts$/.test(module))
         problems.push(`${browser}: ${label}.js carries the optional queue client (${module})`)
-      if (module.includes("/node_modules/svelte/") && !kits.has(label) && label !== popoversBundle) problems.push(`${browser}: ${label}.js carries Svelte's runtime (${module})`)
+      if (module.includes("/node_modules/svelte/") && label !== popoversBundle) problems.push(`${browser}: ${label}.js carries Svelte's runtime (${module})`)
       if (module.includes("/node_modules/bits-ui/") && label !== popoversBundle) problems.push(`${browser}: ${label}.js carries Bits UI (${module})`)
       if (featureFiles.has(label) && module.includes("/src/site/kit/")) problems.push(`${browser}: ${label}.js carries kit code instead of linking it (${module})`)
       if (kits.has(label) && coreLibrary.some(path => module.endsWith(path))) problems.push(`${browser}: ${label}.js carries core code instead of linking it (${module})`)
@@ -230,19 +237,26 @@ export function checkBuild(directory: string, budget: PerfBudget): BuildReport {
   }
 
   const pieces = sitePieces()
+  const queueRows = new Map(queueFiles.map(file => [file, gated(file, "piece", budget.queue[file], size(`${file}.js`))]))
   for (const site of sites) {
-    const queue = site === "www" ? size(`${queueBundle}.js`) : 0
-    const seek = site === "www" ? size(`${seekBundle}.js`) : 0
-    if (queue) rows.push({ id: queueBundle, kind: "reported", kb: queue })
-    if (seek) rows.push({ id: seekBundle, kind: "reported", kb: seek })
     const pieceRows = new Map(pieces[site].map(piece => [piece.id, gated(`${site}/${piece.id}`, "piece", budget.sites[site][piece.id] ?? 0, size(piece.file))]))
-    const sum = (ids: readonly string[], key: "budget" | "limit" | "kb") => ids.reduce((total, id) => total + (pieceRows.get(id)?.[key] ?? 0), 0)
+    const total = (ids: readonly string[], queue: readonly QueueFile[]) => {
+      const parts = [...ids.map(id => pieceRows.get(id)), ...queue.map(file => queueRows.get(file))]
+      const sum = (key: "budget" | "limit" | "kb") => parts.reduce((kb, row) => kb + (row?.[key] ?? 0), 0)
+      return { budget: sum("budget"), limit: sum("limit"), kb: sum("kb") }
+    }
     for (const piece of pieces[site].slice(libraries.length)) {
       const ids = ["page", "core", ...(piece.kit ? ["kit"] : []), piece.id]
-      rows.push({ id: `${site}/${piece.id} alone`, kind: "alone", budget: sum(ids, "budget"), limit: sum(ids, "limit"), kb: sum(ids, "kb") + (piece.queue ? queue : 0) })
+      rows.push({ id: `${site}/${piece.id} alone`, kind: "alone", ...total(ids, piece.queue ? [queueBundle] : []) })
     }
-    const all = pieces[site].map(piece => piece.id)
-    rows.push({ id: `${site} everything on`, kind: "site", budget: budget.totals[site], limit: sum(all, "limit"), kb: sum(all, "kb") + queue + seek })
+    rows.push({
+      id: `${site} everything on`,
+      kind: "site",
+      ...total(
+        pieces[site].map(piece => piece.id),
+        site === "www" ? queueFiles : []
+      )
+    })
   }
   for (const file of lazyFiles) gated(file, "lazy", budget.lazy[file], size(`${file}.js`))
 

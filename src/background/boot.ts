@@ -4,6 +4,7 @@ import { timerDeadline } from "./adapters/runtime"
 import { createRuntimeGate } from "./adapters/runtime-gate"
 import { bindLastView, createBrowserTabs } from "./adapters/tabs"
 import { createLastViews } from "./tab-view/last-view"
+import { snapshotStorage } from "./adapters/storage-snapshot"
 import { createClearAllTeardown, type BackgroundLifecycle } from "./adapters/store-lifecycle"
 import { composeRegistrar, registrarOwner } from "./compose/registrar"
 import { composeHeldRoutes, composeServices, type Services } from "./compose/services"
@@ -21,11 +22,15 @@ import { tearDownOpenTabs } from "./tabs/teardown"
  */
 export type Background = { readonly queues?: ReturnType<QueueMount>; readonly lifecycle: BackgroundLifecycle; readonly ready: Promise<void>; dispose(): Promise<void> }
 
-export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiagnostics, mountQueues?: QueueMount): Background {
+export function boot(browser: NativeBrowser, platform: Platform, sites?: SiteDiagnostics, mountQueues?: QueueMount): Background {
+  const { native, changed: storageChanged } = snapshotStorage(browser)
+  // Added before every other listener and kept while consent is held, so whoever reads after a change reads it anew.
+  native.storage.onChanged.addListener(storageChanged)
   const gate = createRuntimeGate(native.runtime)
   // A page's hello waits behind the gate while the store's IndexedDB opens, which took 0.8 to 4.4 s after a wake in
   // Firefox. Its last view answers from session storage in the meantime, so the page's features start at once.
   const lastViews = createLastViews(native.storage.session)
+  const badged = new Set<number>()
   const unbindLastView = bindLastView(
     {
       ...native,
@@ -181,6 +186,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       queues,
       refreshQueues: owner.refresh,
       lastViews,
+      badged,
       sites,
       lifecycle: routed
     })
@@ -225,6 +231,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       held?.dispose()
       current.registrar.dispose()
       await lifecycle.dispose()
+      native.storage.onChanged.removeListener(storageChanged)
     }
   }
 }

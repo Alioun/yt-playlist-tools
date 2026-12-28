@@ -7,10 +7,10 @@
     "paths": { "$core": ["../../../src/site/core/lib.ts"] }
   },
   "include": [
-    "*.ts", "ApiChecks.svelte", "../../../src/site/kit/toaster/**/*",
+    "*.ts", "../../../src/site/kit/toaster/**/*",
     "../../../src/site/kit/layer-host/**/*", "../../../src/site/kit/feedback/**/*",
     "../../../src/site/core/notice/**/*", "../../../src/site/core/keys.ts",
-    "../../../src/site/core/scope.ts", "../../../src/site/core/lib.ts", "../../../src/site/kit/scope-mount.ts"
+    "../../../src/site/core/scope.ts", "../../../src/site/core/lib.ts"
   ],
   "exclude": ["negatives/**"]
 }

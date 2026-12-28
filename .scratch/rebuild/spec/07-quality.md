@@ -69,7 +69,7 @@ coveragePathIgnorePatterns = ["tests/**", "src/entrypoints/**", "**/adapters/bro
 ```
 
   - A command-line `--define` replaces the whole `[define]` table rather than merging with it, so no script passes `--define`.
-- **Q-TOOL-12.** `tsconfig.json` maps `@/*` to `src/*` and `$kit` to `src/site/kit/index.ts`. Bun reads `paths`, so `bun test`, editors and `svelte-check` resolve the kit as source, while store builds link it ([ARC-MOD-12](06-architecture.md#672-linking-svelte)).
+- **Q-TOOL-12.** `tsconfig.json` maps `@/*` to `src/*` and `$kit` to `src/site/kit/index.ts`. Bun reads `paths`, so `bun test`, editors and `svelte-check` resolve the kit as source, while store builds link it ([ARC-MOD-12](06-architecture.md#672-linking-the-page-scripts)).
 
 ### 7.1.5 The preloads
 
@@ -566,14 +566,15 @@ Budgets are KB, eager, per page. Each piece counts once per page, however many f
 |---|---|---|---|---|
 | `page-www.js` (MAIN) | Page channel, hello, the account, the streams with their parsers and live read port, and the stub that loads `page-jobs-www.js` on the first job (R200) | any www feature is on, or the on-demand probe runs | 5 | 0.69 (a stub gateway; the real one isn't built). 13.78 with the jobs in their own file (2026-11-03; R200) |
 | `core-www.js` | Site core: links, view, feature host, scope, items, pointer, keys (the undo key included, R2), and the card menu's kit-free notice (about 0.5 KB, R28) | same | 5 | 4.12 (before the notice) |
-| `kit-www.js` | Svelte runtime (linked exports), hosts, toaster, overlay, components, YouTube skin, icons | any www feature but the card menu is on | 28 | 27.84 (about 6 % prototype stand-ins) |
+| `queue-client.js`, `queue-seek.js` | the playing queue's client and its seek and saved-position code, which run right after the core | the queue button is on | 4.2 and 1.5 | 4.04 and 1.40 (2026-12-28) |
+| `kit-www.js` | hosts, toaster, overlay, components, YouTube skin, icons | any www feature but the card menu is on | 12.2 | 12.11 (2026-12-28; 27.84 with a Svelte runtime) |
 | `feature-auto-add.js` | watch tracker, player feed, status | on | 3 | not built |
 | `feature-shortcuts-www.js` | bindings and actions (the key listener is in the core) | on | 1 | 0.96 |
 | `feature-quick-save.js` | split button | on | 2 | 1.44 |
 | `feature-queue-button.js` | queue button | on | 1 | 0.82 |
 | `feature-watch-button.js` | the watch-page pill | on | 3.5 | 3.31 |
 | `feature-card-menu.js` | `contextmenu` handler, no kit | on | 1.25 | 1.18 (built 2026-11-01, Items external; the owner raised the budget from 0.5) |
-| **Everything on** | | | **49.75** (rows sum to 49.75) | **39.6**, without auto-add and the real gateway |
+| **Everything on** | | | **33.95** (rows sum to 33.95) | **39.6**, without auto-add and the real gateway |
 
 These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-budget.json` holds the enforced numbers, and `check:budget` fails any growth.
 
@@ -583,11 +584,11 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 |---|---|---|---|---|
 | `page-music.js` (MAIN) | Page channel, hello, the account, the streams with their parsers and live read port, and the stub that loads `page-jobs-music.js` on the first job (R200) | the section switch is on (R1) and any YouTube Music feature, or playlist shortcuts with "Also on YouTube Music", is on; or the on-demand probe runs | 5 | 2.7 (the queue jobs; the playlist jobs weren't built). 14.00 with the jobs in their own file (2026-11-03; R200) |
 | `core-music.js` | as `core-www.js`, with YouTube Music's items and no card-menu notice | same | 4 | 1.3 (a minimal rough core) |
-| `kit-music.js` | as `kit-www.js`, with the YouTube Music skin | same, except the probe | 27 | 26.6 (it also held the controls' components) |
+| `kit-music.js` | as `kit-www.js`, with the YouTube Music skin | same, except the probe | 14.1 | 14.03 (2026-12-28; 26.6 with a Svelte runtime) |
 | `feature-music-actions.js` | one hover overlay, availability, actions | on | 5 | 4.6 |
 | `feature-music-keys.js` | bindings | on | 1 | not built |
 | `feature-shortcuts-music.js` | bindings and actions | on, with "Also on YouTube Music" | 1 | not built |
-| **Everything on** | | | **43** (rows sum to 43) | **35.2** |
+| **Everything on** | | | **30.1** (rows sum to 30.1) | **35.2** |
 
 These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-budget.json` holds the enforced numbers, and `check:budget` fails any growth.
 
@@ -595,15 +596,15 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 
 | File | Contents | Loads | Budget | Measured, rough builds |
 |---|---|---|---|---|
-| `popovers.js` | the playlist picker and the watch-page button's menu, with its own Svelte copy and Bits UI; never linked to the kit's Svelte (R29) | on first open, or on hover intent over a Save ▾ or the watch-page pill, by `scripting.executeScript` | 50 | 48.92 (YouTube build, picker only); **54.5, over** (YouTube Music build): Q-PERF-42 applies. 2026-11-30: **50.71, over**, after step 1 took Bits UI out of the picker's rows |
+| `popovers.js` | the playlist picker and the watch-page button's menu, with Svelte and Bits UI (R29) | on first open, or on hover intent over a Save ▾ or the watch-page pill, by `scripting.executeScript` | 50 | 48.92 (YouTube build, picker only); **54.5, over** (YouTube Music build): Q-PERF-42 applies. 2026-11-30: **50.71, over**, after step 1 took Bits UI out of the picker's rows |
 | `page-jobs-www.js` (MAIN) | The gateway's jobs: requests, route table, lanes, account guard, playlist and queue parsers, the live request and queue adapters, the reads of a pointed card and of a video's channel, and the diagnostic probe (R200) | once per page, on that page's first job, by `Registrar.ensure` | 20 | 19.20 (2026-11-03) |
 | `page-jobs-music.js` (MAIN) | As `page-jobs-www.js`, with YouTube Music's handlers, queue-state code and item reads (R200) | same | 18 | 17.60 (2026-11-03) |
 
 - **Q-PERF-15.** **How the rows were set.** The rough builds put the kit at 27.84 KB (YouTube) and 26.6 KB (YouTube Music) against an 18 KB line: about 72 % of it Svelte's runtime and about 6 % prototype stand-ins, which the real kit drops. The feature files came in far under their rows. So: (R30)
-  - **The kit rows** are 28 KB on YouTube and 27 KB on YouTube Music.
+  - **The kit rows** were 28 KB on YouTube and 27 KB on YouTube Music. Since the kit draws with plain DOM (Q-PERF-18) they are 12.2 KB and 14.1 KB, and the site totals fell by the same 15.8 KB and 12.9 KB.
   - **The other rows were cut to make room.** A measured piece keeps a little headroom over its rough build. The pieces not built yet keep the most: the real gateways, which replace a stub on YouTube and add the playlist jobs on YouTube Music, and auto-add.
   - **The kit-free notice** (R28) is counted in `core-www.js`.
-  - **The site totals don't change:** YouTube 49 KB and YouTube Music 43 KB. On each site the rows add up to the total, so every row passing means the site passes.
+  - **The site totals didn't change then:** YouTube 49 KB and YouTube Music 43 KB. On each site the rows add up to the total, so every row passing means the site passes.
   - **Where the rows came from:**
 
   | Row | Before | Now |
@@ -630,8 +631,8 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 
 ### 7.6.4 What keeps pages within budget
 
-- **Q-PERF-18.** One Svelte copy per page: the kit carries the runtime and installs it on the isolated-world global; eager feature files link to it and contain no Svelte runtime. In store builds the kit exports exactly the Svelte names the linked builds import, generated at build time, with property access (some runtime names are reserved words, such as `$.if`).
-- **Q-PERF-19.** Bits UI is only in `popovers.js`, which loads on first use (or hover intent), never with the page. Eager in-page UI is plain Svelte with a hand-written site skin.
+- **Q-PERF-18.** No Svelte loads with the page. The kit and the features draw with plain DOM, and features link to the kit's library instead of bundling a copy (ADR-0017). The Svelte runtime alone was half of the kit's file and cost each Firefox tab about 0.5 MB.
+- **Q-PERF-19.** Bits UI is only in `popovers.js`, which loads on first use (or hover intent), never with the page. The UI that loads with the page is plain DOM with a hand-written site skin.
   - *Runner-up:* eager Bits UI everywhere. Its floating layer costs about 32 KB and 16 ms at 1× (75 ms at 4×) on every page load, for a picker most page views never open.
 - **Q-PERF-20.** No Tailwind and no shadcn styles in page scripts. Nothing of ours reaches the page's `<head>` (Tailwind's `@property` rules would).
 - **Q-PERF-21.** Page code compiles with `css: "injected"`: no page script emits a `.css` file, and there are no web-accessible resources. The popup, settings and the first-run page keep CSS files.
@@ -667,7 +668,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
   - The time a sleeping service worker or event page takes to wake isn't included and hasn't been measured.
 - **Q-PERF-30.** While the page is in use, at 1×:
   - **Idle costs nothing:** five idle seconds with everything on show no script activity of ours. [Q-PERF-46](#768-running-cost) extends this to 60 s, hidden tabs and playback (R101).
-  - Auto-add's `timeupdate` handler (about 4 calls a second while playing): ≤ 0.4 ms per call with its page-world read (first target 0.1). 2.0.0: 0.32 ms.
+  - Auto-add's `timeupdate` handler (about 4 calls a second while playing, of which at most one takes a reading): ≤ 0.1 ms per call.
   - The key listener, for a key that matches nothing: ≤ 0.1 ms.
   - Pointer and focus tracking within one card: ≤ 0.2 ms per event (first target 0.1). 2.0.0: 0.16 ms on YouTube and 0.12 ms on YouTube Music, for the whole call as the browser traces it. A move onto another card moves the buttons there, so only the 5 ms limit for one call applies ([Q-PERF-48](#768-running-cost)). 2.0.0: 3.0 ms for the longest call.
   - In-app navigation, all features together: ≤ 2 ms. 2.0.0: 1.3 ms.
@@ -719,7 +720,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 - **Q-PERF-38.** `check:budget` also fails if:
   - a manifest has `content_scripts` or `web_accessible_resources`;
   - a page script emits a `.css` file;
-  - a page file other than `kit-www.js`, `kit-music.js` and `popovers.js` contains Svelte's runtime;
+  - a page file other than `popovers.js` contains Svelte's runtime;
   - a file other than `popovers.js` contains Bits UI;
   - a feature file contains kit code instead of linking to it.
 - **Q-PERF-39.** `check:budget` writes a table of every checked size, with the change from `main`, to the job summary (`$GITHUB_STEP_SUMMARY`), and fails on any overrun. Bytes are deterministic, so this gate is hard and never flakes.
@@ -730,7 +731,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
   1. first, trim the picker's use of Bits UI;
   2. if it still overruns, replace Bits UI in the picker with the browser's Popover API, hand-written positioning and a hand-written listbox (the floating part estimated at about 5 KB).
 
-  `popovers.js` is never linked to the kit's Svelte runtime (ADR-0008, [ARC-MOD-18](06-architecture.md#674-lazy-popovers)): that would make the eager kit export the Svelte names Bits UI needs on every page. The hover-intent preload stays in either case. (R29)
+  `popovers.js` carries its own Svelte ([ARC-MOD-18](06-architecture.md#674-lazy-popovers)), so no page loads it before the first popover. The hover-intent preload stays in either case. (R29)
 - **Q-PERF-43.** **Real pages.** The fixture pages could flatter us, so the same measurements are also run on a real signed-in YouTube home page and watch page. **PROVISIONAL:** the rough build measured only signed out; the signed-in run is still owed.
 
 ### 7.6.8 Running cost
@@ -913,7 +914,7 @@ The hotfix lane is the fast way to ship a fix. Its usual case is "YouTube change
 
 ### 7.8.1 Development builds
 
-- **Q-TOOL-30.** In development builds the kit exports the whole Svelte namespace instead of the generated list, so any feature can link while code changes (a dev kit measured 44.9 KB). Budgets apply only to store builds.
+- **Q-TOOL-30.** Budgets apply only to store builds.
 - **Q-TOOL-31.** Any rough or prototype build used to measure in-page cost uses the real registrar and runtime registration, never a static content script, so its numbers match production.
 - **Q-TOOL-32.** `vite dev` for the extension pages needs `svelte` excluded from SSR pre-bundling (vite-plugin-svelte 7 with Rolldown 1.2 breaks otherwise).
 

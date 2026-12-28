@@ -6,7 +6,8 @@ import type { VideoInfo, NowPlaying } from "./media"
 import { isVideoInfo, isNowPlaying } from "./media"
 import type { Site, Stream } from "./vocabulary"
 import { isStream } from "./vocabulary"
-import { bool as boolean, objectShape as shape, oneOf } from "./object-shape"
+import { bool as boolean, objectShape, oneOf } from "./object-shape"
+import type { Check } from "./object-shape"
 
 export type PlayerData =
   | { ad: true; at: number; player: "watch" | "shorts" }
@@ -36,15 +37,14 @@ export type QueueData = { ids: QueueItemId[] }
 export type StreamDataById = { player: PlayerData; nav: NavData; nowPlaying: NowPlaying | null; queue: QueueData }
 export type StreamData<S extends Stream> = StreamDataById[S]
 
-type Check = (value: unknown) => boolean
 const nonnegative: Check = value => typeof value === "number" && Number.isFinite(value) && value >= 0
 const positive: Check = value => typeof value === "number" && Number.isFinite(value) && value > 0
 const duration: Check = value => value === null || positive(value)
 const player: Check = /* @__PURE__ */ oneOf("watch", "shorts")
 function playerData(value: unknown): boolean {
   return (
-    shape(value, { ad: v => v === true, at: nonnegative, player }) ||
-    shape(value, {
+    objectShape(value, { ad: v => v === true, at: nonnegative, player }) ||
+    objectShape(value, {
       ad: v => v === false,
       at: nonnegative,
       player,
@@ -64,14 +64,14 @@ function playerData(value: unknown): boolean {
   )
 }
 function navData(value: unknown): boolean {
-  return shape(value, {
+  return objectShape(value, {
     pageType: isPageType,
     video: v => v === null || isVideoInfo(v),
-    navigation: v => shape(v, { kind: x => x === "other" }) || shape(v, { kind: x => x === "watch" || x === "shorts", videoId: isVideoId })
+    navigation: v => objectShape(v, { kind: x => x === "other" }) || objectShape(v, { kind: x => x === "watch" || x === "shorts", videoId: isVideoId })
   })
 }
 function queueData(value: unknown): boolean {
-  return shape(value, {
+  return objectShape(value, {
     ids: v => Array.isArray(v) && v.every(isQueueItemId) && new Set(v).size === v.length
   })
 }

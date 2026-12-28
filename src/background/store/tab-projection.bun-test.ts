@@ -414,6 +414,20 @@ describe("canonical owner tab storage projection", () => {
     }
   })
 
+  test("a record nested deeper than calls can go doesn't stop the read", async () => {
+    let deep: unknown = null
+    for (let level = 0; level < 100_000; level++) deep = [deep]
+    const h = projectionWorld()
+    // The harness copies what it holds with calls, so the record joins on the way out.
+    const { get } = h.deps.local
+    h.deps.local.get = async keys => ({ ...(await get(keys)), "synthetic:deep": deep }) as never
+    try {
+      expect(await h.owner.readTabProjection(signedIn)).toEqual<unknown>(expected.normal)
+    } finally {
+      await h.owner.dispose()
+    }
+  })
+
   test("external document change during an awaited read returns stale rather than a mixed view", async () => {
     const h = projectionWorld(),
       wait = deferred()

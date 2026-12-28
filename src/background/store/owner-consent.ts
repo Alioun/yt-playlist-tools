@@ -7,7 +7,17 @@ import { readConsentDevice, agreementItems, freezeConsentValue } from "./consent
 import { createConsentRecovery } from "./consent-recovery"
 import { executeExactRetainedInstallation, executeExactRetainedInstallationAcceptance } from "./retained-installation-recovery"
 import { executeExactRetainedAgreement, executeExactRetainedV1Acceptance, type ExactRetainedAgreementPermit, type RetainedAgreementRecoveryExecution } from "./retained-agreement-recovery"
-import { agreementOrigin, freezeAgreement, parseAgreementChoice, type AgreementRead, type AgreementInput, type AgreementResult, type AgreementReview, type AgreementWrite } from "./consent-agreement"
+import {
+  agreementOrigin,
+  freezeAgreement,
+  hasPlainFields,
+  parseAgreementChoice,
+  type AgreementRead,
+  type AgreementInput,
+  type AgreementResult,
+  type AgreementReview,
+  type AgreementWrite
+} from "./consent-agreement"
 import { prepareFirstEditHistory } from "./first-edit-provenance"
 import type { JsonObject } from "../../shared/contracts/json"
 import { planSyncWrite, sameSyncJson } from "./sync-write-admission"
@@ -55,17 +65,7 @@ export function createOwnerConsent(owner: Owner) {
     }
   }
   function heldAgree(origin: UiOrigin, input: AgreementInput): Promise<AgreementResult> {
-    if (
-      !agreementOrigin(origin) ||
-      !input ||
-      typeof input !== "object" ||
-      Array.isArray(input) ||
-      Reflect.ownKeys(input).length !== 4 ||
-      Reflect.ownKeys(input).some(
-        key => typeof key !== "string" || !["review", "displayedVersion", "choice", "access"].includes(key) || !("value" in (Object.getOwnPropertyDescriptor(input, key) ?? {}))
-      )
-    )
-      return Promise.resolve({ kind: "refused", reason: "invalid" })
+    if (!agreementOrigin(origin) || !hasPlainFields(input, ["review", "displayedVersion", "choice", "access"])) return Promise.resolve({ kind: "refused", reason: "invalid" })
     const capture = owner.agreementReviews.get(input.review),
       choice = parseAgreementChoice(input.choice),
       version = input.displayedVersion

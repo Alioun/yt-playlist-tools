@@ -15,7 +15,7 @@ import {
   type Device,
   type Filter
 } from "../../shared/model"
-import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { copyJson, isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import type { ChangeResult, Origin } from "../../shared/contracts/results"
 import type { LocalWriteStorage, SyncStorage } from "./local-filter-writer"
 import { planSetupRemoval } from "./accounts"
@@ -112,11 +112,7 @@ export type AccountRemovalDependencies = {
   readonly now: () => number
   readonly generation: () => string
 }
-function copy(raw: JsonObject): JsonObject {
-  const value: unknown = JSON.parse(JSON.stringify(raw))
-  if (!isJsonObject(value)) throw new TypeError("Invalid removal snapshot")
-  return value
-}
+const copy = copyJson<JsonObject>
 function unavailable(reason: RemovalUnavailableReason): RemovalUnavailable {
   return { kind: "unavailable", reason }
 }

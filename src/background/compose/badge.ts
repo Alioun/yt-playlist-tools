@@ -19,6 +19,8 @@ export type BadgeAction = {
 }
 export type BadgePorts = {
   readonly action: BadgeAction
+  /** The tabs that may show a badge or title of their own. The browser keeps those when the store owner is replaced, so the next owner's badge gets the same set. */
+  readonly own: Set<number>
   readonly local: { get(keys: null): Promise<Readonly<Record<string, unknown>>> }
   readonly owner: { readSession(): Promise<SessionRead> }
   readonly access: (site: "www" | "music") => Promise<boolean>
@@ -39,6 +41,7 @@ export type ToolbarBadge = {
   untick(tabId: number): void
   /** The tab loaded a new page, which drops the tab's own badge in the browser; the next refresh paints what it should show. */
   loaded(tabId: number): void
+  /** Paints once more, without any key's answer, because what ended this owner still shows, such as withdrawn consent. */
   dispose(): void
 }
 
@@ -46,11 +49,13 @@ export type ToolbarBadge = {
 export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
   const i18n: I18n = createSiteI18n(ports.i18n)
   let shown: Badge = { text: "", color: null, reason: "none" }
+  /** Whether the toolbar shows `shown`. It keeps what an earlier background or owner painted until this one paints. */
+  let painted = false
   const perTab = new Map<number, Badge>()
   const flashes = new Map<number, () => void>()
   const ticks = new Set<number>()
   // Chromium keeps a tab's own title until the tab gets another one, so these tabs hear of each every-tab title.
-  const titled = new Set<number>()
+  const { own } = ports
   let running: Promise<void> | undefined,
     again = false,
     disposed = false
@@ -96,13 +101,13 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
     const scope = tabId === undefined ? {} : { tabId }
     await ports.action.setBadgeText({ text: badge.text, ...scope })
     if (badge.color) await ports.action.setBadgeBackgroundColor({ color: badgeColors[badge.color], ...scope })
-    if (tabId !== undefined) titled.add(tabId)
+    if (tabId !== undefined) own.add(tabId)
     await ports.action.setTitle({ title: title(badge), ...scope })
   }
   async function reset(tabId: number) {
+    own.add(tabId)
     await ports.action.setBadgeText({ text: null, tabId })
     if (shown.color) await ports.action.setBadgeBackgroundColor({ color: badgeColors[shown.color], tabId })
-    titled.add(tabId)
     await ports.action.setTitle({ title: title(shown), tabId })
   }
   async function facts(): Promise<{ facts: BadgeFacts; tabs: readonly number[] }> {
@@ -136,20 +141,21 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
   }
   async function run() {
     const read = await facts()
-    if (disposed) return
     const next = everyTabBadge(read.facts)
-    if (!sameBadge(next, shown)) {
+    if (!painted || !sameBadge(next, shown)) {
       shown = next
+      painted = false
       await paint(next)
-      for (const tabId of titled) if (!perTab.has(tabId) && !flashes.has(tabId)) await ports.action.setTitle({ title: title(next), tabId }).catch(() => titled.delete(tabId))
+      painted = true
+      for (const tabId of own) if (!perTab.has(tabId) && !flashes.has(tabId)) await reset(tabId).catch(() => own.delete(tabId))
     }
     for (const tabId of new Set([...read.tabs, ...perTab.keys()])) {
       if (flashes.has(tabId)) continue
-      const own = badgeFor(read.facts, tabId)
-      if (!sameBadge(own, next)) {
-        if (!sameBadge(own, perTab.get(tabId) ?? next)) {
-          perTab.set(tabId, own)
-          await paint(own, tabId).catch(() => {})
+      const badge = badgeFor(read.facts, tabId)
+      if (!sameBadge(badge, next)) {
+        if (!sameBadge(badge, perTab.get(tabId) ?? next)) {
+          perTab.set(tabId, badge)
+          await paint(badge, tabId).catch(() => {})
         }
       } else if (perTab.delete(tabId)) await reset(tabId).catch(() => {})
     }
@@ -165,7 +171,7 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
         do {
           again = false
           await run()
-        } while (again && !disposed)
+        } while (again)
       } catch {
       } finally {
         running = undefined
@@ -178,7 +184,7 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
     flash(tabId, ok, label) {
       if (disposed) return
       flashes.get(tabId)?.()
-      titled.add(tabId)
+      own.add(tabId)
       void ports.action
         .setBadgeText({ text: ok ? "✓" : "✕", tabId })
         .then(() => ports.action.setBadgeBackgroundColor({ color: ok ? badgeColors.teal : badgeColors.crimson, tabId }))
@@ -208,14 +214,16 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
         .then(() => refresh())
     },
     loaded(tabId) {
-      titled.delete(tabId)
       ticks.delete(tabId)
       perTab.delete(tabId)
     },
     dispose() {
-      disposed = true
+      if (disposed) return
       for (const stop of flashes.values()) stop()
       flashes.clear()
+      painted = false
+      void refresh()
+      disposed = true
     }
   }
 }
