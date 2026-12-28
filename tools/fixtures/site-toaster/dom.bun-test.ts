@@ -1,5 +1,4 @@
 import { expect, spyOn, test } from "bun:test"
-import { flushSync } from "svelte"
 import { renderToaster } from "../../../src/site/kit/toaster/render"
 import { createLayerHost } from "../../../src/site/kit/layer-host"
 import { createNoticeOwner, type NoticePresentation } from "../../../src/site/core/notice"
@@ -13,9 +12,7 @@ import type { ToastContent } from "../../../src/site/kit/toaster/types"
 
 async function draw() {
   await settle()
-  flushSync()
   await settle()
-  flushSync()
 }
 function render(f: ReturnType<typeof fixture>, site: "www" | "music" = "www") {
   return renderToaster({
@@ -86,7 +83,7 @@ test("two actual Scope consumers share one session and the last release removes 
   }
 })
 
-test("actual Svelte uses safe text, roles, glyph rules and native action buttons", async () => {
+test("the toast uses safe text, roles, glyph rules and native action buttons", async () => {
   const f = fixture()
   const r = render(f)
   try {
@@ -110,6 +107,51 @@ test("actual Svelte uses safe text, roles, glyph rules and native action buttons
     expect(shadow?.querySelector("[data-glyph=error]")).toBeNull()
     expect(shadow?.querySelector(".toast")?.getAttribute("role")).toBe("status")
     expect(shadow?.querySelectorAll("button").length).toBe(0)
+  } finally {
+    f.dispose()
+  }
+})
+
+test("a redraw keeps the hovered toast and its focused button in place, and gives each mark its own mask", async () => {
+  const f = fixture()
+  const r = render(f)
+  const answer = deferred<ToastContent | null>()
+  try {
+    const added = { [playlist()]: { kind: "added" as const } }
+    f.report({ report: { kind: "auto-add", outcomes: added, shown: { tab: new Set(), session: new Set() } }, feedback: true, titles: titles(), action: null })
+    await draw()
+    const shadow = r.readHost()?.shadowRoot
+    const mask = shadow?.querySelector("mask")?.id
+    expect(shadow?.querySelector("[data-glyph=mark] g")?.getAttribute("mask")).toBe(`url(#${mask})`)
+    const toast = shadow?.querySelector(".toast")
+    toast?.dispatchEvent(new Event("pointerenter"))
+    f.timers.advance(20_000)
+    expect(f.toaster.read()).not.toBeNull()
+    f.toaster.show({ text: "Saved", tone: "confirmation", auto: true, action: f.action("undo", () => answer.promise) })
+    await draw()
+    expect(shadow?.querySelector(".toast")).toBe(toast ?? null)
+    expect(shadow?.querySelector("mask")?.id).not.toBe(mask)
+    const button = shadow?.querySelector("button")
+    if (!button) throw Error("Expected an Undo button")
+    button.focus()
+    void f.toaster.read()?.act()
+    await draw()
+    expect(shadow?.querySelector("button")).toBe(button)
+    expect(button.disabled).toBe(true)
+    answer.resolve({ text: "Undo failed", tone: "failure", auto: false, action: f.action("undo", async () => null) })
+    await draw()
+    expect(shadow?.querySelector("button")).toBe(button)
+    expect(shadow?.activeElement).toBe(button)
+    expect(button.disabled).toBe(false)
+    expect([...(toast?.children ?? [])].map(child => child.getAttribute("class"))).toEqual(["glyph error", "text", null])
+    toast?.dispatchEvent(new Event("pointerleave"))
+    f.timers.advance(20_000)
+    expect(f.toaster.read()).not.toBeNull()
+    button.blur()
+    f.timers.advance(6_000)
+    expect(f.toaster.read()).toBeNull()
+    expect(document.querySelectorAll("pp-toast-layer").length).toBe(0)
+    expect(f.errors).toEqual([])
   } finally {
     f.dispose()
   }

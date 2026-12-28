@@ -64,35 +64,5 @@
     "source": "declare const options: Parameters<typeof createFeedback>[0]; const { keys, ...withoutKeys } = options; createFeedback(withoutKeys)",
     "status": "UNEXECUTED",
     "require": "positive native gate, exactly one intended diagnostic, no unrelated diagnostic, exact restoration"
-  },
-  {
-    "id": "invalid-site",
-    "kind": "svelte",
-    "patch": "tools/fixtures/site-toaster/negatives/invalid-site.patch",
-    "target": "tools/fixtures/site-toaster/ApiChecks.svelte",
-    "line": 6,
-    "source": "<Toast {source} {document} site=\"other\" />",
-    "status": "UNEXECUTED",
-    "require": "positive real Svelte check, exactly one error on intended component line, no wildcard-module-only acceptance"
-  },
-  {
-    "id": "missing-source",
-    "kind": "svelte",
-    "patch": "tools/fixtures/site-toaster/negatives/missing-source.patch",
-    "target": "tools/fixtures/site-toaster/ApiChecks.svelte",
-    "line": 6,
-    "source": "<Toast {document} site=\"www\" />",
-    "status": "UNEXECUTED",
-    "require": "positive real Svelte check, exactly one error on intended component line, no wildcard-module-only acceptance"
-  },
-  {
-    "id": "actual-component-inclusion",
-    "kind": "svelte inclusion sentinel",
-    "patch": "tools/fixtures/site-toaster/negatives/actual-component-inclusion.patch",
-    "target": "src/site/kit/toaster/Toast.svelte",
-    "line": 10,
-    "source": "  const inclusionProbe: never = site",
-    "status": "UNEXECUTED",
-    "require": "positive actual Svelte check, exactly one TS2322 on the actual component sentinel line, restore exact component hash"
   }
 ]

@@ -3,7 +3,7 @@
     "www": {
       "page": 13.8,
       "core": 28.4,
-      "kit": 28.2,
+      "kit": 12.2,
       "auto-add": 5.6,
       "shortcuts": 2.0,
       "quick-save": 3.6,
@@ -14,15 +14,15 @@
     "music": {
       "page": 14.0,
       "core": 28.9,
-      "kit": 31.7,
+      "kit": 14.1,
       "shortcuts": 1,
       "music-actions": 7.7,
       "music-keys": 1
     }
   },
   "totals": {
-    "www": 91.3,
-    "music": 84.3
+    "www": 75.3,
+    "music": 66.7
   },
   "lazy": {
     "popovers": 50,
@@ -53,9 +53,9 @@
   "exceptions": [
     {
       "row": "www/page",
-      "kb": 14.83,
+      "kb": 15,
       "since": "2026-12-10",
-      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery. A tab that was open before the features started reports its current video, which adds 0.1 KB. A page half that starts before the page has finished loading reports its video at the load event, once the player exists, which adds 0.03 KB. It tells an open miniplayer by the player's place in the page, which adds 0.06 KB. An unreadable playlist list has its own failure reason, so a one-click save can go ahead, which adds 0.01 KB."
+      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery. A tab that was open before the features started reports its current video, which adds 0.1 KB. A page half that starts before the page has finished loading reports its video at the load event, once the player exists, which adds 0.03 KB. It tells an open miniplayer by the player's place in the page, which adds 0.06 KB. An unreadable playlist list has its own failure reason, so a one-click save can go ahead, which adds 0.01 KB. A playing video passes only the ticks auto-add and the song details need, instead of four a second, which adds 0.16 KB."
     },
     {
       "row": "www/core",
@@ -101,9 +101,9 @@
     },
     {
       "row": "www/queue-button",
-      "kb": 4.35,
+      "kb": 4.36,
       "since": "2026-11-29",
-      "why": "A click on an end-screen video while the queue plays runs queuePlayNext, so the video plays next instead of behind the next queued entry. The feature replays the click for YouTube when the page sent nothing, and otherwise shows the queue's own toast. The Add to queue button also shows on end-screen videos while the queue plays. Recognizing a card now clears its missing-control warning and restores the button."
+      "why": "A click on an end-screen video while the queue plays runs queuePlayNext, so the video plays next instead of behind the next queued entry. The feature replays the click for YouTube when the page sent nothing, and otherwise shows the queue's own toast. The Add to queue button also shows on end-screen videos while the queue plays. Recognizing a card now clears its missing-control warning and restores the button. The file is plain ASCII, so the browser holds it at one byte a character, which adds 0.01 KB."
     },
     {
       "row": "page-jobs-www",
@@ -119,9 +119,9 @@
     },
     {
       "row": "music/page",
-      "kb": 14.68,
+      "kb": 14.85,
       "since": "2026-12-10",
-      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery. The shared listener that lets a YouTube page report its video at the load event adds 0.02 KB. It does nothing on Music. It reads YouTube Music's cast state from the connection's state, which adds 0.07 KB."
+      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery. The shared listener that lets a YouTube page report its video at the load event adds 0.02 KB. It does nothing on Music. It reads YouTube Music's cast state from the connection's state, which adds 0.07 KB. A playing video passes only the ticks auto-add and the song details need, instead of four a second, which adds 0.16 KB."
     },
     {
       "row": "page-jobs-music",
@@ -155,9 +155,9 @@
     },
     {
       "row": "background",
-      "kb": 235.96,
+      "kb": 235.98,
       "since": "2026-12-23",
-      "why": "The background verifies script registrations per site, isolates Gather retries by destination, checks playlist assignments and keeps recovery evidence for each tab. The registrar checks the requesting document for missing files. Gather restores unresolved attempts by video after navigation or a worker restart. The 1.x setup claim reads the account's playlists outside the store's lane and tells open tabs when it commits, which adds 0.09 KB. A second lookup after one with no answer adds 0.1 KB. Accepting a watch-progress save from a closing Firefox tab, which arrives without its tab or window, adds 0.09 KB. Registration after an update waits longer than a repair, a claim waits for a busy page, and a view that a page's report interrupts is built again, which adds 0.16 KB. It tells every open tab which sites Perchling may run on when a permission changes, which adds 0.11 KB. A gather hands an unsent batch to the next tab after an account change or an unreadable answer, and a private window's pages read the health of its own tabs, which adds 0.09 KB. It keeps which pages could not start, restores a tab's own title after a recovery, rates a refused save as a failure, and tells an unreadable playlist list from other failures, which adds 0.21 KB. A save names its playlist from the list YouTube just sent, which adds 0.04 KB."
+      "why": "The background verifies script registrations per site, isolates Gather retries by destination, checks playlist assignments and keeps recovery evidence for each tab. The registrar checks the requesting document for missing files. Gather restores unresolved attempts by video after navigation or a worker restart. The 1.x setup claim reads the account's playlists outside the store's lane and tells open tabs when it commits, which adds 0.09 KB. A second lookup after one with no answer adds 0.1 KB. Accepting a watch-progress save from a closing Firefox tab, which arrives without its tab or window, adds 0.09 KB. Registration after an update waits longer than a repair, a claim waits for a busy page, and a view that a page's report interrupts is built again, which adds 0.16 KB. It tells every open tab which sites Perchling may run on when a permission changes, which adds 0.11 KB. A gather hands an unsent batch to the next tab after an account change or an unreadable answer, and a private window's pages read the health of its own tabs, which adds 0.09 KB. It keeps which pages could not start, restores a tab's own title after a recovery, rates a refused save as a failure, and tells an unreadable playlist list from other failures, which adds 0.21 KB. A save names its playlist from the list YouTube just sent, which adds 0.04 KB. Number and text formatters are created on first use, which adds 0.01 KB."
     }
   ]
 }

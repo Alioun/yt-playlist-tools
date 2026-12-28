@@ -34,7 +34,7 @@ describe("forbidden APIs", () => {
     expect(rules("src/page/gateway/www-request.ts", "return port.fetch(`https://www.youtube.com/youtubei/v1/${path}`, init)")).toEqual([])
     expect(
       rules(
-        "src/site/kit/toaster/Toast.svelte",
+        "src/site/kit/Panel.svelte",
         [
           '<script lang="ts">',
           "let view = $state.raw<ToastView | null>(null); let container = $state<HTMLDivElement | undefined>(); let count = $state(0); let open = $state<boolean>(false)",

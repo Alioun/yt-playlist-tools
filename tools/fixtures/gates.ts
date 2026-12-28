@@ -17,6 +17,7 @@ export type FixtureGate =
 
 const adapters = [["direct"], ["dom"]] as const
 const svelte = (fixture: string, project = "tsconfig.json"): FixtureGate => ({ kind: "types", fixture, project, checker: "svelte-check" })
+const types = (fixture: string): FixtureGate => ({ kind: "types", fixture, project: "tsconfig.json", checker: "tsc" })
 const consumer = (fixture: string, rest: Omit<Extract<FixtureGate, { kind: "consumer" }>, "kind" | "fixture"> = {}): FixtureGate => ({ kind: "consumer", fixture, ...rest })
 const suite = (fixture: string, files: readonly string[], rest: Omit<Extract<FixtureGate, { kind: "suite" }>, "kind" | "fixture" | "files"> = {}): FixtureGate => ({
   kind: "suite",
@@ -161,18 +162,16 @@ export const fixtureGates: readonly FixtureGate[] = [
   consumer("site-card-menu", { expected: "expected.jsonl" }),
 
   { kind: "library", fixture: "site-core-lifecycle", file: "run.ts", importedBy: "src/site/core/feature-host.bun-test.ts" },
-  { kind: "library", fixture: "site-core-lifecycle", file: "tsconfig.json", importedBy: "tools/fixtures/site-core-lifecycle/tsconfig.svelte.json" },
-  svelte("site-core-lifecycle", "tsconfig.svelte.json"),
+  types("site-core-lifecycle"),
 
   suite("site-toaster", ["architecture.bun-test.ts", "consumer.bun-test.ts", "dom.bun-test.ts", "model.bun-test.ts"]),
 
-  svelte("site-toaster"),
+  types("site-toaster"),
   { kind: "negatives", fixture: "site-toaster", project: "tsconfig.json", source: { cases: "negatives.json" } },
 
   { kind: "library", fixture: "starting-owner", file: "run.ts", importedBy: "src/background/adapters/starting-owner.bun-test.ts" },
 
   svelte("svelte-pilot"),
-  svelte("svelte-pilot", "page-link/tsconfig.json"),
 
   { kind: "library", fixture: "sync-join-lookup", file: "run.ts", importedBy: "src/background/store/sync-join-lookup.bun-test.ts" },
 
