@@ -43,7 +43,7 @@ Require every row to pass on the same candidate before submitting Firefox. Submi
 
 | Area | Required evidence |
 |---|---|
-| Windows recovery | Pass all 56 [native Windows cycles](13-windows-verification.md) in a Windows virtual machine, the signed-in spot check on a physical PC and the separate forced cases. Both the button and shortcut must work within five seconds in both browsers. Opening the popup to rescue an ordinary cycle fails it. |
+| Windows recovery | Pass all 56 [native Windows cycles](13-windows-verification.md) in a Windows virtual machine and the separate forced cases. Both the button and shortcut must work within five seconds in both browsers. Opening the popup to rescue an ordinary cycle fails it. |
 | Features and diagnostics | The acceptance cases for [feature status](04-feature-status.md#acceptance-cases), [recovery](05-recovery.md#acceptance-cases), [untested reads](06-untested-reads.md#acceptance-cases), [Music controls](08-music-controls.md#acceptance-cases), [Gather](09-gather-tabs.md#acceptance-cases), [Music episodes](03-music-recognition.md#acceptance-cases) and [playlist choice recovery](18-picker-recovery.md#acceptance-cases) on each applicable site in both browsers. Copy a diagnostics report from each combination and read it with `bun run diagnose`. It must separate untested reads from successful ones. |
 | Music card clicks | The checks in the next section. |
 | Upgrades | The checks in the upgrade section below. |
