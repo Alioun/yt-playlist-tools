@@ -149,7 +149,7 @@ export function createTabs(ports: TabsPorts): Tabs {
   function infoRecord(info: TabPing, previous: TabRecord | undefined, hello?: TabHello): TabRecord {
     const same = previous && previous.site === info.site && sameTabAccount(previous, info) ? previous : undefined
     const extra = hello
-      ? { hidden: hello.hidden, fresh: hello.fresh, at: ports.clock.wallNow() }
+      ? { hidden: hello.hidden, fresh: hello.fresh, at: ports.clock.wallNow(), ...(hello.broken ? { broken: true as const } : {}) }
       : same
         ? { ...(same.hidden === undefined ? {} : { hidden: same.hidden }), ...(same.fresh === undefined ? {} : { fresh: same.fresh }), ...(same.at === undefined ? {} : { at: same.at }) }
         : {}
@@ -463,6 +463,10 @@ export function createTabs(ports: TabsPorts): Tabs {
     }
     return { sent, failed }
   }
+  async function privateTabs(): Promise<ReadonlyMap<number, TabRecord>> {
+    // The read drops the rows of accounts removed since the last one.
+    return guard() || (await snapshot()).kind !== "memory" || guard() ? new Map() : privateRows
+  }
   async function known(target: ViewTarget, signal?: AbortSignal): Promise<readonly KnownTab[]> {
     if (guard() || signal?.aborted) return []
     const read = await snapshot(signal)
@@ -544,6 +548,7 @@ export function createTabs(ports: TabsPorts): Tabs {
     serve,
     runIn,
     push,
+    privateTabs,
     known,
     publish,
     subscribeLifetime(listener) {

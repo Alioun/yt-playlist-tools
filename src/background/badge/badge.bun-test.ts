@@ -116,7 +116,7 @@ test("a key's answer shows for 3 s over everything, then the tab returns to its 
   calls.length = 0
   fire()
   await Bun.sleep(0)
-  expect(calls.slice(0, 2)).toEqual(["text 7 null", "title 7 null"])
+  expect(calls.slice(0, 2)).toEqual(["text 7 null", "title 7 Perchling"])
 })
 
 const autoAdd = (toolbarTick: boolean) => ({
@@ -134,7 +134,7 @@ test("auto-add's tick shows on its tab until the video changes, and not while th
   badge.untick(7)
   await Bun.sleep(0)
   await badge.refresh()
-  expect(calls).toEqual(["text 7 null", "title 7 null"])
+  expect(calls).toEqual(["text 7 null", "title 7 Perchling"])
   for (const quiet of [driver(autoAdd(false)), driver(autoAdd(true), { paused: true })]) {
     await quiet.badge.refresh()
     quiet.calls.length = 0
@@ -144,10 +144,31 @@ test("auto-add's tick shows on its tab until the video changes, and not while th
   }
 })
 
+test("a tab that had a title of its own follows every later every-tab title", async () => {
+  const options = { broken: [7], www: true }
+  const { badge, calls } = driver({ ...agreedRecords, "doc:settings": { v: 1, gen: "g", at: 1, by: "d", data: { queueButton: { on: true, feedback: true, corner: "top-left" } } } }, options)
+  await badge.refresh()
+  options.broken = []
+  await badge.refresh()
+  calls.length = 0
+  options.www = false
+  await badge.refresh()
+  expect(calls).toEqual(["text all !", "color all #7b5cd6", "title all Perchling needs site access", "title 7 Perchling needs site access"])
+  calls.length = 0
+  options.www = true
+  await badge.refresh()
+  expect(calls).toEqual(["text all ", "title all Perchling", "title 7 Perchling"])
+  calls.length = 0
+  badge.loaded(7)
+  options.www = false
+  await badge.refresh()
+  expect(calls).toEqual(["text all !", "color all #7b5cd6", "title all Perchling needs site access"])
+})
+
 test("a stopped worker forgets its ticks, so the tab's video changing still clears the tab's own badge", async () => {
   const { badge, calls } = driver(autoAdd(true))
   await badge.refresh()
   badge.untick(8)
   await Bun.sleep(0)
-  expect(calls).toEqual(["text 8 null", "title 8 null"])
+  expect(calls).toEqual(["text 8 null", "title 8 Perchling"])
 })

@@ -320,6 +320,16 @@ export async function settingsAcceptance(
     check(result.kind === "failed" || result.kind === "unconfirmed", "failed or uncertain local edit is truthful")
     if (result.kind === "failed") check(result.error === h.original, "owner retains exact failure")
     equal(h.events, [], "failed and unconfirmed writes emit nothing")
+    equal(result.kind, mode === "reject" ? "failed" : "unconfirmed", "only a refused write that changed nothing is a plain failure")
+    if (result.kind === "failed") {
+      h.setMode("ok")
+      equal(viewValues(await owner.read("settings")), ["system", 50], "a refused write keeps the old value readable")
+      equal(await owner.changeSharedSetting(origin, { kind: "theme", value: "light" }), { kind: "committed" }, "a refused write leaves later writes working")
+      equal(viewValues(await owner.read("settings")), ["light", 50], "the later write is readable")
+      await owner.dispose()
+      observations.push({ label: mode, result, records: h.records(), effects: h.effects })
+      continue
+    }
     const before = h.stats()
     equal(await owner.read("settings"), { kind: "unavailable", reason: "stale" }, "uncertainty closes reads")
     equal(await owner.changeSharedSetting(origin, { kind: "theme", value: "light" }), { kind: "unavailable", reason: "stale" }, "uncertainty closes writes")

@@ -657,3 +657,28 @@ test("a confirmed file without a definition stays unverified and is never loaded
   expect(tab.needs()).toBe(1)
   expect(tab.injections()).toBe(0)
 })
+
+for (const [page, app, reports] of [["an app page that never tells its account", "ytd-app", 1], ["a static YouTube page", "div", 0]] as const) {
+  test(`${page} is ${reports ? "" : "not "}reported as one where Perchling could not start`, async () => {
+    document.body.append(document.createElement(app))
+    const network = createMemoryNetwork<Sender>({ delivery: "immediate" })
+    const background = network.connect({ id: extensionId }), tab = network.connect({ id: extensionId })
+    const deadline = (ms: number, expire: () => void) => { const timer = setTimeout(expire, ms / 100); return () => clearTimeout(timer) }
+    const heard: unknown[] = []
+    const hello = createRpc<TabHelloMessages<TabView>, Sender>(background, { build, deadline, contract: tabHelloMessages(isTabView) })
+    hello.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: { "tab.hello": value => { heard.push(value); return null } } })
+    const core = startSiteCore({
+      site: "www", build, document, channel: createDirectPageChannel(), i18n: englishI18n(), vocabulary: vocabularyFor(wwwRoutes), deadline,
+      items: options => new WwwItems(options),
+      runtime: { transport: tab, identity: () => extensionId, senderId: sender => sender.id }
+    })
+    cleanups.push(() => core.dispose(), () => hello.dispose())
+    // A navigation during the first check starts over instead of reporting the page it interrupted.
+    history.pushState(null, "", "/watch?v=abcdefghijk")
+    document.dispatchEvent(new Event("yt-navigate-finish"))
+    await settle()
+    expect(heard).toEqual([])
+    await new Promise(resolve => setTimeout(resolve, 150))
+    expect(heard).toEqual(Array.from({ length: reports }, () => ({ site: "www", build, signedIn: false, acct: null, hidden: false, fresh: false, broken: true })))
+  })
+}

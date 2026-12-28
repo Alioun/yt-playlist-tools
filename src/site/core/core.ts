@@ -111,10 +111,10 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   const health = createSiteHealth({ site, page: link_, send: reports => actions.health(reports), now: () => Date.now(),
     checkAccount: () => page.run({ job: { kind: "account" } }),
     async checkMembership(video) {
-      if (site !== "music" || document.hidden || !link.view?.signedIn) return
+      if (document.hidden || !link.view?.signedIn) return
       const acct = link.view.acct
       const answer = await actions.membership(video)
-      if (root.disposed || link.view?.acct !== acct) return
+      if (site !== "music" || root.disposed || link.view?.acct !== acct) return
       const need = answer.kind === "read" ? answer.rows.filter(row => row.contains === null).map(row => row.id) : null
       if (need === null || need.length) await actions.membership(video, { need })
     },
@@ -271,21 +271,29 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     attempt: restore,
     cancel() { attempt++; link.cancelRecovery() }
   })
+  // A static YouTube page has no app and never tells its account, so only an app page counts as broken.
+  let stops = 0
+  function check(first: () => Promise<boolean>) {
+    const round = stops
+    void checks.start(true, first).then(ok => {
+      if (!ok && round === stops && eligible() && page.state.kind !== "ready" && document.querySelector("ytd-app,ytmusic-app")) link.reportBroken()
+    })
+  }
   // Count ordinary startup as the first attempt. A missing reply gets just the delayed recheck.
-  if (!options.recovery) void checks.start(true, async () => {
+  if (!options.recovery) check(async () => {
     const ticket = attempt
     await link.startup
     return ticket === attempt && eligible() && healthy()
   })
-  root.onReturn(() => { void checks.start(true, restore) })
-  const cancel = () => checks.stop()
+  root.onReturn(() => { check(restore) })
+  const cancel = () => { stops++; checks.stop() }
   root.add(cancel)
   let location = document.URL
   root.on<EventTarget, string>(document, "yt-navigate-finish", () => {
     if (location === document.URL) return
     location = document.URL
     cancel()
-    void checks.start(true, restore)
+    check(restore)
   })
   if (document.defaultView) root.on(document.defaultView, "pagehide", cancel)
   root.on(document, "visibilitychange", () => { if (document.hidden) cancel() })

@@ -94,15 +94,24 @@ for (const route of routes) {
     }
   })
 
-  for (const fault of ["reject-before", "reject-after", "ignore", "mismatch", "readback-fail"] satisfies readonly Fault[]) {
+  for (const fault of ["reject-before", "reject-after", "reject-unreadable", "reject-history-only", "ignore", "mismatch", "readback-fail"] satisfies readonly Fault[]) {
     test(`${route} ${fault} never substitutes a write promise for a confirmed receipt`, async () => {
       const w = world(route, structuredClone(initial))
       try {
         await w.owner.ready()
         w.fault(fault)
         const answer = await w.owner.changeSharedSetting(ui, music)
-        if (fault === "reject-before" || fault === "reject-after") {
+        if (fault === "reject-before") {
           expect(answer).toEqual({ kind: "failed", stage: "set", error: w.marker })
+          expect(w.events).toEqual([])
+          expect(w.h.records()).toEqual(initial)
+          w.fault("none")
+          expect(await w.owner.changeSharedSetting(ui, gather), "a refused write that changed nothing leaves later writes working").toEqual({ kind: "committed" })
+          return
+        }
+        if (fault === "reject-after" || fault === "reject-unreadable" || fault === "reject-history-only") {
+          expect(answer).toEqual({ kind: "unconfirmed", cause: { kind: "rejected", error: w.marker } })
+          if (answer.kind === "unconfirmed" && answer.cause.kind === "rejected") expect(answer.cause.error, "the first error is kept").toBe(w.marker)
         } else {
           expect(answer.kind).toBe("unconfirmed")
           if (answer.kind === "unconfirmed") expect(answer.cause.kind).toBe(fault === "readback-fail" ? "read-failed" : "readback")
@@ -111,7 +120,7 @@ for (const route of routes) {
         const count = w.batches.length
         expect(await w.owner.changeSharedSetting(ui, gather)).toEqual({ kind: "unavailable", reason: "stale" })
         expect(w.batches).toHaveLength(count)
-        if (fault === "reject-before" || fault === "ignore") expect(w.h.records()).toEqual(initial)
+        if (fault === "ignore") expect(w.h.records()).toEqual(initial)
         if (fault === "reject-after") {
           const expected = cases.find(specimen => specimen.name === "musicActions.buttons.next")
           if (!expected) throw Error("Missing independent Music case")

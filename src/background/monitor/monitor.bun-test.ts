@@ -5,7 +5,7 @@ import type { AnchorId } from "../../shared/features/registry"
 import { context, monitorWorld, pageFeature, signalValue, syntheticHealthFacts, instance } from "../../../tools/fixtures/monitor/harness"
 import { deferred, a, b } from "../../../tools/fixtures/tabs/harness"
 import { isTabView } from "../../shared/contracts/tab-view"
-import { defaultSettings } from "../../shared/model"
+import { defaultSettings, type Key, type ShortcutId } from "../../shared/model"
 import type { TabContext } from "../tabs/ports"
 
 const answered = { kind: "job", online: true, otherRequestsAnswer: true } as const
@@ -966,6 +966,46 @@ test("confirmed commands recover only missing routes and do not clear a failed s
     expect((await h.monitor.diagnostics(c))?.signals.map(row => row.cleared)).toEqual([true, true])
     await h.monitor.signal(c, { ...miss, firstSeen: 14, lastSeen: 14 }, answered)
     expect((await h.monitor.diagnostics(c))?.signals.find(row => row.signal.job === "like")?.cleared).toBeUndefined()
+  } finally {
+    await h.dispose()
+  }
+})
+
+for (const kind of ["rejected", "unrecognised"] as const)
+  test(`one ${kind} answer to a YouTube save fails it although its other route is usable`, async () => {
+    const { h, c } = seeded()
+    const enabled = [pageFeature("shortcuts")]
+    try {
+      h.routes(c, "add", "usable", "usable")
+      await h.monitor.signal(c, signalValue(kind, { feature: null, job: "add", firstSeen: 10, lastSeen: 10 }), answered)
+      expect((await statuses(h, c, enabled))[0]).toMatchObject({ state: "not-working", retrySave: true, jobs: ["add"] })
+      await h.monitor.succeeded(c, "add", 11)
+      expect(await state(h, c, enabled)).toBe("working")
+      await h.monitor.signal(c, signalValue(kind, { feature: null, job: "remove", firstSeen: 12, lastSeen: 12 }), answered)
+      expect(await state(h, c, enabled)).toBe("partly-working")
+    } finally {
+      await h.dispose()
+    }
+  })
+
+test("a YouTube picker key without any shortcut key stops when check marks can't be read", async () => {
+  const { h, c } = seeded()
+  const { shortcuts } = defaultSettings()
+  const key: Key = { code: "KeyP", char: "p", ctrl: false, alt: true, shift: true, meta: false }
+  const first = { id: "orig01" as ShortcutId, label: "", watchLaterOnEveryAccount: false }
+  const feature = (picker: Key | null, own: Key | null) => [{ id: "shortcuts", options: { ...shortcuts, on: true, picker, list: [{ ...first, key: own }] } }] as const
+  try {
+    h.routes(c, "membership", "unrecognised")
+    await h.monitor.signal(c, signalValue("unrecognised", { feature: null, job: "membership", firstSeen: 10, lastSeen: 10 }), answered)
+    expect((await statuses(h, c, feature(key, null)))[0]).toMatchObject({ state: "not-working", pickerBlocked: true })
+    for (const enabled of [feature(key, key), feature(null, key), feature(null, null)]) {
+      const [status] = await statuses(h, c, enabled)
+      expect(status?.state).toBe("partly-working")
+      expect(status?.pickerBlocked).toBeUndefined()
+    }
+    h.routes(c, "membership", "usable")
+    await h.monitor.succeeded(c, "membership", 11)
+    expect(await state(h, c, feature(key, null))).toBe("working")
   } finally {
     await h.dispose()
   }

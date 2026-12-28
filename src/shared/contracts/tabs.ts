@@ -4,11 +4,14 @@ import { isBuildId, isSite, type BuildId, type Site } from "./vocabulary"
 import { isJobInvocation, isJobResultFor, type AccountData, type Job, type JobInvocation, type JobResult } from "./jobs"
 
 export type TabPing = Readonly<AccountData & { site: Site; build: BuildId }>
-export type TabHello = TabPing & { readonly hidden: boolean; readonly fresh: boolean; readonly recovery?: true }
+/** `broken` says that Perchling could not start on YouTube's page, because the page did not show which account it belongs to. */
+export type TabHello = TabPing & { readonly hidden: boolean; readonly fresh: boolean; readonly recovery?: true; readonly broken?: true }
 export type TabViewScope = Readonly<AccountData & { private: boolean; build: BuildId }>
 export type TabMessages<View extends TabViewScope> = {
   "bg.ping": { payload: Record<never, never>; result: TabPing }
   "bg.view": { payload: View; result: null }
+  /** The sites Perchling may run on now. Every tab gets it when a permission changes, because the browser hides the address of a tab it lost. */
+  "bg.access": { payload: readonly Site[]; result: null }
 }
 export type TabHelloMessages<View extends TabViewScope> = {
   "tab.hello": { payload: TabHello; result: View | null }
@@ -18,6 +21,7 @@ export type TabJobMessages<J extends Job> = {
   "bg.job": { payload: JobInvocation<J>; result: JobResult<J> }
 }
 
+const isNull = (value: unknown): value is null => value === null
 const bool = (value: unknown) => typeof value === "boolean"
 export function isTabPing(value: unknown): value is TabPing {
   return (
@@ -28,7 +32,10 @@ export function isTabPing(value: unknown): value is TabPing {
 export function isTabHello(value: unknown): value is TabHello {
   const fields = { site: isSite, build: isBuildId, hidden: bool, fresh: bool }
   const optional = { recovery: (v: unknown) => v === true }
-  return objectShape(value, { ...fields, signedIn: v => v === true, acct: isAccountKey }, optional) || objectShape(value, { ...fields, signedIn: v => v === false, acct: v => v === null }, optional)
+  return (
+    objectShape(value, { ...fields, signedIn: v => v === true, acct: isAccountKey }, optional) ||
+    objectShape(value, { ...fields, signedIn: v => v === false, acct: v => v === null }, { ...optional, broken: v => v === true })
+  )
 }
 export function sameTabAccount(left: { readonly acct: AccountKey | null; readonly signedIn: boolean }, right: AccountData): boolean {
   return left.acct === right.acct && left.signedIn === right.signedIn
@@ -36,7 +43,8 @@ export function sameTabAccount(left: { readonly acct: AccountKey | null; readonl
 export function tabMessages<View extends TabViewScope>(isView: (value: unknown) => value is View) {
   return {
     ...tabPingMessages(),
-    "bg.view": { payload: isView, result: (v: unknown): v is null => v === null, timeoutMs: 2_000 }
+    "bg.view": { payload: isView, result: isNull, timeoutMs: 2_000 },
+    "bg.access": { payload: (v: unknown): v is readonly Site[] => Array.isArray(v) && v.every(isSite), result: isNull, timeoutMs: 2_000 }
   }
 }
 export function tabPingMessages() {

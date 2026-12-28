@@ -135,6 +135,7 @@ function youtube() {
   let entry = 0
   const toasts: unknown[] = []
   const jobs: string[] = []
+  const access: string[][] = []
   const views: { site: string; acct: string | null; features: unknown[] }[] = []
   let playing: string | null = null
   function answer(kind: string, payload: { job: { kind: string; videoId?: string; videoIds?: string[]; setVideoIds?: string[] } }): unknown {
@@ -144,6 +145,9 @@ function youtube() {
       // The page has delivered its health reports and lost none (HEALTH-23).
       case "bg.health":
         return 0
+      case "bg.access":
+        access.push(payload as never)
+        return null
       case "bg.view":
         views.push(payload as never)
         return null
@@ -191,6 +195,7 @@ function youtube() {
     later,
     toasts,
     jobs,
+    access,
     views,
     play(videoId: string) {
       playing = videoId

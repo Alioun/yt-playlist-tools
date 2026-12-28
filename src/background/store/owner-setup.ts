@@ -128,7 +128,7 @@ export function createOwnerSetup(owner: Owner) {
           requested.acct,
           records => (owner.autoAddCurrent(caller, requested) ? planAutoAddChoice(records, requested) : { kind: "stale", reason: "setup" })
         )
-        if (result.kind === "unconfirmed" || (result.kind === "failed" && result.stage === "set")) {
+        if (result.kind === "unconfirmed") {
           owner.ownerState.claimConfirmation = "unconfirmed"
           owner.deactivate("stopped")
         }
@@ -181,7 +181,7 @@ export function createOwnerSetup(owner: Owner) {
           },
           requested
         )
-        if (result.kind === "unconfirmed" || (result.kind === "failed" && result.stage === "set")) {
+        if (result.kind === "unconfirmed") {
           owner.ownerState.claimConfirmation = "unconfirmed"
           owner.deactivate("stopped")
         }

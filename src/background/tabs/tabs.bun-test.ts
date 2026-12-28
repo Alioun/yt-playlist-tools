@@ -49,6 +49,7 @@ test("private hello and routing never persist and never borrow the normal regist
       writes = h.sessionWrites()
     const privateSeen = await h.engine.seen(9, hello(signedIn(b)), fixtureView)
     expect(privateSeen.kind === "seen" && privateSeen.registry).toEqual({ kind: "remembered", scope: "private" })
+    expect([...(await h.engine.privateTabs())].map(([tabId, row]) => [tabId, row.acct])).toEqual([[9, b]])
     expect(await h.engine.accountInView(privateRequester)).toEqual({ kind: "account", source: "active", tabId: 9, acct: b, signedIn: true })
     const result = await h.engine.serve(invocation, { ...need, req: privateRequester })
     expect(result).toEqual({ kind: "no-tab", attempted: [] })
