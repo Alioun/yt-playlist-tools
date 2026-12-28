@@ -70,7 +70,7 @@ export function createSiteI18n(native: NativeMessagePort, locale = "en", canonic
 }
 
 function localized(native: NativeMessagePort, placeholderNames: (key: MessageKey, values: object) => readonly string[], canonicalText: (key: SimpleMessageKey) => string, locale: string) {
-  // Each tab runs this, and few ever format a number, so the formatters wait for their first use.
+  // Each tab runs this. A formatter costs a Chromium tab about 1 MB, so English whole numbers, which look the same without one, never make it.
   let plurals: Intl.PluralRules | undefined, numbers: Intl.NumberFormat | undefined
   function message<K extends MessageKey, const P extends MessageValues<K>>(key: K, ...args: Arguments<K, P>): string {
     const values: object = args[0] ?? {}
@@ -100,6 +100,7 @@ function localized(native: NativeMessagePort, placeholderNames: (key: MessageKey
       return (plurals ??= new Intl.PluralRules(locale)).select(count) === "one" ? "one" : "other"
     },
     number(value: number): string {
+      if (locale === "en" && Number.isSafeInteger(value) && !Object.is(value, -0)) return String(value)
       return (numbers ??= new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 20 })).format(value)
     },
     date(value: Date | number, options?: Intl.DateTimeFormatOptions): string {
