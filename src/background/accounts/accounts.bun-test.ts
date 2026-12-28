@@ -373,7 +373,7 @@ for (const fault of ["rejected-unchanged", "rejected-applied", "resolved-unchang
       await h.dispose()
     }
   })
-  test(`label ${fault} retains the owner's actual failure and stop result`, async () => {
+  test(`label ${fault} retains the owner's actual failure, and only an uncertain write stops the owner`, async () => {
     const h = world(),
       events: unknown[] = []
     try {
@@ -385,7 +385,7 @@ for (const fault of ["rejected-unchanged", "rejected-applied", "resolved-unchang
       const result = await h.accounts.onSeen(h.context())
       expect(result.label).toMatchObject({ kind: "completed", result: { kind: "setup", result: { kind: fault === "rejected-unchanged" ? "failed" : "unconfirmed" } } })
       expect(events).toEqual([])
-      expect((await h.owner.readSetup(a)).kind).toBe("unavailable")
+      expect((await h.owner.readSetup(a)).kind).toBe(fault === "rejected-unchanged" ? "value" : "unavailable")
     } finally {
       await h.dispose()
     }

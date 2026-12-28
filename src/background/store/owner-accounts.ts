@@ -241,7 +241,7 @@ export function createOwnerAccounts(owner: Owner) {
       records => planSetupMarks(records, acct, marks),
       "headroom"
     )
-    if (result.kind === "unconfirmed" || (result.kind === "failed" && result.stage === "set")) {
+    if (result.kind === "unconfirmed") {
       owner.ownerState.claimConfirmation = "unconfirmed"
       owner.deactivate("stopped")
     }
@@ -293,7 +293,7 @@ export function createOwnerAccounts(owner: Owner) {
       },
       "headroom"
     )
-    if (result.kind === "unconfirmed" || (result.kind === "failed" && result.stage === "set")) {
+    if (result.kind === "unconfirmed") {
       owner.ownerState.claimConfirmation = "unconfirmed"
       owner.deactivate("stopped")
     }

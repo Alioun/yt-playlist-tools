@@ -35,7 +35,7 @@ const refused = (reason: KeySettingRefusal) => result({ kind: "refused", reason 
 function project(write: LocalSettingsWriteResult): KeySettingsExecutionResult {
   if (write.kind === "result") return refused(write.result.refused === "sync-full" || write.result.refused === "update-needed" ? write.result.refused : "invalid")
   if (write.kind === "unavailable") return refused(write.reason === "stale" ? "stale" : "unavailable")
-  if (write.kind === "failed") return { ...refused("rejected"), uncertain: write.stage === "set" }
+  if (write.kind === "failed") return refused("rejected")
   return { ...refused("unconfirmed"), uncertain: true }
 }
 function authorityOf(records: JsonObject): JsonObject | undefined {
