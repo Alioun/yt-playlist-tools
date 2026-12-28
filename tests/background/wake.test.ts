@@ -79,6 +79,27 @@ test("a running worker answers a status read from memory (Q-PERF-63)", async () 
   expect([local.mock.calls.length, session.mock.calls.length]).toEqual([0, 0])
 })
 
+test("the badge repaints once for a burst of changes, and not for watch progress (Q-PERF-63)", async () => {
+  const { worker } = await watching("running")
+  await Bun.sleep(400)
+  const read = spyOn(worker.native.tabs, "get")
+  const asked = async (change: () => Promise<void>) => {
+    read.mockClear()
+    await change()
+    await Bun.sleep(400)
+    return read.mock.calls.length
+  }
+  const pause = (paused: boolean) => fakeBrowser.storage.session.set({ paused })
+  const once = await asked(() => pause(true))
+  expect(once).toBeGreaterThan(0)
+  expect(
+    await asked(async () => {
+      for (const paused of [false, true, false, true]) await pause(paused)
+    })
+  ).toBe(once)
+  expect(await asked(() => fakeBrowser.storage.local.set({ "progress:synthetic": { at: 1 } }))).toBe(0)
+})
+
 type Permissions = { contains(request: { origins?: string[] }): Promise<boolean>; onAdded: { listeners: Set<() => void> }; onRemoved: { listeners: Set<() => void> } }
 const hear = (event: { listeners: Set<() => void> }) => {
   for (const listener of [...event.listeners]) listener()
