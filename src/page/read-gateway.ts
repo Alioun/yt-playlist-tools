@@ -256,7 +256,7 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
     } catch {
       return
     }
-    if (!isStreamData(stream, data)) return
+    if (data === undefined) return
     for (const sink of [...sinks]) {
       if (disposed || !slot.subscribers.has(sink)) continue
       try {
