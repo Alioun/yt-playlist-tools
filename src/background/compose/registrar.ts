@@ -38,7 +38,7 @@ export function registrarOwner(lifecycle: StoreLifecycle) {
     const same = next === undefined ? snapshot.kind === "held" : snapshot.kind === "ok" && JSON.stringify({ ...snapshot, revision: 0 }) === JSON.stringify({ ...next, revision: 0 })
     if (same) return
     snapshot = next === undefined ? { kind: "held", revision: ++revision } : { ...next, revision: ++revision }
-    if (revision === 1) return
+    if (ticket === 1) return
     for (const listener of [...listeners]) {
       try {
         listener()

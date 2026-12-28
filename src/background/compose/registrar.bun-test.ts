@@ -60,3 +60,22 @@ for (const { mode, kind, state } of [
     }
   })
 }
+
+test("a first read that fails is not the last word: the next good one tells the registrar", async () => {
+  const h = createLifecycleHarness(lifecycleSeeds.current())
+  const lifecycle = createStoreLifecycle(h.deps())
+  try {
+    await lifecycle.ready()
+    await lifecycle.owner()?.ready()
+    const view = registrarOwner(lifecycle)
+    let changes = 0
+    view.port.subscribe(() => changes++)
+    h.failNext("owner.local.get", "reject")
+    expect(await view.port.ready()).toBe("held")
+    await view.refresh()
+    expect(view.port.current()).toMatchObject({ kind: "ok", consent: true })
+    expect(changes).toBe(1)
+  } finally {
+    await lifecycle.dispose()
+  }
+})
