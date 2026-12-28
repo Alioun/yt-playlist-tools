@@ -36,7 +36,22 @@ export type SiteReads = {
 export type LiveSite = (page: LivePage) => SiteReads
 
 type Sink = (detail: unknown) => void
-type Root = { node: Element; video: Element | null; ad: boolean; media: boolean; stops: (() => void)[] }
+type Root = {
+  node: Element
+  video: HTMLVideoElement | null
+  ad: boolean
+  media: boolean
+  stops: (() => void)[]
+  /** The media time of the last tick passed on. Any other event clears it, so the tick after it passes. */
+  tick: number | null
+  /** The ticks still passed on to `music`. */
+  songTicks: number
+}
+/** A playing video ticks four times a second. One tick per second of media is enough to count what played. */
+const tickSeconds = 1
+/** YouTube Music fills in a new song's details shortly after its events. After these ticks only an event can change the song. */
+const songTicks = 3
+const mediaEvents = ["play", "pause", "seeking", "seeked", "ratechange", "durationchange", "loadedmetadata", "emptied"]
 export const targetRenderers = [
   "ytmusic-responsive-list-item-renderer",
   "ytmusic-two-row-item-renderer",
@@ -133,11 +148,21 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
         roots.delete(id)
       }
       if (!node) continue
-      const root: Root = { node, video, ad: old?.node === node && old.video === video && old.ad, media: needsMedia(), stops: [] }
+      const root: Root = { node, video, ad: old?.node === node && old.video === video && old.ad, media: needsMedia(), stops: [], tick: null, songTicks }
       roots.set(id, root)
       const current = () => !disposed && roots.get(id) === root && doc.getElementById(id) === node
+      const restartTicks = () => {
+        root.tick = null
+        root.songTicks = songTicks
+      }
+      const happened = () => {
+        restartTicks()
+        emit("player")
+        emit("music")
+      }
       const changed = () => {
         if (!current()) return
+        restartTicks()
         reconcileRoots()
         emit("playerIdentity", { id })
       }
@@ -147,8 +172,7 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
           listen(node, "onAdStart", () => {
             if (current()) {
               root.ad = true
-              emit("player")
-              emit("music")
+              happened()
             }
           })
         )
@@ -156,22 +180,34 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
           listen(node, "onAdEnd", () => {
             if (current()) {
               root.ad = false
-              emit("player")
-              emit("music")
+              happened()
             }
           })
         )
-        if (video)
-          for (const event of ["timeupdate", "play", "pause", "seeking", "seeked", "ratechange", "durationchange", "loadedmetadata", "emptied"]) {
+        if (video) {
+          const playing = () => current() && node.querySelector("video") === video
+          for (const event of mediaEvents) {
             root.stops.push(
               listen(video, event, () => {
-                if (current() && node.querySelector("video") === video) {
-                  emit("player")
-                  emit("music")
-                }
+                if (playing()) happened()
               })
             )
           }
+          root.stops.push(
+            listen(video, "timeupdate", () => {
+              if (sinks.player.size === 0 && root.songTicks === 0) return
+              const at = video.currentTime
+              if (root.tick !== null && at >= root.tick && at < root.tick + tickSeconds) return
+              if (!playing()) return
+              root.tick = at
+              emit("player")
+              if (root.songTicks > 0) {
+                root.songTicks--
+                emit("music")
+              }
+            })
+          )
+        }
       }
     }
   }

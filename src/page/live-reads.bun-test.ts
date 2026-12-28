@@ -436,6 +436,57 @@ test("Music notifications have one owned binding, with exact release and no stal
   expect(stops).toBe(1)
 })
 
+test("a playing video is read once per second of media, and on every other event at once", () => {
+  const h = localPage(),
+    player = installRawPlayer(h.doc)
+  let readings = 0
+  h.gateway.watch("player", () => readings++)
+  const tick = (currentTime: number) => {
+    player.update(rawPlayer(syntheticVideo, { currentTime, video: { currentTime, duration: 120, paused: false, seeking: false, playbackRate: 1 } }))
+    player.calls.length = 0
+    player.video.dispatchEvent(new Event("timeupdate"))
+  }
+  for (let at = 20; at < 30; at += 0.25) tick(at)
+  expect(readings).toBe(10)
+  expect(player.calls).toEqual([])
+  player.video.dispatchEvent(new Event("pause"))
+  expect(readings).toBe(11)
+  // The first tick after an event passes, and so does one that moved back.
+  tick(29.75)
+  tick(29.8)
+  expect(readings).toBe(12)
+  tick(5)
+  expect(readings).toBe(13)
+})
+
+test("a song that keeps playing isn't read again, and the ticks after an event still bring late details", () => {
+  const h = localPage("music"),
+    player = installRawPlayer(h.doc)
+  const session = { metadata: { title: "Earlier song", artist: "Artist", artwork: [] } }
+  cleanups.push(defineRaw(window.navigator, "mediaSession", session))
+  const songs: unknown[] = []
+  h.gateway.watch("nowPlaying", value => songs.push(value))
+  const play = (from: number, videoId = syntheticVideo) => {
+    for (let at = from; at < from + 20; at += 0.25) {
+      if (at === from + 1) session.metadata = { title: `Song ${videoId}`, artist: "Artist", artwork: [] }
+      player.update(rawPlayer(videoId, { currentTime: at, video: { currentTime: at, duration: 180, paused: false, seeking: false, playbackRate: 1 } }))
+      player.video.dispatchEvent(new Event("timeupdate"))
+    }
+  }
+  play(20)
+  expect(songs).toHaveLength(3)
+  expect(songs.at(-1)).toMatchObject({ videoId: syntheticVideo, title: `Song ${syntheticVideo}` })
+  player.calls.length = 0
+  play(40)
+  expect(songs).toHaveLength(3)
+  expect(player.calls).toEqual([])
+  player.update(rawPlayer(syntheticNextVideo))
+  player.root.dispatchEvent(new Event("onVideoDataChange"))
+  play(0, syntheticNextVideo)
+  expect(songs).toHaveLength(7)
+  expect(songs.at(-1)).toMatchObject({ videoId: syntheticNextVideo, title: `Song ${syntheticNextVideo}` })
+})
+
 test("an ad event survives media listener release and reacquisition while nav remains watched", () => {
   const h = localPage(),
     player = installRawPlayer(h.doc)

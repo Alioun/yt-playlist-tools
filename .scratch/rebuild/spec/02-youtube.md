@@ -240,7 +240,7 @@ Its options are:
 - **Jumps don't count.** None of these count: seeking, clicking a chapter, the arrow keys' 5 s jumps, Premium's "Jump ahead", automatic skips such as SponsorBlock's, a `&t=` start, or YouTube's resume point.
 
 **YT-AA-14: the exact rule.**
-- **Readings:** on each `timeupdate` of the right player's `<video>`, read the player's own position (`getCurrentTime()`).
+- **Readings:** read the player's own position (`getCurrentTime()`) on every media event of the right player's `<video>`, such as a pause or a seek. While it plays, read it on the first `timeupdate` after each second of media.
 - **A stretch counts** between two readings only if all of these held:
   - the same video was loaded;
   - no ad showed;

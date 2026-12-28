@@ -667,7 +667,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
   - The time a sleeping service worker or event page takes to wake isn't included and hasn't been measured.
 - **Q-PERF-30.** While the page is in use, at 1×:
   - **Idle costs nothing:** five idle seconds with everything on show no script activity of ours. [Q-PERF-46](#768-running-cost) extends this to 60 s, hidden tabs and playback (R101).
-  - Auto-add's `timeupdate` handler (about 4 calls a second while playing): ≤ 0.1 ms per call.
+  - Auto-add's `timeupdate` handler (about 4 calls a second while playing, of which one takes a reading): ≤ 0.1 ms per call.
   - The key listener, for a key that matches nothing: ≤ 0.1 ms.
   - Pointer and focus tracking: ≤ 0.1 ms per event.
   - In-app navigation, all features together: ≤ 2 ms.
