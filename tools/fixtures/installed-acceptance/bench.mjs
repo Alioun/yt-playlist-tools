@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { isDeepStrictEqual } from "node:util"
 import { configure, install } from "../installed-diagnostics/extension.mjs"
 import { createServer } from "./server.mjs"
 import { serveWeb } from "./web.mjs"
@@ -84,9 +85,11 @@ async function control(label, press) {
   }
   throw Error("Missing control " + label)
 }
-const has = label => Boolean(document.querySelector(`[aria-label="${label}"]:not(:disabled)`))
-/** The actions in a settings card that have a key. Only those offer to clear it. */
-const withKey = section => [...document.querySelectorAll(`#${section} [aria-label^="Clear "]`)].map(node => node.ariaLabel.slice("Clear ".length))
+/** The titles in a settings card that can record a key, and those that have one. Only those offer to clear it. */
+const recorders = section => {
+  const titles = verb => [...document.querySelectorAll(`#${section} [aria-label^="${verb} "]`)].map(node => node.ariaLabel.slice(verb.length + 1))
+  return { all: titles("Record"), withKey: titles("Clear") }
+}
 function strike(key) {
   const facts = { key: key.char, code: key.code, altKey: key.alt, bubbles: true, cancelable: true }
   document.activeElement.dispatchEvent(new KeyboardEvent("keydown", facts))
@@ -176,8 +179,13 @@ export async function createBench(engine, { build, privateWindows }) {
               () => tab.call(control, label, false),
               seen => seen === on
             ),
-          has: label => tab.call(has, label),
-          withKey: () => tab.call(withKey, section),
+          /** Expects exactly these titles to have a key. The recorders render after the rest of the card. */
+          expectKeys: (titles, assigned) =>
+            until(
+              `only ${assigned.join(", ") || "nothing"} has a key in Settings`,
+              () => tab.call(recorders, section),
+              seen => isDeepStrictEqual(seen.all.toSorted(), titles.toSorted()) && isDeepStrictEqual(seen.withKey, assigned)
+            ),
           async record(label, key) {
             await tab.call(control, "Record " + label, true)
             await wait(150)
