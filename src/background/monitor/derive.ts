@@ -100,7 +100,9 @@ export function deriveStatus(input: {
       return (observation !== undefined && anchorMissing(observation)) || records.some(row => row.signal.kind === "anchor-missing" && row.evidence.kind === "anchor" && row.evidence.anchor === anchor)
     })
     const membership = records.filter(row => row.signal.job === "membership" && relevant(row)).sort((a, b) => b.signal.lastSeen - a.signal.lastSeen)[0]?.evidence
-    const pickerBlocked = music && jobs.includes("membership") && (membership?.kind !== "checks" || membership.pickerBlocked)
+    // A picker key without any shortcut key has nothing left once no check mark can be read.
+    const pickerAlone = feature.id === "shortcuts" && facts.site === "www" && feature.options.picker !== null && !feature.options.list.some(entry => entry.key)
+    const pickerBlocked = (music || pickerAlone) && jobs.includes("membership") && (membership?.kind !== "checks" || membership.pickerBlocked)
     const pointed = !jobs.includes("itemInfo") && !missingAnchors.includes("music-items")
     const playing = !jobs.includes("nowPlaying")
     const actions = actionsEnabled.filter(action => {
@@ -120,7 +122,7 @@ export function deriveStatus(input: {
     })
     let whole = facts.core === "missing" || health.required.some(failed) || health.anchors.some(anchor => missingAnchors.includes(anchor))
     let partial = jobs.length > 0 || missingAnchors.length > 0 || actions.length > 0
-    if (actions.length && actions.length === actionsEnabled.length) whole = true
+    if ((actions.length && actions.length === actionsEnabled.length) || (pickerAlone && pickerBlocked)) whole = true
     const kinds: BreakageKind[] = []
     if (facts.core === "missing" || (facts.accountKeys === "missing" && jobs.includes("account"))) kinds.push("missing")
     if (missingAnchors.length) kinds.push("anchor-missing")

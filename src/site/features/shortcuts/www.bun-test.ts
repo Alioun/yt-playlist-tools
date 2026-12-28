@@ -35,7 +35,7 @@ function shortcutView(change: { signedIn?: boolean; on?: boolean; target?: boole
 const running: (() => void)[] = []
 afterEach(() => { for (const stop of running.splice(0)) stop() })
 
-function setup(options: { view?: SiteView<"www">; resolution?: WwwResolution; answer?: () => Promise<TabAddReport | Unanswered>; popovers?: Popovers | null } = {}) {
+function setup(options: { view?: SiteView<"www">; resolution?: WwwResolution; answer?: () => Promise<TabAddReport | Unanswered>; popovers?: Popovers | null; checks?: (string | undefined)[] } = {}) {
   const timers = clock()
   const onError = () => {}
   const root = new Scope({ document, onError })
@@ -60,6 +60,7 @@ function setup(options: { view?: SiteView<"www">; resolution?: WwwResolution; an
     items: { track: () => () => {}, resolve: async () => options.resolution ?? { kind: "pointed-item", target: { element: card, family: "rich-grid", identity: { videoId: video, kind: "video", signature: "s" } },
       video: { videoId: video, title: "First video", length: 60, kind: "video" } } },
     notices: { wouldAct: feature => { notices.push(feature) } },
+    health: { itemUnrecognised() {}, recheck: asked => { options.checks?.push(asked) } },
     popovers: async () => options.popovers === undefined ? popovers : options.popovers,
     location: { href: "https://www.youtube.com/watch?v=aaaaaaaaaaa", assign: (url: string) => { visited.push(url) } }
   })
@@ -136,6 +137,23 @@ test("signed out, the picker key answers with Sign in and never opens the picker
   expect(f.toast()?.content.text).toBe("Sign in to YouTube to save videos.")
   await f.toast()?.act()
   expect(f.visited[0]).toStartWith("https://accounts.google.com/ServiceLogin?service=youtube")
+})
+
+test("a picker key that is all the feature has checks the pointed video again instead of opening", async () => {
+  const checks: (string | undefined)[] = []
+  const base = shortcutView()
+  const view = { ...base, statuses: base.statuses.map(status => status.feature === "shortcuts" ? { ...status, state: "not-working" as const, pickerBlocked: true as const } : status) }
+  const f = setup({ view, checks })
+  press(document.body, { key: "P", code: "KeyP", altKey: true, shiftKey: true })
+  await settle()
+  expect(f.opened).toEqual([])
+  expect(f.adds).toEqual([])
+  expect(f.toast()?.content).toMatchObject({ tone: "failure" })
+  expect(checks).toEqual([undefined, video])
+  f.publish(base)
+  press(document.body, { key: "P", code: "KeyP", altKey: true, shiftKey: true })
+  await settle()
+  expect(f.opened).toHaveLength(1)
 })
 
 test("switching the feature off releases its keys, and a feature that isn't working keeps them caught for its notice", async () => {
