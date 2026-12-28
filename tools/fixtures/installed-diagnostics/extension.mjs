@@ -222,7 +222,8 @@ async function firefoxExtension(profile, path, { privateWindows, anyCertificate 
   }
   await once(socket, "open", { signal: AbortSignal.timeout(10000) })
   await command("session.new", { capabilities: anyCertificate ? { alwaysMatch: { acceptInsecureCerts: true } } : {} })
-  await command("webExtension.install", { extensionData: { type: "path", path }, ...(privateWindows ? { "moz:allowPrivateBrowsing": true } : {}) })
+  const add = () => command("webExtension.install", { extensionData: { type: "path", path }, ...(privateWindows ? { "moz:allowPrivateBrowsing": true } : {}) })
+  let { extension } = await add()
   const contexts = async () => (await command("browsingContext.getTree", {})).contexts
   async function find(file, known = []) {
     for (let i = 0; i < 80; i++) {
@@ -248,7 +249,14 @@ async function firefoxExtension(profile, path, { privateWindows, anyCertificate 
       close: () => command("browsingContext.close", { context })
     }
   }
-  const context = await find("onboarding.html")
+  let context = await find("onboarding.html").catch(error => error)
+  // To let the extension into private windows, Firefox restarts it right after the install. On a busy machine that can come before it opened its first page, which then never opens. Install it afresh.
+  for (let i = 0; i < 3 && privateWindows && context instanceof Error; i++) {
+    await command("webExtension.uninstall", { extension })
+    ;({ extension } = await add())
+    context = await find("onboarding.html").catch(error => error)
+  }
+  if (context instanceof Error) throw context
   const first = handle(context)
   if (privateWindows) {
     // Firefox restarts the extension to let it into private windows. A page that opened before the restart was over never reaches the extension.
