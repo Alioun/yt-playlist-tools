@@ -301,6 +301,24 @@ test("once auto-add has run the stored progress is dropped and the player is no 
   expect(h.watching).toBe(false)
 })
 
+test("what played up to a pause counts, however long ago the last reading was", async () => {
+  const h = world()
+  h.navigate(first)
+  for (const [from, to] of [[0, 45], [45, 60]] as const) {
+    h.reading(from)
+    h.later((to - from) * 1000)
+    h.reading(to, { playing: false })
+    await settle()
+  }
+  expect(h.views.at(-1)?.watched).toBe(60)
+  expect(h.adds).toHaveLength(1)
+  // Nothing plays between a pause and the next start.
+  h.later(20_000)
+  h.reading(61, { playing: false })
+  await settle()
+  expect(h.views.at(-1)?.watched).toBe(60)
+})
+
 test("seeking ahead never counts towards the goal", async () => {
   const h = world()
   h.navigate(first)

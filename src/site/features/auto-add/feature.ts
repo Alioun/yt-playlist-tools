@@ -213,9 +213,11 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
     const facts = factsOf(data)
     if (!sameFacts(facts, active.tracker.facts)) active.tracker = updateTracker(active.tracker, { facts })
     const now = clock.now()
-    const reading: Reading = data.seeking ? { kind: "seeking" } : !data.playing || prompting ? { kind: "paused" }
-      : { kind: "playing", video: data.videoId, at: now / 1000, position: data.pos, rate: data.rate }
+    const position: Reading = { kind: "playing", video: data.videoId, at: now / 1000, position: data.pos, rate: data.rate }
+    const reading: Reading = data.seeking ? { kind: "seeking" } : !data.playing || prompting ? { kind: "paused" } : position
     const before = active.tracker.parts
+    // What played since the last reading ends at the pause.
+    if (reading.kind === "paused" && !prompting) active.tracker = recordReading(active.tracker, position)
     active.tracker = recordReading(active.tracker, reading)
     if (reading.kind === "playing") {
       active.playingSince ??= now

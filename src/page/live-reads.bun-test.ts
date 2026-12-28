@@ -436,27 +436,35 @@ test("Music notifications have one owned binding, with exact release and no stal
   expect(stops).toBe(1)
 })
 
-test("a playing video is read once per second of media, and on every other event at once", () => {
+test("a playing video is read each hundredth of its length, each second at first and near the end, and on every other event at once", () => {
   const h = localPage(),
     player = installRawPlayer(h.doc)
-  let readings = 0
-  h.gateway.watch("player", () => readings++)
-  const tick = (currentTime: number) => {
-    player.update(rawPlayer(syntheticVideo, { currentTime, video: { currentTime, duration: 120, paused: false, seeking: false, playbackRate: 1 } }))
-    player.calls.length = 0
-    player.video.dispatchEvent(new Event("timeupdate"))
+  const read: number[] = []
+  let at = 0
+  h.gateway.watch("player", () => read.push(at))
+  const play = (from: number, to: number, duration: number) => {
+    read.length = 0
+    for (at = from; at < to; at += 0.25) {
+      player.update(rawPlayer(syntheticVideo, { currentTime: at, video: { currentTime: at, duration, paused: false, seeking: false, playbackRate: 1 } }))
+      player.calls.length = 0
+      player.video.dispatchEvent(new Event("timeupdate"))
+    }
+    return [...read]
   }
-  for (let at = 20; at < 30; at += 0.25) tick(at)
-  expect(readings).toBe(10)
+  const event = (name: string) => {
+    read.length = 0
+    player.video.dispatchEvent(new Event(name))
+    return read.length
+  }
+  expect(play(20, 40, 3600)).toEqual([20, 21, 22, 27, 32, 37])
   expect(player.calls).toEqual([])
-  player.video.dispatchEvent(new Event("pause"))
-  expect(readings).toBe(11)
+  expect(event("pause")).toBe(1)
   // The first tick after an event passes, and so does one that moved back.
-  tick(29.75)
-  tick(29.8)
-  expect(readings).toBe(12)
-  tick(5)
-  expect(readings).toBe(13)
+  expect(play(39.75, 45, 300)).toEqual([39.75, 40.75, 41.75, 44.75])
+  expect(play(5, 10, 300)).toEqual([5, 8])
+  expect(event("durationchange")).toBe(1)
+  expect(play(20, 25, 60)).toEqual([20, 21, 22, 23, 24])
+  expect(play(588, 595, 600)).toEqual([588, 590.25, 591.25, 592.25, 593.25, 594.25])
 })
 
 test("a song that keeps playing isn't read again, and the ticks after an event still bring late details", () => {

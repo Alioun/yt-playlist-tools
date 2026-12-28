@@ -44,13 +44,19 @@ type Root = {
   stops: (() => void)[]
   /** The media time of the last tick passed on. Any other event clears it, so the tick after it passes. */
   tick: number | null
-  /** The ticks still passed on to `music`. */
-  songTicks: number
+  /** The close ticks still to pass on. Any other event starts them again. */
+  closeTicks: number
 }
-/** A playing video ticks four times a second. One tick per second of media is enough to count what played. */
-const tickSeconds = 1
-/** YouTube Music fills in a new song's details shortly after its events. After these ticks only an event can change the song. */
-const songTicks = 3
+/**
+ * After an event these ticks pass a second of media apart, so a low goal is met at once and YouTube Music has time to fill in a new song's details.
+ * Then only an event can change the song.
+ */
+const closeTicks = 3
+/** A playing video ticks four times a second. After the close ticks, one passes per hundredth of the video, a second to five seconds apart, and each second near the end. */
+function tickDistance(root: Root, at: number, duration: number): number {
+  if (root.closeTicks > 0 || duration - at < 10) return 1
+  return Math.min(5, Math.max(1, duration / 100 || 1))
+}
 const mediaEvents = ["play", "pause", "seeking", "seeked", "ratechange", "durationchange", "loadedmetadata", "emptied"]
 export const targetRenderers = [
   "ytmusic-responsive-list-item-renderer",
@@ -148,12 +154,12 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
         roots.delete(id)
       }
       if (!node) continue
-      const root: Root = { node, video, ad: old?.node === node && old.video === video && old.ad, media: needsMedia(), stops: [], tick: null, songTicks }
+      const root: Root = { node, video, ad: old?.node === node && old.video === video && old.ad, media: needsMedia(), stops: [], tick: null, closeTicks }
       roots.set(id, root)
       const current = () => !disposed && roots.get(id) === root && doc.getElementById(id) === node
       const restartTicks = () => {
         root.tick = null
-        root.songTicks = songTicks
+        root.closeTicks = closeTicks
       }
       const happened = () => {
         restartTicks()
@@ -195,14 +201,14 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
           }
           root.stops.push(
             listen(video, "timeupdate", () => {
-              if (sinks.player.size === 0 && root.songTicks === 0) return
+              if (sinks.player.size === 0 && root.closeTicks === 0) return
               const at = video.currentTime
-              if (root.tick !== null && at >= root.tick && at < root.tick + tickSeconds) return
+              if (root.tick !== null && at >= root.tick && at < root.tick + tickDistance(root, at, video.duration)) return
               if (!playing()) return
               root.tick = at
               emit("player")
-              if (root.songTicks > 0) {
-                root.songTicks--
+              if (root.closeTicks > 0) {
+                root.closeTicks--
                 emit("music")
               }
             })
