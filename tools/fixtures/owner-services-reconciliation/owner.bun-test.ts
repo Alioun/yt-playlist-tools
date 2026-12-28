@@ -189,8 +189,12 @@ for (const fault of ["rejected-unchanged", "rejected-applied", "resolved-unchang
         result: { kind: fault === "rejected-unchanged" ? "failed" : "unconfirmed" }
       })
       expect(c.events).toEqual([])
-      expect(c.revocations).toBe(1)
-      expect(await h.owner.exportSettings(origin)).toEqual({ kind: "unavailable", reason: "stale" })
+      // A readback that shows the old value proves the write never landed, so the owner keeps running.
+      const running = fault === "rejected-unchanged"
+      expect(c.revocations).toBe(running ? 0 : 1)
+      const exported = await h.owner.exportSettings(origin)
+      if (running) expect(exported.kind).not.toBe("unavailable")
+      else expect(exported).toEqual({ kind: "unavailable", reason: "stale" })
     } finally {
       await c.dispose()
     }
