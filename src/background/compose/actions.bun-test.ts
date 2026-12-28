@@ -54,6 +54,7 @@ function seed(settings: Record<string, unknown> = {}) {
   return initial
 }
 
+const names: Readonly<Record<string, string>> = { [alpha]: "Alpha mix", [beta]: "Beta talks" }
 function youtube() {
   const lists = new Map<PlaylistId, Set<VideoId>>([
     [alpha, new Set()],
@@ -67,7 +68,7 @@ function youtube() {
     jobs.push(job.kind)
     switch (job.kind) {
       case "membership":
-        return { ok: true, route, data: [...lists].map(([id, videos]) => ({ id, title: id, contains: videos.has(job.videoId) })) } as unknown as JobResult<J>
+        return { ok: true, route, data: [...lists].map(([id, videos]) => ({ id, title: names[id] ?? id, contains: videos.has(job.videoId) })) } as unknown as JobResult<J>
       case "add":
       case "save":
         lists.get(job.playlistId)?.add(job.videoId)
@@ -871,6 +872,26 @@ async function watchPage(w: ReturnType<typeof world>, channel: string) {
     }
   }
 }
+
+test.each([
+  ["no cached list", null],
+  ["an older name in the cache", { listAt: 5, playlists: [{ id: beta, title: "Beta before its rename" }], order: {}, created: [], labelAt: null }]
+])("a save and a removal name the playlist as YouTube just did, with %s", async (_, cache) => {
+  const w = world({
+    prepare: initial => {
+      autoAddSeed(initial)
+      if (cache) initial.local[`cache:${a}`] = cache
+      else delete initial.local[`cache:${a}`]
+    }
+  })
+  const request = { site: "www", video, via: "shortcut", shortcut: "orig01" as never, title: "First video" } as const
+  const report = await w.page.add(request)
+  expect(report.kind === "report" && report.titles).toEqual({ [beta]: "Beta talks" })
+  await until(() => w.recentAdds().length === 1, "the Recent adds entry")
+  expect(w.recentAdds()).toEqual([expect.objectContaining({ playlists: [{ id: beta, title: "Beta talks" }] })])
+  const removed = await w.page.remove({ site: "www", video, playlist: beta, opener: "shortcuts", tick: null })
+  expect(removed.kind === "removed" && removed.titles).toEqual({ [beta]: "Beta talks" })
+})
 
 test("every add is listed in Recent adds with its video and playlist titles, and none is while Keep a list of recent adds is off", async () => {
   const on = world({ prepare: autoAddSeed })

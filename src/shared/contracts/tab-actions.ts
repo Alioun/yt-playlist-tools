@@ -29,7 +29,7 @@ export type TabRemoveRequest = {
   readonly tick: UndoHandle | null
 }
 type Ended = { readonly kind: "signed-out" | "no-tab" }
-/** The cached titles of the playlists a report names, so the page's toast can name them (YT-ADD-23). */
+/** The titles of the playlists a report names, so the page's toast can name them (YT-ADD-23). They come from YouTube's latest answer, else the cache. */
 export type PlaylistTitles = Readonly<Record<PlaylistId, string>>
 export type TabAddReport =
   | {
