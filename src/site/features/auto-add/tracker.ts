@@ -87,9 +87,12 @@ export function rememberEarlier(tracker: Tracker, remembered: RememberedProgress
   return updateTracker({ ...tracker, remembered: { length: remembered.length, parts: merge(remembered.parts) } }, {})
 }
 
-/** `passed` is where playback had got to by now, for a reading that no longer says so: an ad has its own position, and a seek has moved on. */
-export function recordReading(tracker: Tracker, reading: Reading, passed?: { readonly at: number; readonly position: number | undefined }): Tracker {
-  if (passed?.position !== undefined && tracker.last?.kind === "playing") tracker = recordReading(tracker, { ...tracker.last, at: passed.at, position: passed.position })
+/** Counts what played up to `position`, which the reading that brings it no longer says: an ad has its own position, and a seek has moved on. */
+export function recordPassed(tracker: Tracker, at: number, position: number | undefined): Tracker {
+  return position === undefined || tracker.last?.kind !== "playing" ? tracker : recordReading(tracker, { ...tracker.last, at, position })
+}
+
+export function recordReading(tracker: Tracker, reading: Reading): Tracker {
   if (reading.kind !== "playing") return { ...tracker, last: { ...reading } }
   if (reading.video !== tracker.video || !canCount(tracker)) return { ...tracker, last: null }
   const previous = tracker.last

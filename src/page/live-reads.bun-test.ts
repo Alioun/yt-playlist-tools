@@ -25,7 +25,7 @@ import { readRoutes, readWatches } from "./read-port"
 import { accountLabelRoute } from "./gateway/port"
 import type { PlayerData } from "../shared/contracts/streams"
 import type { PlaylistId, VideoId } from "../shared/model"
-import { createTracker, evaluateGoals, progress, recordReading } from "../site/features/auto-add/tracker"
+import { createTracker, evaluateGoals, progress, recordPassed, recordReading } from "../site/features/auto-add/tracker"
 import { readLiveAccountMenu } from "./adapters/live-account-menu"
 
 const siteGateways = { www: wwwGateway(), music: musicGateway() }
@@ -486,7 +486,7 @@ test.each(["ad", "seeking"] as const)("what played before %s counts whole, thoug
   h.gateway.watch("player", raw => {
     const data = raw as PlayerData
     const position = { kind: "playing", video: tracker.video, at: now, position: data.ad ? 0 : data.pos, rate: 1 } as const
-    tracker = recordReading(tracker, data.ad ? { kind: "ad" } : data.seeking ? { kind: "seeking" } : position, { at: now, position: data.passed })
+    tracker = recordReading(recordPassed(tracker, now, data.passed), data.ad ? { kind: "ad" } : data.seeking ? { kind: "seeking" } : position)
   })
   const show = (at: number, more = {}) =>
     player.update({ ...rawPlayer(syntheticVideo, { currentTime: at, video: { currentTime: at, duration: 600, paused: false, seeking: false, playbackRate: 1, ...more } }) })

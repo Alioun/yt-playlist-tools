@@ -101,7 +101,7 @@ function world(initial: SiteView<"www"> = wwwView(), options: { stored?: TabProg
       streams.player?.({ ad: false, at: now, player: "watch", videoId: first, pos, len: 100, listedLength: 100, rate: 1, playing: true, seeking: false,
         content: "video", isPostLiveDvr: false, isLive: false, isUpcoming: false, isLiveContent: false, ...extra })
     },
-    ad() { streams.player?.({ ad: true, at: now, player: "watch" }) },
+    ad(extra: { passed?: number } = {}) { streams.player?.({ ad: true, at: now, player: "watch", ...extra }) },
     async play(from: number, to: number, extra: Partial<Extract<PlayerData, { ad: false }>> = {}) {
       for (let pos = from; pos <= to; pos++) { result.reading(pos, extra); now += 1000; await settle() }
     },
@@ -317,6 +317,39 @@ test("what played up to a pause counts, however long ago the last reading was", 
   h.reading(61, { playing: false })
   await settle()
   expect(h.views.at(-1)?.watched).toBe(60)
+})
+
+test.each(["an ad", "a seek"])("what played since the last reading counts when %s ends it", async what => {
+  const h = world()
+  h.navigate(first)
+  h.reading(0)
+  h.later(40_000)
+  // YouTube loads an ad, and the player starts again from 0, before it says that it is one.
+  if (what === "an ad") {
+    h.reading(0, { passed: 40 })
+    h.ad({ passed: 40 })
+  } else h.reading(80, { seeking: true, passed: 40 })
+  h.later(15_000)
+  h.reading(40)
+  await settle()
+  expect(h.states.at(-1)).toEqual({ kind: "counting", goal: 50, watched: 40 })
+  expect(h.adds).toEqual([])
+  await h.play(41, 50)
+  expect(h.adds).toHaveLength(1)
+})
+
+test("what played since the last reading is saved when the next video starts", async () => {
+  const h = world()
+  h.navigate(first)
+  h.reading(0)
+  h.later(40_000)
+  h.reading(0, { videoId: second, passed: 40 })
+  await settle()
+  expect(h.saves).toEqual([{ video: first, progress: { len: 100, parts: [[0, 40]] } }])
+  h.later(1000)
+  h.reading(1, { videoId: second })
+  await settle()
+  expect(h.states.at(-1)).toMatchObject({ watched: 1 })
 })
 
 test("seeking ahead never counts towards the goal", async () => {

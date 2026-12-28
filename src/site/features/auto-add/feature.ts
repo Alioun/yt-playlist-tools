@@ -16,7 +16,7 @@ import type { ToastAction } from "../../kit/toaster/types"
 import type { ThisVideo } from "../../../shared/contracts/this-video"
 import { autoAddState, thisVideo, type AutoAddState } from "./state"
 import {
-  createTracker, evaluateGoals, progress, recordOutcome, recordReading, rememberEarlier, updateTracker,
+  createTracker, evaluateGoals, progress, recordOutcome, recordPassed, recordReading, rememberEarlier, updateTracker,
   type DestinationOutcome, type PlaybackFacts, type Reading, type RememberedProgress, type Tracker, type TrackerSettings
 } from "./tracker"
 
@@ -203,22 +203,27 @@ function start(context: FeatureContext<"www", AutoAddServices>): void {
 
   function onPlayer(data: PlayerData) {
     if (scope.disposed) return
+    const now = clock.now()
+    let before = playback?.tracker.parts
+    // This comes first, because everything below can replace the position those seconds count from.
+    if (playback && playback.player === data.player) playback.tracker = recordPassed(playback.tracker, now / 1000, data.passed)
     if (data.ad) {
-      if (playback && playback.player === data.player) playback.tracker = recordReading(playback.tracker, { kind: "ad" }, { at: clock.now() / 1000, position: data.passed })
+      if (playback && playback.player === data.player) playback.tracker = recordReading(playback.tracker, { kind: "ad" })
       return
     }
-    if (!playback || playback.tracker.video !== data.videoId || playback.player !== data.player) begin(data)
+    if (!playback || playback.tracker.video !== data.videoId || playback.player !== data.player) {
+      begin(data)
+      before = playback?.tracker.parts
+    }
     const active = playback
     if (!active || active.tracker.video !== data.videoId) { sync(); return }
     const facts = factsOf(data)
     if (!sameFacts(facts, active.tracker.facts)) active.tracker = updateTracker(active.tracker, { facts })
-    const now = clock.now()
     const position: Reading = { kind: "playing", video: data.videoId, at: now / 1000, position: data.pos, rate: data.rate }
     const reading: Reading = data.seeking ? { kind: "seeking" } : !data.playing || prompting ? { kind: "paused" } : position
-    const before = active.tracker.parts
     // What played since the last reading ends at the pause.
     if (reading.kind === "paused" && !prompting) active.tracker = recordReading(active.tracker, position)
-    active.tracker = recordReading(active.tracker, reading, reading.kind === "seeking" ? { at: now / 1000, position: data.passed } : undefined)
+    active.tracker = recordReading(active.tracker, reading)
     if (reading.kind === "playing") {
       active.playingSince ??= now
       if (now - Math.max(active.playingSince, active.savedAt) >= SAVE_WHILE_PLAYING_MS) save(active, "continuous")
