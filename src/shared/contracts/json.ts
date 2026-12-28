@@ -5,38 +5,57 @@ export type JsonParseResult = { ok: true; value: JsonValue } | { ok: false }
 
 const frozen = new WeakSet<object>()
 
-export function isJsonValue(value: unknown): value is JsonValue {
+// The objects the outermost `checkJson` in progress has walked, so the checks nested in it don't walk them again.
+let walked: Map<object, boolean> | undefined
+
+const isPrimitive = (value: unknown): value is JsonPrimitive => value === null || typeof value === "boolean" || typeof value === "string" || Number.isFinite(value)
+
+/** Every object in a JSON value, or nothing when the value isn't JSON. */
+function walk(value: unknown): Map<object, boolean> | undefined {
   const pending: [value: unknown, checked?: true][] = [[value]]
   // False while an object's children are being checked, so a cycle is refused, and true once they passed.
   const seen = new Map<object, boolean>()
   try {
     for (let next = pending.pop(); next; next = pending.pop()) {
       const [current, checked] = next
-      if (current === null || typeof current === "boolean" || typeof current === "string" || Number.isFinite(current)) continue
-      if (typeof current !== "object") return false
+      if (isPrimitive(current)) continue
+      if (typeof current !== "object") return
       if (checked || frozen.has(current) || seen.has(current)) {
-        if (!checked && seen.get(current) === false) return false
+        if (!checked && seen.get(current) === false) return
         seen.set(current, true)
         continue
       }
       const array = Array.isArray(current)
       const prototype: unknown = Object.getPrototypeOf(current)
-      if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) return false
+      if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) return
       seen.set(current, false)
       pending.push([current, true])
       const keys = Reflect.ownKeys(current)
       // An array without holes or extra keys lists each index in order and then its length.
-      if (array && keys.pop() !== "length") return false
-      if (array && keys.length !== current.length) return false
+      if (array && keys.pop() !== "length") return
+      if (array && keys.length !== current.length) return
       for (const [index, key] of keys.entries()) {
         const property = Object.getOwnPropertyDescriptor(current, key)
-        if (typeof key !== "string" || (array && key !== String(index)) || !property?.enumerable || !("value" in property)) return false
-        pending.push([property.value])
+        if (typeof key !== "string" || (array && key !== String(index)) || !property?.enumerable || !("value" in property)) return
+        if (!isPrimitive(property.value)) pending.push([property.value])
       }
     }
-    return true
-  } catch {
-    return false
+    return seen
+  } catch {}
+}
+
+export function isJsonValue(value: unknown): value is JsonValue {
+  return walked?.has(value as object) || !!walk(value)
+}
+
+/** Runs `check` when the value is JSON. The check must not change the value, because `isJsonValue` inside it trusts this walk. */
+export function checkJson(value: unknown, check: () => boolean): boolean {
+  const outer = walked
+  if (!outer?.has(value as object)) walked = walk(value)
+  try {
+    return !!walked && check()
+  } finally {
+    walked = outer
   }
 }
 

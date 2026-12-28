@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { objectShape } from "./object-shape"
 import { CONTRACT_VERSION, inspectMessageHeader, isBreakageKind, isBuildId, isChangeResult, isFeatureId, isJobFailure, isJobId, isJsonValue, isPrivacy, isSite, isStream, parseJsonText } from "./index"
 import { freezeJson, isFrozenJson } from "./json"
 import type { BreakageKind, BuildId, ChangeResult, FeatureId, JobFailure, JobFailureReason, JobId, JsonValue, Origin, Privacy, Site, Stream } from "./index"
@@ -208,6 +209,26 @@ describe("strict JSON data boundary", () => {
     expect(isFrozenJson(other) || isFrozenJson(other.list) || Object.isFrozen(other)).toBe(false)
     expect(isJsonValue(other)).toBe(false)
     expect(isFrozenJson(Object.freeze({ a: 1 }))).toBe(false)
+  })
+
+  test("a nested record check trusts the outer walk only while the outer check runs", () => {
+    const leaf: Record<string, unknown> = { list: [1] }
+    const value = { leaf }
+    const fits = (raw: unknown) => objectShape(raw, { leaf: inner => objectShape(inner, { list: list => isJsonValue(list) }) })
+    expect(fits(value)).toBe(true)
+    leaf.list = [undefined]
+    expect(fits(value)).toBe(false)
+    expect(isJsonValue(leaf)).toBe(false)
+    leaf.list = [1]
+    const throws = () => {
+      throw Error("synthetic")
+    }
+    expect(objectShape(value, { leaf: throws })).toBe(false)
+    leaf.list = [undefined]
+    expect(objectShape(leaf, { list: () => true })).toBe(false)
+    // A check may also read a value from outside the record.
+    expect(objectShape({ other: 1 }, { other: () => isJsonValue(leaf) })).toBe(false)
+    expect(objectShape({ other: 1 }, { other: () => objectShape({ list: [1] }, { list: Array.isArray }) })).toBe(true)
   })
 
   test("never invokes accessors or toJSON", () => {
