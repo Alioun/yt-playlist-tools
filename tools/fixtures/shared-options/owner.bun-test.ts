@@ -94,7 +94,7 @@ for (const route of routes) {
     }
   })
 
-  for (const fault of ["reject-before", "reject-after", "ignore", "mismatch", "readback-fail"] satisfies readonly Fault[]) {
+  for (const fault of ["reject-before", "reject-after", "reject-unreadable", "reject-history-only", "ignore", "mismatch", "readback-fail"] satisfies readonly Fault[]) {
     test(`${route} ${fault} never substitutes a write promise for a confirmed receipt`, async () => {
       const w = world(route, structuredClone(initial))
       try {
@@ -109,8 +109,9 @@ for (const route of routes) {
           expect(await w.owner.changeSharedSetting(ui, gather), "a refused write that changed nothing leaves later writes working").toEqual({ kind: "committed" })
           return
         }
-        if (fault === "reject-after") {
+        if (fault === "reject-after" || fault === "reject-unreadable" || fault === "reject-history-only") {
           expect(answer).toEqual({ kind: "unconfirmed", cause: { kind: "rejected", error: w.marker } })
+          if (answer.kind === "unconfirmed" && answer.cause.kind === "rejected") expect(answer.cause.error, "the first error is kept").toBe(w.marker)
         } else {
           expect(answer.kind).toBe("unconfirmed")
           if (answer.kind === "unconfirmed") expect(answer.cause.kind).toBe(fault === "readback-fail" ? "read-failed" : "readback")

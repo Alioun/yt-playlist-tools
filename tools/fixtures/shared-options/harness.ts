@@ -5,7 +5,7 @@ import { startingOwnerFixture, gate } from "../starting-owner/support"
 export { gate }
 export const ui = { kind: "ui", windowId: 1, incognito: false } as const
 export type Route = "owner" | "native"
-export type Fault = "none" | "reject-before" | "reject-after" | "ignore" | "mismatch" | "readback-fail"
+export type Fault = "none" | "reject-before" | "reject-after" | "reject-unreadable" | "reject-history-only" | "ignore" | "mismatch" | "readback-fail"
 
 export function object(value: unknown): JsonObject {
   if (!isJsonValue(value) || value === null || typeof value !== "object" || Array.isArray(value)) throw Error("Expected finite JSON object")
@@ -26,12 +26,22 @@ export function world(route: Route, initial: JsonObject) {
       trace.push({ kind: "get", keys: keys === null ? null : [...keys] })
       if (readHook) await readHook()
       if (afterSet && fault === "readback-fail") throw marker
+      if (afterSet && fault === "reject-unreadable") throw new Error("Synthetic readback fault")
       return h.options.local.get(keys)
     },
     async set(items: Readonly<JsonObject>) {
       batches.push(structuredClone(items))
       if (setHook) await setHook()
       if (fault === "reject-before") throw marker
+      if (fault === "reject-unreadable") {
+        afterSet = true
+        throw marker
+      }
+      if (fault === "reject-history-only") {
+        if (items.sync === undefined) throw Error("The edit writes no sync history")
+        await h.options.local.set({ sync: items.sync })
+        throw marker
+      }
       if (fault !== "ignore") await h.options.local.set(items)
       afterSet = true
       if (fault === "mismatch")
