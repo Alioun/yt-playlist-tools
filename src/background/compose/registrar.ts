@@ -31,6 +31,8 @@ export function registrarOwner(lifecycle: BackgroundLifecycle, watchQueues?: () 
         settings: decodeSettings(projection.projection.settings.settings)
       }
     }
+    // A store that lost track of its last write reads again once the background restarts. Until then the registered scripts stay.
+    if (projection.kind === "unavailable" && projection.reason === "stale") return undefined
     const schemaOk = !(projection.kind === "unavailable" && projection.reason === "newer-layout")
     return { kind: "ok", consent: false, schemaOk, settings: defaultSettings() }
   }

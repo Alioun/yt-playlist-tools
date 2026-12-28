@@ -396,6 +396,9 @@ export function createLifecycleHarness(seed: LifecycleStores, options: HarnessOp
     holdNext(name: LifecyclePort) {
       faults.push({ port: name, occurrence: (counts.get(name) ?? 0) + 1, mode: "hold" })
     },
+    failNext(name: LifecyclePort, mode: "reject" | "applied-reject") {
+      faults.push({ port: name, occurrence: (counts.get(name) ?? 0) + 1, mode })
+    },
     producers: () => producers,
     schedule(label: string, run: () => Promise<unknown>) {
       if (producers === "quiesced") {

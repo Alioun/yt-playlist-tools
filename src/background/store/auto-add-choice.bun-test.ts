@@ -202,6 +202,10 @@ for (const [mode, kind] of [
       expect(projectAutoAddChoice(request, result).kind).toBe("refused")
       expect(events).toEqual([])
       h.store.mode("normal")
+      if (kind === "failed") {
+        expect((await h.owner.changeAutoAddChoice(ui, request)).kind, "a refused write that changed nothing can be tried again").toBe("committed")
+        return
+      }
       const count = h.store.counters()
       expect((await h.owner.changeAutoAddChoice(ui, request)).kind).toBe("unavailable")
       expect(h.store.counters()).toEqual(count)
