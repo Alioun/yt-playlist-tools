@@ -32,7 +32,7 @@ function mark(id: string): Shape {
 function glyphOf({ content }: ToastView, site: Site): Glyph | null {
   if (content.tone === "failure") return "error"
   if (content.tone === "progress") return "pending"
-  return content.auto && site === "www" ? "mark" : null
+  return content.auto && content.tone === "confirmation" && site === "www" ? "mark" : null
 }
 
 /** Draws the toaster's current toast into its layer and redraws it in place until the layer goes. */
