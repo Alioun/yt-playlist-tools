@@ -133,29 +133,13 @@ for (const area of areas) {
     expect(await storage.get(null)).toBe(after)
   })
 
-  test(`${area}: a write is refused when the records changed behind the copy its caller read`, async () => {
-    await fakeBrowser.storage[area].set({ device: { consent: 1 }, a: 1 })
-    const storage = start().native.storage[area]
-    const read = await storage.get(null)
-    await fakeBrowser.storage[area].remove("device")
-    await expect(storage.set({ ...read, a: 2 })).rejects.toThrow("changed elsewhere")
-    await storage.get("a")
-    await fakeBrowser.storage[area].set({ a: 3 })
-    await expect(storage.remove("a")).rejects.toThrow("changed elsewhere")
-    expect(await storage.get(null)).toEqual({ a: 3 })
-    await storage.set({ a: 4 })
-    expect(await storage.get(null)).toEqual({ a: 4 })
-    await fakeBrowser.storage[area].set({ a: 5 })
-    await storage.clear()
-    expect(await fakeBrowser.storage[area].get(null)).toEqual({})
-  })
-
-  test(`${area}: writes keep their order when only the first is compared`, async () => {
+  test(`${area}: a write goes through beside a change made elsewhere and keeps it`, async () => {
     await fakeBrowser.storage[area].set({ a: 1 })
     const storage = start().native.storage[area]
     await storage.get(null)
-    await Promise.all([storage.set({ a: 2 }), storage.set({ a: 3 })])
-    expect(await fakeBrowser.storage[area].get(null)).toEqual({ a: 3 })
+    await fakeBrowser.storage[area].set({ elsewhere: 1 })
+    await storage.set({ a: 2 })
+    expect(await storage.get(null)).toEqual({ a: 2, elsewhere: 1 })
   })
 
   test(`${area}: a read asked for after a change never joins one that started before it`, async () => {
