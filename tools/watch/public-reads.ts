@@ -106,7 +106,7 @@ export async function publicReads(html: string, get: Fetch): Promise<Check[]> {
     const result = await jobs.run(wanted)
     const channel = result.ok ? field(result.data, "channelId") : undefined
     return check(id, what, [feature.autoAdd], {
-      blocked: firstWall(answers),
+      blocked: channel === expected ? undefined : firstWall(answers),
       miss: channel === expected ? undefined : `Expected ${expected}, read ${result.ok ? String(channel) : `a failure: ${result.reason}`}`
     })
   }
