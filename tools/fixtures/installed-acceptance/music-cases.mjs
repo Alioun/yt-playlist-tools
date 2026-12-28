@@ -4,6 +4,7 @@ import { key, until, wait } from "./bench.mjs"
 // Ticket 08, .scratch/feature-health/issues/08-music-controls.md. Each case below is one numbered acceptance case, or one repeat of it.
 const buttons = { bar: "Save on the player bar", next: "Play next", queue: "Add to queue", save: "Save to playlist", like: "Like" }
 const keys = { picker: key("KeyP"), next: key("KeyN"), queue: key("KeyQ"), save: key("KeyS"), like: key("KeyL") }
+const recorded = ["Play next", "Add to queue", "Save to playlist", "Like", "Remove from queue", "Save to library", "Start mix", "Go to album", "Go to artist", "Save to playlist…"]
 const actions = "music-actions"
 const shortcuts = "music-keys"
 const site = "YouTube Music"
@@ -412,7 +413,7 @@ export const musicCases = {
       await bench.settings("feature-" + feature, async card => {
         await card.expectOn(control, false)
         if (feature === actions) for (const label of Object.values(buttons)) await card.expectOn(label, false)
-        else assert.deepEqual(await card.withKey(), [], "no key is assigned")
+        else await card.expectKeys(recorded, [])
       })
     }
 
@@ -440,7 +441,7 @@ export const musicCases = {
     })
     await bench.settings("feature-" + shortcuts, async card => {
       await card.expectOn("Quick-action shortcuts", true)
-      assert.deepEqual(await card.withKey(), ["Save to playlist…"], "the other keys stay empty")
+      await card.expectKeys(recorded, ["Save to playlist…"])
     })
     await bench.settings("feature-" + actions, card => card.expectOn("Quick actions", false))
     await until(
