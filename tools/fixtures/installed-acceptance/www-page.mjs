@@ -37,13 +37,14 @@ export async function visit(bench, video = playing, where) {
       await page.goto(address(next))
       await settled(page)
     },
-    /** Opens the button's menu and presses the one-click save in it. */
-    async saveOnce(playlist) {
+    /** Opens the button's menu and presses the one-click save in it, its first way to save. It names its playlist, which `playlist` can require. */
+    async saveOnce(playlist = ".+") {
       await user.point()
       await button.click()
       await page
         .locator("pp-watch-menu")
         .getByRole("menuitem", { name: new RegExp(`^Save to( ${playlist}|…)$`) })
+        .first()
         .click()
     }
   })

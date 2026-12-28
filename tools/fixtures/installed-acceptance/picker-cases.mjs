@@ -32,6 +32,8 @@ async function start(bench, site, { shortcut = site === "www", tab = site === "m
     if (tab) await bench.open(youtube.address("syntheticW1"), { windowId: page.windowId, active: false })
   } else user = await youtube.visit(bench)
   const target = shortcut ? youtube.first : { kind: quickSave[site] }
+  // YouTube's one-click Save has no key. It is a row in the menu of the button under the video, so it saves the video that plays.
+  const byButton = !onMusic && !shortcut
   const name = shortcut ? "This shortcut" : "One-click Save"
   const line = playlist => user.picker.locator("li.playlist-row").filter({ hasText: playlist })
   const toast = user.page.locator("pp-toast-layer")
@@ -46,13 +48,17 @@ async function start(bench, site, { shortcut = site === "www", tab = site === "m
     saved: playlist => `Saved this ${onMusic ? "song" : "video"} to ${playlist}`,
     feature: onMusic ? music.shortcuts : youtube.cardKeys,
     at: n => (onMusic ? "#row" : "#card") + n,
-    video: n => (onMusic ? "syntheticR" : "syntheticC") + n,
+    video: n => (byButton ? youtube.playing : (onMusic ? "syntheticR" : "syntheticC") + n),
     /** The key that saves to the playlist this case chooses. */
     key: shortcut ? "one" : "save",
-    press: n => user.strike(user.key, user.at(n)),
+    press: n => (byButton ? user.saveOnce() : user.strike(user.key, user.at(n))),
     /** Presses that key while it has no playlist and gets to the picker that chooses one. */
     async choose(n, ready = line(list)) {
       await user.page.bringToFront()
+      if (byButton) {
+        await user.saveOnce()
+        return ready.waitFor()
+      }
       const offer = toast.getByRole("button", { name: "Choose" })
       await user.strikeFor(shortcut ? offer : user.picker, user.key, user.at(n))
       if (shortcut) await offer.click()
@@ -136,6 +142,11 @@ async function start(bench, site, { shortcut = site === "www", tab = site === "m
 const both = (name, run) => ({
   [`${name} on YouTube`]: ({ bench }) => run(bench, "www"),
   [`${name} on YouTube Music`]: ({ bench }) => run(bench, "music")
+})
+/** The same case for both kinds of destination on each site: a playlist shortcut and one-click Save. */
+const all = (name, run) => ({
+  ...both(name + ", shortcut", (bench, site) => run(bench, site, { shortcut: true })),
+  ...both(name + ", one-click Save", (bench, site) => run(bench, site, { shortcut: false }))
 })
 /** The background refuses the choice, because the page seems to go by an older one. */
 const refusal = { "tab.destination": "outdated" }
@@ -283,8 +294,8 @@ export const pickerCases = {
     await user.expectChosen(user.saved(list), list, { undo: true })
     await user.expectWrites(add(list, user.video(1)))
   }),
-  ...both("18-7 lost settings request, unchanged", async (bench, site) => {
-    const user = await start(bench, site)
+  ...all("18-7 lost settings request, unchanged", async (bench, site, kind) => {
+    const user = await start(bench, site, kind)
     await user.choose(1)
     await bench.fault({ "tab.destination": "unheard" })
     await user.row(list).click()
@@ -296,8 +307,8 @@ export const pickerCases = {
     await user.expectChosen(user.saved(list), list, { undo: true })
     await user.expectWrites(add(list, user.video(1)))
   }),
-  ...both("18-7 lost settings request, newer choice", async (bench, site) => {
-    const user = await start(bench, site)
+  ...all("18-7 lost settings request, newer choice", async (bench, site, kind) => {
+    const user = await start(bench, site, kind)
     await user.choose(1)
     await bench.fault({ "tab.destination": "held" })
     await user.row(list).click()
@@ -313,8 +324,8 @@ export const pickerCases = {
     await user.expectChosen(user.saved(list), list, { undo: true })
     await user.expectWrites(add(list, user.video(1)))
   }),
-  ...both("18-7 unreadable settings", async (bench, site) => {
-    const user = await start(bench, site)
+  ...all("18-7 unreadable settings", async (bench, site, kind) => {
+    const user = await start(bench, site, kind)
     await user.choose(1)
     const silent = { "tab.destination": "unheard", "tab.destinations": "unheard" }
     await bench.fault(silent)
@@ -409,8 +420,8 @@ export const pickerCases = {
     await user.expectWrites(add(list, user.video(1)), add(spare, user.video(2)))
   }),
 
-  ...both("18-9 next press after a conflict", async (bench, site) => {
-    const user = await start(bench, site)
+  ...all("18-9 next press after a conflict", async (bench, site, kind) => {
+    const user = await start(bench, site, kind)
     await user.choose(1)
     await bench.destination(user.target, undefined, ids[spare])
     await bench.destination(youtube.second, null, ids[third])
@@ -420,12 +431,14 @@ export const pickerCases = {
     await user.leave()
     await user.press(2)
     await user.expectWrites(add(list, user.video(1)), add(spare, user.video(2)))
+    // The button's menu stays open after a save, and an open menu takes the keys.
+    await user.leave()
     await user.strike("two", user.at(3))
-    await user.expectWrites(add(list, user.video(1)), add(spare, user.video(2)), add(third, user.video(3)))
+    await user.expectWrites(add(list, user.video(1)), add(spare, user.video(2)), { playlist: ids[third], actions: [["add", site === "www" ? "syntheticC3" : "syntheticR3"]] })
     assert.equal(await user.picker.count(), 0)
   }),
-  ...both("18-9 next press, choice unreadable", async (bench, site) => {
-    const user = await start(bench, site)
+  ...all("18-9 next press, choice unreadable", async (bench, site, kind) => {
+    const user = await start(bench, site, kind)
     await bench.destination(user.target, undefined, ids[spare])
     const broken = await bench.breakStored()
     await wait(1500)

@@ -49,11 +49,12 @@
   app.append(list)
 
   // Podcast episodes and album headers, as a case describes them. `links` are what the page shows, and the rest is the data behind it.
+  // `declared` is the video a row says it is, when that differs from the one it plays.
   const episodePlay = videoId => ({ watchEndpoint: { videoId, watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { musicVideoType: "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" } } } })
   const command = ({ position, target, start }) => service({ queueAddEndpoint: { queueInsertPosition: position, queueTarget: { videoId: target, onEmptyQueue: episodePlay(start) } } })
   const albumCommand = playlistId => queueInsertPosition => service({ queueAddEndpoint: { queueInsertPosition, queueTarget: { playlistId, onEmptyQueue: { watchEndpoint: { playlistId } } } } })
   const positions = ["INSERT_AFTER_CURRENT_VIDEO", "INSERT_AT_END"]
-  function describe(element, { name, video, album, titled, links = [], commands = positions.map(position => ({ position, target: video, start: video })) }) {
+  function describe(element, { name, video, declared = video, album, titled, links = [], commands = positions.map(position => ({ position, target: video, start: video })) }) {
     const anchors = links.map(href => `<a href="${href}">${name}</a>`).join(" ") || `<span>${name}</span>`
     const title = { runs: [{ text: name, ...(titled ? { navigationEndpoint: { browseEndpoint: { browseId: "MPED" + titled } } } : {}) }] }
     const playButton = { musicPlayButtonRenderer: { playNavigationEndpoint: album ? { watchPlaylistEndpoint: { playlistId: album } } : episodePlay(video) } }
@@ -66,7 +67,7 @@
       element.innerHTML = `${anchors}<ytmusic-menu-renderer></ytmusic-menu-renderer>`
       element.data = {
         flexColumns: [{ musicResponsiveListItemFlexColumnRenderer: { text: title } }],
-        playlistItemData: { videoId: video },
+        playlistItemData: { videoId: declared },
         overlay: { musicItemThumbnailOverlayRenderer: { content: playButton } },
         menu
       }
