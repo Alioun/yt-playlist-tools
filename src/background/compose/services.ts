@@ -10,6 +10,7 @@ import { tabAskContract, type TabAskMessages } from "../../shared/contracts/tab-
 import { createRpcCaller } from "../../shared/rpc/rpc"
 import { createSiteI18n } from "../../shared/i18n"
 import type { NativeBrowser } from "../adapters/browser"
+import type { StorageChanges } from "../adapters/storage-snapshot"
 import { runtimeTransport, tabTarget, timerDeadline, type RuntimePort } from "../adapters/runtime"
 import { createBrowserTabs } from "../adapters/tabs"
 import { createPlaylists } from "../playlists/playlists"
@@ -134,6 +135,8 @@ export function composeServices(deps: {
   readonly consented: () => boolean
   readonly menuClicksHeard: boolean
   readonly lastViews: LastViews
+  /** Hears each storage change, so records read before it are read again. */
+  readonly storageChanged: (changes: StorageChanges, area: string) => void
   /** Each site's shipped routes and diagnostics vocabulary, from the page halves (HEALTH-01). */
   readonly sites?: SiteDiagnostics
 }): Services {
@@ -448,7 +451,8 @@ export function composeServices(deps: {
   const repaint = () => {
     void badge.refresh()
   }
-  const changed = (_changes: unknown, area: string) => {
+  const changed = (changes: StorageChanges, area: string) => {
+    deps.storageChanged(changes, area)
     if (area === "local" || area === "session") repaint()
   }
   const stopRepaint = monitor.subscribeView(repaint)

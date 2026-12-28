@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { CONTRACT_VERSION, inspectMessageHeader, isBreakageKind, isBuildId, isChangeResult, isFeatureId, isJobFailure, isJobId, isJsonValue, isPrivacy, isSite, isStream, parseJsonText } from "./index"
+import { freezeJson, isFrozenJson } from "./json"
 import type { BreakageKind, BuildId, ChangeResult, FeatureId, JobFailure, JobFailureReason, JobId, JsonValue, Origin, Privacy, Site, Stream } from "./index"
 
 function build(value: string): BuildId {
@@ -194,6 +195,19 @@ describe("strict JSON data boundary", () => {
     for (let i = 0; i < 20000; i++) deep = { child: deep }
     expect(isJsonValue(deep)).toBe(true)
     expect(isJsonValue("x".repeat(100000))).toBe(true)
+  })
+
+  test("freezeJson freezes JSON all the way down and leaves any other value alone", () => {
+    const shared = { list: [1] }
+    const value = freezeJson({ first: shared, second: shared })
+    expect(isFrozenJson(value) && isFrozenJson(value.first.list)).toBe(true)
+    expect(isJsonValue(value)).toBe(true)
+    expect(isJsonValue({ value })).toBe(true)
+    expect(() => value.first.list.push(2)).toThrow(TypeError)
+    const other = freezeJson({ when: new Date(0), list: [1] })
+    expect(isFrozenJson(other) || isFrozenJson(other.list) || Object.isFrozen(other)).toBe(false)
+    expect(isJsonValue(other)).toBe(false)
+    expect(isFrozenJson(Object.freeze({ a: 1 }))).toBe(false)
   })
 
   test("never invokes accessors or toJSON", () => {

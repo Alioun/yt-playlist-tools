@@ -5,6 +5,8 @@ export type JsonParseResult = { ok: true; value: JsonValue } | { ok: false }
 
 type Visit = { kind: "value"; value: unknown } | { kind: "leave"; value: object }
 
+const frozen = new WeakSet<object>()
+
 export function isJsonValue(value: unknown): value is JsonValue {
   const pending: Visit[] = [{ kind: "value", value }]
   const active = new Set<object>()
@@ -25,6 +27,7 @@ export function isJsonValue(value: unknown): value is JsonValue {
         continue
       }
       if (typeof current !== "object") return false
+      if (frozen.has(current)) continue
       if (active.has(current)) return false
       if (complete.has(current)) continue
 
@@ -55,6 +58,21 @@ export function isJsonValue(value: unknown): value is JsonValue {
   } catch {
     return false
   }
+}
+
+/** Freezes a JSON value and everything in it, so it stays JSON and `isJsonValue` never walks it again. Any other value is left alone. */
+export function freezeJson<T>(value: T): T {
+  if (isJsonValue(value)) freezeAll(value)
+  return value
+}
+/** Whether `freezeJson` froze this value, so it can be kept without a copy. */
+export function isFrozenJson(value: unknown): boolean {
+  return typeof value === "object" && value !== null && frozen.has(value)
+}
+function freezeAll(value: JsonValue): void {
+  if (value === null || typeof value !== "object" || frozen.has(value)) return
+  frozen.add(Object.freeze(value))
+  for (const child of Object.values(value)) freezeAll(child)
 }
 
 export function isJsonObject(value: unknown): value is JsonObject {

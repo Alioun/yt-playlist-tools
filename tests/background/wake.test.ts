@@ -1,10 +1,11 @@
-import { afterEach, expect, test } from "bun:test"
+import { afterEach, expect, mock, spyOn, test } from "bun:test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { Background } from "../../src/background/boot"
 import { browser, documented, eventually, started, video, watch } from "./world"
 
 const running: Background[] = []
 afterEach(async () => {
+  mock.restore()
   for (const background of running.splice(0)) await background.dispose().catch(() => {})
   fakeBrowser.reset()
 })
@@ -67,6 +68,16 @@ for (const mode of ["running", "just woken"] as const) {
     })
   }
 }
+
+test("a running worker answers a status read from memory (Q-PERF-63)", async () => {
+  const { worker } = await watching("running")
+  await worker.settings.call("ui.status", {})
+  await Bun.sleep(400)
+  const local = spyOn(fakeBrowser.storage.local, "get"),
+    session = spyOn(fakeBrowser.storage.session, "get")
+  expect((await worker.settings.call("ui.status", {})).kind).toBe("answered")
+  expect([local.mock.calls.length, session.mock.calls.length]).toEqual([0, 0])
+})
 
 type Permissions = { contains(request: { origins?: string[] }): Promise<boolean>; onAdded: { listeners: Set<() => void> }; onRemoved: { listeners: Set<() => void> } }
 const hear = (event: { listeners: Set<() => void> }) => {

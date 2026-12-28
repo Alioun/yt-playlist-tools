@@ -4,6 +4,7 @@ import { timerDeadline } from "./adapters/runtime"
 import { createRuntimeGate } from "./adapters/runtime-gate"
 import { bindLastView, createBrowserTabs } from "./adapters/tabs"
 import { createLastViews } from "./tab-view/last-view"
+import { snapshotStorage } from "./adapters/storage-snapshot"
 import { createClearAllTeardown } from "./adapters/store-lifecycle"
 import { composeRegistrar, registrarOwner } from "./compose/registrar"
 import { composeHeldRoutes, composeServices, type Services } from "./compose/services"
@@ -21,7 +22,8 @@ import { tearDownOpenTabs } from "./tabs/teardown"
  */
 export type Background = { readonly lifecycle: StoreLifecycle; readonly ready: Promise<void>; dispose(): Promise<void> }
 
-export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiagnostics): Background {
+export function boot(browser: NativeBrowser, platform: Platform, sites?: SiteDiagnostics): Background {
+  const { native, changed: storageChanged } = snapshotStorage(browser)
   const gate = createRuntimeGate(native.runtime)
   // A page's hello waits behind the gate while the store's IndexedDB opens, which took 0.8 to 4.4 s after a wake in
   // Firefox. Its last view answers from session storage in the meantime, so the page's features start at once.
@@ -161,6 +163,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       consented,
       menuClicksHeard,
       lastViews,
+      storageChanged,
       sites,
       lifecycle: routed
     })
