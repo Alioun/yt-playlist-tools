@@ -167,3 +167,16 @@ test("a change during fill keeps nothing from it", async () => {
   await pending
   expect(items.size).toBe(0)
 })
+
+test("a view that changes and changes back at once is kept as it ended", async () => {
+  const { native } = area()
+  const views = createLastViews(native)
+  const first = { ...wireView("www", true), signedIn: true, acct: account } as TabView
+  const second = { ...first, features: [] } as TabView
+  await views.remember(producer(async () => first)).produce(context)
+  await settle()
+  await Promise.all([second, first].map(view => views.remember(producer(async () => view)).produce(context)))
+  await settle()
+  await settle()
+  expect(await recallLastView(native, signedIn)).toEqual({ ...first, notices: [] })
+})
