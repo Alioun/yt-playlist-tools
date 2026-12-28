@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { createBrowserTabs } from "./tabs"
-import { a, b, build, fixtureView, isFixtureView, manualClock, nativeTab, settle, signedIn, tabsFixture } from "../../../tools/fixtures/tabs/harness"
+import { a, b, build, fixtureView, isFixtureView, manualClock, nativeTab, settle, signedIn, signedOut, tabsFixture } from "../../../tools/fixtures/tabs/harness"
 import { CONTRACT_VERSION } from "../../shared/contracts/protocol"
 import { objectShape } from "../../shared/contracts/object-shape"
 
@@ -232,5 +232,39 @@ test("a recovery hello delivers settings without a page-load or Gather event", a
   } finally {
     stop()
     adapter.dispose()
+  }
+})
+
+test("a page that could not start is recorded without a page-load event, and its next hello clears that", async () => {
+  const made = await tab(),
+    clock = manualClock(),
+    adapter = createBrowserTabs(fakeBrowser, { build, deadline: clock.after })
+  const h = tabsFixture()
+  h.seedTab(nativeTab(made.id, { windowId: made.windowId }), signedIn())
+  let loads = 0
+  const stop = adapter.bindHello(h.engine, fixtureView, () => {
+    loads++
+  })
+  const sender = { id: fakeBrowser.runtime.id, frameId: 0, url: made.raw.url, tab: made.raw }
+  const send = async (id: string, payload: object) => {
+    await Promise.all(await fakeBrowser.runtime.onMessage.trigger({ v: CONTRACT_VERSION, build, id, kind: "tab.hello", payload }, sender, () => {}))
+    await settle()
+  }
+  const record = async () => {
+    const read = await h.owner.readSession()
+    return read.kind === "memory" ? read.memory.tabs.get(made.id) : undefined
+  }
+  try {
+    await send("broken", { ...signedOut(), hidden: false, fresh: false, broken: true })
+    expect(await record()).toMatchObject({ signedIn: false, acct: null, broken: true })
+    expect(loads).toBe(0)
+    await send("ready", { ...signedIn(), hidden: false, fresh: false })
+    expect(await record()).toMatchObject({ signedIn: true, acct: a })
+    expect(await record()).not.toHaveProperty("broken")
+    expect(loads).toBe(1)
+  } finally {
+    stop()
+    adapter.dispose()
+    await h.dispose()
   }
 })

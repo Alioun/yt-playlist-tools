@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createPageStatus } from "./page-status"
+import { createPageStatus, readTabStatuses } from "./page-status"
 import { createDiagnostics } from "./diagnostics"
 import { defaultSettings } from "../../shared/model/defaults"
 import type { EnabledMonitorFeature, MonitorStatus } from "../monitor/ports"
@@ -196,4 +196,36 @@ test("the popup names the enabled queue control and the operation it lost", asyn
     monitor: async () => ({ kind: "statuses", statuses: [{ ...status("music-actions", "partly-working"), jobs: ["queueMove"] }] })
   })(ui)
   expect(answer?.health).toContainEqual({ feature: "music-actions", site: "music", state: "partly-working", gaps: [], operation: "move", queueActions: ["next"] })
+})
+
+test("a page where Perchling could not start has every page feature not working, and its account stays unknown", async () => {
+  const settings = defaultSettings()
+  settings.queueButton.on = true
+  settings.gather.on = true
+  const deps = {
+    statuses: {
+      read: async () => {
+        throw Error("asked")
+      }
+    },
+    tab: async () => native(4, "www"),
+    build: "build" as never
+  }
+  const tabs = new Map([[4, { site: "www", signedIn: false, acct: null, broken: true }]])
+  const source = createPageStatus({
+    ...deps,
+    owner: { readSession: async () => ({ kind: "memory", memory: { tabs } }) as never, read: async () => ({ kind: "value", settings }) as never },
+    syncOn: async () => true,
+    monitor: async () => {
+      throw Error("asked")
+    }
+  })
+  const answer = await source(ui)
+  expect(answer?.tab).toEqual({ kind: "other" })
+  expect(answer?.health).toEqual([
+    { feature: "queue-button", site: "www", state: "not-working", gaps: [] },
+    { feature: "gather", site: "www", state: "not-working", gaps: [] },
+    { feature: "sync", site: "www", state: "working", gaps: [] }
+  ])
+  expect(await readTabStatuses(deps, settings, 4, tabs.get(4) as never, false)).toMatchObject([{ feature: "queue-button", state: "not-working" }])
 })

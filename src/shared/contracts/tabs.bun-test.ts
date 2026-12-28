@@ -41,3 +41,10 @@ test("view subset uses a required complete producer validator", () => {
   expect(contract["bg.view"].result(null)).toBe(true)
   expect(contract["bg.view"].result({ ok: true })).toBe(false)
 })
+
+test("only a hello without an account can say that Perchling could not start", () => {
+  const hello = { hidden: false, fresh: false }
+  expect(isTabHello({ ...signedOut(), ...hello, broken: true })).toBe(true)
+  expect(isTabHello({ ...signedOut(), ...hello, broken: false })).toBe(false)
+  expect(isTabHello({ ...signedIn(), ...hello, broken: true })).toBe(false)
+})

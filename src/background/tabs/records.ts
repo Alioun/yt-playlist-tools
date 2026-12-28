@@ -13,6 +13,8 @@ export type TabRecord = Readonly<
     fresh?: boolean
     at?: number
     seenAt?: number
+    /** Perchling could not start on this page. The tab's next answer clears it. */
+    broken?: true
   }
 >
 
@@ -22,7 +24,8 @@ export function isTabRecord(value: unknown): value is TabRecord {
     hidden: bool,
     fresh: bool,
     at: isNatural,
-    seenAt: isNatural
+    seenAt: isNatural,
+    broken: (v: unknown) => v === true
   }
   return (
     objectShape(value, { site: isSite, signedIn: v => v === true, acct: isAccountKey }, optional) || objectShape(value, { site: isSite, signedIn: v => v === false, acct: v => v === null }, optional)
@@ -51,7 +54,8 @@ export function sameTabRecord(left: TabRecord | undefined, right: TabRecord): bo
     left.hidden === right.hidden &&
     left.fresh === right.fresh &&
     left.at === right.at &&
-    left.seenAt === right.seenAt
+    left.seenAt === right.seenAt &&
+    left.broken === right.broken
   )
 }
 export function replaceTab(rows: ReadonlyMap<number, TabRecord>, tabId: number, row: TabRecord): ReadonlyMap<number, TabRecord> {

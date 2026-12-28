@@ -1,6 +1,6 @@
 import type { FeatureStatus } from "../../shared/contracts/tab-view"
 import type { HealthGap, UiFeatureHealth, UiTabFacts } from "../../shared/contracts/ui-pages"
-import type { BuildId, Site } from "../../shared/contracts/vocabulary"
+import type { BuildId, FeatureId, Site } from "../../shared/contracts/vocabulary"
 import { decodeSettings } from "../../shared/model/decodeSettings"
 import type { PageStatusSource } from "../router/ui-pages"
 import type { SessionRead } from "../store/session-memory"
@@ -75,6 +75,9 @@ function musicLosses(status: Pick<MonitorStatus, "feature" | "actions" | "jobs" 
   }
 }
 
+/** A page that never started has no statuses of its own. Everything Perchling does there is off, and Sync does not depend on a page. */
+const stopped = (feature: FeatureId) => (feature === "sync" ? "working" : "not-working")
+
 type StatusDeps = { readonly statuses: StatusProducer; readonly tab: (tabId: number) => Promise<TabLookup>; readonly build: BuildId }
 type HealthDeps = StatusDeps & { readonly monitor?: MonitorStatuses; readonly syncOn?: () => Promise<boolean> }
 /** One known tab's feature statuses, from the status producer, as the tab view and the badge read them. */
@@ -84,6 +87,7 @@ export async function readTabStatuses(deps: StatusDeps, settings: Settings, tabI
   const site: Site = record.site
   const enabled = enabledTabFeatures(settings, site)
   if (!enabled?.length) return []
+  if (record.broken) return enabled.map(({ id }) => ({ feature: id, state: "not-working", jobs: [], anchors: [], actions: [], kinds: ["missing"] }))
   const info = record.signedIn ? ({ site, build: deps.build, signedIn: true, acct: record.acct } as const) : ({ site, build: deps.build, signedIn: false, acct: null } as const)
   const read = await deps.statuses.read({ tab, info }, enabled)
   return read.kind === "statuses" ? read.statuses : []
@@ -102,6 +106,7 @@ async function readTabHealth(deps: HealthDeps, settings: Settings, syncOn: boole
   const paged = enabledTabFeatures(settings, site) ?? []
   const enabled = [...paged, ...backgroundFeatures(settings, syncOn, site, paged)]
   if (!enabled.length) return []
+  if (record.broken) return enabled.map(({ id }) => ({ feature: id, site, state: stopped(id), gaps: [] }))
   const info = record.signedIn ? ({ site, build: deps.build, signedIn: true, acct: record.acct } as const) : ({ site, build: deps.build, signedIn: false, acct: null } as const)
   const read = await deps.monitor({ tab, info }, enabled)
   if (read.kind !== "statuses") return []
@@ -149,11 +154,12 @@ export function createPageStatus(deps: {
       const current = await deps.tab(ui.requester.activeTabId)
       if (current.kind === "tab" && current.tab.site) return { tab: { kind: "other" }, health: [] }
     }
-    const tab: UiTabFacts = !active
-      ? { kind: "other" }
-      : active.record.signedIn
-        ? { kind: "site", site: active.tab.site, tabId: active.tab.tabId, signedIn: true, acct: active.record.acct }
-        : { kind: "site", site: active.tab.site, tabId: active.tab.tabId, signedIn: false, acct: null }
+    const tab: UiTabFacts =
+      !active || active.record.broken
+        ? { kind: "other" }
+        : active.record.signedIn
+          ? { kind: "site", site: active.tab.site, tabId: active.tab.tabId, signedIn: true, acct: active.record.acct }
+          : { kind: "site", site: active.tab.site, tabId: active.tab.tabId, signedIn: false, acct: null }
     if (settingsRead.kind !== "value") return { tab, health: [] }
     const settings = decodeSettings(settingsRead.settings)
     const syncOn = (await deps.syncOn?.().catch(() => false)) ?? false

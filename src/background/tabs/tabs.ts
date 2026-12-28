@@ -149,7 +149,7 @@ export function createTabs(ports: TabsPorts): Tabs {
   function infoRecord(info: TabPing, previous: TabRecord | undefined, hello?: TabHello): TabRecord {
     const same = previous && previous.site === info.site && sameTabAccount(previous, info) ? previous : undefined
     const extra = hello
-      ? { hidden: hello.hidden, fresh: hello.fresh, at: ports.clock.wallNow() }
+      ? { hidden: hello.hidden, fresh: hello.fresh, at: ports.clock.wallNow(), ...(hello.broken ? { broken: true as const } : {}) }
       : same
         ? { ...(same.hidden === undefined ? {} : { hidden: same.hidden }), ...(same.fresh === undefined ? {} : { fresh: same.fresh }), ...(same.at === undefined ? {} : { at: same.at }) }
         : {}

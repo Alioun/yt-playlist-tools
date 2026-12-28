@@ -4,7 +4,8 @@ import { isBuildId, isSite, type BuildId, type Site } from "./vocabulary"
 import { isJobInvocation, isJobResultFor, type AccountData, type Job, type JobInvocation, type JobResult } from "./jobs"
 
 export type TabPing = Readonly<AccountData & { site: Site; build: BuildId }>
-export type TabHello = TabPing & { readonly hidden: boolean; readonly fresh: boolean; readonly recovery?: true }
+/** `broken` says that Perchling could not start on YouTube's page, because the page did not show which account it belongs to. */
+export type TabHello = TabPing & { readonly hidden: boolean; readonly fresh: boolean; readonly recovery?: true; readonly broken?: true }
 export type TabViewScope = Readonly<AccountData & { private: boolean; build: BuildId }>
 export type TabMessages<View extends TabViewScope> = {
   "bg.ping": { payload: Record<never, never>; result: TabPing }
@@ -30,7 +31,10 @@ export function isTabPing(value: unknown): value is TabPing {
 export function isTabHello(value: unknown): value is TabHello {
   const fields = { site: isSite, build: isBuildId, hidden: bool, fresh: bool }
   const optional = { recovery: (v: unknown) => v === true }
-  return objectShape(value, { ...fields, signedIn: v => v === true, acct: isAccountKey }, optional) || objectShape(value, { ...fields, signedIn: v => v === false, acct: v => v === null }, optional)
+  return (
+    objectShape(value, { ...fields, signedIn: v => v === true, acct: isAccountKey }, optional) ||
+    objectShape(value, { ...fields, signedIn: v => v === false, acct: v => v === null }, { ...optional, broken: v => v === true })
+  )
 }
 export function sameTabAccount(left: { readonly acct: AccountKey | null; readonly signedIn: boolean }, right: AccountData): boolean {
   return left.acct === right.acct && left.signedIn === right.signedIn
