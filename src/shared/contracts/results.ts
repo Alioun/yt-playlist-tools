@@ -1,6 +1,7 @@
 import { isJsonValue } from "./json"
 
-export type JobFailureReason = "signedOut" | "accountChanged" | "unavailable" | "unconfirmed" | "failed"
+/** `unreadable` means the right account's membership answer arrived but no list could be read from it. Every other failed read leaves the account or the answer in doubt. */
+export type JobFailureReason = "signedOut" | "accountChanged" | "unavailable" | "unreadable" | "unconfirmed" | "failed"
 export type JobFailure = {
   ok: false
   reason: JobFailureReason
@@ -15,6 +16,7 @@ const failureReasons = {
   signedOut: true,
   accountChanged: true,
   unavailable: true,
+  unreadable: true,
   unconfirmed: true,
   failed: true
 } satisfies Record<JobFailureReason, true>

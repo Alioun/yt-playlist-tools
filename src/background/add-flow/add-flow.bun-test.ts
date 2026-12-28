@@ -238,6 +238,28 @@ describe("membership and the account guard", () => {
     expect(outcomes(await h.flow.add(key, tab1))).toEqual({ [music]: { kind: "added" } })
   })
 
+  for (const site of ["www", "music"] as const)
+    test(`${site}: a list the page couldn't read lets an explicit save go ahead, and a read that failed never does`, async () => {
+      const h = ready()
+      const job = site === "www" ? "add" : "save"
+      const press = { ...key, site }
+      for (const reason of ["unavailable", "unconfirmed", "failed", "signedOut"] as const) {
+        h.script.membership.push(() => ({ kind: "result", result: { ok: false, reason } }))
+        expect(outcomes(await h.flow.add(press, tab1))).toMatchObject({ [music]: { kind: "failed" } })
+      }
+      expect(h.count(job)).toBe(0)
+      h.script.membership.push(() => ({ kind: "result", result: { ok: false, reason: "unreadable" } }))
+      expect(outcomes(await h.flow.add(press, tab1))).toEqual({ [music]: { kind: "added" } })
+      expect(h.count(job)).toBe(1)
+    })
+
+  test("a picker save sends nothing when the page couldn't read the list", async () => {
+    const h = ready()
+    h.script.membership.push(() => ({ kind: "result", result: { ok: false, reason: "unreadable" } }))
+    expect(await h.flow.add(pick(), tab1)).toMatchObject({ outcomes: { [music]: { kind: "failed" } }, undo: null })
+    expect(h.count("add")).toBe(0)
+  })
+
   for (const via of ["picker", "choose-shortcut", "choose-quick-save"] as const) {
     test(`${via} requires a fresh negative membership result for this playlist`, async () => {
       const h = ready()

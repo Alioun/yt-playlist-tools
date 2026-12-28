@@ -25,7 +25,8 @@ export async function requestAnswer(options: {
   if (step.kind === "failure") return step
   const bad = (): ParsedJob => {
     if (step.kind === "answer") options.unrecognised(step.route, step.answer.body)
-    return { kind: "failure", failure: { ok: false, reason: isWrite(job) ? "unconfirmed" : "unavailable" } }
+    // An answer reaches this parser only once `send` has checked its account.
+    return { kind: "failure", failure: { ok: false, reason: isWrite(job) ? "unconfirmed" : job.kind === "membership" ? "unreadable" : "unavailable" } }
   }
   // Only YouTube's jobs file carries the ownership read, so YouTube Music's doesn't bundle a parser it never runs.
   if (job.kind === "ownedPlaylists") return options.owned ? options.owned(step, send, options.unrecognised) : { kind: "failure", failure: { ok: false, reason: "unavailable" } }

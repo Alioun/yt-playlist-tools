@@ -88,7 +88,7 @@ export function createRequests(ports: { facts: SessionFacts; now(): number; acti
     let membership: Read = { kind: "unreadable" }
     if (answer.kind === "result") {
       if (answer.result.ok) membership = { kind: "rows", rows: answer.result.data }
-      else if (!fallback || (answer.result.reason !== "unavailable" && answer.result.reason !== "unconfirmed")) {
+      else if (answer.result.reason !== "unreadable" && (!fallback || (answer.result.reason !== "unavailable" && answer.result.reason !== "unconfirmed"))) {
         return { kind: "failed", failure: observe(exec, acct, scope, failureOf(answer.result)) }
       }
     }

@@ -26,6 +26,7 @@ import {
   secondVideo,
   unconfirmed,
   unavailable,
+  unreadable,
   video
 } from "./specimens"
 
@@ -116,7 +117,7 @@ test("Music's message in place of a playlist list is an empty list", async () =>
   p.scripts.push(response(list(message)), response(list({})))
   same(await p.gateway.run({ kind: "membership", videoId: video }), { ok: true, data: [], route: "music.membership" }, "An account without playlists couldn't open the picker")
   same(p.signals, [], "An empty list was reported as breakage")
-  same(await p.gateway.run({ kind: "membership", videoId: video }), unavailable, "A list without playlists or a message became an empty success")
+  same(await p.gateway.run({ kind: "membership", videoId: video }), unreadable, "A list without playlists or a message became an empty success")
   p.gateway.dispose()
 })
 
@@ -625,7 +626,7 @@ test("malformed empty containers do not invent empty successful lists", async ()
   ] as const) {
     const p = recorded()
     p.scripts.push(response({ ...identity(), ...body }))
-    check(!(await p.gateway.run(job)).ok, "Malformed empty container became success")
+    same(await p.gateway.run(job), job.kind === "membership" ? unreadable : unavailable, "Malformed empty container became success")
     p.gateway.dispose()
   }
 })
