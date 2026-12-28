@@ -148,6 +148,8 @@ export function composeServices(deps: {
   readonly consented: () => boolean
   readonly menuClicksHeard: boolean
   readonly lastViews: LastViews
+  /** The tabs with a toolbar badge of their own, which outlives these services. */
+  readonly badged: Set<number>
   /** Each site's shipped routes and diagnostics vocabulary, from the page halves (HEALTH-01). */
   readonly sites?: SiteDiagnostics
 }): Services {
@@ -199,6 +201,7 @@ export function composeServices(deps: {
       setBadgeBackgroundColor: details => native.action.setBadgeBackgroundColor(details),
       setTitle: details => native.action.setTitle(details as never)
     },
+    own: deps.badged,
     local: { get: () => native.storage.local.get(null) },
     owner,
     statuses: monitor.statusProducer,
@@ -481,11 +484,8 @@ export function composeServices(deps: {
       for (const stop of [
         stopRepaint,
         () => native.storage.onChanged.removeListener(changed),
-        () => {
-          // What ended these services, such as withdrawn consent, still shows on the badge, also when its storage event comes later.
-          cancelRepaint?.()
-          void badge.refresh().finally(() => badge.dispose())
-        },
+        () => cancelRepaint?.(),
+        () => badge.dispose(),
         () => router.retire(),
         () => autoAddRoutes.dispose(),
         () => healthRoutes.dispose(),

@@ -30,6 +30,7 @@ export function boot(browser: NativeBrowser, platform: Platform, sites?: SiteDia
   // A page's hello waits behind the gate while the store's IndexedDB opens, which took 0.8 to 4.4 s after a wake in
   // Firefox. Its last view answers from session storage in the meantime, so the page's features start at once.
   const lastViews = createLastViews(native.storage.session)
+  const badged = new Set<number>()
   const unbindLastView = bindLastView(
     {
       ...native,
@@ -165,6 +166,7 @@ export function boot(browser: NativeBrowser, platform: Platform, sites?: SiteDia
       consented,
       menuClicksHeard,
       lastViews,
+      badged,
       sites,
       lifecycle: routed
     })

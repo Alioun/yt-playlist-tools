@@ -29,7 +29,7 @@ test("a per-tab reason never reaches every tab", () => {
 import { createToolbarBadge } from "../compose/badge"
 import { scriptedMessages } from "../../../tools/fixtures/localization/scripted"
 
-function driver(records: Record<string, unknown>, options: { www?: boolean; broken?: number[]; paused?: boolean } = {}) {
+function driver(records: Record<string, unknown>, options: { www?: boolean; broken?: number[]; paused?: boolean } = {}, own = new Set<number>()) {
   const calls: string[] = []
   let fire: (() => void) | undefined
   const statuses = {
@@ -43,6 +43,7 @@ function driver(records: Record<string, unknown>, options: { www?: boolean; brok
     }
   }
   const badge = createToolbarBadge({
+    own,
     action: {
       async setBadgeText(details) {
         calls.push(`text ${details.tabId ?? "all"} ${details.text}`)
@@ -84,7 +85,15 @@ function driver(records: Record<string, unknown>, options: { www?: boolean; brok
       }
     }
   })
-  return { badge, calls, fire: () => fire?.() }
+  return {
+    badge,
+    calls,
+    fire() {
+      const run = fire
+      fire = undefined
+      run?.()
+    }
+  }
 }
 /** What the first look paints when there is nothing to say: the toolbar may still show an earlier background's badge. */
 const cleared = ["text all ", "title all Perchling"]
@@ -156,16 +165,41 @@ test("a tab that had a title of its own follows every later every-tab title", as
   calls.length = 0
   options.www = false
   await badge.refresh()
-  expect(calls).toEqual(["text all !", "color all #7b5cd6", "title all Perchling needs site access", "title 7 Perchling needs site access"])
+  expect(calls).toEqual(["text all !", "color all #7b5cd6", "title all Perchling needs site access", "text 7 null", "color 7 #7b5cd6", "title 7 Perchling needs site access"])
   calls.length = 0
   options.www = true
   await badge.refresh()
-  expect(calls).toEqual(["text all ", "title all Perchling", "title 7 Perchling"])
+  expect(calls).toEqual(["text all ", "title all Perchling", "text 7 null", "title 7 Perchling"])
   calls.length = 0
   badge.loaded(7)
   options.www = false
   await badge.refresh()
   expect(calls).toEqual(["text all !", "color all #7b5cd6", "title all Perchling needs site access"])
+})
+
+test.each(["while a key's answer shows", "after it", "while a feature isn't working there"])("a tab's own badge doesn't outlive the owner that painted it, replaced %s", async when => {
+  const queueButton = { "doc:settings": { v: 1, gen: "g", at: 1, by: "d", data: { queueButton: { on: true, feedback: true, corner: "top-left" } } } }
+  const own = new Set<number>()
+  const records: Record<string, unknown> = { ...agreedRecords, ...queueButton }
+  const before = driver(records, { broken: when.startsWith("while a feature") ? [7] : [] }, own)
+  await before.badge.refresh()
+  if (!when.startsWith("while a feature")) before.badge.flash(7, true, "Added to Watch later")
+  await Bun.sleep(0)
+  if (when === "after it") before.fire()
+  await Bun.sleep(0)
+  before.calls.length = 0
+  records.device = { id: "d", consent: null, syncOn: false }
+  before.badge.dispose()
+  await Bun.sleep(0)
+  const waiting = "Perchling is waiting for your OK"
+  expect(before.calls).toEqual(["text all !", "color all #7b5cd6", `title all ${waiting}`, "text 7 null", "color 7 #7b5cd6", `title 7 ${waiting}`])
+  before.fire()
+  before.badge.flash(8, true, "Added to Watch later")
+  await before.badge.refresh()
+  expect(before.calls).toHaveLength(6)
+  const after = driver({ ...agreedRecords, ...queueButton }, {}, own)
+  await after.badge.refresh()
+  expect(after.calls).toEqual([...cleared, "text 7 null", "title 7 Perchling"])
 })
 
 test("a new background clears the badge an earlier one left, once", async () => {
