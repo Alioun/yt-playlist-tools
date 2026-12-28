@@ -68,7 +68,8 @@ export const episodeCases = {
       episode("conflicting-header", first, { header: true, links: [], titled: undefined, commands: [command(next), command(end, other)] }),
       episode("row", first),
       episode("unlinked", first, { titled: undefined, links: [watch(first)] }),
-      episode("conflicting-row", first, { links: [page(first), page(other)] })
+      episode("conflicting-row", first, { declared: other }),
+      episode("conflicting-links", first, { links: [page(first), page(other)] })
     ])
     // Headers get their buttons without a pointer or a key.
     for (const [at, video] of Object.entries({ "#header": first, "#album": "syntheticA1" })) {
@@ -82,7 +83,7 @@ export const episodeCases = {
       await user.queues(next, first, () => user.click(at, buttons.next))
       await user.queues(end, first, () => user.click(at, buttons.queue))
     }
-    for (const at of ["#conflicting-header", "#conflicting-row"]) {
+    for (const at of ["#conflicting-header", "#conflicting-row", "#conflicting-links"]) {
       await user.point(at)
       await user.expectLabels(at, [])
       for (const name of ["next", "queue"]) await user.refuses(uncertain, () => user.strike(name, at))
