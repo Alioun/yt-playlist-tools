@@ -214,7 +214,6 @@ export function createToolbarBadge(ports: BadgePorts): ToolbarBadge {
         .then(() => refresh())
     },
     loaded(tabId) {
-      own.delete(tabId)
       ticks.delete(tabId)
       perTab.delete(tabId)
     },
