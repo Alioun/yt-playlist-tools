@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 env:
-  CANDIDATE: acb85653d39cbfeaaf99acc31e8a31e3a617d2de
+  CANDIDATE: ba7cde4f79ee60f8e277f0fc4cfd0b90722fe0b0
 jobs:
   upgrade:
     name: upgrade ${{ matrix.mode }}
