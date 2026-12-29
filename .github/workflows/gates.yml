@@ -1,99 +1,32 @@
-name: Candidate gates
-on:
-  push:
-    branches: [ci/scratch-gates]
-permissions:
-  contents: read
-  actions: read
-env:
-  CANDIDATE: acb85653d39cbfeaaf99acc31e8a31e3a617d2de
+name: Repeat one diagnostics case
+on: { push: { branches: [ci/scratch-diagnostics] } }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
-  upgrade:
-    name: upgrade ${{ matrix.mode }}
+  repeat:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        mode: [fresh, open-tabs, restarts, development]
+        build: [acb85653d39cbfeaaf99acc31e8a31e3a617d2de, e44b82938]
+        copy: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: "${{ env.CANDIDATE }}" }
-      - uses: oven-sh/setup-bun@v2
-        with: { bun-version-file: package.json }
-      - uses: astral-sh/setup-uv@v7
-      - run: bun install --frozen-lockfile
-      - run: bunx --no-install playwright install-deps firefox
-      - if: matrix.mode == 'development'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17604119525/zip > "$RUNNER_TEMP/signed.xpi"
-          echo "f8f652091c159289dbad973eb09552783ca23bd121e4adefc712981d3138c4e1  $RUNNER_TEMP/signed.xpi" | sha256sum -c
-      - env:
-          MODE: ${{ matrix.mode }}
-        run: |
-          run=tools/fixtures/firefox-upgrade/run-linux.sh
-          case "$MODE" in
-            fresh) $run esr140 esr153 developer release ;;
-            open-tabs) $run --open-tabs esr140 esr153 developer release ;;
-            restarts) $run --restarts esr140 esr153 developer ;;
-            development) $run --development "$RUNNER_TEMP/signed.xpi" esr140 esr153 developer release ;;
-          esac
-  installed:
-    name: ${{ matrix.check }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        check: ["installed-accessibility/check-browser.mjs", "installed-recovery/check-browser.mjs --accessibility"]
-    steps:
-      - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: "${{ env.CANDIDATE }}" }
+        with: { persist-credentials: false, fetch-depth: 0 }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: package.json }
       - uses: actions/setup-node@v6
         with: { node-version: 24 }
       - run: bun install --frozen-lockfile
-      - run: bunx --no-install playwright install --with-deps --no-shell chromium firefox
-      - run: bun run build && bun run build:firefox
-      - run: node tools/fixtures/${{ matrix.check }}
-  tooling:
-    name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: forced firefox www, run: "installed-recovery/check-browser.mjs --forced --trace --browser firefox --site www --output .output --json .output/forced.json" }
-          - { name: forced firefox music, run: "installed-recovery/check-browser.mjs --forced --trace --browser firefox --site music --output .output --json .output/forced.json" }
-          - { name: forced chromium www, run: "installed-recovery/check-browser.mjs --forced --trace --browser chromium --site www --output .output --json .output/forced.json" }
-          - { name: forced chromium music, run: "installed-recovery/check-browser.mjs --forced --trace --browser chromium --site music --output .output --json .output/forced.json" }
-          - { name: diagnostics chromium-www, run: "installed-diagnostics/check-browser.mjs chromium-www" }
-          - { name: diagnostics chromium-music, run: "installed-diagnostics/check-browser.mjs chromium-music" }
-          - { name: diagnostics firefox-www, run: "installed-diagnostics/check-browser.mjs firefox-www" }
-          - { name: diagnostics firefox-music, run: "installed-diagnostics/check-browser.mjs firefox-music" }
-    steps:
-      - uses: actions/checkout@v7
-        with: { persist-credentials: false }
-      - uses: actions/checkout@v7
-        with: { persist-credentials: false, ref: "${{ env.CANDIDATE }}", path: candidate }
-      - uses: oven-sh/setup-bun@v2
-        with: { bun-version-file: package.json }
-      - uses: actions/setup-node@v6
-        with: { node-version: 24 }
-      - run: mv candidate "$RUNNER_TEMP/candidate" && bun install --frozen-lockfile
-      - run: cd "$RUNNER_TEMP/candidate" && bun install --frozen-lockfile && bun run build && bun run build:firefox && mkdir -p "$GITHUB_WORKSPACE/.output" && cp -r .output/*-mv3 "$GITHUB_WORKSPACE/.output/"
-      - run: bunx --no-install playwright install --with-deps --no-shell chromium firefox
-      - run: node tools/fixtures/${{ matrix.run }}
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.name }}
-          include-hidden-files: true
-          if-no-files-found: ignore
-          path: |
-            .output/forced.json
-            .output/diagnostics-reports
+      - run: |
+          git fetch -q origin ci/scratch-ticks
+          git worktree add -q --detach "$RUNNER_TEMP/candidate" ${{ matrix.build }}
+          cd "$RUNNER_TEMP/candidate" && bun install --frozen-lockfile && bun run build:firefox && mkdir -p "$GITHUB_WORKSPACE/.output" && cp -r .output/*-mv3 "$GITHUB_WORKSPACE/.output/"
+      - run: bunx --no-install playwright install --with-deps --no-shell firefox
+      - run: |
+          for i in 1 2 3 4 5 6 7 8; do
+            timeout 170 node tools/fixtures/installed-diagnostics/check-browser.mjs firefox-www picker > "/tmp/r$i.txt" 2>&1 || true
+            grep -E "^(PASS|FAIL) firefox www (no check|lost add|checked|pin)" "/tmp/r$i.txt" | cut -c1-120 | sed "s/^/run $i: /"
+            if grep -q "^FAIL firefox www no check marks" "/tmp/r$i.txt"; then sed -n '/--- .*without-check-marks$/,$p' "/tmp/r$i.txt" | cut -c1-220; fi
+          done
