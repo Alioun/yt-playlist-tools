@@ -234,7 +234,8 @@ try {
   if (!(await until(() => fetch("http://127.0.0.1:4478/status").then(answer => answer.ok, () => false)))) throw Error("geckodriver did not start")
   const args = process.platform === "linux" ? ["-headless"] : []
   const prefs = { "media.volume_scale": "0.0", "media.autoplay.default": 0, "intl.accept_languages": "en-US, en", "browser.shell.checkDefaultBrowser": false }
-  const started = await call("POST", "/session", { capabilities: { alwaysMatch: { browserName: "firefox", unhandledPromptBehavior: { default: "ignore", beforeUnload: "ignore" }, timeouts: { pageLoad: 45_000, script: 15_000 }, "moz:firefoxOptions": { args, prefs } } } })
+  // Without webSocketUrl, Firefox answers a page's question before it leaves on its own, and no case can see it.
+  const started = await call("POST", "/session", { capabilities: { alwaysMatch: { browserName: "firefox", webSocketUrl: true, unhandledPromptBehavior: { default: "ignore", beforeUnload: "ignore" }, timeouts: { pageLoad: 45_000, script: 15_000 }, "moz:firefoxOptions": { args, prefs } } } })
   session = started.sessionId
   console.log(`Firefox ${started.capabilities.browserVersion} on ${started.capabilities.platformName} ${started.capabilities["moz:platformVersion"]}, Perchling ${manifest.version}`)
   await call("POST", "/window/rect", { width: 1500, height: 1000 })
@@ -268,6 +269,11 @@ try {
     await open(place)
     await use(`empty queue, video cover, ${labels[action]} by ${way}`, await coverAt("video"), action, way)
   }
+  // YouTube Music's Premium offer is a dialog that stays open in the corner. It shows only on some visits, so a stand-in with its markup covers the rest.
+  console.log(`NOTE         YouTube Music's own offer is ${await run(`return [...document.querySelectorAll("ytmusic-mealbar-promo-renderer")].some(offer => offer.closest("[role=dialog]")?.getClientRects().length) ? "" : "not "`)}open`)
+  await run(`const offer = document.createElement("div"); offer.setAttribute("role", "dialog"); offer.style.cssText = "position: fixed; left: 8px; bottom: 8px; width: 9px; height: 9px"
+    offer.append(document.createElement("ytmusic-mealbar-promo-renderer")); document.body.append(offer)`)
+  await use("filled queue, video cover, Play next by key beside the Premium offer", await coverAt("video", 1), "next", "key")
   // The queue now holds a song. Later uses keep adding to it.
   if (!(await until(async () => (await state()).playing, 15_000))) console.log(`NOTE         YouTube Music is not playing here, so the next cases run with a filled queue and no sound. The player says: ${await run(`const video = document.querySelector("video"), player = document.querySelector("#movie_player"); return JSON.stringify({ state: player?.getPlayerState?.(), ready: video?.readyState, paused: video?.paused, at: video?.currentTime, status: player?.getPlayerResponse?.()?.playabilityStatus?.status, reason: player?.getPlayerResponse?.()?.playabilityStatus?.reason, ad: !!player?.classList.contains("ad-showing") })`)}`)
   // The page was opened again since the first count, and YouTube Music may order its covers anew.
@@ -341,6 +347,13 @@ try {
     const asked = await call("GET", "/alert/text").then(() => true, () => false)
     if (asked) await call("POST", "/alert/accept")
     say("a real departure still asks", asked ? "pass" : on ? "fail" : "inconclusive", asked ? "" : on ? "no question came while music played" : "music does not play here, and the page asks only while it plays")
+    // The same question from the page itself, which needs no music. Perchling must neither answer it nor hide it.
+    await open(place)
+    await pointer([point(2, 2), { type: "pause", duration: 50 }, ...press])
+    await run("window.addEventListener('beforeunload', event => event.preventDefault()); setTimeout(() => location.assign('https://music.youtube.com/robots.txt'), 50)")
+    const own = await until(() => call("GET", "/alert/text").then(() => true, () => false), 5000)
+    if (own) await call("POST", "/alert/accept")
+    say("a page that asks before it leaves still asks", own ? "pass" : "fail", own ? "" : "no question came")
   }
   await open("/")
   {

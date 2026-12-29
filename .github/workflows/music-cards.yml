@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  CANDIDATE: 7d3beebab18328b221c83d4e54e203c64b8fe801
+  CANDIDATE: ba7cde4f79ee60f8e277f0fc4cfd0b90722fe0b0
 
 jobs:
   build:
