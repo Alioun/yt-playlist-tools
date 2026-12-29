@@ -107,8 +107,12 @@ async function noteRefusal() {
   refused ||= await run(`return Object.keys(JSON.parse(sessionStorage.getItem("fixtureNet") ?? "{}")).some(entry => /^(player|next) 403$/.test(entry))`)
 }
 async function open(path) {
-  await call("POST", "/url", { url: "about:blank" }).catch(() => {})
-  if (await call("GET", "/alert/text").catch(() => undefined)) await call("POST", "/alert/accept")
+  // The page leaves by itself, because geckodriver's own command would wait out its limit behind the page's question.
+  await run("setTimeout(() => location.assign('about:blank'), 50)")
+  await until(async () => {
+    if (await call("GET", "/alert/text").catch(() => undefined)) await call("POST", "/alert/accept").catch(() => {})
+    return run("return location.href === 'about:blank'").catch(() => false)
+  })
   await call("POST", "/url", { url: `https://music.youtube.com${path}` })
   const shown = await until(() => run(`return [...document.querySelectorAll("ytmusic-two-row-item-renderer")].some(card => card.getClientRects().length)`), 25_000)
   if (!shown) {
@@ -161,6 +165,8 @@ const buttons = index =>
   )
 async function buttonOn(index, label) {
   return until(async () => {
+    // A song that begins late opens the player over the covers again.
+    await closePlayer()
     await hover(index)
     return until(async () => (await buttons(index)).find(button => button.label.toLowerCase() === label.toLowerCase() && button.clear), 2000)
   }, 12_000)
@@ -307,7 +313,10 @@ try {
   // Every other button a cover offers.
   const seen = new Set(Object.values(labels))
   for (const kind of ["video", "list"]) {
-    await open(kind === "video" ? place : "/")
+    let from = kind === "video" ? place : "/"
+    await open(from)
+    // The home page doesn't show albums or playlists to every visitor.
+    if (from !== place && !(await until(async () => (await covers(kind)).length, 15_000))) await open((from = place))
     const card = await coverAt(kind)
     await until(async () => { await hover(card.index); return (await buttons(card.index)).length }, 10_000)
     const offered = (await buttons(card.index)).map(({ label }) => label)
@@ -315,7 +324,7 @@ try {
     for (const label of offered) {
       if (seen.has(label)) continue
       seen.add(label)
-      await open(kind === "video" ? place : "/")
+      await open(from)
       const card = await coverAt(kind), target = await buttonOn(card.index, label)
       if (!target) { say(`${kind} cover, ${label}`, "fail", "the button did not come back"); continue }
       const before = await state()
