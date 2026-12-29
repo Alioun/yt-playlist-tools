@@ -50,3 +50,29 @@ test("the gate is the one first-turn listener, holds messages until the routers 
   expect([late.kept, late.answers]).toEqual([[true], ["pong"]])
   expect(native.send({ kind: "unknown" }).kept).toEqual([false])
 })
+
+test("an early listener's message is never held, and the opening gate adds no answer of its own", () => {
+  const native = nativeRuntime()
+  const gate = createRuntimeGate(native.runtime)
+  let answer: ((value: unknown) => void) | undefined
+  let routed = 0
+  gate.early.onMessage.addListener((message, _sender, sendResponse) => {
+    if ((message as { kind?: string }).kind !== "tab.lastView") return false
+    answer = sendResponse
+    return true
+  })
+  gate.runtime.onMessage.addListener(() => {
+    routed++
+    return false
+  })
+  expect(native.listeners).toHaveLength(1)
+  const asked = native.send({ kind: "tab.lastView" })
+  const other = native.send({ kind: "ui.ping" })
+  expect(asked.kept).toEqual([true])
+  gate.open()
+  expect([asked.answers, other.answers, routed]).toEqual([[], [undefined], 1])
+  answer?.("view")
+  expect(asked.answers).toEqual(["view"])
+  expect(native.send({ kind: "tab.lastView" }).kept).toEqual([true])
+  expect(routed).toBe(1)
+})
