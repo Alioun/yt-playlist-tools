@@ -44,7 +44,7 @@ async function setUp() {
     await until(async () => (await send("ui.heldAgree", { action: "read" }))?.result?.kind === "not-held")
     const key = code => ({ code, char: code.at(-1).toLowerCase(), ctrl: false, alt: true, shift: false, meta: false })
     const buttons = Object.fromEntries(["next", "queue", "save", "like", "remove", "library", "mix", "album", "artist", "bar"].map(name => [name, true]))
-    const data = { musicKeys: { preset: true, keys: { next: key("KeyN"), queue: key("KeyU") } }, musicActions: { preset: true, buttons } }
+    const data = { musicKeys: { preset: true, keys: { next: key("KeyN"), queue: key("KeyJ") } }, musicActions: { preset: true, buttons } }
     await api.storage.local.set({ "doc:settings": { v: 1, gen: "seed", by: "fixture", at: 1, data } })
     const change = { kind: "first-run-agree", displayedVersion: 1, selected: ["music-actions", "music-keys"], syncOn: false, attempt: 1 }
     const answer = await send("ui.change", { change })
@@ -163,14 +163,14 @@ function placed(before, after, action, video) {
   if (added % 2 === 0 && JSON.stringify(own.slice(0, added / 2)) === JSON.stringify(own.slice(added / 2))) return "the item came twice"
   return undefined
 }
-const keys = { next: "n", queue: "u" }, labels = { next: "Play next", queue: "Add to queue" }
+const keys = { next: "n", queue: "j" }, labels = { next: "Play next", queue: "Add to queue" }
 
 /** One use of a queue action by button or key, judged by the queue and by whether the page tried to leave. */
 async function use(name, { index, video }, action, way) {
   try {
     await closePlayer()
     const target = await buttonOn(index, labels[action])
-    if (!target) return say(name, "fail", `the button never appeared, offered: ${(await buttons(index)).map(({ label }) => label).join(", ") || "none"}`)
+    if (!target) return say(name, "fail", `the button never appeared, offered: ${(await buttons(index)).map(({ label }) => label).join(", ") || "none"}, under the pointer: ${await run(`const box = document.querySelectorAll("ytmusic-two-row-item-renderer")[arguments[0]].getBoundingClientRect(), top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height * 0.3); return [top?.localName, top?.closest("ytmusic-player-page, ytmusic-two-row-item-renderer, tp-yt-paper-dialog, ytmusic-popup-container")?.localName, Math.round(box.y), innerHeight].join(" ")`, index)}`)
     const before = await state()
     if (way === "button") await pointer([point(target.x, target.y), { type: "pause", duration: 150 }, ...press])
     else {
@@ -236,7 +236,7 @@ try {
     await use(`empty queue, video cover, ${labels[action]} by ${way}`, (await covers("video"))[0], action, way)
   }
   // The queue now holds a song. Later uses keep adding to it.
-  if (!(await until(async () => (await state()).playing, 15_000))) console.log("NOTE         YouTube Music is not playing here, so the next cases run with a filled queue and no sound")
+  if (!(await until(async () => (await state()).playing, 15_000))) console.log(`NOTE         YouTube Music is not playing here, so the next cases run with a filled queue and no sound. The player says: ${await run(`const video = document.querySelector("video"), player = document.querySelector("#movie_player"); return JSON.stringify({ state: player?.getPlayerState?.(), ready: video?.readyState, paused: video?.paused, at: video?.currentTime, status: player?.getPlayerResponse?.()?.playabilityStatus?.status, reason: player?.getPlayerResponse?.()?.playabilityStatus?.reason, ad: !!player?.classList.contains("ad-showing") })`)}`)
   let at = 1
   for (const [action, way] of [["next", "button"], ["queue", "button"], ["next", "key"], ["queue", "key"]]) await use(`filled queue, video cover, ${labels[action]} by ${way}`, videos[at++], action, way)
   for (const path of ["/", place]) {

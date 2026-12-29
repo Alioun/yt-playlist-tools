@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  CANDIDATE: 3106829a3b2019ea016162b690c1caf8b6d34a95
+  CANDIDATE: dc87d48dc14b491bd8befe26a676ab271931ae60
 
 jobs:
   build:
