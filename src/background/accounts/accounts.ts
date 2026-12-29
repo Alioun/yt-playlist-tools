@@ -83,8 +83,8 @@ export function createAccounts(ports: {
     if (!label) return { kind: "lookup-failed", acct, checkedAt: read.checkedAt, outcome: { kind: "invalid-label" } }
     return { kind: "completed", acct, result: await ports.owner.completeAccountLabel(read.capture, { acct, label }) }
   }
-  async function seenLabel(context: TabContext, acct: AccountKey): Promise<SeenLabel> {
-    const read = await ports.owner.seeAccountLabel({ acct, private: false, at: ports.now() })
+  async function seenLabel(context: TabContext, acct: AccountKey, afterClaim = false): Promise<SeenLabel> {
+    const read = await ports.owner.seeAccountLabel({ acct, private: false, at: ports.now(), afterClaim })
     if (disposed) return { kind: "disposed" }
     if (read.kind === "no-setup") return read
     if (read.kind !== "lookup" && read.kind !== "current") return { kind: "owner", result: read }
@@ -111,11 +111,16 @@ export function createAccounts(ports: {
       if (disposed) return { label, claim: { kind: "not-eligible", reason: "disposed" } }
       if (label.kind !== "stored" && label.kind !== "no-setup" && !(label.kind === "completed" && (label.result.kind === "committed" || label.result.kind === "current")))
         return { label, claim: { kind: "not-eligible", reason: "held" } }
+      let result: ClaimTransactionResult
       try {
-        return { label, claim: { kind: "owner", result: await ports.claim.onSeen(context) } }
+        result = await ports.claim.onSeen(context)
       } catch {
         return { label, claim: { kind: "failed" } }
       }
+      const claim = { kind: "owner", result } as const
+      // The claim made this account's setup, which is where its name is kept. Without this it stays unnamed until the next page.
+      if (label.kind === "no-setup" && result.kind === "committed" && !disposed) return { label: await seenLabel(context, context.info.acct, true), claim }
+      return { label, claim }
     },
     async readLiveLabel(supplied) {
       if (disposed) return { kind: "disposed" }

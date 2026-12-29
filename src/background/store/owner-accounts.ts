@@ -181,7 +181,7 @@ export function createOwnerAccounts(owner: Owner) {
       if (state.kind !== "label") return state.kind === "no-setup" ? { kind: "no-setup" } : { kind: "unavailable", reason: "stale" }
       const due = labelCheckDue(state.checkedAt, request.at, state.label),
         items: JsonObject = {}
-      const lastChanged = current.device.lastAccount !== request.acct
+      const lastChanged = !request.afterClaim && current.device.lastAccount !== request.acct
       if (lastChanged) items[LAST_ACCOUNT_KEY] = request.acct
       const key = `cache:${request.acct}`
       if (due) {
