@@ -245,8 +245,8 @@ export function createBrowserTabs(browser: TabsBrowser, options: { readonly buil
 }
 
 /**
- * Answers `tab.lastView` from session storage. It listens on the native runtime, outside the gate that holds every other
- * message until the store is ready, so it joins the first turn. A private tab gets no last view.
+ * Answers `tab.lastView` from session storage. It listens through the gate's `early` runtime, which never holds a message
+ * until the store is ready. A private tab gets no last view.
  */
 export function bindLastView(
   browser: SenderOriginPorts & { readonly runtime: RuntimePort },

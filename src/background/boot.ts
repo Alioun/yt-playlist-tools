@@ -34,7 +34,7 @@ export function boot(browser: NativeBrowser, platform: Platform, sites?: SiteDia
   const unbindLastView = bindLastView(
     {
       ...native,
-      runtime: { sendMessage: message => native.runtime.sendMessage(message), onMessage: native.runtime.onMessage, id: native.runtime.id, getURL: path => native.runtime.getURL(path as never) }
+      runtime: { ...gate.early, id: native.runtime.id, getURL: path => native.runtime.getURL(path as never) }
     },
     { build: platform.build, deadline: timerDeadline, area: native.storage.session }
   )
