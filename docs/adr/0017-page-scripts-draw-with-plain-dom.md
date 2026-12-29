@@ -7,7 +7,7 @@ We chose the registrations for three reasons:
 - WXT's content-script wrapper costs 3 KB per file.
 - That wrapper also posts a message the page can see.
 
-We chose plain DOM because every open YouTube tab holds what these scripts load. The 2.0 running-cost check allows 5 MB per tab, and Svelte was half of the kit's file while the toast was its only component.
+We chose plain DOM because every open YouTube tab holds what these scripts load. The [running-cost check](../../.scratch/rebuild/spec/07-quality.md#768-running-cost) normally allows 5 MB per tab. Version 2.0.0 has two temporary exceptions, Q-PERF-68 for Chrome and Q-PERF-69 for Firefox. Svelte was half of the kit's file while the toast was its only component.
 
 There are no manifest content scripts and no web-accessible resources.
 
