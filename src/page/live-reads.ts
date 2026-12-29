@@ -114,7 +114,6 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
     }
     return read
   }
-  /** Reports the seconds that played in ticks held back. The next tick passes. */
   function settle(): void {
     const played = held - tick
     ticking = undefined
@@ -373,6 +372,7 @@ export function createLiveReadPort(options: { site: LiveSite; window: Window; do
         updateEvents()
       }
     },
+    settle,
     has: present,
     dispose() {
       if (disposed) return

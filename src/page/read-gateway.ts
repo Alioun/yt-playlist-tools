@@ -361,6 +361,8 @@ export function createReadGateway(options: { site: Site; page: PageReadPort; sig
       const sink = (raw: unknown) => {
         if (isStreamData(stream, raw)) onData(raw)
       }
+      // Whoever joins others waits for the next tick, which may be one of those held back.
+      if (slot.subscribers.size > 0) page.settle()
       slot.subscribers.add(sink)
       if (slot.subscribers.size === 1) {
         const stop = attach(stream)

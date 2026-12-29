@@ -614,6 +614,28 @@ test("a song that keeps playing is read every five seconds, and sooner after an 
   expect(songs.at(-1)).toMatchObject({ videoId: syntheticNextVideo, title: `Song ${syntheticNextVideo}` })
 })
 
+test.each([
+  ["music", "nowPlaying"],
+  ["www", "player"]
+] as const)("on %s, whoever starts to follow %s beside others gets the very next tick", (site, stream) => {
+  const h = localPage(site),
+    player = installRawPlayer(h.doc)
+  cleanups.push(defineRaw(window.navigator, "mediaSession", { metadata: { title: "Song", artist: "Artist", artwork: [] } }))
+  const tick = (at: number) => {
+    player.update(rawPlayer(syntheticVideo, { currentTime: at, video: { currentTime: at, duration: 600, paused: false, seeking: false, playbackRate: 1 } }))
+    player.video.dispatchEvent(new Event("timeupdate"))
+  }
+  const first: { pos: number }[] = [],
+    second: { pos: number }[] = []
+  h.gateway.watch(stream, value => first.push(value as { pos: number }))
+  for (const at of [20, 21, 22, 23, 24]) tick(at)
+  const before = first.length
+  h.gateway.watch(stream, value => second.push(value as { pos: number }))
+  tick(24.25)
+  expect(second.at(-1)).toMatchObject({ pos: 24.25 })
+  expect(first.slice(before).map(value => value.pos)).toEqual(stream === "player" ? [24, 24.25] : [24.25])
+})
+
 test("an ad that ends while nobody follows the player is over for the next one who does", () => {
   const h = localPage(),
     player = installRawPlayer(h.doc)
