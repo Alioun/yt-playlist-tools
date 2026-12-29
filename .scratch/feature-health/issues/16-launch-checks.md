@@ -35,21 +35,21 @@ The user waived the professional trademark search on 2026-12-25 ([naming decisio
 
 The release tester records the version, commit and hashes of both store packages. For each check, record when and where it ran, the result, supporting evidence and any open problem. Use separate controlled accounts to test isolation and signed-in use on both sites in both browsers. No outside testers are required. Keep the record local under the [Windows privacy rules](13-windows-verification.md#evidence-and-publication). Commit only the redacted [live-check record](../../rebuild/spec/07-quality.md#756-the-signed-in-live-check-and-the-live-check-build) required for release.
 
-Mark each required check **pass**, **fail**, **inconclusive** or **not run**. Only a current pass clears it. If evidence is unclear, missing or expired, repeat the affected check on the same candidate. Preserve every confirmed failure. It blocks that build even if a later run passes. Repeat the full checks in both browsers on a replacement.
+Mark each required check **pass**, **fail**, **inconclusive** or **not run**. Only a current pass clears it, apart from the one [exception for Music card clicks](#music-card-clicks). If evidence is unclear, missing or expired, repeat the affected check on the same candidate. Preserve every confirmed failure. It blocks that build even if a later run passes. Repeat the full checks in both browsers on a replacement.
 
 ### Before the merge to main
 
-Require every row to pass on the same candidate before submitting Firefox. Submit the matching Chrome package for review during the Firefox launch with manual publication selected.
+Require every row to pass on the same candidate before submitting Firefox, apart from that exception. Submit the matching Chrome package for review during the Firefox launch with manual publication selected.
 
 | Area | Required evidence |
 |---|---|
 | Windows recovery | Pass all 56 [native Windows cycles](13-windows-verification.md) in a Windows virtual machine and the separate forced cases. Both the button and shortcut must work within five seconds in both browsers. Opening the popup to rescue an ordinary cycle fails it. |
 | Features and diagnostics | The acceptance cases for [feature status](04-feature-status.md#acceptance-cases), [recovery](05-recovery.md#acceptance-cases), [untested reads](06-untested-reads.md#acceptance-cases), [Music controls](08-music-controls.md#acceptance-cases), [Gather](09-gather-tabs.md#acceptance-cases), [Music episodes](03-music-recognition.md#acceptance-cases) and [playlist choice recovery](18-picker-recovery.md#acceptance-cases) on each applicable site in both browsers. Copy a diagnostics report from each combination and read it with `bun run diagnose`. It must separate untested reads from successful ones. |
-| Music card clicks | The checks in the next section. |
+| Music card clicks | The checks in the next section, with its exception for 2.0.0. |
 | Upgrades | The checks in the upgrade section below. |
 | Signed-in checks | A live-check record for this version that covers both browsers with no failures and is dated within seven days of the release run, as [Q-CI-9](../../rebuild/spec/07-quality.md#773-release-gates-summary) requires. Complete the [signed-in route table](../../rebuild/issues/25-live-checks.md). Where duplicate rejection is unproven, verify that [picker saves](18-picker-recovery.md#lost-replies-and-failed-writes) require confirmed absence. |
 | Accessibility | The automated checks of [Q-TEST-20](../../rebuild/spec/07-quality.md#725-layer-4-real-browser) and the manual screen-reader pass of the popup and settings. |
-| Timing and cost | Meet the [Chromium budgets](../../rebuild/spec/07-quality.md#767-enforcement) at 1× and 4× on the reference machine. Record Firefox timings for information except for the Windows deadline. Check [running costs](../../rebuild/spec/07-quality.md#768-running-cost) in both browsers. |
+| Timing and cost | Meet the [Chromium budgets](../../rebuild/spec/07-quality.md#767-enforcement) at 1× and 4× on the reference machine. Record Firefox timings for information except for the Windows deadline. Check [running costs](../../rebuild/spec/07-quality.md#768-running-cost) in both browsers. For 2.0.0, the channel-grid tab in Chrome has a [memory exception](23-grid-tab-memory.md), and so do [the tabs in Firefox](30-firefox-tab-memory.md). |
 | Links | Verify the [old privacy and update paths](14-rename.md#order-of-changes) even if the addresses stay put. |
 | Privacy | Open the policy from both installed packages. Check effective dates for existing installations, test builds and this release. Match consent, policy, dashboard answers and manifests to actual data handling, including cookies. Firefox declares no collection unless the [reviewer fallback](../../rebuild/spec/08-release.md#13-if-an-amo-reviewer-objects) applies. |
 | Release files | Pass the [signing and source rebuild rehearsal](15-publication.md#rehearse-without-submitting) and [release checks](../../rebuild/spec/07-quality.md#773-release-gates-summary) on the exact store packages. Keep live-check recording code out of both. |
@@ -59,6 +59,8 @@ Require every row to pass on the same candidate before submitting Firefox. Submi
 ### Music card clicks
 
 On Firefox for Windows, run each [Music card check](#question) in the question against the [isolation rule](../../rebuild/spec/03-youtube-music.md#L166). Each bullet is a pass condition. Record whether each click acted once on the intended item and whether the browser tried to leave or reload. The [card evidence](19-music-card-navigation.md) leaves the Firefox cause unconfirmed, so a simulated test cannot replace this run.
+
+For 2.0.0 only, clicks made while music plays on Firefox for Windows need no pass. The user accepted on 2026-12-29 that they stay untested. Record them as **inconclusive**, never as a pass. A confirmed failure of these clicks still blocks the build.
 
 ### Upgrades
 
