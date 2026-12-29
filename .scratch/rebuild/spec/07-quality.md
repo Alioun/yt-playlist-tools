@@ -459,7 +459,7 @@ These go to the real-browser layer (§7.2.5), the watch (§7.5) or the live chec
   - that each of our controls has a size, is visible and has nothing on top of it. Theme variables and computed styles are left out, because a colour that changes breaks no feature;
   - end to end, signed out: Add to queue on YouTube; Play next and Add to queue on YouTube Music, confirmed by the queue growing;
   - what only the build shows: that both sites' scripts register. A missing stylesheet shows up as a control that can't be clicked.
-- **Q-WATCH-13.** The browser watch uses one fresh browser profile and a desktop user agent, because YouTube treats the `HeadlessChrome` user agent differently. It runs in one theme, since the static watch checks the `html[dark]` attribute that decides the other.
+- **Q-WATCH-13.** The browser watch uses one fresh browser profile and opens a window, on a virtual screen on GitHub, because YouTube Music answers headless Chromium with "Your browser is deprecated". The browser keeps its own user agent, and the watch never replaces it. With a replaced one, headless Chromium got the site, but an ad could stand still there and hide the song behind it. It runs in one theme, since the static watch checks the `html[dark]` attribute that decides the other.
 - **Q-WATCH-14.** The daily browser watch runs in Chromium only. Firefox runs the built extension in the pre-release real-browser check instead: layer 4 in the release's `browser` gate ([REL-CI-27](08-release.md#142-releaseyml)). (R40)
 
 ### 7.5.5 Alerting

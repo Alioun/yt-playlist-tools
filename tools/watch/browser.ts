@@ -170,7 +170,7 @@ async function afterAds<T>(page: Page, ask: () => Promise<T | undefined>): Promi
     const value = await ask()
     if (value !== undefined) return value
     if (await page.locator("#movie_player.ad-showing").count()) {
-      if (Date.now() > end) throw new Blocked("Ads played for a whole minute")
+      if (Date.now() > end) throw new Blocked("An ad was on for a whole minute")
       quiet = Date.now() + patience
       await first(page, ".ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern")
         .click({ timeout: 500 })
@@ -555,15 +555,15 @@ try {
     plugins: [{ name: "source", setup: build => void build.onResolve({ filter: /^\.\.\/\.\.\/src\// }, ({ path }) => ({ path: `${resolve(values.source, path.slice("../../src/".length))}.ts` })) }]
   })
   const script = await bundle.outputs[0]!.text()
-  // Headless Chromium calls itself HeadlessChrome, which YouTube treats differently.
   const browser = await chromium.launch({ channel: "chromium" })
   const major = browser.version().split(".")[0]
   await browser.close()
   context = await chromium.launchPersistentContext(join(folder, "profile"), {
     channel: "chromium",
+    // YouTube Music answers headless Chromium with "Your browser is deprecated". In a window the browser keeps its own user agent and gets the site.
+    headless: false,
     locale: "en-US",
     viewport: { width: 1440, height: 900 },
-    userAgent: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`,
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "--lang=en-US", "--mute-audio"]
   })
   context.setDefaultTimeout(patience)

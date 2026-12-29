@@ -91,7 +91,7 @@ jobs:
           REF: ${{ inputs.ref }}
         run: |
           code=0
-          bun tools/watch/browser.ts --build tested/.output/chrome-mv3 --source tested/src --json watch/browser.json || code=$?
+          xvfb-run -a bun tools/watch/browser.ts --build tested/.output/chrome-mv3 --source tested/src --json watch/browser.json || code=$?
           if [ "$code" = 2 ] && [ -z "$REF" ]; then
             echo "::warning::YouTube blocked some checks, so this run has no clear result"
             exit 0

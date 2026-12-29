@@ -57,11 +57,13 @@ YouTube can change at any time, so two checks try the live sites without an acco
 bun run watch:static                                    # YouTube's own files and public answers, about 5 s
 bunx --no-install playwright install chromium
 bun run build
-bun run watch:browser                                   # the built extension on both sites, about a minute
+bun run watch:browser                                   # the built extension on both sites, in a window, about a minute
 bun run watch:browser --build <folder> --source <src>   # another build, with the source it came from
 ```
 
 The static watch downloads both sites' pages, scripts and styles as Chrome and as Firefox. It looks for the strings in [`needles.ts`](../../tools/watch/needles.ts), then runs the public reads through the extension's own parsers. The browser watch installs the build in a fresh Chromium profile, presses its buttons and checks that the queues grow. It tries a page with a miss a second time before it calls the miss red.
+
+The browser watch opens a window. On Linux without a display, install `xvfb` and `xauth` and run `xvfb-run -a bun run watch:browser`.
 
 | Result | Exit code | Meaning |
 |---|---|---|
