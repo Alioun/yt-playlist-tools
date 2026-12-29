@@ -184,6 +184,14 @@ async function use(name, { index, video }, action, way) {
   try {
     await closePlayer()
     const target = await buttonOn(index, labels[action])
+    if (!target) {
+      // The names of the entries in the cover's own menu say whether YouTube Music offers the action itself.
+      const own = await run(`const card = document.querySelectorAll("ytmusic-two-row-item-renderer")[arguments[0]], data = (card.wrappedJSObject ?? card).data ?? {}
+        const entries = data.menu?.menuRenderer?.items ?? []
+        return JSON.stringify({ data: Object.keys(data), menu: entries.map(entry => Object.values(entry)[0]?.icon?.iconType ?? Object.keys(entry)[0]), hosts: document.querySelectorAll("pp-music-actions").length,
+          links: [...card.querySelectorAll("a[href]")].map(link => link.getAttribute("href").replace(/[?&](?:pp|si)=[^&]*/g, "").slice(0, 80)), overlay: !!card.querySelector("ytmusic-item-thumbnail-overlay-renderer"), shown: card.getClientRects().length })`, index)
+      console.log(`NOTE         the cover without the button: ${own}`)
+    }
     if (!target) return say(name, "fail", `the button never appeared, offered: ${(await buttons(index)).map(({ label }) => label).join(", ") || "none"}, under the pointer: ${await run(`const box = document.querySelectorAll("ytmusic-two-row-item-renderer")[arguments[0]].getBoundingClientRect(), top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height * 0.3); return [top?.localName, top?.closest("ytmusic-player-page, ytmusic-two-row-item-renderer, tp-yt-paper-dialog, ytmusic-popup-container")?.localName, Math.round(box.y), innerHeight].join(" ")`, index)}`)
     const before = await state()
     // The cover's own link at the moment of the click says which item is meant.
