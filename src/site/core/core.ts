@@ -15,7 +15,7 @@ import { createExtLink, type ExtLink, type ExtLinkRuntime } from "./extlink"
 import { createFeatureHost, type FeatureDefinition, type SiteFeatureId } from "./feature-host"
 import type { MusicItems, MusicItemsOptions } from "./items-music"
 import type { WwwItems, WwwItemsOptions } from "./items-www"
-import { Keys, type KeyBlockers } from "./keys"
+import { Keys, takesOver, type KeyBlockers } from "./keys"
 import type * as lib from "./lib"
 import { createNoticeLayer } from "./notice/host"
 import { createNoticeOwner, type NoticePresenter } from "./notice"
@@ -89,7 +89,7 @@ const ownElements = "pp-music-actions,pp-music-tip,pp-overlay,pp-picker,pp-toast
 function blockers(document: Document): KeyBlockers {
   return {
     menuOpen: () => document.querySelector("tp-yt-iron-dropdown:not([aria-hidden='true']) [role='menu'], ytmusic-menu-popup-renderer[role='menu']") !== null,
-    dialogOpen: () => document.querySelector("dialog[open], tp-yt-paper-dialog[opened]") !== null,
+    dialogOpen: () => [...document.querySelectorAll("dialog[open], tp-yt-paper-dialog[opened]")].some(takesOver),
     extensionPopoverOpen: () => pageGlobal().popovers?.isOpen() === true
   }
 }
