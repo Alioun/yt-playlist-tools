@@ -1,5 +1,6 @@
 """Rehearse the transition from the former shared development ID."""
 
+import json
 import os
 import subprocess
 import sys
@@ -86,7 +87,7 @@ def public_update(work, candidate):
 
 
 def main():
-    binary, source, archive, artifact = sys.argv[1:]
+    binary, source, archive, artifact, *signed = sys.argv[1:]
     legacy = Path(source).resolve()
     data = Path(artifact).read_bytes()
     require(sha256(data).hexdigest() == DIGEST, f"Expected signed development artifact {PREVIOUS}")
@@ -96,7 +97,12 @@ def main():
         previous.write_bytes(data)
         candidate = public_package(work, legacy, Path(archive))
         higher = public_update(work, candidate)
-        versions = [development_package(work, candidate, n) for n in (308, 309, 310)]
+        versions = [Path(path) for path in signed] or [development_package(work, candidate, n) for n in (308, 309, 310)]
+        for path in signed:
+            with ZipFile(path) as package:
+                require("META-INF/mozilla.rsa" in package.namelist(), "Expected a package signed by Mozilla")
+                manifest = json.loads(package.read("manifest.json"))
+            require(manifest["browser_specific_settings"]["gecko"]["id"] == DEV_ID and manifest["version"] == Path(path).stem, "Expected the isolated ID")
         print("Source Firefox ZIP SHA-256", sha256(candidate.read_bytes()).hexdigest())
         print("Temporary public version", higher.stem, "and isolated versions", *(p.stem for p in versions))
         for agrees in (True, False):

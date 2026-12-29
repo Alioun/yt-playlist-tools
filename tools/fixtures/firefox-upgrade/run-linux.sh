@@ -5,7 +5,7 @@ runner=run.py
 extra=()
 if [[ ${1:-} == --development ]]; then
   runner=development.py
-  extra=("${2:?Expected the signed 1.5.0.307 XPI}")
+  extra=("${2:?Expected the signed 1.5.0.307 XPI}" ${SIGNED:-})
   shift 2
 elif [[ ${1:-} == --open-tabs ]]; then
   runner=open_tabs.py
