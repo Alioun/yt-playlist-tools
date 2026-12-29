@@ -88,7 +88,9 @@ async function call(method, path, body) {
 }
 const run = (script, ...args) => call("POST", "/execute/sync", { script, args })
 const results = []
+let refused = false
 const say = (name, result, detail = "") => {
+  if (refused && result === "fail") [result, detail] = ["inconclusive", `YouTube refused its own requests on this machine, ${detail}`]
   results.push({ name, result, detail })
   console.log(`${result.toUpperCase().padEnd(12)} ${name}${detail && `  (${detail})`}`)
 }
@@ -100,6 +102,10 @@ const state = () =>
     return { token: page.fixtureToken, facts: JSON.parse(sessionStorage.getItem("fixture") ?? "[]"), queue: queue ?? null, playing: !!video && !video.paused && video.currentTime > 0, path: location.pathname + location.search,
       open: !!document.querySelector("ytmusic-app-layout[player-page-open]") }`)
 
+/** YouTube turns some hosts away and answers its own player with 403. Nothing plays or queues there, with or without Perchling. */
+async function noteRefusal() {
+  refused ||= await run(`return Object.keys(JSON.parse(sessionStorage.getItem("fixtureNet") ?? "{}")).some(entry => /^(player|next) 403$/.test(entry))`)
+}
 async function open(path) {
   await call("POST", "/url", { url: "about:blank" }).catch(() => {})
   if (await call("GET", "/alert/text").catch(() => undefined)) await call("POST", "/alert/accept")
@@ -110,6 +116,7 @@ async function open(path) {
     throw Error(`No cover showed at ${where}`)
   }
   await wait(1500)
+  await noteRefusal()
   await run("sessionStorage.removeItem('fixture'); window.fixtureReader()")
 }
 /** The covers of one kind, as their places in the page. A cover that links to a video holds one song, any other holds many. */
@@ -207,6 +214,7 @@ async function use(name, { index, video }, action, way) {
     await wait(2500)
     const after = await state()
     const miss = left(before, after) ?? placed(before, after, action, video)
+    if (miss) await noteRefusal()
     const was = `${before.queue?.videos.length ?? 0} songs before, ${after.queue?.videos.length ?? 0} after, music ${before.playing ? "playing" : "not playing"} before, ${after.playing ? "playing" : "not playing"} after`
     say(name, miss ? "fail" : "pass", miss ? `${miss}, ${was}` : was)
   } catch (error) {
@@ -276,6 +284,18 @@ try {
       await use(`album or playlist cover, ${labels[action]} by ${way}`, found[0], action, way)
     }
     break
+  }
+
+  // Official live performances carry a kind of their own. YouTube Music doesn't show one on every visit.
+  for (const [action, way] of [["next", "button"], ["queue", "key"]]) {
+    let cover
+    for (let i = 0; i < 4 && !cover; i++) {
+      await open(place)
+      const kinds = await run(`return [...document.querySelectorAll("ytmusic-two-row-item-renderer")].map(card => ((card.wrappedJSObject ?? card).data?.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType) ?? null)`)
+      cover = (await covers("video")).find(({ index }) => kinds[index] === "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC")
+    }
+    if (cover) await use(`official performance cover, ${labels[action]} by ${way}`, cover, action, way)
+    else say(`official performance cover, ${labels[action]} by ${way}`, "inconclusive", "none on the page in four visits")
   }
 
   // Every other button a cover offers.
