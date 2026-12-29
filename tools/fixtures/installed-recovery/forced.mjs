@@ -851,11 +851,12 @@ const cases = {
 
     await t.dead(await late(() => t.prepareTurn(false)), "with the features off")
     await t.turn(true)
+    await t.quiet()
 
+    // The settings saved after the switch start the features early. The lost access takes them away, and the late reply brings none back.
     const revoked = await late(async tab => {
-      const revoke = await t.host.prepareRevoke(t.facts.origin, sites[t.other].origin)
-      assert.equal(await tab.page.locator(t.facts.host).count(), 0, "a control was there before the late reply")
-      return revoke
+      await tab.page.locator(t.facts.host).waitFor()
+      return t.host.prepareRevoke(t.facts.origin, sites[t.other].origin)
     })
     await t.dead(revoked, "after a late reply without access")
     assert.equal(await t.bound(revoked), false, "the late reply confirmed settings without access")
