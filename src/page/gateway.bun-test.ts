@@ -160,6 +160,16 @@ test("targeted video and Music item reads forward the actual element without mar
   music.dispose()
 })
 
+test("a performance from an official source reads as a video", async () => {
+  const target = document.createElement("article"),
+    p = scriptedPage(),
+    g = createGateway({ site: musicGateway(), page: p.port })
+  p.values.targetData = { ...rawSong(), musicVideoType: "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC" }
+  const answer = await g.run({ kind: "itemInfo" }, { target })
+  expect(answer).toMatchObject({ ok: true, data: { kind: "video", videoId: syntheticVideo, endpoints: { next: {}, end: {}, save: {} } } })
+  g.dispose()
+})
+
 test("unknown kinds and invalid native endpoint targets are unavailable", async () => {
   const target = document.createElement("article"),
     p = scriptedPage(),

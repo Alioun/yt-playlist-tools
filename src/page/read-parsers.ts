@@ -316,6 +316,7 @@ function itemType(raw: unknown): { kind: ItemKind; type: ItemType } | undefined 
     const kinds: Record<string, ItemKind> = {
       MUSIC_VIDEO_TYPE_ATV: "song",
       MUSIC_VIDEO_TYPE_OMV: "video",
+      MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC: "video",
       MUSIC_VIDEO_TYPE_UGC: "video",
       [podcastEpisode]: "episode",
       MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK: "upload"
