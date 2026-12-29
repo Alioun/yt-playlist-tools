@@ -85,7 +85,7 @@ const say = (name, result, detail = "") => {
   console.log(`${result.toUpperCase().padEnd(12)} ${name}${detail && `  (${detail})`}`)
 }
 
-const read = `const page = window.wrappedJSObject; const plain = value => JSON.parse(page.JSON.stringify(value) ?? "null");`
+const read = `const page = window, plain = value => value ?? null;`
 const state = () =>
   run(`${read}
     const queue = plain(page.pageCheck.queue()), video = document.querySelector("video")
@@ -102,7 +102,7 @@ async function open(path) {
     throw Error(`No cover showed at ${where}`)
   }
   await wait(1500)
-  await run("sessionStorage.removeItem('fixture'); window.wrappedJSObject.fixtureReader()")
+  await run("sessionStorage.removeItem('fixture'); window.fixtureReader()")
 }
 /** The covers of one kind, as their places in the page. A cover that links to a video holds one song, any other holds many. */
 const covers = kind =>
