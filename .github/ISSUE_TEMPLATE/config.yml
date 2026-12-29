@@ -6,3 +6,6 @@ contact_links:
   - name: Setting up 1.4.5 (the version on Firefox Add-ons today)
     url: https://github.com/Alioun/yt-playlist-tools/blob/main/docs/legacy/1.4.5-setup.md
     about: 1.4.5 needs Google credentials you create yourself. The guide answers most 1.4.5 problems.
+  - name: Privacy policy
+    url: https://alioun.github.io/yt-playlist-tools/privacy/
+    about: What Perchling 2.0 keeps in your browser, what it sends to YouTube, and how to delete it.
