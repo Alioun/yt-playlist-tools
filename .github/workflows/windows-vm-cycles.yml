@@ -14,8 +14,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CANDIDATE: e2eace42fa48c9842d9b3ea6b5c96438a15feba2
+  CANDIDATE: ba7cde4f79ee60f8e277f0fc4cfd0b90722fe0b0
   VM: tools/fixtures/windows-vm
+  # repeat.json holds copies of single cases. Their results stand beside the first run's record and never replace it.
+  PLAN_FILE: repeat.json
 
 jobs:
   build:
@@ -25,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: plan
-        run: echo "plan=$(jq -c . $VM/plan.json)" >> "$GITHUB_OUTPUT"
+        run: echo "plan=$(jq -c . $VM/$PLAN_FILE)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.CANDIDATE }}
@@ -119,12 +121,12 @@ jobs:
   cycles:
     needs: [build, image]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
         plan: ${{ fromJSON(needs.build.outputs.plan) }}
-    name: ${{ matrix.plan.browser }} ${{ matrix.plan.site }} ${{ matrix.plan.position }} ${{ matrix.plan.event }}
+    name: ${{ matrix.plan.browser }} ${{ matrix.plan.site }} ${{ matrix.plan.position }} ${{ matrix.plan.event }} ${{ matrix.plan.copy }}
     env:
       PLAN: ${{ toJSON(matrix.plan) }}
     steps:
@@ -176,7 +178,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: result-${{ matrix.plan.browser }}-${{ matrix.plan.site }}-${{ matrix.plan.position }}-${{ matrix.plan.event }}
+          name: result-${{ matrix.plan.browser }}-${{ matrix.plan.site }}-${{ matrix.plan.position }}-${{ matrix.plan.event }}${{ matrix.plan.copy && format('-{0}', matrix.plan.copy) }}
           path: |
             out/result.json
             out/*.jsonl
@@ -186,7 +188,7 @@ jobs:
 
   record:
     needs: [build, cycles]
-    if: always() && needs.build.result == 'success'
+    if: always() && needs.build.result == 'success' && !contains(needs.build.outputs.plan, '"copy"')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

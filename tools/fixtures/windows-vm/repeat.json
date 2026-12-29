@@ -1,0 +1,82 @@
+[
+  {
+    "browser": "chrome",
+    "site": "www",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 2,
+    "copy": 9,
+    "restMinutes": 6,
+    "pointer": true
+  },
+  {
+    "browser": "chrome",
+    "site": "www",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 2,
+    "copy": 10,
+    "restMinutes": 6,
+    "pointer": true
+  },
+  {
+    "browser": "chrome",
+    "site": "www",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 2,
+    "copy": 11,
+    "restMinutes": 6,
+    "pointer": true
+  },
+  {
+    "browser": "chrome",
+    "site": "www",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 2,
+    "copy": 12,
+    "restMinutes": 6,
+    "pointer": true
+  },
+  {
+    "browser": "chrome",
+    "site": "www",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 2,
+    "copy": 13,
+    "restMinutes": 6,
+    "pointer": true
+  },
+  {
+    "browser": "chrome",
+    "site": "www",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 2,
+    "copy": 14,
+    "restMinutes": 6,
+    "pointer": true
+  },
+  {
+    "browser": "chrome",
+    "site": "www",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 2,
+    "copy": 15,
+    "restMinutes": 6,
+    "pointer": false
+  },
+  {
+    "browser": "chrome",
+    "site": "www",
+    "position": "foreground",
+    "event": "sleep",
+    "count": 2,
+    "copy": 16,
+    "restMinutes": 6,
+    "pointer": false
+  }
+]

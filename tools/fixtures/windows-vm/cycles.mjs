@@ -240,15 +240,21 @@ async function followUps() {
   return rows
 }
 
-/** Waits until Windows stops its own work, so that a cycle starts from an idle desktop. Returns the processor load in percent. */
+const busiest = `(Get-Counter '\\Process(*)\\% Processor Time' -SampleInterval 5 -ErrorAction SilentlyContinue).CounterSamples | Where-Object { $_.InstanceName -notin "_total", "idle" } | Sort-Object CookedValue -Descending | Select-Object -First 5 | ForEach-Object { "$($_.InstanceName) $([Math]::Round($_.CookedValue))" }`
+
+/** Waits until Windows stops its own work, so that a cycle starts from an idle desktop. Returns the processor load in percent. A desktop that stays busy stops the run, and its open cycle counts as inconclusive. */
 async function settle(minutes) {
   let loads = []
   for (const end = Date.now() + minutes * 60000; Date.now() < end;) {
     loads.push(Math.round(await guest.run("system", "(Get-Counter '\\Processor(_Total)\\% Processor Time' -SampleInterval 5).CounterSamples[0].CookedValue")))
-    if (loads.length > 2 && loads.slice(-3).every(load => load < 30)) break
+    if (loads.length > 2 && loads.slice(-3).every(load => load < 30)) {
+      console.log("load", loads.join(" "))
+      return loads.at(-1)
+    }
+    if (loads.length % 12 === 0) console.log("busy", loads.at(-1), await guest.run("system", busiest).catch(error => error.message))
   }
   console.log("load", loads.join(" "))
-  return loads.at(-1)
+  throw Error(`Windows was still busy after ${minutes} minutes`)
 }
 
 async function cycle(event, number) {
@@ -256,7 +262,16 @@ async function cycle(event, number) {
   const row = { id, notes: [] }
   result.cycles.push(row)
   const background = plan.position === "background"
-  row.loadBefore = await settle(4)
+  row.loadBefore = await settle(15)
+  if (plan.restMinutes) {
+    // The longer nobody uses a stopped extension worker, the longer Chrome takes to start it again.
+    // Windows starts its maintenance on an idle desktop, so the pointer moves in the browser's toolbar, where the page can't see it.
+    for (let minute = 0; minute < plan.restMinutes; minute++) {
+      if (plan.pointer) await vm.move(...point(null, [600 + (minute % 2) * 20, -30]))
+      await wait(60000)
+    }
+    row.loadAfterRest = await settle(15)
+  }
   await vm.move(...point(null, [600, 500]))
   if (background) {
     await vm.press("ctrl", "2")
@@ -362,14 +377,14 @@ try {
   vm.setScreen({ width, height })
   console.log(result.windows, "\n" + result.displays, width, height, "\n" + result.sleepStates)
   save()
-  await settle(10)
+  await settle(30)
   result.browser = await prepareBrowser(guest, plan.browser)
   console.log(plan.browser, result.browser)
   await launch(guest, plan.browser)
   await until(() => latest()?.button && latest().bound, 180000, "first controls")
   // The window can still be painting, and a browser drops clicks until then.
   await wait(8000)
-  await settle(4)
+  await settle(15)
   await vm.shot("browser")
   // A click on an empty part of the page puts the keyboard there and shows where the page sits on the screen.
   for (let i = 0; i < 5 && !offset; i++) {
