@@ -125,9 +125,9 @@
     },
     {
       "row": "page-jobs-music",
-      "kb": 19.49,
+      "kb": 19.51,
       "since": "2026-12-10",
-      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds 0.21 KB. The episode parser checks each queue command against the play target and reports a readable menu with no matching commands. Likes and Save to library read their state from YouTube Music's app store, and a toggle's icon tells the library from the pin, which adds 0.66 KB. An unreadable playlist list has its own failure reason, which adds 0.02 KB."
+      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds 0.21 KB. The episode parser checks each queue command against the play target and reports a readable menu with no matching commands. Likes and Save to library read their state from YouTube Music's app store, and a toggle's icon tells the library from the pin, which adds 0.66 KB. Reading official live performances as videos adds 0.02 KB. An unreadable playlist list has its own failure reason, which adds 0.02 KB."
     },
     {
       "row": "www/auto-add",
