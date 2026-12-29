@@ -4,7 +4,7 @@
 
 ## Normal visits
 
-The owner admits a readable live Setup before any bookkeeping or network read. Seeing a new account creates no Setup, cache, label or `lastAccount` value. `onSeen` returns `no-setup` without fetching. Signed-out and private visits return before owner reads, jobs or writes.
+The owner admits a readable live Setup before any bookkeeping or network read. Seeing a new account creates no Setup, cache, label or `lastAccount` value. `onSeen` returns `no-setup` without fetching, unless the claim then makes the Setup. In that case it looks the name up and leaves `lastAccount` alone, because a newer visit may have ended first. Signed-out and private visits return before owner reads, jobs or writes.
 
 For a normal live Setup, `seeAccountLabel` runs in the existing owner lane. It changes the local `lastAccount` key only when the account changes. A due check reserves `AccountCache.labelAt` in that same local write. Complete record comparison precedes mutation, and complete readback confirms it. Rejected unchanged writes return `failed`. Applied rejection, misleading readback or unavailable confirmation returns `unconfirmed` and stops the owner. A cache or `lastAccount` write allocates no Setup generation and emits no Setup event.
 

@@ -54,6 +54,61 @@ test("production's read claims the 1.x setup through the tab's ownership job and
   }
 })
 
+test("an account whose first setup comes from a claim has its name before the next page loads", async () => {
+  const made = playlist("PLsynthetic0003"),
+    initial = claimable({ ...source, autoAdd: [made] })
+  delete initial.local[`doc:setup:${a}`]
+  delete initial.local[`cache:${a}`]
+  const h = world(initial)
+  h.script(async (_tab, invocation) =>
+    invocation.job.kind === "ownedPlaylists" ? { ok: true, route: "accounts-label-fixture", data: ["WL", made] } : success({ name: "Alex Doe", handle: "@alexdoe" })
+  )
+  try {
+    const seen = await h.accounts.onSeen(h.context())
+    expect(seen.claim).toMatchObject({ kind: "owner", result: { kind: "committed" } })
+    expect(seen.label).toMatchObject({ kind: "completed", acct: a, result: { kind: "committed" } })
+    expect(h.label()).toEqual({ name: "Alex Doe", handle: "@alexdoe" })
+  } finally {
+    await h.dispose()
+  }
+})
+
+test.each([
+  ["another account's page loads", {}, b],
+  ["the last account's page loads again", { lastAccount: b }, b],
+  ["the last account's page loads again and its bookkeeping fails", { lastAccount: b, fault: "rejected-unchanged" }, b]
+] as const)("a claim that ends after %s leaves that account the last one", async (_name, { lastAccount, fault }: { lastAccount?: AccountKey; fault?: "rejected-unchanged" }, last) => {
+  const made = playlist("PLsynthetic0003"),
+    initial = claimable({ ...source, autoAdd: [made] }),
+    asked = Promise.withResolvers<void>(),
+    answer = Promise.withResolvers<unknown>()
+  delete initial.local[`doc:setup:${a}`]
+  delete initial.local[`cache:${a}`]
+  if (lastAccount) initial.local.lastAccount = lastAccount
+  const h = world(initial)
+  h.script(async (_tab, invocation) => {
+    if (invocation.job.kind !== "ownedPlaylists") return success({ name: "Alex Doe" })
+    asked.resolve()
+    return answer.promise
+  })
+  try {
+    const first = h.accounts.onSeen(h.context())
+    await asked.promise
+    if (fault) h.fault("metadata", fault)
+    const other = h.accounts.onSeen(h.context(b, 2))
+    // The other page's own claim waits behind this one, so only its account's bookkeeping is done by now.
+    await Bun.sleep(20)
+    h.fault("metadata", "none")
+    answer.resolve({ ok: true, route: "accounts-label-fixture", data: ["WL", made] })
+    expect((await first).claim).toMatchObject({ kind: "owner", result: { kind: "committed" } })
+    expect((await other).label.kind).toBe(fault ? "owner" : "completed")
+    expect(h.label()).toMatchObject({ name: "Alex Doe" })
+    expect(h.stored().lastAccount).toBe(last)
+  } finally {
+    await h.dispose()
+  }
+})
+
 const noOwnership: readonly (readonly [string, () => Promise<unknown>])[] = [
   ["the page has no answer", async () => ({ ok: false, reason: "unavailable" })],
   ["the tab switched account", async () => ({ ok: false, reason: "accountChanged" })],
