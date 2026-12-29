@@ -1,0 +1,53 @@
+name: Music card clicks
+
+# Clicks Perchling's buttons on live YouTube Music covers in stock Firefox, signed out. See tools/fixtures/music-cards/README.md.
+on:
+  push:
+    branches: [ci/music-cards]
+
+permissions:
+  contents: read
+
+env:
+  CANDIDATE: 3106829a3b2019ea016162b690c1caf8b6d34a95
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: candidate
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: candidate/package.json
+      - run: |
+          (cd candidate && bun install --frozen-lockfile && bun run build:firefox)
+          mkdir -p candidate/tools/cards out
+          sed 's/browser: "chrome"/browser: "firefox"/' tools/watch/page.ts > candidate/tools/cards/page.ts
+          (cd candidate && bun build tools/cards/page.ts --format=iife --target=browser --outfile=../out/page.js)
+          cp -r candidate/.output/firefox-mv3 out/firefox
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cards
+          path: out
+          retention-days: 7
+
+  clicks:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: cards
+          path: cards
+      - shell: bash
+        run: node tools/fixtures/music-cards/check.mjs cards/firefox cards/page.js

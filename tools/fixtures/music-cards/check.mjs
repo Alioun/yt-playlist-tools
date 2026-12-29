@@ -1,0 +1,318 @@
+import { spawn } from "node:child_process"
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+
+const [build, reader] = process.argv.slice(2)
+const extensionId = "{cc70cd21-2cc6-444b-bd89-496909346091}"
+const wait = ms => new Promise(done => setTimeout(done, ms))
+async function until(read, ms = 10_000) {
+  const end = Date.now() + ms
+  for (;;) {
+    const value = await read()
+    if (value) return value
+    if (Date.now() > end) return undefined
+    await wait(200)
+  }
+}
+
+/** Runs in the page before YouTube Music's own code. It writes down every attempt to leave and every navigation. */
+function record() {
+  const note = fact => sessionStorage.setItem("fixture", JSON.stringify([...JSON.parse(sessionStorage.getItem("fixture") ?? "[]"), fact]))
+  window.fixtureToken = Math.random()
+  note({ kind: "load" })
+  addEventListener("beforeunload", event => {
+    setTimeout(() => note({ kind: "stayed" }))
+    note({ kind: "leave", asked: event.defaultPrevented || !!event.returnValue })
+  })
+  window.navigation?.addEventListener("navigate", event => note({ kind: "navigate", type: event.navigationType, same: event.destination.sameDocument }))
+}
+
+/** Replaces the setup page. It agrees to the disclosure as the real page does, with every Music button and two keys on. */
+async function setUp() {
+  const api = browser
+  const build = api.runtime.getManifest().version + "-production"
+  const send = (kind, payload) => api.runtime.sendMessage({ v: 1, build, id: crypto.randomUUID(), kind, payload }).catch(() => undefined)
+  const until = async read => {
+    for (let i = 0; i < 100; i++) {
+      if (await read()) return
+      await new Promise(done => setTimeout(done, 100))
+    }
+    throw Error("timeout at " + read)
+  }
+  try {
+    await until(async () => (await send("ui.heldAgree", { action: "read" }))?.result?.kind === "not-held")
+    const key = code => ({ code, char: code.at(-1).toLowerCase(), ctrl: false, alt: true, shift: false, meta: false })
+    const buttons = Object.fromEntries(["next", "queue", "save", "like", "remove", "library", "mix", "album", "artist", "bar"].map(name => [name, true]))
+    const data = { musicKeys: { preset: true, keys: { next: key("KeyN"), queue: key("KeyU") } }, musicActions: { preset: true, buttons } }
+    await api.storage.local.set({ "doc:settings": { v: 1, gen: "seed", by: "fixture", at: 1, data } })
+    const change = { kind: "first-run-agree", displayedVersion: 1, selected: ["music-actions", "music-keys"], syncOn: false, attempt: 1 }
+    const answer = await send("ui.change", { change })
+    if (answer?.result?.outcome?.kind !== "agreed") throw Error("not agreed " + JSON.stringify(answer?.result?.outcome))
+    await until(async () => (await api.scripting.getRegisteredContentScripts()).some(({ id }) => id.startsWith("pp-music")))
+    document.title = "setup done"
+  } catch (error) {
+    document.title = "setup failed: " + error.message
+  }
+}
+
+const folder = await mkdtemp(join(tmpdir(), "music-cards-"))
+const extension = join(folder, "extension")
+await cp(resolve(build), extension, { recursive: true })
+const manifestFile = join(extension, "manifest.json")
+const manifest = JSON.parse(await readFile(manifestFile, "utf8"))
+// No script can answer Firefox's own permission prompt, so Music's access counts as given.
+manifest.host_permissions.push(...(manifest.optional_host_permissions ?? []))
+delete manifest.optional_host_permissions
+manifest.content_scripts = [...(manifest.content_scripts ?? []), { matches: ["https://music.youtube.com/*"], js: ["fixture-record.js"], run_at: "document_start", world: "MAIN" }]
+await writeFile(manifestFile, JSON.stringify(manifest))
+await writeFile(join(extension, "fixture-record.js"), `(${record})();\nwindow.fixtureReader = () => {\n${await readFile(reader, "utf8")}\n}`)
+await writeFile(join(extension, "onboarding.html"), '<!doctype html><title>setup</title><script src="fixture-setup.js"></script>')
+await writeFile(join(extension, "fixture-setup.js"), `void (${setUp})()`)
+
+const gecko = spawn("geckodriver", ["--port", "4478", "--allow-system-access"], { stdio: "ignore" })
+let session
+async function call(method, path, body) {
+  const answer = await fetch(`http://127.0.0.1:4478${session ? `/session/${session}` : ""}${path}`, { method, headers: { "content-type": "application/json" }, body: method === "POST" ? JSON.stringify(body ?? {}) : undefined })
+  const { value } = await answer.json()
+  if (!answer.ok) throw Object.assign(Error(`${value.error}: ${value.message}`.slice(0, 300)), { code: value.error })
+  return value
+}
+const run = (script, ...args) => call("POST", "/execute/sync", { script, args })
+const results = []
+const say = (name, result, detail = "") => {
+  results.push({ name, result, detail })
+  console.log(`${result.toUpperCase().padEnd(12)} ${name}${detail && `  (${detail})`}`)
+}
+
+const read = `const page = window.wrappedJSObject; const plain = value => JSON.parse(page.JSON.stringify(value) ?? "null");`
+const state = () =>
+  run(`${read}
+    const queue = plain(page.pageCheck.queue()), video = document.querySelector("video")
+    return { token: page.fixtureToken, facts: JSON.parse(sessionStorage.getItem("fixture") ?? "[]"), queue: queue ?? null, playing: !!video && !video.paused && video.currentTime > 0, path: location.pathname + location.search,
+      open: !!document.querySelector("ytmusic-app-layout[player-page-open]") }`)
+
+async function open(path) {
+  await call("POST", "/url", { url: "about:blank" }).catch(() => {})
+  if (await call("GET", "/alert/text").catch(() => undefined)) await call("POST", "/alert/accept")
+  await call("POST", "/url", { url: `https://music.youtube.com${path}` })
+  const shown = await until(() => run(`return [...document.querySelectorAll("ytmusic-two-row-item-renderer")].some(card => card.getClientRects().length)`), 25_000)
+  if (!shown) {
+    const where = await run("return location.hostname + ' ' + document.title.slice(0, 40)")
+    throw Error(`No cover showed at ${where}`)
+  }
+  await wait(1500)
+  await run("sessionStorage.removeItem('fixture'); window.wrappedJSObject.fixtureReader()")
+}
+/** The covers of one kind, as their places in the page. A cover that links to a video holds one song, any other holds many. */
+const covers = kind =>
+  run(
+    `return [...document.querySelectorAll("ytmusic-two-row-item-renderer")].flatMap((card, index) => {
+      const link = card.querySelector("a.image-wrapper, a[href]"), href = link?.getAttribute("href") ?? ""
+      const video = /watch\\?v=([\\w-]+)/.exec(href)?.[1] ?? null
+      const found = /[?&]list=/.test(href) && !video ? "list" : video ? "video" : /browse|playlist|channel/.test(href) ? "list" : "other"
+      return card.getClientRects().length && found === arguments[0] ? [{ index, video }] : []
+    })`,
+    kind
+  )
+const point = (x, y) => ({ type: "pointerMove", duration: 60, x: Math.round(x), y: Math.round(y) })
+const pointer = actions => call("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] })
+const press = [{ type: "pointerDown", button: 0 }, { type: "pause", duration: 40 }, { type: "pointerUp", button: 0 }]
+
+/** Brings a cover into view and rests the pointer on it. The spot is its picture, away from every control. */
+async function hover(index) {
+  const spot = await run(
+    `const card = document.querySelectorAll("ytmusic-two-row-item-renderer")[arguments[0]]; card.scrollIntoView({ block: "center", inline: "center", behavior: "instant" })
+     const box = (card.querySelector("ytmusic-thumbnail-renderer") ?? card).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height * 0.3 }`,
+    index
+  )
+  await wait(400)
+  await pointer([point(2, 2), point(spot.x, spot.y), point(spot.x + 3, spot.y + 3)])
+}
+/** Perchling's buttons on the cover under the pointer: their names and middles, and whether anything covers them. */
+const buttons = index =>
+  run(
+    `const card = document.querySelectorAll("ytmusic-two-row-item-renderer")[arguments[0]], host = card.querySelector("pp-music-actions")
+     const root = host && (host.openOrClosedShadowRoot ?? host.shadowRoot)
+     return root ? [...root.querySelectorAll("button")].map(button => { const box = button.getBoundingClientRect(), x = box.x + box.width / 2, y = box.y + box.height / 2
+       return { label: button.getAttribute("aria-label").split(":")[0], x, y, clear: button.contains(root.elementFromPoint(x, y)) } }) : []`,
+    index
+  )
+async function buttonOn(index, label) {
+  return until(async () => {
+    await hover(index)
+    return until(async () => (await buttons(index)).find(button => button.label.toLowerCase() === label.toLowerCase() && button.clear), 2000)
+  }, 12_000)
+}
+/** Why the page's behaviour fails the case, if it does. */
+function left(before, after) {
+  const facts = after.facts.slice(before.facts.length)
+  if (after.token !== before.token || facts.some(({ kind }) => kind === "load")) return "the page reloaded"
+  if (facts.some(({ kind }) => kind === "leave")) return "the page tried to leave"
+  return undefined
+}
+/** Whether the queue is the old one with the item in its place, once. */
+function placed(before, after, action, video) {
+  const old = before.queue?.videos ?? [], now = after.queue?.videos ?? []
+  const added = now.length - old.length
+  if (added < 1) return "the queue did not grow"
+  const at = !old.length ? 0 : action === "next" ? before.queue.current + 1 : old.length
+  const own = now.slice(at, at + added)
+  if (JSON.stringify([...now.slice(0, at), ...now.slice(at + added)]) !== JSON.stringify(old)) return `the ${added} new songs are not in one place`
+  if (video && (added !== 1 || own[0] !== video)) return `${added} songs came, ${own.filter(id => id === video).length} of them the intended one`
+  if (added % 2 === 0 && JSON.stringify(own.slice(0, added / 2)) === JSON.stringify(own.slice(added / 2))) return "the item came twice"
+  return undefined
+}
+const keys = { next: "n", queue: "u" }, labels = { next: "Play next", queue: "Add to queue" }
+
+/** One use of a queue action by button or key, judged by the queue and by whether the page tried to leave. */
+async function use(name, { index, video }, action, way) {
+  try {
+    await closePlayer()
+    const target = await buttonOn(index, labels[action])
+    if (!target) return say(name, "fail", `the button never appeared, offered: ${(await buttons(index)).map(({ label }) => label).join(", ") || "none"}`)
+    const before = await state()
+    if (way === "button") await pointer([point(target.x, target.y), { type: "pause", duration: 150 }, ...press])
+    else {
+      const actions = [{ type: "keyDown", value: "\uE00A" }, { type: "keyDown", value: keys[action] }, { type: "keyUp", value: keys[action] }, { type: "keyUp", value: "\uE00A" }]
+      await call("POST", "/actions", { actions: [{ type: "key", id: "keys", actions }] })
+    }
+    await until(async () => (await state()).queue?.videos.length > (before.queue?.videos.length ?? 0), 10_000)
+    // A second insert or a late departure would come after the first.
+    await wait(2500)
+    const after = await state()
+    const miss = left(before, after) ?? placed(before, after, action, video)
+    const was = `${before.queue?.videos.length ?? 0} songs before, ${after.queue?.videos.length ?? 0} after, music ${before.playing ? "playing" : "not playing"} before, ${after.playing ? "playing" : "not playing"} after`
+    say(name, miss ? "fail" : "pass", miss ? `${miss}, ${was}` : was)
+  } catch (error) {
+    say(name, "fail", error.message)
+  }
+}
+/** A song that starts from an empty queue opens the player over the covers. */
+async function closePlayer() {
+  for (let i = 0; i < 3 && (await state()).open; i++) {
+    await call("POST", "/actions", { actions: [{ type: "key", id: "keys", actions: [{ type: "keyDown", value: "q" }, { type: "keyUp", value: "q" }] }] })
+    if (await until(async () => !(await state()).open, 2000)) await wait(600)
+  }
+}
+
+let failed = true
+try {
+  if (!(await until(() => fetch("http://127.0.0.1:4478/status").then(answer => answer.ok, () => false)))) throw Error("geckodriver did not start")
+  const args = process.platform === "linux" ? ["-headless"] : []
+  const prefs = { "media.volume_scale": "0.0", "media.autoplay.default": 0, "intl.accept_languages": "en-US, en", "browser.shell.checkDefaultBrowser": false }
+  const started = await call("POST", "/session", { capabilities: { alwaysMatch: { browserName: "firefox", unhandledPromptBehavior: { default: "ignore", beforeUnload: "ignore" }, timeouts: { pageLoad: 45_000, script: 15_000 }, "moz:firefoxOptions": { args, prefs } } } })
+  session = started.sessionId
+  console.log(`Firefox ${started.capabilities.browserVersion} on ${started.capabilities.platformName} ${started.capabilities["moz:platformVersion"]}, Perchling ${manifest.version}`)
+  await call("POST", "/window/rect", { width: 1500, height: 1000 })
+  const [main] = await call("GET", "/window/handles")
+  await call("POST", "/moz/addon/install", { path: extension, temporary: true })
+  const title = await until(async () => {
+    for (const handle of await call("GET", "/window/handles")) {
+      await call("POST", "/window", { handle })
+      const title = await call("GET", "/title")
+      if (/^setup (done|failed)/.test(title)) return title
+    }
+  }, 20_000)
+  if (title !== "setup done") throw Error(title ?? "The setup page did not open")
+  await call("POST", "/window", { handle: main })
+  await call("POST", "/url", { url: "https://music.youtube.com/robots.txt" })
+  // The answer "Reject all" to YouTube's cookie banner.
+  await call("POST", "/cookie", { cookie: { name: "SOCS", value: "CAI", domain: ".youtube.com", path: "/" } })
+
+  const place = await until(async () => {
+    for (const path of ["/explore", "/"]) {
+      await open(path)
+      if ((await covers("video")).length > 6) return path
+    }
+  }, 1)
+  if (!place) throw Error("No page with enough video covers")
+  const videos = await covers("video"), lists = await covers("list")
+  console.log(`${videos.length} video covers and ${lists.length} album or playlist covers on ${place}`)
+
+  // An empty queue, by button and by key.
+  for (const [action, way] of [["next", "button"], ["queue", "button"], ["next", "key"], ["queue", "key"]]) {
+    await open(place)
+    await use(`empty queue, video cover, ${labels[action]} by ${way}`, (await covers("video"))[0], action, way)
+  }
+  // The queue now holds a song. Later uses keep adding to it.
+  if (!(await until(async () => (await state()).playing, 15_000))) console.log("NOTE         YouTube Music is not playing here, so the next cases run with a filled queue and no sound")
+  let at = 1
+  for (const [action, way] of [["next", "button"], ["queue", "button"], ["next", "key"], ["queue", "key"]]) await use(`filled queue, video cover, ${labels[action]} by ${way}`, videos[at++], action, way)
+  for (const path of ["/", place]) {
+    await open(path)
+    const found = await covers("list")
+    if (!found.length) continue
+    for (const [action, way] of [["next", "button"], ["queue", "button"], ["next", "key"], ["queue", "key"]]) {
+      if (action === "queue" && way === "button") await open(path)
+      await use(`album or playlist cover, ${labels[action]} by ${way}`, found[0], action, way)
+    }
+    break
+  }
+
+  // Every other button a cover offers.
+  const seen = new Set(Object.values(labels))
+  for (const kind of ["video", "list"]) {
+    await open(kind === "video" ? place : "/")
+    const card = (await covers(kind))[0]
+    if (!card) continue
+    await until(async () => { await hover(card.index); return (await buttons(card.index)).length }, 10_000)
+    const offered = (await buttons(card.index)).map(({ label }) => label)
+    console.log(`${kind} cover offers: ${offered.join(", ")}`)
+    for (const label of offered) {
+      if (seen.has(label)) continue
+      seen.add(label)
+      await open(kind === "video" ? place : "/")
+      const card = (await covers(kind))[0], target = await buttonOn(card.index, label)
+      if (!target) { say(`${kind} cover, ${label}`, "fail", "the button did not come back"); continue }
+      const before = await state()
+      await pointer([point(target.x, target.y), { type: "pause", duration: 150 }, ...press])
+      await wait(6000)
+      const after = await state(), miss = left(before, after)
+      const moves = after.facts.slice(before.facts.length).filter(({ kind }) => kind === "navigate").length
+      const did = `${after.path === before.path ? "same address" : `opened ${after.path.split(/[/?]/)[1] || "home"}`}, ${moves} navigations, ${after.queue?.videos.length ?? 0} songs in the queue`
+      const nothing = after.path === before.path && !(after.queue?.videos.length > 0)
+      say(`${kind} cover, ${label}`, miss ? "fail" : nothing ? "fail" : "pass", miss ? `${miss}, ${did}` : did)
+    }
+  }
+
+  // YouTube Music's own Play button and the cover's link keep working.
+  await open(place)
+  {
+    const card = (await covers("video"))[1]
+    await hover(card.index)
+    const play = await run(`const box = document.querySelectorAll("ytmusic-two-row-item-renderer")[arguments[0]].querySelector("ytmusic-play-button-renderer")?.getBoundingClientRect(); return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null`, card.index)
+    const before = await state()
+    if (play) await pointer([point(play.x, play.y), { type: "pause", duration: 150 }, ...press])
+    const after = (await until(async () => { const now = await state(); return now.queue?.videos[now.queue.current] === card.video && now }, 10_000)) ?? (await state())
+    const miss = !play ? "no Play button" : (left(before, after) ?? (after.queue?.videos[after.queue.current] === card.video ? undefined : "the song did not start"))
+    say("YouTube Music's own Play button", miss ? "fail" : "pass", miss ?? "")
+    // With music on, a real departure still brings up the page's own question.
+    const on = await until(async () => (await state()).playing, 15_000)
+    await run("setTimeout(() => location.assign('https://music.youtube.com/robots.txt'), 50)")
+    await wait(3000)
+    const asked = await call("GET", "/alert/text").then(() => true, () => false)
+    if (asked) await call("POST", "/alert/accept")
+    say("a real departure still asks", asked ? "pass" : on ? "fail" : "inconclusive", asked ? "" : on ? "no question came while music played" : "music does not play here, and the page asks only while it plays")
+  }
+  await open("/")
+  {
+    const card = (await covers("list"))[0]
+    const link = await run(`const link = document.querySelectorAll("ytmusic-two-row-item-renderer")[arguments[0]].querySelector(".title a, a[href]"); link.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }); const box = link.getBoundingClientRect(); return { x: box.x + Math.min(20, box.width / 2), y: box.y + box.height / 2 }`, card.index)
+    await wait(400)
+    const before = await state()
+    await pointer([point(link.x, link.y), { type: "pause", duration: 150 }, ...press])
+    const moved = await until(async () => (await state()).path !== before.path, 10_000)
+    const miss = left(before, await state()) ?? (moved ? undefined : "the link opened nothing")
+    say("the cover's own link", miss ? "fail" : "pass", miss ?? "")
+  }
+  failed = results.some(({ result }) => result === "fail")
+} catch (error) {
+  console.log(`STOPPED      ${error.message}`)
+} finally {
+  if (session) await call("DELETE", "").catch(() => {})
+  gecko.kill()
+  await rm(folder, { recursive: true, force: true }).catch(() => {})
+}
+console.log(`${results.filter(({ result }) => result === "pass").length} pass, ${results.filter(({ result }) => result === "fail").length} fail, ${results.filter(({ result }) => result === "inconclusive").length} inconclusive`)
+process.exit(failed ? 1 : 0)
