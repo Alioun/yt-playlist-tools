@@ -239,15 +239,16 @@ export function parseMusicPlayback(args: { metadata: unknown; player: unknown; q
     if (value !== undefined && typeof value !== "boolean") return undefined
   }
   const presenting = field(player, "presentingPlayerType")
-  if (presenting !== undefined && (typeof presenting !== "number" || !Number.isSafeInteger(presenting) || presenting < 0)) return undefined
   if (presenting !== undefined && presenting !== 0 && presenting !== 1 && presenting !== 2) return undefined
   const evidence: MusicAdEvidence | undefined =
     field(player, "adShowing") === true ? "adShowing" : field(player, "adActive") === true ? "adActive" : presenting === 2 ? "presentingPlayerType" : undefined
   const items = list(queue)?.map(queueRenderer)
   const selected = items?.filter(item => field(item, "selected") === true)
-  if (!evidence && metadata === null && items?.length === 0 && field(player, "videoData") === undefined) return null
+  // Before the first song, the player has no video data, or data with an empty title and no ID.
+  const data = field(player, "videoData")
+  if (!evidence && metadata === null && items?.length === 0 && (data === undefined || (field(data, "title") === "" && !field(data, "video_id")))) return null
   const fallback = selected?.length === 1 ? selected[0] : undefined
-  const primaryId = field(player, "videoData", "video_id")
+  const primaryId = field(data, "video_id")
   const fallbackId = field(fallback, "navigationEndpoint", "watchEndpoint", "videoId")
   const videoId = primaryId ?? fallbackId
   if (!isVideoId(videoId) || (fallback !== undefined && primaryId !== undefined && fallbackId !== primaryId)) return undefined

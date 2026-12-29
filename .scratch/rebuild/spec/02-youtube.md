@@ -1013,7 +1013,7 @@ One engine serves every shortcut on both sites.
 **YT-KEY-19: a key is ignored, and passes through untouched,** when any of these holds:
 - **Typing:** the event's composed path holds an editable field. That's a text-type `input` (any type except checkbox, radio, range, button, submit, reset, image, color and file), a `textarea`, a `select`, anything contenteditable, or `role` textbox, searchbox, combobox or spinbutton.
 - **IME:** a composition is under way (`isComposing`, or keyCode 229).
-- **A menu or dialog is open:** YouTube's (including its own Save dialog) or the extension's, such as the picker.
+- **A menu or dialog is open:** YouTube's (including its own Save dialog) or the extension's, such as the picker. YouTube's corner promo, such as the YouTube Music Premium offer, is a dialog in its markup only. It stays open beside the page, so shortcuts keep working while it shows.
 - **Auto-repeat:** the event is an auto-repeat.
 - **Pending:** the same shortcut's previous action hasn't finished.
 

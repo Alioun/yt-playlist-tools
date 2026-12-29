@@ -429,6 +429,13 @@ test("Music reads metadata and largest artwork without a player bar, with select
   p.values.musicQueue = []
   p.values.watchPlayer = undefined
   expect(await g.run({ kind: "nowPlaying" })).toEqual<unknown>(success(null, readRoutes.nowPlaying))
+  p.values.watchPlayer = { videoData: { author: "", title: "" }, video: { currentTime: 0, duration: null, paused: true } }
+  expect(await g.run({ kind: "nowPlaying" })).toEqual<unknown>(success(null, readRoutes.nowPlaying))
+  for (const videoData of ["changed", null, {}, { author: "Synthetic artist", title: "Synthetic song", renamed_id: syntheticVideo }]) {
+    p.values.watchPlayer = { videoData, video: { currentTime: 0, duration: null, paused: true } }
+    expect(await g.run({ kind: "nowPlaying" })).toEqual<unknown>(unavailable)
+  }
+  p.values.watchPlayer = undefined
   p.values.mediaMetadata = undefined
   expect(await g.run({ kind: "nowPlaying" })).toEqual<unknown>(unavailable)
   g.dispose()
