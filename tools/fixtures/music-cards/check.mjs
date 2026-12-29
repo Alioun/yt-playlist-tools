@@ -25,6 +25,14 @@ function record() {
     setTimeout(() => note({ kind: "stayed" }))
     note({ kind: "leave", asked: event.defaultPrevented || !!event.returnValue })
   })
+  new PerformanceObserver(list => {
+    const seen = JSON.parse(sessionStorage.getItem("fixtureNet") ?? "{}")
+    for (const { name, responseStatus } of list.getEntries()) {
+      const path = /\/youtubei\/v1\/([\w/]+)/.exec(name)?.[1]
+      if (path) seen[`${path} ${responseStatus}`] = (seen[`${path} ${responseStatus}`] ?? 0) + 1
+    }
+    sessionStorage.setItem("fixtureNet", JSON.stringify(seen))
+  }).observe({ type: "resource", buffered: true })
   window.navigation?.addEventListener("navigate", event => note({ kind: "navigate", type: event.navigationType, same: event.destination.sameDocument }))
 }
 
@@ -318,6 +326,9 @@ try {
     say("the cover's own link", miss ? "fail" : "pass", miss ?? "")
   }
   failed = results.some(({ result }) => result === "fail")
+  // Paths and answer codes only. A machine YouTube refuses shows here as codes other than 200.
+  await open("/")
+  console.log(`NOTE         YouTube's own requests: ${await run("return sessionStorage.getItem('fixtureNet')")}`)
 } catch (error) {
   console.log(`STOPPED      ${error.message}`)
 } finally {
