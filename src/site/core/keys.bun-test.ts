@@ -225,6 +225,26 @@ test("open DOM menus and dialogs are read at invocation and hidden blockers do n
   expect(calls).toBe(3)
 })
 
+test("YouTube's corner promo leaves shortcuts on, even with focus inside it, and a real dialog beside it still blocks", () => {
+  const { keys, first } = fixture()
+  let calls = 0
+  keys.register(first, { target: { kind: "picker" }, run() { calls++ } }, enabled)
+  const promo = document.createElement("tp-yt-paper-dialog")
+  promo.setAttribute("role", "dialog")
+  promo.innerHTML = "<ytmusic-mealbar-promo-renderer dialog='true'><button>No thanks</button></ytmusic-mealbar-promo-renderer>"
+  document.body.append(promo)
+  expect(press().defaultPrevented).toBe(true)
+  const button = promo.querySelector("button")
+  if (!button) throw new Error("the promo has no button")
+  expect(press(button).defaultPrevented).toBe(true)
+  const real = document.createElement("tp-yt-paper-dialog")
+  real.setAttribute("role", "dialog")
+  real.innerHTML = "<button>Create</button>"
+  document.body.append(real)
+  expect(press().defaultPrevented).toBe(false)
+  expect(calls).toBe(2)
+})
+
 test("required menu, dialog and extension popover collaborators are live", () => {
   const { keys, first, open } = fixture()
   let calls = 0
