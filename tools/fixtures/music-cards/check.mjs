@@ -172,6 +172,9 @@ async function use(name, { index, video }, action, way) {
     const target = await buttonOn(index, labels[action])
     if (!target) return say(name, "fail", `the button never appeared, offered: ${(await buttons(index)).map(({ label }) => label).join(", ") || "none"}, under the pointer: ${await run(`const box = document.querySelectorAll("ytmusic-two-row-item-renderer")[arguments[0]].getBoundingClientRect(), top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height * 0.3); return [top?.localName, top?.closest("ytmusic-player-page, ytmusic-two-row-item-renderer, tp-yt-paper-dialog, ytmusic-popup-container")?.localName, Math.round(box.y), innerHeight].join(" ")`, index)}`)
     const before = await state()
+    // The cover's own link at the moment of the click says which item is meant.
+    const meant = video && (await covers("video")).find(card => card.index === index)?.video
+    if (video && meant !== video) return say(name, "fail", "the cover changed its video before the click")
     if (way === "button") await pointer([point(target.x, target.y), { type: "pause", duration: 150 }, ...press])
     else {
       const actions = [{ type: "keyDown", value: "\uE00A" }, { type: "keyDown", value: keys[action] }, { type: "keyUp", value: keys[action] }, { type: "keyUp", value: "\uE00A" }]
@@ -237,8 +240,11 @@ try {
   }
   // The queue now holds a song. Later uses keep adding to it.
   if (!(await until(async () => (await state()).playing, 15_000))) console.log(`NOTE         YouTube Music is not playing here, so the next cases run with a filled queue and no sound. The player says: ${await run(`const video = document.querySelector("video"), player = document.querySelector("#movie_player"); return JSON.stringify({ state: player?.getPlayerState?.(), ready: video?.readyState, paused: video?.paused, at: video?.currentTime, status: player?.getPlayerResponse?.()?.playabilityStatus?.status, reason: player?.getPlayerResponse?.()?.playabilityStatus?.reason, ad: !!player?.classList.contains("ad-showing") })`)}`)
+  // The page was opened again since the first count, and YouTube Music may order its covers anew.
+  const now = await covers("video")
+  console.log(`NOTE         ${now.filter(({ index, video }) => videos.some(old => old.index === index && old.video !== video)).length} covers hold another video than at the first look`)
   let at = 1
-  for (const [action, way] of [["next", "button"], ["queue", "button"], ["next", "key"], ["queue", "key"]]) await use(`filled queue, video cover, ${labels[action]} by ${way}`, videos[at++], action, way)
+  for (const [action, way] of [["next", "button"], ["queue", "button"], ["next", "key"], ["queue", "key"]]) await use(`filled queue, video cover, ${labels[action]} by ${way}`, now[at++], action, way)
   for (const path of ["/", place]) {
     await open(path)
     const found = await covers("list")
