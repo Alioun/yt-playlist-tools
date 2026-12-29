@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          ref: 38b9dee3ab9a2e579d632f8b2054ae1005b945e2
+          ref: e2eace42fa48c9842d9b3ea6b5c96438a15feba2
           path: candidate
       - uses: oven-sh/setup-bun@v2
         with:
@@ -47,7 +47,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-          ref: 38b9dee3ab9a2e579d632f8b2054ae1005b945e2
+          ref: e2eace42fa48c9842d9b3ea6b5c96438a15feba2
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
