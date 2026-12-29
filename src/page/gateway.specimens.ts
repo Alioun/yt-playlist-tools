@@ -178,6 +178,7 @@ export function scriptedPage(initial: Partial<Record<PageRead, unknown>> = {}) {
         }
       }
     },
+    settle() {},
     has(id) {
       if (faults.has("has")) throw new Error(syntheticIdentity)
       if (id === readWatches.identity) return config.LOGGED_IN !== undefined

@@ -9,6 +9,8 @@ export interface PageReadPort {
   read(what: PageRead, target?: Element): unknown
   /** `changed` returns true when it got a reading. A number as the "player" detail is how far the content played on since the last one. */
   on(event: PageEvent, changed: (detail: unknown) => unknown): () => void
+  /** Reports the seconds that played in ticks held back, and lets the next tick through. */
+  settle(): void
   has(id: WatchId): boolean
 }
 

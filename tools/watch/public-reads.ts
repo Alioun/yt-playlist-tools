@@ -58,6 +58,7 @@ function gateway(config: Record<string, unknown>, pathname: string, get: Fetch) 
     config: key => config[key],
     read: what => (what === "location" ? { origin, pathname, search: "", href: origin + pathname } : undefined),
     on: () => () => {},
+    settle: () => {},
     has: () => false
   }
   const send = async (url: string, init: RequestInit): Promise<HttpAnswer> => {
