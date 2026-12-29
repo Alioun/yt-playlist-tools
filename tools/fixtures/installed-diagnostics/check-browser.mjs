@@ -62,6 +62,17 @@ async function bringNewestForward(url) {
   return { before, after: await times() }
 }
 
+/** Closes one tab. In Firefox, Playwright's own close leaves a page open once its tab has moved to another window. */
+async function closeTab(id) {
+  const api = globalThis.browser ?? chrome
+  await api.tabs.remove(id)
+  for (let i = 0; i < 100; i++) {
+    if (!(await api.tabs.query({})).some(tab => tab.id === id)) return
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  throw Error("The tab stayed open")
+}
+
 /** Reads the clipboard and the shown report. A browser that refuses the read answers no clipboard. */
 async function readCopy() {
   const clipboard = await navigator.clipboard.readText().catch(() => null)
@@ -216,13 +227,14 @@ async function checkReports(context, extension, engine, name, log) {
   )
   assert.ok(failed.lines.includes(`2 of 3 checks passed on ${title}.`))
   assert.ok(failures(failed).some(line => !line.includes(" cleared")))
-  const second = await openSite(context, name)
-  log("Tabs", await extension.call(bringNewestForward, `https://${name}.youtube.com/*`))
+  await openSite(context, name)
+  const tabs = await extension.call(bringNewestForward, `https://${name}.youtube.com/*`)
+  log("Tabs", tabs)
   const elsewhere = await report("other-tab")
   assert.ok(elsewhere.checks[title].includes(brokenJob + " ok other-tab"))
   assert.ok(elsewhere.lines.some(line => line.endsWith("passed in another tab. The affected tab wasn't checked.")))
   assert.match(elsewhere.summary, new RegExp(`${brokenJob}: check ok in another tab \\| session: `))
-  await second.close()
+  await extension.call(closeTab, tabs.before.at(-1).id)
   await page.evaluate(() => {
     window.fixture.breakReads = false
   })
