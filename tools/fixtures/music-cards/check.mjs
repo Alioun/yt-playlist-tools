@@ -115,6 +115,12 @@ const covers = kind =>
     })`,
     kind
   )
+/** The nth cover of one kind. The page can show other covers first, so this waits for it. */
+async function coverAt(kind, place = 0) {
+  const found = await until(async () => (await covers(kind))[place], 15_000)
+  if (!found) throw Error(`No ${kind} cover number ${place + 1} showed`)
+  return found
+}
 const point = (x, y) => ({ type: "pointerMove", duration: 60, x: Math.round(x), y: Math.round(y) })
 const pointer = actions => call("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] })
 const press = [{ type: "pointerDown", button: 0 }, { type: "pause", duration: 40 }, { type: "pointerUp", button: 0 }]
@@ -236,7 +242,7 @@ try {
   // An empty queue, by button and by key.
   for (const [action, way] of [["next", "button"], ["queue", "button"], ["next", "key"], ["queue", "key"]]) {
     await open(place)
-    await use(`empty queue, video cover, ${labels[action]} by ${way}`, (await covers("video"))[0], action, way)
+    await use(`empty queue, video cover, ${labels[action]} by ${way}`, await coverAt("video"), action, way)
   }
   // The queue now holds a song. Later uses keep adding to it.
   if (!(await until(async () => (await state()).playing, 15_000))) console.log(`NOTE         YouTube Music is not playing here, so the next cases run with a filled queue and no sound. The player says: ${await run(`const video = document.querySelector("video"), player = document.querySelector("#movie_player"); return JSON.stringify({ state: player?.getPlayerState?.(), ready: video?.readyState, paused: video?.paused, at: video?.currentTime, status: player?.getPlayerResponse?.()?.playabilityStatus?.status, reason: player?.getPlayerResponse?.()?.playabilityStatus?.reason, ad: !!player?.classList.contains("ad-showing") })`)}`)
@@ -260,8 +266,7 @@ try {
   const seen = new Set(Object.values(labels))
   for (const kind of ["video", "list"]) {
     await open(kind === "video" ? place : "/")
-    const card = (await covers(kind))[0]
-    if (!card) continue
+    const card = await coverAt(kind)
     await until(async () => { await hover(card.index); return (await buttons(card.index)).length }, 10_000)
     const offered = (await buttons(card.index)).map(({ label }) => label)
     console.log(`${kind} cover offers: ${offered.join(", ")}`)
@@ -269,7 +274,7 @@ try {
       if (seen.has(label)) continue
       seen.add(label)
       await open(kind === "video" ? place : "/")
-      const card = (await covers(kind))[0], target = await buttonOn(card.index, label)
+      const card = await coverAt(kind), target = await buttonOn(card.index, label)
       if (!target) { say(`${kind} cover, ${label}`, "fail", "the button did not come back"); continue }
       const before = await state()
       await pointer([point(target.x, target.y), { type: "pause", duration: 150 }, ...press])
@@ -285,7 +290,7 @@ try {
   // YouTube Music's own Play button and the cover's link keep working.
   await open(place)
   {
-    const card = (await covers("video"))[1]
+    const card = await coverAt("video", 1)
     await hover(card.index)
     const play = await run(`const box = document.querySelectorAll("ytmusic-two-row-item-renderer")[arguments[0]].querySelector("ytmusic-play-button-renderer")?.getBoundingClientRect(); return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null`, card.index)
     const before = await state()
@@ -303,7 +308,7 @@ try {
   }
   await open("/")
   {
-    const card = (await covers("list"))[0]
+    const card = await coverAt("list")
     const link = await run(`const link = document.querySelectorAll("ytmusic-two-row-item-renderer")[arguments[0]].querySelector(".title a, a[href]"); link.scrollIntoView({ block: "center", inline: "center", behavior: "instant" }); const box = link.getBoundingClientRect(); return { x: box.x + Math.min(20, box.width / 2), y: box.y + box.height / 2 }`, card.index)
     await wait(400)
     const before = await state()
