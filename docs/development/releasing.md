@@ -8,7 +8,7 @@ Use the [release checklist](../../RELEASING.md) to prepare a candidate. The [dir
 
 1. Prepare Firefox 2.0 and the matching Chrome package on `release/2.0`. Apply launch fixes there and bring them back to `dev`. Keep the [YouTube queue changes](add-to-queue.md) on `dev` for the follow-up. Before the first bump, verify development signing under its own ID and check the effective workflows on `main` with submission disabled.
 2. Set the stable version in `package.json` and write `store/release-notes/{version}.md`. For a patch, add the reviewer summary in `store/notes/hotfix/{version}.md`. Run the build-only rehearsal on this commit. Check the source rebuild and strict metadata, including private reviewer access.
-3. Verify both packages and record the results. Only the redacted signed-in record belongs in the release tree. Hold the merge for every missing or failed [launch check](../../.scratch/feature-health/issues/16-launch-checks.md).
+3. Verify both packages and record the results. Only the redacted signed-in record belongs in the release tree. Hold the merge for every missing or failed [launch check](../../.scratch/feature-health/issues/16-launch-checks.md), apart from the exceptions for 2.0.0 that it lists.
 4. Confirm the store and draft state. Set `PUBLISH_AMO=true` and `PUBLISH_CWS=false` for submission. Merge into `main` with a merge commit. The first public version must be 2.0.0. Later releases require a new version above the highest verified stable tag.
 5. Verify the draft files against the rehearsed packages. Submit Chrome manually during Firefox review with publication held. Verify the listed Firefox update before publishing the draft. Follow the [Chrome publication checks](../../.scratch/feature-health/issues/16-launch-checks.md#before-chrome-publication).
 
@@ -51,7 +51,7 @@ Extract the build-only rehearsal artifact into an empty directory such as `dist`
 
 For each native cycle, set `ready` only when the independent readiness signal is clear. Enter elapsed milliseconds for the button and key and the number of responses to each fresh input. Record whether rescue was necessary and whether any unsafe effect occurred. The forced popup case starts at popup opening. The planned opening itself counts as no rescue. Use `null` for unknown observations.
 
-Record `pass`, `fail`, `inconclusive` or `not run`. Append a repeat under the same case ID. Never replace a failed result. Before submission, run `bun scripts/check-recovery.ts --candidate dist < ../recovery.json` against the same artifact. A hold lists the missing cases. A failure requires a replacement build. Omitting `--candidate` checks only the record. Neither command observes Windows or proves a browser test ran.
+Record `pass`, `fail`, `inconclusive` or `not run`. Append a repeat under the same case ID. Never replace a failed result. Before submission, run `bun scripts/check-recovery.ts --candidate dist < ../recovery.json` against the same artifact. A hold lists the missing cases. A failure requires a replacement build, except for the one [miss accepted in 2.0.0](../../.scratch/feature-health/issues/13-windows-verification.md#accepted-miss-in-200). Omitting `--candidate` checks only the record. Neither command observes Windows or proves a browser test ran.
 
 ## The site and existing updates
 

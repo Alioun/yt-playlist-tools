@@ -35,15 +35,15 @@ The user waived the professional trademark search on 2026-12-25 ([naming decisio
 
 The release tester records the version, commit and hashes of both store packages. For each check, record when and where it ran, the result, supporting evidence and any open problem. Use separate controlled accounts to test isolation and signed-in use on both sites in both browsers. No outside testers are required. Keep the record local under the [Windows privacy rules](13-windows-verification.md#evidence-and-publication). Commit only the redacted [live-check record](../../rebuild/spec/07-quality.md#756-the-signed-in-live-check-and-the-live-check-build) required for release.
 
-Mark each required check **pass**, **fail**, **inconclusive** or **not run**. Only a current pass clears it, apart from the one [exception for Music card clicks](#music-card-clicks). If evidence is unclear, missing or expired, repeat the affected check on the same candidate. Preserve every confirmed failure. It blocks that build even if a later run passes. Repeat the full checks in both browsers on a replacement.
+Mark each required check **pass**, **fail**, **inconclusive** or **not run**. Only a current pass clears it, apart from two exceptions for 2.0.0: the [Music card clicks](#music-card-clicks) and the [accepted Windows miss](13-windows-verification.md#accepted-miss-in-200). If evidence is unclear, missing or expired, repeat the affected check on the same candidate. Preserve every confirmed failure. Apart from that Windows miss, it blocks the build even if a later run passes. Repeat the full checks in both browsers on a replacement.
 
 ### Before the merge to main
 
-Require every row to pass on the same candidate before submitting Firefox, apart from that exception. Submit the matching Chrome package for review during the Firefox launch with manual publication selected.
+Require every row to pass on the same candidate before submitting Firefox, apart from those exceptions. Submit the matching Chrome package for review during the Firefox launch with manual publication selected.
 
 | Area | Required evidence |
 |---|---|
-| Windows recovery | Pass all 56 [native Windows cycles](13-windows-verification.md) in a Windows virtual machine and the separate forced cases. Both the button and shortcut must work within five seconds in both browsers. Opening the popup to rescue an ordinary cycle fails it. |
+| Windows recovery | Pass all 56 [native Windows cycles](13-windows-verification.md) in a Windows virtual machine and the separate forced cases. Both the button and shortcut must work within five seconds in both browsers. Opening the popup to rescue an ordinary cycle fails it. For 2.0.0, one cycle has an [accepted miss](13-windows-verification.md#accepted-miss-in-200). |
 | Features and diagnostics | The acceptance cases for [feature status](04-feature-status.md#acceptance-cases), [recovery](05-recovery.md#acceptance-cases), [untested reads](06-untested-reads.md#acceptance-cases), [Music controls](08-music-controls.md#acceptance-cases), [Gather](09-gather-tabs.md#acceptance-cases), [Music episodes](03-music-recognition.md#acceptance-cases) and [playlist choice recovery](18-picker-recovery.md#acceptance-cases) on each applicable site in both browsers. Copy a diagnostics report from each combination and read it with `bun run diagnose`. It must separate untested reads from successful ones. |
 | Music card clicks | The checks in the next section, with its exception for 2.0.0. |
 | Upgrades | The checks in the upgrade section below. |
@@ -74,7 +74,7 @@ Require fresh installs in both browsers. Adapt the [upgrade matrix](../../rebuil
 
 ### What stops publication
 
-Hold either store for evidence missing at that stage, a failed check, an open `blocker` or [uncertain store state](15-publication.md#publish-and-recover). Investigate credible reports of safety, privacy, upgrade, wrong-target or major feature failures immediately. Hold publication even if all checks passed. Track minor issues that leave the intended task usable.
+Hold either store for evidence missing at that stage, a failed check other than the [accepted Windows miss in 2.0.0](13-windows-verification.md#accepted-miss-in-200), an open `blocker` or [uncertain store state](15-publication.md#publish-and-recover). Investigate credible reports of safety, privacy, upgrade, wrong-target or major feature failures immediately. Hold publication even if all checks passed. Track minor issues that leave the intended task usable.
 
 ### Verify public Firefox
 
