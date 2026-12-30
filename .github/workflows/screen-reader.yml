@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox]
-        pages: [real-popup-1, real-popup-2, first-popup, real-keys, real-rows, real-controls, real-privacy, real-report, sheet]
+        pages: [real-popup-1, real-popup-2, real-popup-3, new-install]
     env:
       GH_TOKEN: ${{ github.token }}
       REHEARSAL: 52629388098

@@ -19,9 +19,15 @@ export const scenarios = {
     about, popup, until("Playlist shortcuts, button"), key("Enter"), until("Remove this shortcut"), key("Enter"), key("Tab", 2),
     about, popup, until("Playlist shortcuts, button"), key("Enter"), until("Add shortcut"), key("Enter"), key("Tab"), key("Shift+Tab", 6)
   ],
-  "first-popup": [
-    { clear: true }, about, popup, until("Queue button on thumbnails, switch"), key("Space"), key("Tab", 6), key("Escape"), key("Tab"),
-    about, popup, until("Review, button"), key("Space"), key("ArrowDown", 8)
+  "real-popup-3": [
+    about, popup, until("Playlist shortcuts, button"), key("Enter"), until("Remove this shortcut"), key("Enter"), key("Tab", 2),
+    about, popup, until("Playlist shortcuts, button"), key("Enter"), until("Add shortcut"), key("Enter"), key("Tab"), key("Shift+Tab", 5),
+    about, popup, until("Gather, button"), key("Space"), key("Tab")
+  ],
+  // Nothing is stored before these steps, as after an install.
+  "new-install": [
+    about, popup, until("Queue button on thumbnails, switch"), key("Space"), key("Tab", 6), key("Escape"), key("Tab"),
+    about, popup, until("Review, button"), key("Space"), key("ArrowDown", 6)
   ],
   "real-keys": [
     open("options.html#youtube"), to("Record Cook"), key("Enter"), key("Alt+Digit7"), key("Tab"), key("Shift+Tab"),

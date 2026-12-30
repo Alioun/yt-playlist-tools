@@ -229,6 +229,7 @@ async function step(row) {
   }
   if (row.clear) return browser.evaluate("(globalThis.browser?.storage ? globalThis.browser : chrome).storage.local.clear().then(() => 1)")
   if (row.popup) {
+    for (let tries = 0; tries < 4 && (await around()).popupOpen; tries++) await speech("Escape")
     const { spokenPhrase } = await nvda.capture(async () => {
       await browser.evaluate("(globalThis.browser?.action ? globalThis.browser : chrome).action.openPopup().then(() => 1)")
       await sleep(3000)
@@ -241,7 +242,8 @@ async function step(row) {
     for (let tries = 0; tries < 45; tries++) {
       const said = await speech("Tab")
       heard.push(said)
-      if (said.includes(row.until)) return note({ to: row.until, said, ...(await around()) })
+      // Firefox also stops on the scrolling area, where NVDA reads everything at once.
+      if (said.length < 200 && said.includes(row.until)) return note({ to: row.until, said, ...(await around()) })
     }
     throw Error("Never heard " + row.until + ": " + heard.slice(-25).join(" / "))
   }
@@ -268,7 +270,7 @@ async function step(row) {
 }
 
 try {
-  await browser.evaluate(`(globalThis.browser?.storage ? globalThis.browser : chrome).storage.local.set(${JSON.stringify(profile)})`)
+  if (!pages.includes("new-install")) await browser.evaluate(`(globalThis.browser?.storage ? globalThis.browser : chrome).storage.local.set(${JSON.stringify(profile)})`)
   for (const file of pages) {
     note({ page: file })
     if (scenarios[file]) {
