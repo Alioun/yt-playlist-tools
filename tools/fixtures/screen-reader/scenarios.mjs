@@ -1,102 +1,59 @@
-// Things a person does in the popup and settings. Each step is recorded with NVDA's words and where the focus went.
-// open: load a page. to: press Tab until the control with this name. key: press a key. keys: press it n times.
+// Things a person does in the popup and settings. Each step is recorded with NVDA's words, the focus and the status texts.
+// open: load a page. to: press Tab until the control with this name. until: press Tab until NVDA says this. key: press it n times.
 const open = file => ({ open: file })
 const to = (name, role) => ({ to: name, role })
+const until = words => ({ until: words })
 const key = (name, times = 1) => ({ key: name, times })
+const popup = { popup: true }
+const about = open("options.html#about")
 
 export const scenarios = {
-  "popup-tab": [
-    open("popup.html"),
-    to("YouTube", "tab"), key("ArrowRight"), key("Tab", 3), key("Shift+Tab", 3), key("ArrowLeft"),
-    to("Details"), key("Enter"), key("Tab", 6),
-    open("popup.html"),
-    to("Details"), key("Enter"), to("Save to…"), key("Enter"), key("Tab", 8), key("ArrowDown", 2), key("Escape", 2), key("Tab"),
-    open("popup.html"),
-    to("Recent adds"), key("Enter"), key("Tab", 2), key("Escape"), key("Tab"),
-    to("Auto-add", "button"), key("Enter"), key("Tab", 4),
-    open("popup.html"),
-    to("Queue button on thumbnails", "switch"), key("Space", 2),
-    to("Gather tabs", "button"), key("Enter"), key("Tab", 5),
-    open("popup.html"),
-    to("Pause"), key("Enter"), key("Tab"), key("Shift+Tab"), key("Enter"),
-    to("Gather", "button"), key("Enter")
+  "real-popup-1": [
+    about, popup, until("Queue button on thumbnails, switch"), key("Space", 2), until("Pause, button"), key("Space", 2), key("Escape"),
+    about, popup, until("Watch-page button, switch"), key("Space", 2), until("Gather tabs, button"), key("Enter"), key("Tab", 3), key("Escape"),
+    about, popup, until("Gather, button"), key("Space"), key("Tab"), key("Escape")
   ],
-  "popup-shortcuts": [
-    open("popup.html"),
-    to("Playlist shortcuts", "button"), key("Enter"), key("Tab", 5), key("Enter"), key("Tab"),
-    open("popup.html"),
-    to("Playlist shortcuts", "button"), key("Enter"), to("Add shortcut"), key("Enter"), key("Alt+Digit7"), key("Tab", 2)
-  ],
-  "keys": [
-    open("options.html#youtube"),
-    to("Record Cook"), key("Enter"), key("Alt+Digit7"), key("Tab"),
-    open("options.html#youtube"),
-    to("Record Cook"), key("Enter"), key("Alt+Digit2"), key("Tab", 2), key("Escape"), key("Tab"),
-    open("options.html#youtube"),
-    to("Record Watched"), key("Enter"), key("Escape"), key("Tab"), key("Enter"), key("Tab"),
-    open("options.html#youtube"),
-    to("Record Focus"), key("Enter"), key("Tab", 2)
-  ],
-  "rows": [
-    open("options.html#youtube"),
-    to("Remove this shortcut"), key("Enter"), key("Tab", 2), key("Shift+Tab", 2),
-    open("options.html#youtube"),
-    to("Remove this shortcut"), key("Enter"), to("Undo"), key("Enter"), key("Tab", 2),
-    open("options.html#youtube"),
-    to("Add shortcut"), key("Enter"), key("Alt+Digit8"), key("Tab", 3),
-    to("Name of this shortcut"), key("KeyA"), key("Tab")
-  ],
-  "chooser": [
-    open("options.html#youtube"),
-    to("Saves to on Perchling Demo: Recipes to try"), key("Enter"), key("Tab", 4), key("Escape", 2),
-    open("options.html#youtube"),
-    to("Quick-save playlist: Recipes to try"), key("Enter"), key("ArrowDown", 3), key("Enter"), key("Tab"),
-    open("options.html#youtube"),
-    to("New playlist"), key("Enter"), key("Tab", 3), key("Escape", 2), key("Tab"),
-    to("Options for Finished"), key("Enter"), key("Tab", 5)
-  ],
-  "controls": [
-    open("options.html#youtube"),
-    to("Auto-add", "switch"), key("Space"), key("Tab"), key("Shift+Tab"), key("Space"),
-    to("Recipes to try", "checkbox"), key("Space", 2),
-    to("Default required percentage", "slider"), key("ArrowRight", 2), key("Tab"), key("Digit7"), key("Tab"),
-    to("Position on thumbnails"), key("ArrowDown", 2),
-    to("A playlist"), key("ArrowUp"), key("ArrowDown"), key("Tab"),
-    open("options.html#appearance"),
-    to("System"), key("ArrowDown", 2),
-    open("options.html#youtube"),
-    to("YouTube Music", "link"), key("Enter"), key("Tab"),
-    to("YouTube Music section"), key("Space", 2)
-  ],
-  "privacy": [
-    open("options.html#privacy"),
-    to("Withdraw and pause everything"), key("Enter"), key("Tab", 3), key("Escape", 2),
-    open("options.html#privacy"),
-    to("Clear all data…"), key("Enter"), key("Tab", 3), key("Shift+Tab", 2), key("Escape", 2),
-    open("options.html#privacy"),
-    to("Clear all data…"), key("Enter"), to("Cancel"), key("Enter"), key("Tab"),
-    open("options.html#privacy"),
-    to("Withdraw and pause everything"), key("Enter"), key("Tab", 1), key("Enter"), key("Tab", 2)
-  ],
-  "report": [
-    open("options.html#diagnostics"),
-    to("Copy"), key("Enter"),
-    to("Report a problem"), key("Enter"), key("Tab"), key("ArrowDown", 2), key("Tab", 7), key("Escape", 2), key("Tab"),
-    to("Detailed console log"), key("Space"),
-    open("options.html#accounts"),
-    to("Remove"), key("Enter"), key("Tab", 3), key("Shift+Tab", 2), to("Cancel"), key("Enter"), key("Tab"),
-    open("options.html#accounts"),
-    to("Remove"), key("Enter"), key("Tab"), key("Enter"), key("Tab"),
-    open("options.html#everywhere"),
-    to("Settings sync"), key("Space"), key("Tab", 3)
-  ],
-  // The toolbar popup itself. The page behind it can't see into it, so these steps hold NVDA's words only.
-  "real-popup": [
-    open("options.html#about"), { popup: true }, key("Tab", 22), key("Escape"), key("Tab"),
-    { popup: true }, key("Tab"), key("Tab"), key("Tab"), key("Tab"), key("ArrowDown", 12), key("Escape")
+  "real-popup-2": [
+    about, popup, until("Recent adds, button"), key("Enter"), key("Tab"), key("Escape"), key("Tab"),
+    about, popup, until("Auto-add, button"), key("Enter"), until("check box"), key("Space"), key("Tab"), key("Shift+Tab"),
+    about, popup, until("Playlist shortcuts, button"), key("Enter"), until("Remove this shortcut"), key("Enter"), key("Tab", 2),
+    about, popup, until("Playlist shortcuts, button"), key("Enter"), until("Add shortcut"), key("Enter"), key("Tab"), key("Shift+Tab", 6)
   ],
   "first-popup": [
-    { clear: true },
-    open("options.html#about"), { popup: true }, key("Tab", 5), key("Space"), key("ArrowDown", 14), key("Tab", 4), key("Escape"), key("Tab", 2)
+    { clear: true }, about, popup, until("Queue button on thumbnails, switch"), key("Space"), key("Tab", 6), key("Escape"), key("Tab"),
+    about, popup, until("Review, button"), key("Space"), key("ArrowDown", 8)
+  ],
+  "real-keys": [
+    open("options.html#youtube"), to("Record Cook"), key("Enter"), key("Alt+Digit7"), key("Tab"), key("Shift+Tab"),
+    open("options.html#youtube"), to("Record Cook"), key("Enter"), key("Alt+Digit2"), key("Shift+Tab"), key("Tab"), key("Tab"), key("Enter"), key("Tab"),
+    open("options.html#youtube"), to("Record Watched"), key("Enter"), key("Escape"), key("Tab"), key("Enter"), key("Tab"), key("Shift+Tab")
+  ],
+  "real-rows": [
+    open("options.html#youtube"), to("Remove this shortcut"), key("Enter"), key("Tab", 2),
+    open("options.html#youtube"), to("Remove this shortcut"), key("Enter"), to("Undo"), key("Enter"), key("Tab"),
+    open("options.html#youtube"), to("Add shortcut"), key("Enter"), key("Shift+Tab", 5)
+  ],
+  "real-controls": [
+    open("options.html#youtube"), to("Auto-add", "switch"), key("Space", 2), to("Recipes to try", "checkbox"), key("Space"), key("Tab"), key("Shift+Tab"),
+    open("options.html#youtube"), to("Default required percentage", "textbox"), key("Digit7"), key("Tab"),
+    to("Position on thumbnails"), key("ArrowDown", 2),
+    open("options.html#youtube"), to("Quick-save playlist: Recipes to try"), key("Enter"), key("ArrowDown"), to("Finished", "checkbox"), key("Enter"), key("Tab"),
+    open("options.html#music"), to("YouTube Music section"), key("Space", 2)
+  ],
+  "real-privacy": [
+    open("options.html#privacy"), to("Withdraw and pause everything"), key("Enter"), key("Tab", 2), key("Enter"), key("Tab"),
+    open("options.html#privacy"), to("Withdraw and pause everything"), key("Enter"), key("Tab"), key("Enter"), key("Tab"),
+    open("options.html#privacy"), to("Clear all data…"), key("Enter"), key("Tab"), key("Enter"), key("Tab")
+  ],
+  "real-report": [
+    open("options.html#diagnostics"), to("Copy"), key("Enter"), to("Report a problem"), key("Enter"), to("Copy diagnostics report"), key("Enter"), key("Escape", 2),
+    open("options.html#diagnostics"), to("Check now"), key("Enter"),
+    open("options.html#accounts"), to("Remove"), key("Enter"), key("Tab"), key("Enter"), key("Tab"),
+    open("options.html#everywhere"), to("Settings sync"), key("Space"), key("Tab"), key("Shift+Tab")
+  ],
+  "sheet": [
+    open("popup.html"), to("Details"), key("Enter"), to("Save to…"), key("Enter"), to("Recipes to try", "checkbox"), key("Space"), key("Tab"), key("Shift+Tab"),
+    to("Search playlists"), key("KeyZ"), key("Backspace"), key("Escape", 2),
+    open("popup.html"), to("Pause"), key("Enter"), to("YouTube", "tab"), key("ArrowRight"), key("Tab")
   ]
 }

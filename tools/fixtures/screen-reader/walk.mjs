@@ -209,8 +209,20 @@ async function enter() {
   throw Error("The keyboard never reached the page")
 }
 
+// The words on screen in status and dialog boxes, and the focused control of the page or of the open toolbar popup.
+const around = () => browser.evaluate(`(() => {
+  const api = globalThis.browser?.extension ? globalThis.browser : chrome
+  const popup = api.extension.getViews({ type: "popup" })[0]
+  const doc = popup?.document ?? document
+  const el = doc.activeElement
+  const status = [...doc.querySelectorAll("[role=status],[role=alert],[role=alertdialog],[aria-live]")].map(x => x.textContent.replace(/\\s+/g, " ").trim()).filter(Boolean)
+  return { popupOpen: Boolean(popup), status, focus: [el?.tagName, el?.getAttribute("role"), el?.getAttribute("aria-label") ?? el?.textContent.trim().slice(0, 60), el?.getAttribute("aria-checked") ?? el?.getAttribute("aria-expanded")].join(" ") }
+})()`)
+
+let opened
 async function step(row) {
   if (row.open) {
+    opened = row.open
     await open(row.open)
     await enter()
     return note({ open: row.open })
@@ -223,18 +235,35 @@ async function step(row) {
     }, { capture: true })
     return note({ popup: spokenPhrase })
   }
+  // In the toolbar popup NVDA's words show where the focus is.
+  if (row.until) {
+    const heard = []
+    for (let tries = 0; tries < 45; tries++) {
+      const said = await speech("Tab")
+      heard.push(said)
+      if (said.includes(row.until)) return note({ to: row.until, said, ...(await around()) })
+    }
+    throw Error("Never heard " + row.until + ": " + heard.slice(-25).join(" / "))
+  }
   if (row.to) {
-    for (let tries = 0; tries < 100; tries++) {
+    // Browser windows and notices can take the keys, so a missed control gets one more try on a fresh page.
+    const passed = []
+    for (let tries = 0; tries < 160; tries++) {
       const at = await look()
       if (at.name?.replace(/\s+/g, " ").trim() === row.to && (!row.role || at.role === row.role)) return note({ to: row.to, ...at })
+      passed.push(at.name ?? at.tag)
+      if (tries === 80) {
+        await open(opened)
+        await enter()
+      }
       await nvda.press("Tab", { capture: false })
       await sleep(120)
     }
-    throw Error("Never reached " + row.to)
+    throw Error("Never reached " + row.to + ": " + passed.slice(0, 80).join(" / "))
   }
   for (let n = 0; n < row.times; n++) {
     const said = await speech(row.key)
-    note({ key: row.key, said, ...(await look()) })
+    note({ key: row.key, said, ...(await look()), ...(await around()) })
   }
 }
 
