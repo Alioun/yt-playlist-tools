@@ -21,12 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, firefox]
-        pages:
-          - popup.html
-          - options.html#youtube
-          - options.html#music options.html#everywhere
-          - options.html#accounts options.html#appearance options.html#privacy
-          - options.html#diagnostics options.html#about onboarding.html
+        pages: [popup-tab, popup-shortcuts, keys, rows, chooser, controls, privacy, report, real-popup, first-popup]
     env:
       GH_TOKEN: ${{ github.token }}
       REHEARSAL: 52629388098
@@ -51,11 +46,15 @@ jobs:
           npm install --no-audit --no-fund
           npx guidepup setup --ci
           npx guidepup install nvda
+          # Status messages arrive after the key's own words, so each step listens until NVDA has been quiet for 1.5 seconds.
+          sed -i -E "s/SPEAK_DEBOUNCE_TIMEOUT = [0-9_]+/SPEAK_DEBOUNCE_TIMEOUT = 1500/" node_modules/@guidepup/guidepup/lib/windows/NVDA/NVDAClient.js
+          grep -n "SPEAK_DEBOUNCE_TIMEOUT = 1500" node_modules/@guidepup/guidepup/lib/windows/NVDA/NVDAClient.js
           if [ "${{ matrix.browser }}" = chromium ]; then npx playwright install chromium --no-shell; fi
           ls "/c/Program Files/Mozilla Firefox/firefox.exe"
       - name: Walk
         shell: bash
         env:
+          REAL: ${{ contains(matrix.pages, '-popup') && '1' || '' }}
           FIREFOX: C:\Program Files\Mozilla Firefox\firefox.exe
         run: node tools/fixtures/screen-reader/walk.mjs ${{ matrix.browser }} packages/${{ matrix.browser }} walk.jsonl ${{ matrix.pages }}
       - if: always()

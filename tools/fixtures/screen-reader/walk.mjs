@@ -1,5 +1,5 @@
 // Walks the installed popup and settings with NVDA and records what it says at each stop.
-// Usage: node walk.mjs <chromium|firefox> <extension folder> <output file> <page>...
+// Usage: node walk.mjs <chromium|firefox> <extension folder> <output file> <page or scenario>...
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { mkdtemp, readFile, writeFile } from "node:fs/promises"
@@ -10,6 +10,7 @@ import { nvda } from "@guidepup/guidepup"
 import axe from "axe-core"
 import { chromium } from "playwright"
 import { profile, replies, playlists } from "./data.mjs"
+import { scenarios } from "./scenarios.mjs"
 
 const [engine, folder, output, ...pages] = process.argv.slice(2)
 const path = resolve(folder)
@@ -62,10 +63,11 @@ function describe() {
     expanded: el.getAttribute("aria-expanded") ?? undefined,
     popup: el.getAttribute("aria-haspopup") ?? undefined,
     pressed: el.getAttribute("aria-pressed") ?? undefined,
+    label: el.closest("dialog[open],[role$=dialog]")?.getAttribute("aria-labelledby") ?? undefined,
     current: el.getAttribute("aria-current") ?? undefined,
     disabled: el.disabled || el.getAttribute("aria-disabled") === "true" || undefined,
     value: "value" in el && el.localName !== "button" ? el.value : undefined,
-    dialog: !!el.closest("dialog[open],[role=dialog]") || undefined,
+    dialog: !!el.closest("dialog[open],[role$=dialog]") || undefined,
     ring: (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) || style.boxShadow !== "none",
     seen: box.width > 0 && box.bottom > 0 && box.top < innerHeight && (el.contains(top) || !!top?.contains(el))
   }
@@ -79,7 +81,7 @@ async function openChromium() {
     args: ["--force-renderer-accessibility", "--start-maximized", `--disable-extensions-except=${path}`, `--load-extension=${path}`]
   })
   await context.route(/^https?:/, route => route.abort())
-  await context.addInitScript(answer, { replies, playlists })
+  if (!process.env.REAL) await context.addInitScript(answer, { replies, playlists })
   const page = context.pages().find(p => p.url().endsWith("/onboarding.html")) ?? (await context.waitForEvent("page"))
   await page.waitForURL("**/onboarding.html")
   for (const other of context.pages()) if (other !== page) await other.close()
@@ -97,6 +99,14 @@ async function openChromium() {
 }
 
 async function openFirefox() {
+  // Preload scripts don't run in extension pages, so the synthetic answers load from a file at the top of each page.
+  if (!process.env.REAL) {
+    await writeFile(join(path, "answers.js"), `(${answer})(${JSON.stringify({ replies, playlists })})`)
+    for (const file of ["popup.html", "options.html", "onboarding.html"]) {
+      const html = await readFile(join(path, file), "utf8")
+      await writeFile(join(path, file), html.replace(/<head>/, '<head><script src="/answers.js"></script>'))
+    }
+  }
   const home = await mkdtemp(join(tmpdir(), "sr-"))
   await writeFile(
     join(home, "user.js"),
@@ -154,7 +164,6 @@ async function openFirefox() {
   const context = page.context
   for (const other of (await command("browsingContext.getTree", {})).contexts) if (other.context !== context) await command("browsingContext.close", { context: other.context })
   const origin = page.url.slice(0, page.url.lastIndexOf("/"))
-  await command("script.addPreloadScript", { functionDeclaration: `() => (${answer})(${JSON.stringify({ replies, playlists })})` })
   async function evaluate(expression) {
     const reply = await command("script.evaluate", { expression: `(async()=>JSON.stringify(await (${expression}))??"null")()`, target: { context }, awaitPromise: true, userActivation: true })
     assert.equal(reply.type, "success", reply.exceptionDetails?.text)
@@ -200,10 +209,55 @@ async function enter() {
   throw Error("The keyboard never reached the page")
 }
 
+async function step(row) {
+  if (row.open) {
+    await open(row.open)
+    await enter()
+    return note({ open: row.open })
+  }
+  if (row.clear) return browser.evaluate("(globalThis.browser?.storage ? globalThis.browser : chrome).storage.local.clear().then(() => 1)")
+  if (row.popup) {
+    const { spokenPhrase } = await nvda.capture(async () => {
+      await browser.evaluate("(globalThis.browser?.action ? globalThis.browser : chrome).action.openPopup().then(() => 1)")
+      await sleep(3000)
+    }, { capture: true })
+    return note({ popup: spokenPhrase })
+  }
+  if (row.to) {
+    for (let tries = 0; tries < 100; tries++) {
+      const at = await look()
+      if (at.name?.replace(/\s+/g, " ").trim() === row.to && (!row.role || at.role === row.role)) return note({ to: row.to, ...at })
+      await nvda.press("Tab", { capture: false })
+      await sleep(120)
+    }
+    throw Error("Never reached " + row.to)
+  }
+  for (let n = 0; n < row.times; n++) {
+    const said = await speech(row.key)
+    note({ key: row.key, said, ...(await look()) })
+  }
+}
+
 try {
   await browser.evaluate(`(globalThis.browser?.storage ? globalThis.browser : chrome).storage.local.set(${JSON.stringify(profile)})`)
   for (const file of pages) {
     note({ page: file })
+    if (scenarios[file]) {
+      // A step that can't run ends its group. The next group starts from a freshly loaded page.
+      let skip = false
+      for (const row of scenarios[file]) {
+        if (skip && !row.open) continue
+        skip = false
+        try {
+          await step(row)
+        } catch (error) {
+          note({ step: row, error: String(error?.stack ?? error) })
+          process.exitCode = 1
+          skip = true
+        }
+      }
+      continue
+    }
     try {
       await open(file)
       await enter()
