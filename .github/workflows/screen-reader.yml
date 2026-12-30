@@ -1,0 +1,72 @@
+name: Screen reader
+
+# NVDA walks the popup and settings of the rehearsed 2.0.0 packages, with synthetic data and no web requests.
+on:
+  push:
+    branches: [ci/screen-reader]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: screen-reader
+  cancel-in-progress: true
+
+jobs:
+  walk:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+        pages:
+          - popup.html
+          - options.html#youtube
+          - options.html#music options.html#everywhere
+          - options.html#accounts options.html#appearance options.html#privacy
+          - options.html#diagnostics options.html#about onboarding.html
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REHEARSAL: 52629388098
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Take the rehearsed packages
+        shell: bash
+        run: |
+          gh run download $REHEARSAL -n release-2.0.0 -D dist
+          (cd dist && sha256sum *-chrome.zip *-firefox.zip)
+          mkdir -p packages/chromium packages/firefox
+          7z x -y -opackages/chromium dist/*-chrome.zip > /dev/null
+          7z x -y -opackages/firefox dist/*-firefox.zip > /dev/null
+      - name: Install NVDA and the browsers
+        shell: bash
+        working-directory: tools/fixtures/screen-reader
+        run: |
+          npm install --no-audit --no-fund
+          npx guidepup setup --ci
+          npx guidepup install nvda
+          if [ "${{ matrix.browser }}" = chromium ]; then npx playwright install chromium --no-shell; fi
+          ls "/c/Program Files/Mozilla Firefox/firefox.exe"
+      - name: Walk
+        shell: bash
+        env:
+          FIREFOX: C:\Program Files\Mozilla Firefox\firefox.exe
+        run: node tools/fixtures/screen-reader/walk.mjs ${{ matrix.browser }} packages/${{ matrix.browser }} walk.jsonl ${{ matrix.pages }}
+      - if: always()
+        shell: bash
+        run: |
+          mkdir -p out
+          name=$(echo '${{ matrix.browser }} ${{ matrix.pages }}' | tr -c 'a-zA-Z0-9\n' '-')
+          cp walk.jsonl "out/$name.jsonl"
+          echo "NAME=walk-$name" >> "$GITHUB_ENV"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: out
