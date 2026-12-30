@@ -19,7 +19,7 @@ test("watch ad player identity cannot replace the navigation content video", asy
   expect(await h.items.resolve()).toMatchObject({ kind: "current-video", video: { videoId: firstVideo } })
 })
 
-test("an unconfirmed home player does not become the current miniplayer", async () => {
+test("the player on the home page is current only inside the miniplayer", async () => {
   const h = await itemsFixture()
   cleanups.push(() => h.dispose())
   h.items.track(h.owner())
@@ -28,6 +28,11 @@ test("an unconfirmed home player does not become the current miniplayer", async 
   h.navigate(rawNavigation("other"))
   expect(await h.items.resolve()).toHaveProperty("kind", "current-unavailable")
   player.root.dispatchEvent(new Event("onVideoDataChange"))
+  expect(await h.items.resolve()).toHaveProperty("kind", "current-unavailable")
+  const miniplayer = document.createElement("ytd-miniplayer")
+  document.body.append(miniplayer)
+  cleanups.push(() => miniplayer.remove())
+  miniplayer.append(player.root)
   expect(await h.items.resolve()).toMatchObject({ kind: "current-video", video: { videoId: secondVideo } })
 })
 

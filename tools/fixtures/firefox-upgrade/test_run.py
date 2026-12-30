@@ -43,6 +43,18 @@ class Packages(unittest.TestCase):
                 self.assertEqual(package.read("background.js"), code)
                 self.assertNotIn("META-INF/example", package.namelist())
 
+    def test_a_later_build_renames_the_scripts(self):
+        source = self.work / "2.0.0.xpi"
+        archive(source, "2.0.0", 'build = "2.0.0-production"')
+        later = run.next_build(self.work, source)
+        self.assertEqual(later.stem, "2.0.1")
+        with ZipFile(later) as package:
+            self.assertEqual(json.loads(package.read("manifest.json"))["version"], "2.0.1")
+            self.assertEqual(package.read("background.js"), b'build = "2.0.1-production"')
+        archive(source, "2.0.0", "unnamed")
+        with self.assertRaises(AssertionError):
+            run.next_build(self.work, source)
+
     def test_rejects_an_unpinned_predecessor(self):
         with self.assertRaises(AssertionError):
             run.packages(self.work, self.legacy, self.build)

@@ -92,6 +92,7 @@ export async function musicFixture(dom = false, overrides: Partial<Record<PageRe
     config: key => native.config(key),
     read: (what, target) => (Object.hasOwn(overrides, what) ? overrides[what] : native.read(what, target)),
     on: (event, changed) => native.on(event, changed),
+    settle: () => {},
     has: id => native.has(id),
     dispose: () => native.dispose()
   }

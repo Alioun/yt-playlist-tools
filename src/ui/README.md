@@ -17,7 +17,7 @@ The later browser `Backend` adapter implements `FirstRunOwner` over the accepted
 
 ## Copy
 
-All first-run text is in `onboarding/copy.ts` and `onboarding/features.ts`, never inline in a component. ARC-MOD-35 moves it to `_locales/en/messages.json` through `shared/i18n` once that catalogue exists. The disclosure's cookie line is marked `provisional: "ticket-25-cookie"` and renders with `data-provisional`, because R48 may remove it. Privacy wording approval is still pending.
+All first-run text is in `onboarding/copy.ts` and `onboarding/features.ts`, never inline in a component. ARC-MOD-35 moves it to `_locales/en/messages.json` through `shared/i18n` once that catalogue exists. The disclosure's cookie line stays, because the signed requests read the session cookie (R48).
 
 ## Icons
 

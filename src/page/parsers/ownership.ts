@@ -50,6 +50,11 @@ function pageRows<T>(body: unknown, own: readonly unknown[], entryKeys: readonly
   return { rows, ...(continuation === undefined ? {} : { continuation }) }
 }
 
+/** YouTube gives Watch later an empty byline object. */
+function named(byline: unknown): boolean {
+  return byline !== undefined && !(typeof byline === "object" && byline !== null && Object.keys(byline).length === 0)
+}
+
 /** One page of `playlist/get_add_to_playlist`: its `playlistAddToOptionRenderer` entries in order. */
 export function parseAddToOwnership(body: unknown): PageRows<AddToEntry> | undefined {
   const contents = field(body, "contents")
@@ -61,7 +66,7 @@ export function parseAddToOwnership(body: unknown): PageRows<AddToEntry> | undef
     item => {
       const option = field(item, "playlistAddToOptionRenderer")
       const id = field(option, "playlistId")
-      return isPlaylistId(id) ? { id, byline: field(option, "shortBylineText") !== undefined } : undefined
+      return isPlaylistId(id) ? { id, byline: named(field(option, "shortBylineText")) } : undefined
     }
   )
 }

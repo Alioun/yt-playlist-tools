@@ -1,3 +1,4 @@
+import { isDataRecord } from "../../shared/model/codec"
 import {
   decodeLastAccount,
   LAST_ACCOUNT_KEY,
@@ -298,17 +299,7 @@ export function createOwnerReceive(owner: Owner) {
       return { ...shared, selection: { kind: "filter", setup, removed, kept } } as const
     }
     function observation(records: Readonly<Record<string, unknown>>, joined: string | null) {
-      if (
-        records === null ||
-        typeof records !== "object" ||
-        Array.isArray(records) ||
-        ![Object.prototype, null].includes(Object.getPrototypeOf(records)) ||
-        Reflect.ownKeys(records).some(key => {
-          const descriptor = Object.getOwnPropertyDescriptor(records, key)
-          return typeof key !== "string" || !descriptor || !("value" in descriptor) || !descriptor.enumerable
-        })
-      )
-        return unavailable("document")
+      if (!isDataRecord(records)) return unavailable("document")
       const metadata = records["s:meta"]
       if (!Object.hasOwn(records, "s:meta") || !isJsonObject(metadata)) return unavailable("history")
       try {

@@ -1,4 +1,5 @@
 import { createBrowserStartingLocalFilterWriter, type BrowserStartingOwnerOptions } from "./starting-owner"
+import { storeSession } from "../store/account-removal-session"
 import { createStoreLifecycle, type FirstRunOpening, type StoreLifecycle } from "../store/store-lifecycle"
 import { createSyncReset } from "../store/sync-reset"
 import { createSyncMutationPace } from "../store/sync-mutation-pacing"
@@ -86,7 +87,7 @@ export function createBrowserStoreLifecycle(
           kind: "available",
           removeLocal: names => native.storage.local.remove([...names]),
           session: {
-            get: () => native.storage.session.get(null),
+            get: async () => storeSession(await native.storage.session.get(null)),
             set: items => native.storage.session.set(items),
             remove: keys => native.storage.session.remove(keys.map(key => `${key.kind}:${key.acct}`))
           },

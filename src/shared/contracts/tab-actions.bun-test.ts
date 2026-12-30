@@ -73,5 +73,10 @@ test("auto-add's progress carries ordered stretches of a known length", () => {
   expect(save({ acct, request: { video, progress: { len: 300, parts: [[60, 0]] } } })).toBe(false)
   expect(save({ acct, request: { video, progress: { len: 0, parts: [] } } })).toBe(false)
   expect(tabProgressContract["tab.cantMeasure"].payload({ acct, request: null })).toBe(true)
-  expect(tabProgressContract["tab.progress.load"].result({ len: 300, parts: [[0, 60]] })).toBe(true)
+  expect(save({ acct, request: { video, progress: { len: 300, parts: [] }, tab: 7 } })).toBe(true)
+  expect(save({ acct, request: { video, progress: { len: 300, parts: [] }, tab: -1 } })).toBe(false)
+  const loaded = tabProgressContract["tab.progress.load"].result
+  expect(loaded({ tab: 7, progress: { len: 300, parts: [[0, 60]] } })).toBe(true)
+  expect(loaded({ tab: 7, progress: null })).toBe(true)
+  expect(loaded({ len: 300, parts: [[0, 60]] })).toBe(false)
 })

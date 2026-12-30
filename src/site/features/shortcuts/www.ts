@@ -68,6 +68,10 @@ function start(context: FeatureContext<"www", ShortcutServices>): void {
     if (status?.state !== "not-working") return true
     notices.wouldAct("shortcuts")
     if (status.retrySave) return true
+    // With only the picker key on, nothing else would read the check marks again.
+    if (status.pickerBlocked) void items.resolve().then(found => {
+      if (!scope.disposed && "video" in found) context.health?.recheck?.(found.video.videoId)
+    }, ignore)
     feedback.toaster.show({ text: i18n.message("notice_one_shortcuts"), tone: "failure", auto: false, action: null })
     return false
   }

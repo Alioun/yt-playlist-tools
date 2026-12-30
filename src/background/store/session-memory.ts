@@ -1,6 +1,6 @@
 import { isAccountKey, isPlaylistId, isVideoId, type AccountKey, type PlaylistId, type VideoId } from "../../shared/model"
 import { isSetVideoId, type SetVideoId } from "../../shared/contracts"
-import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { copyJson, isFrozenJson, isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import type { RemovalSessionCollection, RemovalSessionKey } from "./account-removal-session"
 import type { AccountRemovalHost } from "./account-removal-execution"
 import { isTabId, isTabRecord, parseTabRecords, replaceTab, sameTabRecord, tabRecordsJson, type TabRecord } from "../tabs/records"
@@ -199,11 +199,8 @@ export type SessionPort = {
   read(): Promise<SessionRead>
   change(change: SessionChange): Promise<SessionWrite>
 }
-function copy(raw: JsonObject): JsonObject {
-  const value: unknown = JSON.parse(JSON.stringify(raw))
-  if (!isJsonObject(value)) throw new TypeError("Invalid session snapshot")
-  return value
-}
+const copy = copyJson<JsonObject>
+const kept = (value: JsonObject) => (isFrozenJson(value) ? value : copy(value))
 const ONCE_PER_ACCOUNT = /^(missing|full):/
 
 function envelope(raw: JsonValue | undefined): ({ v: 1; global: JsonObject; accounts: JsonObject } & JsonObject) | undefined {
@@ -514,7 +511,7 @@ export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
   const breakageAccounts = new Map<AccountKey, JsonObject>()
   for (const [acct, value] of Object.entries(breakageRaw.accounts)) {
     if (!isAccountKey(acct) || !isJsonObject(value)) return
-    breakageAccounts.set(acct, copy(value))
+    breakageAccounts.set(acct, kept(value))
   }
   const recentUndos = (Array.isArray(raw.recentAdds) ? raw.recentAdds : []).flatMap(row =>
     isJsonObject(row) && isAccountKey(row.acct) && typeof row.undo === "string" ? [{ acct: row.acct, undo: row.undo }] : []
@@ -528,7 +525,7 @@ export function parseSessionMemory(raw: unknown): SessionMemory | undefined {
     shown: { global: new Set(globalShown), accounts: accountsShown },
     gathers,
     gather,
-    breakage: { global: copy(breakageRaw.global), accounts: breakageAccounts },
+    breakage: { global: kept(breakageRaw.global), accounts: breakageAccounts },
     monitorClaims,
     recentUndos
   }

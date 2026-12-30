@@ -36,7 +36,7 @@ export function outcomeOf(answer: QueueAddAnswer): QueueOutcome {
       : { kind: "unconfirmed", quiet: data.quiet, cause: "page" }
   }
   if (answer.reason === "unconfirmed") return { kind: "unconfirmed", quiet: true, cause: "deadline" }
-  return { kind: "failed", reason: answer.reason }
+  return { kind: "failed", reason: answer.reason === "unreadable" ? "unavailable" : answer.reason }
 }
 
 export function settled(outcome: QueueOutcome): QueueButtonState {

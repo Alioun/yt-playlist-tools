@@ -15,7 +15,7 @@ import { createExtLink, type ExtLink, type ExtLinkRuntime } from "./extlink"
 import { createFeatureHost, type FeatureDefinition, type SiteFeatureId } from "./feature-host"
 import type { MusicItems, MusicItemsOptions } from "./items-music"
 import type { WwwItems, WwwItemsOptions } from "./items-www"
-import { Keys, type KeyBlockers } from "./keys"
+import { Keys, takesOver, type KeyBlockers } from "./keys"
 import type * as lib from "./lib"
 import { createNoticeLayer } from "./notice/host"
 import { createNoticeOwner, type NoticePresenter } from "./notice"
@@ -24,7 +24,7 @@ import { createPageLink, type PageLink } from "./page-link"
 import { createSiteHealth, type SiteHealth } from "./health"
 import { returnChecks } from "./recovery"
 import { Pointer } from "./pointer"
-import { Scope, type ScopeMountPort } from "./scope"
+import { Scope } from "./scope"
 import { createThisVideoChannel, type ThisVideoChannel } from "./this-video"
 
 export type SiteItems = { readonly www: WwwItems; readonly music: MusicItems }
@@ -57,8 +57,8 @@ export type SiteCore<S extends Site> = CoreServices<S> & {
   /** The `$core` library the kit links to, so one copy of its modules runs per page (ARC-MOD-11). */
   readonly lib: typeof lib
   define(definition: FeatureDefinition<S, CoreServices<S>>): void
-  /** The kit lends Svelte mounting to feature scopes and takes over the not-working notice (ARC-MOD-32). */
-  attachKit(kit: { readonly mount: ScopeMountPort; readonly notices: NoticePresenter; readonly asks?: TabAsks }): void
+  /** The kit takes over the not-working notice (ARC-MOD-32). */
+  attachKit(kit: { readonly notices: NoticePresenter; readonly asks?: TabAsks }): void
   dispose(): void
 }
 export type AnySiteCore = SiteCore<"www"> | SiteCore<"music">
@@ -83,11 +83,13 @@ const timerDeadline: Deadline = (ms, expire) => {
   return () => clearTimeout(timer)
 }
 const ignore = () => {}
+/** Every element Perchling puts in a page. */
+const ownElements = "pp-music-actions,pp-music-tip,pp-overlay,pp-picker,pp-toast-layer,pp-watch-button,pp-watch-menu"
 
 function blockers(document: Document): KeyBlockers {
   return {
     menuOpen: () => document.querySelector("tp-yt-iron-dropdown:not([aria-hidden='true']) [role='menu'], ytmusic-menu-popup-renderer[role='menu']") !== null,
-    dialogOpen: () => document.querySelector("dialog[open], tp-yt-paper-dialog[opened]") !== null,
+    dialogOpen: () => [...document.querySelectorAll("dialog[open], tp-yt-paper-dialog[opened]")].some(takesOver),
     extensionPopoverOpen: () => pageGlobal().popovers?.isOpen() === true
   }
 }
@@ -104,20 +106,21 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     return trusted.kind !== "ready" ? undefined : trusted.snapshot.signedIn ? trusted.snapshot.acct : null
   } })
   const link_ = createPageLink({ site, build, vocabulary: options.vocabulary, loadJobs: actions.loadJobs }, options.channel)
+  // In Chromium an older core has just retired itself. Firefox destroys it during an update, so its elements are still here.
+  for (const element of document.querySelectorAll(ownElements)) element.remove()
   const health = createSiteHealth({ site, page: link_, send: reports => actions.health(reports), now: () => Date.now(),
     checkAccount: () => page.run({ job: { kind: "account" } }),
     async checkMembership(video) {
-      if (site !== "music" || document.hidden || !link.view?.signedIn) return
+      if (document.hidden || !link.view?.signedIn) return
       const acct = link.view.acct
       const answer = await actions.membership(video)
-      if (root.disposed || link.view?.acct !== acct) return
+      if (site !== "music" || root.disposed || link.view?.acct !== acct) return
       const need = answer.kind === "read" ? answer.rows.filter(row => row.contains === null).map(row => row.id) : null
       if (need === null || need.length) await actions.membership(video, { need })
     },
     online: () => typeof navigator === "undefined" || navigator.onLine !== false, later: (run, ms) => root.timeout(run, ms) })
   // Every job answered here, the background's included, can clear its earlier signals in this tab (HEALTH-12).
-  const page: PageLink = Object.create(link_, { run: { value: async (...args: Parameters<PageLink["run"]>) => {
-    if (!link.confirmed) return { ok: false, reason: "unavailable" }
+  const answering: PageLink = Object.create(link_, { run: { value: async (...args: Parameters<PageLink["run"]>) => {
     const at = Date.now()
     const answer = await link_.run(...args)
     const job = args[0].job
@@ -128,8 +131,11 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     }
     return answer
   } } })
+  // Features wait for settings the background confirmed. The background's own jobs don't, so claiming can run before it answers the hello (ACC-30).
+  const page: PageLink = Object.create(answering, { run: { value: async (...args: Parameters<PageLink["run"]>) =>
+    link.confirmed ? answering.run(...args) : { ok: false, reason: "unavailable" } } })
   const link = createExtLink<TabView, Sender>({
-    build, site, page, runtime: options.runtime, deadline: options.deadline ?? timerDeadline,
+    build, site, page: answering, runtime: options.runtime, deadline: options.deadline ?? timerDeadline,
     recovery: options.recovery, privateTab: options.privateTab, hiddenAtStart: document.visibilityState === "hidden", isView: isTabView
   })
   const pointer = new Pointer({ document, onError })
@@ -151,11 +157,6 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   const labels = siteFeedbackText(i18n)
   const notices = createNoticeOwner({ scope: root, onError,
     initial: plainNoticePresenter({ owner: root, document, site, onError, onCosmetic: ignore }) })
-  let mount: ScopeMountPort | undefined
-  const lentMount: ScopeMountPort = { mount(component, props, where) {
-    if (!mount) throw new Error("Mounting needs the kit")
-    return mount.mount(component, props, where)
-  } }
 
   function noticeMessage(due: DueNotice) {
     const controls = link.view?.statuses.filter(status => due.features.includes(status.feature)).flatMap(status => status.actions)
@@ -222,7 +223,7 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
   }
   const host = createFeatureHost<S, CoreServices<S>>({
     site,
-    createScope: () => new Scope({ document, onError, mount: lentMount }),
+    createScope: () => new Scope({ document, onError }),
     createContext: () => services,
     onEmpty: ignore,
     onError: ignore
@@ -265,21 +266,29 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     attempt: restore,
     cancel() { attempt++; link.cancelRecovery() }
   })
+  // A static YouTube page has no app and never tells its account, so only an app page counts as broken.
+  let stops = 0
+  function check(first: () => Promise<boolean>) {
+    const round = stops
+    void checks.start(true, first).then(ok => {
+      if (!ok && round === stops && eligible() && page.state.kind !== "ready" && document.querySelector("ytd-app,ytmusic-app")) link.reportBroken()
+    })
+  }
   // Count ordinary startup as the first attempt. A missing reply gets just the delayed recheck.
-  if (!options.recovery) void checks.start(true, async () => {
+  if (!options.recovery) check(async () => {
     const ticket = attempt
     await link.startup
     return ticket === attempt && eligible() && healthy()
   })
-  root.onReturn(() => { void checks.start(true, restore) })
-  const cancel = () => checks.stop()
+  root.onReturn(() => { check(restore) })
+  const cancel = () => { stops++; checks.stop() }
   root.add(cancel)
   let location = document.URL
   root.on<EventTarget, string>(document, "yt-navigate-finish", () => {
     if (location === document.URL) return
     location = document.URL
     cancel()
-    void checks.start(true, restore)
+    check(restore)
   })
   if (document.defaultView) root.on(document.defaultView, "pagehide", cancel)
   root.on(document, "visibilitychange", () => { if (document.hidden) cancel() })
@@ -348,7 +357,6 @@ export function startSiteCore<S extends Site, Sender>(options: SiteCoreOptions<S
     },
     define: definition => host.define(definition),
     attachKit(kit) {
-      mount = kit.mount
       asks = kit.asks
       notices.transfer(kit.notices)
     },

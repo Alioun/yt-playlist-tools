@@ -1,9 +1,9 @@
 import { type JsonObject, isJsonObject, copyJson, exactKeys } from "../../shared/contracts/json"
 import { freezeAgreement } from "./consent-agreement"
 import { sameJson } from "./sync-write-admission"
-import { readRetainedInterim, jsonObject, dataRecord, retainedAgreementDevice, type RetainedInterimRead, type RetainedAgreementV2, type RetainedInterim } from "./interim-persistence"
+import { readRetainedInterim, retainedAgreementDevice, type RetainedInterimRead, type RetainedAgreementV2, type RetainedInterim } from "./interim-persistence"
 import { deriveInterimInstallationEffect, readInterimInstallationHistory, retainedInstallationDifference, type RetainedInstallationV3, type ConfirmedRetainedAgreementV2 } from "./interim-installation"
-import { isRecord } from "../../shared/model/codec"
+import { isDataRecord, isRecord } from "../../shared/model/codec"
 import { CONSENT_VERSION } from "../../shared/model/documents"
 import type { Snapshot } from "../../shared/model/settings-view"
 import {
@@ -52,12 +52,12 @@ export function readRetainedCheckpoint(raw: unknown): RetainedCheckpointRead {
   if (version === 4) return readRetainedRecovery(raw)
   if (version === 3) {
     if (
-      !jsonObject(raw) ||
+      !isJsonObject(raw) ||
       raw.kind !== "retained-interim" ||
-      !dataRecord(raw.installation) ||
+      !isDataRecord(raw.installation) ||
       Object.keys(raw.installation).length !== 2 ||
       !["accepted", "installed"].includes(String(raw.installation.kind)) ||
-      !dataRecord(raw.installation.history)
+      !isDataRecord(raw.installation.history)
     )
       return { kind: "invalid" }
     const nested = readRetainedCheckpoint(raw.agreed),
@@ -65,7 +65,7 @@ export function readRetainedCheckpoint(raw: unknown): RetainedCheckpointRead {
     if (
       nested.kind !== "agreement" ||
       nested.checkpoint.agreement.kind !== "confirmed" ||
-      !((history.kind === "absent" && Object.keys(history).length === 1) || (history.kind === "present" && Object.keys(history).length === 2 && jsonObject(history.raw)))
+      !((history.kind === "absent" && Object.keys(history).length === 1) || (history.kind === "present" && Object.keys(history).length === 2 && isJsonObject(history.raw)))
     )
       return { kind: "invalid" }
     const checked = readInterimInstallationHistory(history.kind === "absent" ? {} : { sync: history.raw as JsonObject })
@@ -82,12 +82,12 @@ export function readRetainedCheckpoint(raw: unknown): RetainedCheckpointRead {
   }
   if (version !== 2) return readRetainedInterim(raw)
   if (
-    !jsonObject(raw) ||
+    !isJsonObject(raw) ||
     raw.kind !== "retained-interim" ||
-    !dataRecord(raw.agreement) ||
+    !isDataRecord(raw.agreement) ||
     !["accepted", "confirmed"].includes(String(raw.agreement.kind)) ||
     Object.keys(raw.agreement).some(key => !["kind", "effect"].includes(key)) ||
-    !dataRecord(raw.agreement.effect) ||
+    !isDataRecord(raw.agreement.effect) ||
     Object.keys(raw.agreement.effect).some(key => !["consent", "device"].includes(key))
   )
     return { kind: "invalid" }
@@ -95,13 +95,13 @@ export function readRetainedCheckpoint(raw: unknown): RetainedCheckpointRead {
     effect = raw.agreement.effect
   if (
     original.kind !== "valid" ||
-    !jsonObject(effect.consent) ||
+    !isJsonObject(effect.consent) ||
     Object.keys(effect.consent).length !== 2 ||
     effect.consent.v !== CONSENT_VERSION ||
     typeof effect.consent.at !== "number" ||
     !Number.isSafeInteger(effect.consent.at) ||
     effect.consent.at < 0 ||
-    !jsonObject(effect.device)
+    !isJsonObject(effect.device)
   )
     return { kind: "invalid" }
   const consent = { v: CONSENT_VERSION, at: effect.consent.at }

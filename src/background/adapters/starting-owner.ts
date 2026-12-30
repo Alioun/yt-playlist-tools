@@ -1,4 +1,5 @@
 import { nativeSharedSettingsAccess } from "./shared-settings"
+import { storeSession } from "../store/account-removal-session"
 import { createStartingLocalFilterWriter } from "../store/local-filter-writer"
 import { nativeAccountRemovalHost } from "../store/account-removal-execution"
 import { nativeSettingsImportHost } from "../store/settings-import-execution"
@@ -49,9 +50,9 @@ export function createBrowserStartingLocalFilterWriter(
       }
     }
     const session: StartingDependencies["session"] = {
-      get() {
+      async get() {
         assertOpen()
-        return native.storage.session.get(null)
+        return storeSession(await native.storage.session.get(null))
       },
       set(items) {
         assertOpen()

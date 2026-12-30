@@ -13,7 +13,7 @@ export type LocalSettingsWriteResult =
   | { readonly kind: "result"; readonly result: Extract<ChangeResult, { refused: string }> }
   | { readonly kind: "unavailable"; readonly reason: "startup" | "newer-layout" | "sync-writer-required" | "stale" | "disposed" }
   | { readonly kind: "failed"; readonly stage: "before-set" | "set"; readonly error: unknown }
-  | { readonly kind: "unconfirmed"; readonly cause: { readonly kind: "authority" | "readback" } | { readonly kind: "read-failed"; readonly error: unknown } }
+  | { readonly kind: "unconfirmed"; readonly cause: { readonly kind: "authority" | "readback" } | { readonly kind: "rejected" | "read-failed"; readonly error: unknown } }
 
 type Authority =
   | {
@@ -33,6 +33,8 @@ export type SettingsTransactionDependencies = {
   readonly now: () => number
   readonly generation: () => string
 }
+
+const SETTINGS_KEYS: readonly string[] = ["schema", "device", "sync", "doc:settings"]
 
 type SettingsPlan = { readonly kind: "unchanged" } | { readonly kind: "invalid" } | { readonly kind: "changed"; readonly settings: Settings }
 
@@ -94,17 +96,21 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
     if (patch.kind === "unavailable") return unavailable
     if (patch.kind === "set") items.sync = patch.sync
     if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
-    const before = await deps.local.get(["schema", "device", "sync", "doc:settings"])
+    const before = await deps.local.get(SETTINGS_KEYS)
     if (!isJsonObject(before) || !sameSyncJson(readSettingsSnapshot(before), baseline)) return { kind: "unavailable", reason: "stale" }
     if (deps.disposed()) return { kind: "unavailable", reason: "disposed" }
     if (commit) return await commit(copyJson(snapshot), items)
     try {
       await deps.local.set(items)
     } catch (error) {
-      return { kind: "failed", stage: "set", error }
+      try {
+        const after = await deps.local.get(SETTINGS_KEYS)
+        if (isJsonObject(after) && sameSyncJson(readSettingsSnapshot(after), baseline)) return { kind: "failed", stage: "set", error }
+      } catch {}
+      return { kind: "unconfirmed", cause: { kind: "rejected", error } }
     }
     try {
-      const confirmed = await deps.local.get(["schema", "device", "sync", "doc:settings"])
+      const confirmed = await deps.local.get(SETTINGS_KEYS)
       if (deps.disposed()) return { kind: "unconfirmed", cause: { kind: "authority" } }
       if (!isJsonObject(confirmed) || !sameSyncJson(readSettingsSnapshot(confirmed), { ...baseline, ...items })) return { kind: "unconfirmed", cause: { kind: "readback" } }
       return { kind: "committed" }
@@ -117,5 +123,5 @@ export async function executeSettingsTransaction(deps: SettingsTransactionDepend
 }
 
 function readSettingsSnapshot(records: JsonObject): JsonObject {
-  return copyJson(Object.fromEntries(Object.entries(records).filter(([key]) => ["schema", "device", "sync", "doc:settings"].includes(key))))
+  return copyJson(Object.fromEntries(Object.entries(records).filter(([key]) => SETTINGS_KEYS.includes(key))))
 }

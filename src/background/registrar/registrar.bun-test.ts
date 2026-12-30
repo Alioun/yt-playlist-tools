@@ -571,6 +571,25 @@ test("failed registration on YouTube leaves Music registered and ready", async (
   registrar.dispose()
 })
 
+test("a browser call that takes longer than a repair may still completes registration and reaches open tabs", async () => {
+  await Promise.all(
+    (["ready", "access", "list", "register", "tabs-list"] as const).map(async operation => {
+      const fake = scriptedRegistrar({ settings: settings("autoAdd") })
+      fake.open(tabFact(1))
+      const slow = fake.pauseNext(operation)
+      const registrar = createRegistrar(fake.ports)
+      const done = registrar.reconcile()
+      await slow.entered
+      await new Promise(resolve => setTimeout(resolve, 2100))
+      slow.release()
+      await done
+      expect([operation, ...fake.scripts.keys()]).toEqual([operation, "pp-www-page", "pp-www"])
+      expect(executed(fake).at(-1)).toEqual([1, "ISOLATED", "feature-auto-add.js"])
+      registrar.dispose()
+    })
+  )
+})
+
 test("a routine worker wake reads no registrations, scans no tabs and runs no probes", async () => {
   const fake = scriptedRegistrar({ settings: settings("autoAdd", "musicActions") })
   fake.open(tabFact(1))

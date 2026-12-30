@@ -77,7 +77,7 @@ Happy-dom results are limited to DOM interaction, injected style presence, and c
 | Q-TOOL-20 | Separate WXT fixture config uses Node APIs and builds through npm on Node 24 for both targets; full production build-hook migration remains deferred |
 | Q-TOOL-2 and Q-TOOL-16 | Whole-suite migration and final script names remain deferred; `test` deliberately runs legacy and target suites |
 | ADR-0002 | Svelte 5 and real Bits UI pass component and built-artifact checks; no production UI rewrite or shadcn-svelte component is claimed |
-| ADR-0008 and ARC-MOD-11 through ARC-MOD-14 | Injected shadow styles are exercised; runtime linking, kit exports, unlisted page-script ordering, and lazy production popovers remain deferred |
+| ADR-0017 and ARC-MOD-11 through ARC-MOD-14 | Injected shadow styles are exercised; runtime linking, kit exports, unlisted page-script ordering, and lazy production popovers remain deferred |
 | R30 | No size-budget compliance is claimed for this deliberately self-contained fixture |
 | R83 | Fixture Firefox manifest declares a synthetic ID and no data collection; production manifest assertions pass |
 | R148 and R149 | Release triggers and signing configuration stay unchanged; their existing local case suites pass |

@@ -1,5 +1,5 @@
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION, decodeDevice, isAccountKey, parseDocumentKey, documentKey, type AccountKey } from "../../shared/model"
-import { isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { copyJson, isJsonValue, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import { objectShape } from "../../shared/contracts/object-shape"
 import { planAccountSessionRemoval } from "./account-removal-session"
 import { readConsentDevice } from "./consent-withdrawal"
@@ -37,7 +37,7 @@ export type ReceivedResetResult =
   | { readonly kind: "reset-received"; readonly metadata: ResetMetadata; readonly accounts: readonly AccountKey[] }
   | { readonly kind: "reset-held"; readonly reason: "metadata" | "authority" | "inventory" | "host" | "session" | "local" | "marker" | "notice" | "disposed"; readonly error?: unknown }
 const object = (raw: unknown): raw is JsonObject => raw !== null && typeof raw === "object" && !Array.isArray(raw) && isJsonValue(raw)
-const snapshot = (raw: JsonObject): JsonObject => JSON.parse(JSON.stringify(raw))
+const snapshot = copyJson<JsonObject>
 const markerJson = (marker: ReceivedResetMarker): JsonObject => ({ ...marker, accounts: [...marker.accounts], targets: [...marker.targets] })
 function authority(records: JsonObject): JsonObject | undefined {
   const read = readConsentDevice(records)

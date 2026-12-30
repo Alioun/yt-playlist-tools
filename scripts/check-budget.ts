@@ -188,7 +188,7 @@ function provenanceProblems(directory: string, browser: Browser): string[] {
     const label = name.replace(/\.json$/, "")
     const evidence = JSON.parse(readFileSync(join(evidenceDir, name), "utf8")) as Evidence
     for (const module of evidence.chunks.flatMap(chunk => chunk.modules)) {
-      if (module.includes("/node_modules/svelte/") && !kits.has(label) && label !== popoversBundle) problems.push(`${browser}: ${label}.js carries Svelte's runtime (${module})`)
+      if (module.includes("/node_modules/svelte/") && label !== popoversBundle) problems.push(`${browser}: ${label}.js carries Svelte's runtime (${module})`)
       if (module.includes("/node_modules/bits-ui/") && label !== popoversBundle) problems.push(`${browser}: ${label}.js carries Bits UI (${module})`)
       if (featureFiles.has(label) && module.includes("/src/site/kit/")) problems.push(`${browser}: ${label}.js carries kit code instead of linking it (${module})`)
       if (kits.has(label) && coreLibrary.some(path => module.endsWith(path))) problems.push(`${browser}: ${label}.js carries core code instead of linking it (${module})`)

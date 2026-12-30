@@ -7,7 +7,10 @@ export type PageEvent = "navigation" | "playerIdentity" | "player" | "music" | "
 export interface PageReadPort {
   config(key: string): unknown
   read(what: PageRead, target?: Element): unknown
-  on(event: PageEvent, changed: (detail: unknown) => void): () => void
+  /** `changed` returns true when it got a reading. A number as the "player" detail is how far the content played on since the last one. */
+  on(event: PageEvent, changed: (detail: unknown) => unknown): () => void
+  /** Reports the seconds that played in ticks held back, and lets the next tick through. */
+  settle(): void
   has(id: WatchId): boolean
 }
 

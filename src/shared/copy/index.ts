@@ -13,10 +13,12 @@ export type Titles = {
   account?: string
 }
 
-const characters = new Intl.Segmenter("und", { granularity: "grapheme" })
+let characters: Intl.Segmenter | undefined
 const limit = 40
 
 export function cut(title: string): string {
+  if (title.length <= limit) return title
+  characters ??= new Intl.Segmenter("und", { granularity: "grapheme" })
   const parts = [...characters.segment(title)]
   return parts.length > limit
     ? `${parts

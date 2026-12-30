@@ -1,4 +1,4 @@
-# Development (1.5.0)
+# Development
 
 [← Docs](../README.md)
 

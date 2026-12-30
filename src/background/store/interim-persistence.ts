@@ -1,5 +1,5 @@
-import { isJsonValue, type JsonObject, copyJson } from "../../shared/contracts/json"
-import { isRecord } from "../../shared/model/codec"
+import { isJsonObject, isJsonValue, type JsonObject, copyJson } from "../../shared/contracts/json"
+import { isDataRecord, isRecord } from "../../shared/model/codec"
 import { isKey } from "../../shared/model/keys"
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION } from "../../shared/model/documents"
 import { decodeDevice } from "../../shared/model/decodeDevice"
@@ -75,26 +75,14 @@ export type RetainedAgreementV2 = {
 export type AcceptedRetainedAgreementV2 = Omit<RetainedAgreementV2, "agreement"> & {
   readonly agreement: { readonly kind: "accepted"; readonly effect: RetainedAgreementEffect }
 }
-export function dataRecord(raw: unknown): raw is Record<string, unknown> {
-  return (
-    isRecord(raw) &&
-    Reflect.ownKeys(raw).every(key => {
-      const d = Object.getOwnPropertyDescriptor(raw, key)
-      return typeof key === "string" && d && "value" in d && d.enumerable
-    })
-  )
-}
-export function jsonObject(raw: unknown): raw is JsonObject {
-  return dataRecord(raw) && isJsonValue(raw)
-}
 export function fact(raw: unknown): raw is HistoricalFact {
-  return dataRecord(raw) && ((raw.kind === "unknown" && Object.keys(raw).length === 1) || (raw.kind === "known" && Object.keys(raw).length === 2 && typeof raw.value === "boolean"))
+  return isDataRecord(raw) && ((raw.kind === "unknown" && Object.keys(raw).length === 1) || (raw.kind === "known" && Object.keys(raw).length === 2 && typeof raw.value === "boolean"))
 }
 export function conversionContext(raw: unknown): raw is InterimConversionContext {
-  if (!jsonObject(raw) || Object.keys(raw).some(key => !["deviceId", "at", "platform", "commands", "interimShortcutId", "documentGenerations"].includes(key))) return false
+  if (!isJsonObject(raw) || Object.keys(raw).some(key => !["deviceId", "at", "platform", "commands", "interimShortcutId", "documentGenerations"].includes(key))) return false
   if (typeof raw.deviceId !== "string" || raw.deviceId.trim() === "" || typeof raw.at !== "number" || !Number.isSafeInteger(raw.at) || raw.at < 0 || !isShortcutId(raw.interimShortcutId)) return false
   if (
-    !dataRecord(raw.platform) ||
+    !isDataRecord(raw.platform) ||
     Object.keys(raw.platform).some(key => !["browser", "os"].includes(key)) ||
     !["chrome", "firefox"].includes(String(raw.platform.browser)) ||
     !["macos", "windows", "linux"].includes(String(raw.platform.os))
@@ -104,11 +92,11 @@ export function conversionContext(raw: unknown): raw is InterimConversionContext
     !Array.isArray(raw.commands) ||
     !raw.commands.every(
       command =>
-        dataRecord(command) && Object.keys(command).every(key => ["key", "command"].includes(key)) && isKey(command.key) && typeof command.command === "string" && command.command.trim() !== ""
+        isDataRecord(command) && Object.keys(command).every(key => ["key", "command"].includes(key)) && isKey(command.key) && typeof command.command === "string" && command.command.trim() !== ""
     )
   )
     return false
-  return dataRecord(raw.documentGenerations) && Object.entries(raw.documentGenerations).every(([key, gen]) => parseDocumentKey(key) && typeof gen === "string" && gen.trim() !== "")
+  return isDataRecord(raw.documentGenerations) && Object.entries(raw.documentGenerations).every(([key, gen]) => parseDocumentKey(key) && typeof gen === "string" && gen.trim() !== "")
 }
 export function inputFor(saved: Pick<RetainedInterim, "source" | "canonical" | "historicalAuthorization" | "priorCredentialPresence">): InterimConversionInput {
   return {
@@ -136,13 +124,13 @@ export function readRetainedInterim(raw: unknown): RetainedInterimRead {
   if (!isRecord(raw)) return { kind: "invalid" }
   const version = Object.getOwnPropertyDescriptor(raw, "v")?.value
   if (typeof version === "number" && Number.isSafeInteger(version) && version > 1) return { kind: "newer-version", version }
-  if (!dataRecord(raw)) return { kind: "invalid" }
+  if (!isDataRecord(raw)) return { kind: "invalid" }
   if (
-    !jsonObject(raw) ||
+    !isJsonObject(raw) ||
     raw.v !== 1 ||
     raw.kind !== "retained-interim" ||
-    !jsonObject(raw.source) ||
-    !jsonObject(raw.canonical) ||
+    !isJsonObject(raw.source) ||
+    !isJsonObject(raw.canonical) ||
     !selected(raw.source, raw.canonical) ||
     !fact(raw.historicalAuthorization) ||
     !fact(raw.priorCredentialPresence) ||
@@ -164,7 +152,7 @@ export function retainedAgreementDevice(retained: Snapshot<RetainedInterim>, con
   if (consent.v !== CONSENT_VERSION || !Number.isSafeInteger(consent.at) || consent.at < 0) return
   if (!Object.hasOwn(retained.canonical, "device")) return { id: retained.context.deviceId, consent: { ...consent }, syncOn: false }
   const raw: unknown = Object.getOwnPropertyDescriptor(retained.canonical, "device")?.value
-  if (!jsonObject(raw) || !["id", "consent", "syncOn"].every(key => Object.hasOwn(raw, key))) return
+  if (!isJsonObject(raw) || !["id", "consent", "syncOn"].every(key => Object.hasOwn(raw, key))) return
   try {
     const device = decodeDevice(raw)
     if (device.consent && device.consent.v > CONSENT_VERSION) return

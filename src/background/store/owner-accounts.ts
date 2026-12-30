@@ -181,7 +181,7 @@ export function createOwnerAccounts(owner: Owner) {
       if (state.kind !== "label") return state.kind === "no-setup" ? { kind: "no-setup" } : { kind: "unavailable", reason: "stale" }
       const due = labelCheckDue(state.checkedAt, request.at, state.label),
         items: JsonObject = {}
-      const lastChanged = current.device.lastAccount !== request.acct
+      const lastChanged = !request.afterClaim && current.device.lastAccount !== request.acct
       if (lastChanged) items[LAST_ACCOUNT_KEY] = request.acct
       const key = `cache:${request.acct}`
       if (due) {
@@ -241,7 +241,7 @@ export function createOwnerAccounts(owner: Owner) {
       records => planSetupMarks(records, acct, marks),
       "headroom"
     )
-    if (result.kind === "unconfirmed" || (result.kind === "failed" && result.stage === "set")) {
+    if (result.kind === "unconfirmed") {
       owner.ownerState.claimConfirmation = "unconfirmed"
       owner.deactivate("stopped")
     }
@@ -293,7 +293,7 @@ export function createOwnerAccounts(owner: Owner) {
       },
       "headroom"
     )
-    if (result.kind === "unconfirmed" || (result.kind === "failed" && result.stage === "set")) {
+    if (result.kind === "unconfirmed") {
       owner.ownerState.claimConfirmation = "unconfirmed"
       owner.deactivate("stopped")
     }
@@ -448,25 +448,25 @@ export function createOwnerAccounts(owner: Owner) {
     if (first.kind !== "records") return first
     const session = await readSessionSnapshotInLane()
     if (session.kind !== "memory") return session
-    const projection = projectTabStorage({
-      records: first.records,
-      request,
-      memory: session.memory,
-      pickerSortAZ: first.device.pickerSortAZ,
-      newPlaylistVisibility: first.device.newPlaylistVisibility,
-      recentAdds: first.device.recentAdds
-    })
+    const project = ({ records, device }: typeof first) =>
+      projectTabStorage({
+        records,
+        request,
+        memory: session.memory,
+        pickerSortAZ: device.pickerSortAZ,
+        newPlaylistVisibility: device.newPlaylistVisibility,
+        recentAdds: device.recentAdds
+      })
     const latest = await readProjectionRecordsInLane()
     if (latest.kind !== "records") return latest
-    const current = projectTabStorage({
-      records: latest.records,
-      request,
-      memory: session.memory,
-      pickerSortAZ: latest.device.pickerSortAZ,
-      newPlaylistVisibility: latest.device.newPlaylistVisibility,
-      recentAdds: latest.device.recentAdds
-    })
-    if (!isJsonValue(projection) || !isJsonValue(current) || !sameSyncJson(projection, current)) return { kind: "unavailable", reason: "stale" }
+    const current = project(latest)
+    // The same records give the same projection.
+    const unchanged = sameJson(first.records, latest.records)
+    if (!isJsonValue(current)) return { kind: "unavailable", reason: "stale" }
+    if (!unchanged) {
+      const projection = project(first)
+      if (!isJsonValue(projection) || !sameSyncJson(projection, current)) return { kind: "unavailable", reason: "stale" }
+    }
     return { kind: "projection", projection: current }
   }
   async function changeSessionInLane(change: SessionChange): Promise<SessionWrite> {

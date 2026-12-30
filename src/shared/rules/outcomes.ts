@@ -72,6 +72,7 @@ export function failureOf(answer: JobFailure): Failure {
     case "accountChanged":
       return "account-changed"
     case "unavailable":
+    case "unreadable":
       return "unrecognised"
     case "unconfirmed":
       return "unconfirmed"

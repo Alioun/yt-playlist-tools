@@ -27,6 +27,7 @@ export const entry = checked(isSetVideoId, "synthetic-entry-1")
 export const secondEntry = checked(isSetVideoId, "synthetic-entry-2")
 export const channel = checked(isChannelId, `UC${"a".repeat(22)}`)
 export const unavailable: JobFailure = { ok: false, reason: "unavailable" }
+export const unreadable: JobFailure = { ok: false, reason: "unreadable" }
 export const unconfirmed: JobFailure = { ok: false, reason: "unconfirmed" }
 export function identity(id = syntheticIdentity) {
   return { responseContext: { mainAppWebResponseContext: { datasyncId: id } } }
@@ -94,7 +95,7 @@ export function recorded(site: Site = "www", accountMenu?: () => unknown) {
     clock = new Clock(),
     calls: Call[] = [],
     scripts: Script[] = []
-  const available = new Set<Transport>(site === "www" ? ["command", "service", "signed", "plain"] : ["music"])
+  const available = new Set<Transport>(site === "www" ? ["command", "signed", "plain"] : ["music"])
   let cancellations = 0
   const port: GatewayRequestPort = {
     has: via => available.has(via),

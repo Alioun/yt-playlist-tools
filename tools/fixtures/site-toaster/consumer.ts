@@ -1,4 +1,3 @@
-import { flushSync } from "svelte"
 import type { UndoHandle, UndoReport } from "../../../src/background/add-flow/add-flow"
 import { renderToaster } from "../../../src/site/kit/toaster/render"
 import { undoAction } from "../../../src/site/kit/feedback/undo"
@@ -35,7 +34,6 @@ export async function consumerRecords() {
   try {
     f.report({ report: { kind: "shortcut", outcomes: { [playlist()]: { kind: "added" } } }, feedback: true, titles: titles(), action: undo })
     await settle()
-    flushSync()
     await settle()
     const shadow = renderer.readHost()?.shadowRoot
     if (!shadow) throw Error("Actual consumer did not mount its shadow host")
@@ -48,7 +46,6 @@ export async function consumerRecords() {
     })
     const key = press()
     await settle()
-    flushSync()
     records.push({ case: "undo", caught: key.defaultPrevented, calls: seen.length, sameHandle: seen[0] === handle, action: f.toaster.read()?.content.action ?? null })
     f.scope.dispose()
     await settle()

@@ -24,7 +24,9 @@ Before Firefox 2.0 ships, require both native Windows runs and repeatable tests 
 
 ### Native Windows runs
 
-Install the candidate builds from the same commit in separate signed-in browser profiles. On each site, verify site access, a working button and an assigned shortcut on an eligible item. Use actions that open the playlist picker without selecting a playlist. Check that each input opens it once, then dismiss it. Keep a working baseline for the same tab and settings.
+The user relaxed the signed-in requirement for this schedule on 2026-12-25. The 56 cycles run in a real Windows desktop inside a virtual machine, on synthetic pages for both sites, without a Google account. Windows itself must lock, unlock, sleep and resume, and its event log must show each event. Pausing the machine isn't sleep. On 2026-12-28 the user accepted these cycles, together with the [signed-in live checks](../../rebuild/issues/25-live-checks.md) in both browsers on macOS, without a signed-in run on a physical Windows PC.
+
+Install the candidate builds from the same commit in separate browser profiles. On each site, verify site access, a working button and an assigned shortcut on an eligible item. Use actions that open the playlist picker without selecting a playlist. Check that each input opens it once, then dismiss it. Keep a working baseline for the same tab and settings.
 
 Run this schedule on YouTube and YouTube Music in each browser. Keep the four browser and site combinations separate.
 

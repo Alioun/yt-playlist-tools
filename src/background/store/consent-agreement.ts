@@ -11,6 +11,7 @@ import type { MigrationContext } from "./legacy-startup"
 import { prepareDocumentBody } from "./write-preparation"
 import { readFirstEditProvenance } from "./first-edit-provenance"
 import { sameSyncJson } from "./sync-write-admission"
+import { freezeConsentValue } from "./consent-withdrawal"
 
 export type UiOrigin = Extract<Origin, { kind: "ui" }>
 export type PageFeatureId = Exclude<FeatureId, "sync">
@@ -125,15 +126,17 @@ export type AgreementResult =
       readonly cause: { readonly kind: "readback" | "stopped" } | { readonly kind: "read-failed"; readonly error: unknown }
     }
 export function freezeAgreement<T>(raw: T): Snapshot<T> {
-  const copy = copyJson(raw)
-  const pending: unknown[] = [copy]
-  while (pending.length) {
-    const value = pending.pop()
-    if (value === null || typeof value !== "object") continue
-    pending.push(...Object.values(value))
-    Object.freeze(value)
-  }
-  return copy as Snapshot<T>
+  return freezeConsentValue(copyJson(raw)) as Snapshot<T>
+}
+/** Whether a caller's input has exactly these fields, as plain values that no getter computes. */
+export function hasPlainFields(input: unknown, names: readonly string[]): boolean {
+  return (
+    !!input &&
+    typeof input === "object" &&
+    !Array.isArray(input) &&
+    Reflect.ownKeys(input).length === names.length &&
+    names.every(name => "value" in (Object.getOwnPropertyDescriptor(input, name) ?? {}))
+  )
 }
 export function agreementOrigin(raw: unknown): raw is UiOrigin {
   return (

@@ -69,7 +69,7 @@ coveragePathIgnorePatterns = ["tests/**", "src/entrypoints/**", "**/adapters/bro
 ```
 
   - A command-line `--define` replaces the whole `[define]` table rather than merging with it, so no script passes `--define`.
-- **Q-TOOL-12.** `tsconfig.json` maps `@/*` to `src/*` and `$kit` to `src/site/kit/index.ts`. Bun reads `paths`, so `bun test`, editors and `svelte-check` resolve the kit as source, while store builds link it ([ARC-MOD-12](06-architecture.md#672-linking-svelte)).
+- **Q-TOOL-12.** `tsconfig.json` maps `@/*` to `src/*` and `$kit` to `src/site/kit/index.ts`. Bun reads `paths`, so `bun test`, editors and `svelte-check` resolve the kit as source, while store builds link it ([ARC-MOD-12](06-architecture.md#672-linking-the-page-scripts)).
 
 ### 7.1.5 The preloads
 
@@ -272,7 +272,7 @@ These go to the real-browser layer (§7.2.5), the watch (§7.5) or the live chec
   2. **Each feature alone** loads only its own file, its site's page half and core, and the kit if it draws (Chromium: `Debugger.scriptParsed`). The card menu alone loads no kit, even while its "not working" notice shows ([ARC-MOD-32](06-architecture.md#64-the-module-map), R28).
   3. **Registration, order and linking:** the IDs `pp-<site>-page` (MAIN, `document_start`) and `pp-<site>` (isolated, `document_idle`), the isolated list in order core → kit → features in registry order, and a feature component mounting on the kit's linked Svelte runtime.
   4. **Switching in an open tab:** switching a feature on injects it into open matching tabs without a reload; switching it off removes every element, style, listener, observer and timer it added (Chromium: `DOMDebugger.getEventListeners`); switching everything off leaves zero hosts of ours.
-  5. **Extension update with open tabs** (YouTube and YouTube Music tabs open, features on): registrations come back, open tabs are re-injected, the new core's `ppt:retire` makes the old core and gateway dispose themselves, and there are no doubled buttons, toasts or key handling; auto-add keeps counting; fresh tabs get the scripts. Until this passes in both browsers, re-injection after updates and the `ppt:retire` handover stay **PROVISIONAL**.
+  5. **Extension update with open tabs** (YouTube and YouTube Music tabs open, features on): registrations come back, open tabs are re-injected, the new core's `ppt:retire` makes the old core and gateway dispose themselves, and there are no doubled buttons, toasts or key handling; auto-add goes on from the progress it saved ([DATA-27](04-features-accounts-data.md#46-watch-progress)); fresh tabs get the scripts. Until this passes in both browsers, re-injection after updates and the `ppt:retire` handover stay **PROVISIONAL**.
   6. **`runAt` cost:** load cost and missed first navigation and player events with the page half at `document_start` and the isolated list at `document_idle`. Those values stay **PROVISIONAL** until this has run.
   7. **Styles, positions and fullscreen:** our controls' computed styles and positions at their anchors; the toast layer visible when the page makes `<html>` the fullscreen element; the layer moved into a fullscreen element that doesn't contain `<body>`.
   8. **Isolation and popovers:** the popovers close on Escape while the hosts isolate events (Bits UI's own `document` listener can't hear it), and Escape doesn't reach the page; typing in the picker's search doesn't reach the page's hotkeys; clicks, pointer and mouse down/up and `contextmenu` stop at our hosts.
@@ -433,12 +433,12 @@ These go to the real-browser layer (§7.2.5), the watch (§7.5) or the live chec
 | Area | Entries |
 |---|---|
 | **Both sites** | `ytcfg`: `LOGGED_IN`, `DATASYNC_ID`, the client name and version, visitor data, `SESSION_INDEX`, `DELEGATED_SESSION_ID`, `USER_SESSION_ID`, `WEB_PLAYER_CONTEXT_CONFIGS`. The experiment flags of Q-WATCH-6 (report only). |
-| **YouTube requests** | YouTube's command resolver, located by shape at `default_kevlar_base.<minified key>.instance.resolveCommand` (no element carries `resolveCommand` any more) on first use, and how many keys match ([ARC-ACC-13](06-architecture.md#623-the-command-resolver-found-by-shape), R34), with `commandController` (`onSuccess` / `onServerError`). `yt-service-request` and `yt-service-request-completed`. Every job's request path. The three-part auth hash: `SAPISIDHASH`, `SAPISID1PHASH`, `SAPISID3PHASH`, the `_u` part, `X-Goog-AuthUser`, and `X-Goog-PageId` / `onBehalfOfUser`. Both `get_add_to_playlist` shapes: `playlistAddToOptionRenderer` with `containsSelectedVideos`, and `toggleableListItemViewModel` with `saveToPlaylistListEntity`. The `FEplaylist_aggregation` lockups. `edit_playlist` results (`STATUS_*`, `setVideoId`). `createPlaylistServiceEndpoint`. `addToPlaylistCommand` with `PLAYLIST_EDIT_LIST_TYPE_QUEUE`. |
+| **YouTube requests** | YouTube's command resolver, located by shape at `default_kevlar_base.<minified key>.instance.resolveCommand` (no element carries `resolveCommand` any more) on first use, and how many keys match ([ARC-ACC-13](06-architecture.md#623-the-command-resolver-found-by-shape), R34), with `commandController` (`onSuccess` / `onServerError`). Every job's request path. The three-part auth hash: `SAPISIDHASH`, `SAPISID1PHASH`, `SAPISID3PHASH`, the `_u` part, `X-Goog-AuthUser`, and `X-Goog-PageId` / `onBehalfOfUser`. Both `get_add_to_playlist` shapes: `playlistAddToOptionRenderer` with `containsSelectedVideos`, and `toggleableListItemViewModel` with `saveToPlaylistListEntity`. The `FEplaylist_aggregation` lockups. `edit_playlist` results (`STATUS_*`, `setVideoId`). `addToPlaylistCommand` with `PLAYLIST_EDIT_LIST_TYPE_QUEUE`. |
 | **YouTube queue** | The miniplayer's queue data; the temporary `TLPQ` queue list; the panel data at `ytd-playlist-panel-renderer.data` / `.polymerController.data`; `yt-playlist-manager`; the `yt-playlist-data-updated` event; `playlistEditEndpoint` `ACTION_REMOVE_VIDEO` by `setVideoId` with the quiet value `params: "IAE%3D"`; `playlistSetVideoId` |
 | **Gather tabs** (R136) | `watch_videos?video_ids=` answering 303 to a `watch?v=…&list=TLGG…` list of at most 50; `addToPlaylistCommand` with `PLAYLIST_EDIT_LIST_TYPE_QUEUE` carrying several video IDs; `edit_playlist` with several `ACTION_ADD_VIDEO` or `ACTION_REMOVE_VIDEO` actions |
 | **YouTube player** | Player ids `movie_player` and `shorts-player`. Methods `getVideoData`, `getCurrentTime`, `getDuration`, `getPresentingPlayerType`, `getPlayerResponse`. Player events `onAdStart`, `onAdEnd`, `onVideoDataChange`. Page events `yt-player-updated` and `yt-navigate-finish`. Markers: `ad-showing`; the `videoDetails` flags `isLive`, `isLiveContent`, `isUpcoming`, `isPostLiveDvr`; `clipConfig`; `adClientParams.isAd`; `PLAYBACK_MODE_PAUSED_ONLY`. |
 | **YouTube page** | `ytd-app`. The card selectors: `yt-lockup-view-model` (`a.ytLockupViewModelContentImage`, `yt-thumbnail-view-model`, `a.ytLockupMetadataViewModelTitle`, `.ytLockupMetadataViewModelMenuButton button`); `ytd-video-renderer`, `ytd-rich-grid-media`, `ytd-grid-video-renderer`, `ytd-compact-video-renderer` (`a#thumbnail`, `ytd-thumbnail`, `a#video-title`, `a#video-title-link`, `#menu ytd-menu-renderer yt-icon-button#button button`); `ytd-playlist-panel-video-renderer` (`a#thumbnail`, `#thumbnail-container`, `a#wc-endpoint`, `#video-title`); `ytm-shorts-lockup-view-model` (`a.shortsLockupViewModelHostEndpoint`, `h3 a.shortsLockupViewModelHostOutsideMetadataEndpoint`, `.shortsLockupViewModelHostOutsideMetadataMenu button`). A lockup's data at `rawProps.data()`, and for the lockups in a search channel card's shelf, which hold none, the card's: `yt-official-card-view-model`'s `rawProps.data()` with `contents[].horizontalShelfViewModel.items[].lockupViewModel`, matched to the lockup by `veContainer.trackingParams`. The watch page's action row `ytd-menu-renderer #top-level-buttons-computed` and `#flexible-item-buttons button[aria-label='Save to playlist']`. The Shorts column `reel-action-bar-view-model` and `pivot-button-view-model`. Search's preview layer `#video-preview ytd-video-preview`. YouTube's own hover toggles `[aria-label='Add to queue']`. The theme: `html[dark]` and the `--yt-sys-color-baseline--*` variables. |
-| **YouTube Music app** | `ytmusic-app`'s `handleServiceEndpoint`, `handleNavigationEndpoint`, `handlePlaylistEditEndpoint` and `handleCommandWithCommandHandler`. `networkManager.fetch`. `app.queue` (`getItems`, `getCurrentItemIndex`, `removeItem`, `isEmpty`, `store`), `ADD_ITEMS`, `SET_QUEUE_CONTEXT_PARAMS` and `/music/get_queue`. The menu item's behaviour property `ytmusicServiceMenuItemBehavior` on `ytmusic-menu-service-item-renderer`. `queueAddEndpoint` with both insert positions, `removeFromQueueEndpoint`, `addToPlaylistEndpoint`, `likeEndpoint`. The queue panel's `ytmusic-reorderable-list-drop` event and the contents it reads. `navigator.mediaSession` and `#movie_player.getVideoData()`. The cast state at `state.castStatus`. |
+| **YouTube Music app** | `ytmusic-app`'s `handleServiceEndpoint`, `handleNavigationEndpoint`, `handlePlaylistEditEndpoint` and `handleCommandWithCommandHandler`. `networkManager.fetch`. `app.queue` (`getItems`, `getCurrentItemIndex`, `removeItem`, `isEmpty`, `store`), `ADD_ITEMS`, `SET_QUEUE_CONTEXT_PARAMS` and `/music/get_queue`. The menu item's behaviour property `ytmusicServiceMenuItemBehavior` on `ytmusic-menu-service-item-renderer`. `queueAddEndpoint` with both insert positions, `removeFromQueueEndpoint`, `addToPlaylistEndpoint`, `likeEndpoint`. The queue panel's `ytmusic-reorderable-list-drop` event and the contents it reads. `navigator.mediaSession` and `#movie_player.getVideoData()`. In the state store: the cast state at `castStatus.castConnectionData.castConnectionState`, `likeStatus.videos`, `likeStatus.playlists` and `toggleStates.feedbackToggleStates`. `SET_FEEDBACK_TOGGLE_STATE`. |
 | **YouTube Music page** | Song rows `ytmusic-responsive-list-item-renderer` and their `data` (anchor: before `:scope > ytmusic-menu-renderer`). Cards `ytmusic-two-row-item-renderer` with `ytmusic-item-thumbnail-overlay-renderer`. Queue items `ytmusic-player-queue-item` (autoplay ones under `#automix-contents`). Headers `ytmusic-responsive-header-renderer #action-buttons`. Both like-button anchors: `ytmusic-player-bar #like-button-renderer` in `.middle-controls-buttons`, and `ytmusic-miniplayer yt-video-action-bar-view-model` in `.ytMusicMiniPlayerRightSection`. `ytmusic-app[is-miniplayer-enabled]`. The toast's neighbours `tp-yt-paper-toast` and `ytmusic-mealbar-promo-renderer`. The item fields `itemInfo` reads: `musicVideoType`, the browse `pageType`, `watchEndpoint.index`, `selected`. |
 
 ### 7.5.3 The static watch
@@ -448,7 +448,7 @@ These go to the real-browser layer (§7.2.5), the watch (§7.5) or the live chec
   2. checks every needle, the `ytcfg` keys, the player ids, and the experiment flags (report only);
   3. sends the **public jobs** signed out through the **product's own gateway** over the **node** `PagePort` adapter: `resolve_url`, channel `browse`, `next`, `reel_item_watch`, YouTube Music `get_queue`, and the player responses of fixed public videos (an ordinary one, a live stream, a made-for-kids one);
   4. sends the signed-in endpoints signed out, and checks the gateway still reads each answer as "signed out".
-- **Q-WATCH-10.** The static watch exits non-zero when red, and writes a JSON artifact. Each miss names its watch-list entry, the features it breaks and the effect, for example "missing the command resolver → add and undo fall back to the service request".
+- **Q-WATCH-10.** The static watch exits non-zero when red, and writes a JSON artifact. Each miss names its watch-list entry, the features it breaks and the effect, for example "missing the command resolver → add and undo fall back to the signed request".
 - **Q-WATCH-11.** A run that meets a bot wall or a consent page (common for player requests from CI's datacenter IPs) is **inconclusive** for the checks it blocked, not red.
 - **Q-WATCH-35.** **Gather tabs' watch** (R136). The static watch requests `watch_videos` signed out for 3 and for 51 fixed public video IDs, and checks the 303 to a `TLGG` list holding 3 and 50 of them, in order. The browser watch builds a 3-video queue signed out with `queueAddList` from a fresh watch tab, and checks that the queue panel holds all three. A miss names Gather tabs' destination it breaks ([HEALTH-29](04-features-accounts-data.md#52-status)).
 
@@ -472,20 +472,21 @@ These go to the real-browser layer (§7.2.5), the watch (§7.5) or the live chec
 
 - **Q-WATCH-18.** The live-check build is a separate build target: `wxt build --mode livecheck` (and `-b firefox`), written to `.output/chrome-mv3-livecheck` and `.output/firefox-mv3-livecheck`. It adds:
   - the live-check page, `src/livecheck/`;
-  - the **recording** `PagePort` adapter, which wraps the live adapter and captures answers.
+  - later, a **recording** `PagePort` adapter that wraps the live adapter and captures answers. The 2.0 build doesn't have it.
 - **Q-WATCH-19.** Nothing of the live-check build can reach a store build:
   - the `entrypoints:resolved` hook (`build/livecheck.ts`) drops the livecheck entrypoints in every other mode;
-  - the recording adapter sits behind `platform.mode === "livecheck"`, so store builds remove it as dead code;
-  - `scripts/check-zip.ts` fails if a store zip contains the live-check page, any `src/livecheck/` code or the recording adapter.
+  - the import guard in `tests/guards/checker.ts` stops `shared`, `page`, `site`, `background` and `ui` from importing `src/livecheck/`;
+  - `scripts/check-zip.ts` fails if a store zip has a file whose name or text says "live check", such as the page, the agent or the manifest. It can't recognise a minified helper that lacks that text;
+  - the recording adapter, once it exists, sits behind `platform.mode === "livecheck"`, so store builds remove it as dead code.
   - The Firefox sources zip keeps `src/livecheck/`, so the sources match the repo; `SOURCE_CODE_REVIEW.md` says what it is ([REL-STORE-32](08-release.md#124-the-bun-and-arm64-build)).
 - **Q-WATCH-20.** The live-check page's first version is the probe extension that checked the request routes (`probes/live-checks/` on branch `task/live-checks`), so its checks keep running after 2.0 ships.
 - **Q-WATCH-21.** The developer runs the signed-in live check in their own Chrome and Firefox: before every release, hotfixes for our own bugs included (R72), when a watch goes red, and on a user report. It takes a few minutes. It:
   - sends **every job through every shipped route**, forcing each route in turn, which fills the per-job route table (the routes stay **PROVISIONAL** until the first full run, see [06 §6.2.15](06-architecture.md#6215-live-checks-that-settle-the-provisional-rows));
   - checks **quietness:** it watches YouTube's own popup and toast containers during each call;
   - does **real writes** on a private scratch playlist it creates once, using a fixed public video and a fixed public song; it restores likes and removes the queue items it added afterwards;
-  - **induces errors:** a duplicate, a made-for-kids video, a deleted playlist;
+  - **induces errors:** a duplicate and a deleted playlist. It also adds a made-for-kids video, which YouTube accepted on 2026-12-27, and checks that the video is there;
   - runs the player checks: every reading and marker in the watch list's "YouTube player" row, on the watch player, the miniplayer and the Shorts player;
-  - **captures** every job's answers for the fixture import (§7.3.3).
+  - once the recording adapter exists, **captures** every job's answers for the fixture import (§7.3.3). The 2.0 run records only pass or fail.
 - **Q-WATCH-22.** The live-check build exports a redacted record, `store/live-checks/{version}.json`, holding the extension version, commit, browser and browser version, date, and pass or fail per check, with no values. The release gate reads it ([REL-CI-27](08-release.md#142-releaseyml), `live-check-record`). A patch release may use a `scope: "hotfix"` record that lists only the affected jobs. A fix that affects no YouTube job, such as a bug of our own, still needs a signed-in record: with no affected jobs to list, it runs the full check. No release passes with an empty record. (R72)
 
 ### 7.5.7 Runtime breakage signals
@@ -565,14 +566,14 @@ Budgets are KB, eager, per page. Each piece counts once per page, however many f
 |---|---|---|---|---|
 | `page-www.js` (MAIN) | Page channel, hello, the account, the streams with their parsers and live read port, and the stub that loads `page-jobs-www.js` on the first job (R200) | any www feature is on, or the on-demand probe runs | 5 | 0.69 (a stub gateway; the real one isn't built). 13.78 with the jobs in their own file (2026-11-03; R200) |
 | `core-www.js` | Site core: links, view, feature host, scope, items, pointer, keys (the undo key included, R2), and the card menu's kit-free notice (about 0.5 KB, R28) | same | 5 | 4.12 (before the notice) |
-| `kit-www.js` | Svelte runtime (linked exports), hosts, toaster, overlay, components, YouTube skin, icons | any www feature but the card menu is on | 28 | 27.84 (about 6 % prototype stand-ins) |
+| `kit-www.js` | hosts, toaster, overlay, components, YouTube skin, icons | any www feature but the card menu is on | 12.2 | 12.11 (2026-12-28; 27.84 with a Svelte runtime) |
 | `feature-auto-add.js` | watch tracker, player feed, status | on | 3 | not built |
 | `feature-shortcuts-www.js` | bindings and actions (the key listener is in the core) | on | 1 | 0.96 |
 | `feature-quick-save.js` | split button | on | 2 | 1.44 |
 | `feature-queue-button.js` | queue button | on | 1 | 0.82 |
 | `feature-watch-button.js` | the watch-page pill | on | 3.5 | 3.31 |
 | `feature-card-menu.js` | `contextmenu` handler, no kit | on | 1.25 | 1.18 (built 2026-11-01, Items external; the owner raised the budget from 0.5) |
-| **Everything on** | | | **49.75** (rows sum to 49.75) | **39.6**, without auto-add and the real gateway |
+| **Everything on** | | | **33.95** (rows sum to 33.95) | **39.6**, without auto-add and the real gateway |
 
 These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-budget.json` holds the enforced numbers, and `check:budget` fails any growth.
 
@@ -582,11 +583,11 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 |---|---|---|---|---|
 | `page-music.js` (MAIN) | Page channel, hello, the account, the streams with their parsers and live read port, and the stub that loads `page-jobs-music.js` on the first job (R200) | the section switch is on (R1) and any YouTube Music feature, or playlist shortcuts with "Also on YouTube Music", is on; or the on-demand probe runs | 5 | 2.7 (the queue jobs; the playlist jobs weren't built). 14.00 with the jobs in their own file (2026-11-03; R200) |
 | `core-music.js` | as `core-www.js`, with YouTube Music's items and no card-menu notice | same | 4 | 1.3 (a minimal rough core) |
-| `kit-music.js` | as `kit-www.js`, with the YouTube Music skin | same, except the probe | 27 | 26.6 (it also held the controls' components) |
+| `kit-music.js` | as `kit-www.js`, with the YouTube Music skin | same, except the probe | 14.1 | 14.03 (2026-12-28; 26.6 with a Svelte runtime) |
 | `feature-music-actions.js` | one hover overlay, availability, actions | on | 5 | 4.6 |
 | `feature-music-keys.js` | bindings | on | 1 | not built |
 | `feature-shortcuts-music.js` | bindings and actions | on, with "Also on YouTube Music" | 1 | not built |
-| **Everything on** | | | **43** (rows sum to 43) | **35.2** |
+| **Everything on** | | | **30.1** (rows sum to 30.1) | **35.2** |
 
 These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-budget.json` holds the enforced numbers, and `check:budget` fails any growth.
 
@@ -594,15 +595,15 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 
 | File | Contents | Loads | Budget | Measured, rough builds |
 |---|---|---|---|---|
-| `popovers.js` | the playlist picker and the watch-page button's menu, with its own Svelte copy and Bits UI; never linked to the kit's Svelte (R29) | on first open, or on hover intent over a Save ▾ or the watch-page pill, by `scripting.executeScript` | 50 | 48.92 (YouTube build, picker only); **54.5, over** (YouTube Music build): Q-PERF-42 applies. 2026-11-30: **50.71, over**, after step 1 took Bits UI out of the picker's rows |
+| `popovers.js` | the playlist picker and the watch-page button's menu, with Svelte and Bits UI (R29) | on first open, or on hover intent over a Save ▾ or the watch-page pill, by `scripting.executeScript` | 50 | 48.92 (YouTube build, picker only); **54.5, over** (YouTube Music build): Q-PERF-42 applies. 2026-11-30: **50.71, over**, after step 1 took Bits UI out of the picker's rows |
 | `page-jobs-www.js` (MAIN) | The gateway's jobs: requests, route table, lanes, account guard, playlist and queue parsers, the live request and queue adapters, the reads of a pointed card and of a video's channel, and the diagnostic probe (R200) | once per page, on that page's first job, by `Registrar.ensure` | 20 | 19.20 (2026-11-03) |
 | `page-jobs-music.js` (MAIN) | As `page-jobs-www.js`, with YouTube Music's handlers, queue-state code and item reads (R200) | same | 18 | 17.60 (2026-11-03) |
 
 - **Q-PERF-15.** **How the rows were set.** The rough builds put the kit at 27.84 KB (YouTube) and 26.6 KB (YouTube Music) against an 18 KB line: about 72 % of it Svelte's runtime and about 6 % prototype stand-ins, which the real kit drops. The feature files came in far under their rows. So: (R30)
-  - **The kit rows** are 28 KB on YouTube and 27 KB on YouTube Music.
+  - **The kit rows** were 28 KB on YouTube and 27 KB on YouTube Music. Since the kit draws with plain DOM (Q-PERF-18) they are 12.2 KB and 14.1 KB, and the site totals fell by the same 15.8 KB and 12.9 KB.
   - **The other rows were cut to make room.** A measured piece keeps a little headroom over its rough build. The pieces not built yet keep the most: the real gateways, which replace a stub on YouTube and add the playlist jobs on YouTube Music, and auto-add.
   - **The kit-free notice** (R28) is counted in `core-www.js`.
-  - **The site totals don't change:** YouTube 49 KB and YouTube Music 43 KB. On each site the rows add up to the total, so every row passing means the site passes.
+  - **The site totals didn't change then:** YouTube 49 KB and YouTube Music 43 KB. On each site the rows add up to the total, so every row passing means the site passes.
   - **Where the rows came from:**
 
   | Row | Before | Now |
@@ -629,8 +630,8 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 
 ### 7.6.4 What keeps pages within budget
 
-- **Q-PERF-18.** One Svelte copy per page: the kit carries the runtime and installs it on the isolated-world global; eager feature files link to it and contain no Svelte runtime. In store builds the kit exports exactly the Svelte names the linked builds import, generated at build time, with property access (some runtime names are reserved words, such as `$.if`).
-- **Q-PERF-19.** Bits UI is only in `popovers.js`, which loads on first use (or hover intent), never with the page. Eager in-page UI is plain Svelte with a hand-written site skin.
+- **Q-PERF-18.** No Svelte loads with the page. The kit and the features draw with plain DOM, and features link to the kit's library instead of bundling a copy (ADR-0017). The Svelte runtime alone was half of the kit's file and cost each Firefox tab about 0.5 MB.
+- **Q-PERF-19.** Bits UI is only in `popovers.js`, which loads on first use (or hover intent), never with the page. The UI that loads with the page is plain DOM with a hand-written site skin.
   - *Runner-up:* eager Bits UI everywhere. Its floating layer costs about 32 KB and 16 ms at 1× (75 ms at 4×) on every page load, for a picker most page views never open.
 - **Q-PERF-20.** No Tailwind and no shadcn styles in page scripts. Nothing of ours reaches the page's `<head>` (Tailwind's `@property` rules would).
 - **Q-PERF-21.** Page code compiles with `css: "injected"`: no page script emits a `.css` file, and there are no web-accessible resources. The popup, settings and the first-run page keep CSS files.
@@ -666,7 +667,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
   - The time a sleeping service worker or event page takes to wake isn't included and hasn't been measured.
 - **Q-PERF-30.** While the page is in use, at 1×:
   - **Idle costs nothing:** five idle seconds with everything on show no script activity of ours. [Q-PERF-46](#768-running-cost) extends this to 60 s, hidden tabs and playback (R101).
-  - Auto-add's `timeupdate` handler (about 4 calls a second while playing): ≤ 0.1 ms per call.
+  - Auto-add's `timeupdate` handler (about 4 calls a second while playing, of which at most one takes a reading): ≤ 0.1 ms per call.
   - The key listener, for a key that matches nothing: ≤ 0.1 ms.
   - Pointer and focus tracking: ≤ 0.1 ms per event.
   - In-app navigation, all features together: ≤ 2 ms.
@@ -718,7 +719,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 - **Q-PERF-38.** `check:budget` also fails if:
   - a manifest has `content_scripts` or `web_accessible_resources`;
   - a page script emits a `.css` file;
-  - a page file other than `kit-www.js`, `kit-music.js` and `popovers.js` contains Svelte's runtime;
+  - a page file other than `popovers.js` contains Svelte's runtime;
   - a file other than `popovers.js` contains Bits UI;
   - a feature file contains kit code instead of linking to it.
 - **Q-PERF-39.** `check:budget` writes a table of every checked size, with the change from `main`, to the job summary (`$GITHUB_STEP_SUMMARY`), and fails on any overrun. Bytes are deterministic, so this gate is hard and never flakes.
@@ -729,7 +730,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
   1. first, trim the picker's use of Bits UI;
   2. if it still overruns, replace Bits UI in the picker with the browser's Popover API, hand-written positioning and a hand-written listbox (the floating part estimated at about 5 KB).
 
-  `popovers.js` is never linked to the kit's Svelte runtime (ADR-0008, [ARC-MOD-18](06-architecture.md#674-lazy-popovers)): that would make the eager kit export the Svelte names Bits UI needs on every page. The hover-intent preload stays in either case. (R29)
+  `popovers.js` carries its own Svelte ([ARC-MOD-18](06-architecture.md#674-lazy-popovers)), so no page loads it before the first popover. The hover-intent preload stays in either case. (R29)
 - **Q-PERF-43.** **Real pages.** The fixture pages could flatter us, so the same measurements are also run on a real signed-in YouTube home page and watch page. **PROVISIONAL:** the rough build measured only signed out; the signed-in run is still owed.
 
 ### 7.6.8 Running cost
@@ -788,7 +789,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
 - **Q-PERF-55. Requests nobody asked for.** 2.0 sends a request to YouTube or YouTube Music only for a user action, with these exceptions, each bounded:
   1. auto-add, when a goal is reached: one membership read for every due playlist, then the adds ([YT-ADD-06](02-youtube.md#251-order-and-membership)), at most once per playlist per playback;
   2. the account label check: at most once per account per 24 h ([ACC-18](04-features-accounts-data.md#23-which-account-is-shown));
-  3. claiming the unclaimed 1.x setup: one playlist-list read per account, at most once per browser session ([ACC-46](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming));
+  3. claiming the unclaimed 1.x setup: one playlist-list read per account and browser session, and one more if the first brings no answer ([ACC-46](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming));
   4. automatic gathering into the gather playlist ([02 §2.16.5](02-youtube.md#2165-automatic-gathering)), within Q-PERF-58 and Q-PERF-66: at most 50 membership reads and two batched adds a round (R128).
 
   Nothing else fetches by itself: no prefetch, no cache refreshed on a timer, nothing read from YouTube to keep something current. Refreshing a stale list when a view opens follows the user's open (ARC-ACC-43). (R116)
@@ -842,6 +843,7 @@ These budgets were re-baselined to measured sizes on 2026-11-03 (R201). `perf-bu
   - after 5 minutes: the popup opened twice, two saves by key, three videos opened in the background from the channel grid with Gather tabs' three automatic options on (one gather), one feature switched off and on again; then 10 minutes untouched.
 
   Chrome: Task Manager's CPU time, Idle wake ups and Memory footprint for the extension and each tab, read at the start and the end, with the worker's DevTools closed (they keep it alive). Firefox: a Firefox Profiler capture of the session, filtered to `moz-extension`. The same session then runs with the extension disabled. The release PR gets the table. Budgets, as *starting values*: each YouTube or YouTube Music tab's CPU time at most 5 % above the run without the extension (Q-PERF-47's 30 ms a minute is under 3 % of YouTube's own), its memory footprint at most 5 MB above, and the extension's own row at most 2 s of CPU time over the session. A figure over budget blocks the tag. A figure over 1.5× the previous release's is explained in the PR before tagging. (R102, R139)
+- **Q-PERF-68. The 2.0.0 memory exception.** In Chrome, the tab on the channel grid may end Q-PERF-63's session up to 5.5 MB above the run without the extension, for 2.0.0 only. The user accepted this measured exception on 2026-12-29. Every other budget in Q-PERF-63 applies to 2.0.0 unchanged, and the 5 MB limit applies to this tab again from the next release. [Ticket 23](../../feature-health/issues/23-grid-tab-memory.md) holds the measurements and the remaining work.
 - **Q-PERF-64. Firefox's slow-extension warning.** The live-check build's page listens to `runtime.onPerformanceWarning` (Firefox 124+) during its run, and fails the run if it fires: Firefox fires it, and tells the user "… is slowing down Firefox", when a content script hangs. Store builds don't listen. (R102)
 
 ---
@@ -912,7 +914,7 @@ The hotfix lane is the fast way to ship a fix. Its usual case is "YouTube change
 
 ### 7.8.1 Development builds
 
-- **Q-TOOL-30.** In development builds the kit exports the whole Svelte namespace instead of the generated list, so any feature can link while code changes (a dev kit measured 44.9 KB). Budgets apply only to store builds.
+- **Q-TOOL-30.** Budgets apply only to store builds.
 - **Q-TOOL-31.** Any rough or prototype build used to measure in-page cost uses the real registrar and runtime registration, never a static content script, so its numbers match production.
 - **Q-TOOL-32.** `vite dev` for the extension pages needs `svelte` excluded from SSR pre-bundling (vite-plugin-svelte 7 with Rolldown 1.2 breaks otherwise).
 

@@ -152,7 +152,7 @@ export function createWwwQueue(options: {
             resolveDispatch(sent())
             void dispatch.answer.then(
               answer => finish({ kind: "answer", answer, parsed: parseQueueAnswer(answer.body) }),
-              () => finish({ kind: "lost" })
+              () => finish({ kind: "timeout" })
             )
           },
           () => finish({ kind: "lost" })

@@ -2,11 +2,21 @@ import { isRouteId, isWatchId } from "../../shared/contracts"
 import type { BreakageKind, DiagnosticVocabulary, Job, JobFailure, RouteId, WatchId } from "../../shared/contracts"
 import { readVocabulary, readWatches } from "../read-port"
 
-export type Transport = "command" | "service" | "signed" | "plain" | "music"
+export type Transport = "command" | "signed" | "plain" | "music"
 export type HttpAnswer = { http: number; body: unknown }
 export type Dispatch = { kind: "not-sent"; cause: "missing" | "preflight" } | { kind: "blocked"; failure: JobFailure } | { kind: "pending"; answer: Promise<HttpAnswer>; cancel(): void }
 export type RequestSpec = { path: RequestPath; body: Record<string, unknown>; endpoint: Record<string, unknown> }
-export type RequestPath = "account/account_menu" | "playlist/get_add_to_playlist" | "browse" | "browse/edit_playlist" | "playlist/create" | "next" | "reel/reel_item_watch" | "navigation/resolve_url"
+export type RequestPath =
+  | "account/account_menu"
+  | "playlist/get_add_to_playlist"
+  | "browse"
+  | "browse/edit_playlist"
+  | "playlist/create"
+  /** Only the live check sends this, to delete the playlists it created. */
+  | "playlist/delete"
+  | "next"
+  | "reel/reel_item_watch"
+  | "navigation/resolve_url"
 export type AttemptContext = {
   check(): JobFailure | null
   notice(kind: "missing" | "threw" | "resolver-ambiguous"): void
@@ -36,7 +46,6 @@ function watchId(value: string): WatchId {
 export const accountLabelRoute = { kind: "read" as const, id: routeId("page-read.account-label") }
 export const requestWatches = {
   command: watchId("gateway.www.resolver"),
-  service: watchId("gateway.www.service"),
   signed: watchId("gateway.www.signed-request"),
   plain: watchId("gateway.www.plain-request"),
   music: watchId("gateway.music.network-manager")

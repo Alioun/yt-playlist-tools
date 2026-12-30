@@ -38,7 +38,7 @@ The plan works whichever way these land. Each dependent item is marked inline. R
 
 | Input | Waits on | What depends on it | If it changes |
 |---|---|---|---|
-| **The name** | **Settled** by the user on 2026-10-20: Perchling for YouTube™ ([R141](resolutions.md#the-name-perchling-r141r144), [ticket 22](../issues/22-name.md)). A professional trademark search, the EU above all, is still due before launch (R144). | Every string that says "Perchling": the manifest `name`, `short_name` and `description`, the note, the disclosure, both listings, the policy, the reviewer notes and the screenshots | Only if the search finds a blocking mark: swap "Perchling for YouTube™" / "Perchling" for the new name. Nothing else changes. |
+| **The name** | **Settled** by the user on 2026-10-20: Perchling for YouTube™ ([R141](resolutions.md#the-name-perchling-r141r144), [ticket 22](../issues/22-name.md)). The user waived the professional trademark search on 2026-12-25 (R144). | Every string that says "Perchling": the manifest `name`, `short_name` and `description`, the note, the disclosure, both listings, the policy, the reviewer notes and the screenshots | Only if a prior mark forces a rename: swap "Perchling for YouTube™" / "Perchling" for the new name. Nothing else changes. |
 | **Firefox data collection** (was AMO's reply) | **Settled** by decision ([R83](resolutions.md#after-the-spec-firefox-prompts-and-data-collection-r83)), from Mozilla's own documentation. [Ticket 23](../issues/23-ask-amo.md)'s message to AMO isn't sent. | Firefox's `data_collection_permissions` (`required: ["none"]`), the Firefox prompts (§5), the sync switch (it declares no data type), private-window settings writes (allowed), and the Bun install step (as planned) | Nothing, unless an AMO reviewer objects. Then the matching row of [§13](#13-if-an-amo-reviewer-objects)'s fallback applies. |
 | **The session cookie** | [Ticket 25](../issues/25-live-checks.md)'s final route table | The **cookie lines**: the disclosure's cookie bullet, the policy's cookie bullet, Chrome's "Authentication information" tick, and the reviewer notes' signed route | If no shipped route reads the session cookie, remove all four together; the reviewer notes then describe the same-origin request without signing (R48). Ticket 25 runs after the first beta, so the first beta ships with the provisional cookie lines. If they change, the disclosure is re-pinned under a new consent version (FT-36; R190) |
 | **The reviewer endpoint list** | Ticket 25's route table | §12.1 | Fill it from the table |
@@ -275,7 +275,7 @@ The full rules are in [04 §2.6](04-features-accounts-data.md#26-the-unclaimed-s
   - The shortcut playlist fills only the empty account target of the original migration-created row, after checking the current shared row by exact original ID. Name/key edits preserve that ID. A deleted row is never recreated, and its playlist is never rebound to a replacement. Missing or invalid provenance takes the same no-guess skip path. Other eligible choices still claim (R150, R152).
 - **REL-MIG-37** The outcome shows in the note if the note is still open ([3.4](#34-agree-and-not-now)). Otherwise it shows as the one-time popup notice ([ACC-32](04-features-accounts-data.md#26-the-unclaimed-setup-and-claiming)). It names only choices actually claimed. When the shortcut is skipped, use "Perchling checked your choices from 1.x for {Account}." and state the reason separately: "Your 1.x shortcut was deleted, so Perchling left it out." or "Perchling couldn't identify your original 1.x shortcut, so it left it out." Existing chosen targets are kept and reported as such. Only ownership drops add "Perchling left out {N} of them, because they weren't on this account." A deleted or unproven shortcut is not an ownership drop. When nothing was skipped, the existing "Your auto-add playlists and shortcut from 1.x are now set up for {Account}." remains (R150, R152).
 - **REL-MIG-38** An unclaimed setup is never used.
-  - On an account that doesn't own its playlists, the popup says "Your playlists from 1.x belong to another YouTube account. Switch to it on YouTube to use them, or set up {Account} below.", with **Switch account** and **Discard**.
+  - On an account that hasn't claimed them, because it doesn't own them or its lookup brought no answer, the popup says "Your playlists from 1.x are waiting for their YouTube account. If another account owns them, switch to it on YouTube. Or set up {Account} below.", with **Switch account** and **Discard**.
   - Claiming is refused from private windows.
 
 ### 2.11 Edge cases
@@ -444,7 +444,7 @@ Then one of these, from ticket 11's outcomes:
 - Your auto-add playlists and shortcut from 1.x are now set up for {Account}: {titles}. Only choices actually claimed are named. If the shortcut was skipped, REL-MIG-37's line for checked choices and separate reason replace this line; titles list only claimed choices. Only ownership drops add "Perchling left out {M} of them, because they weren't on this account." (R150, R152)
 - Sign in to YouTube, and Perchling picks up your 1.x playlists. *(Signed out.)*
 - Open YouTube, and Perchling picks up your 1.x playlists. *(No YouTube tab open.)*
-- Your playlists from 1.x belong to another YouTube account. Switch to it on YouTube to use them. **[Switch account]**
+- Your playlists from 1.x are waiting for the YouTube account that owns them. If that's another account, switch to it on YouTube. **[Switch account]**
 - Your features are on. *(Nothing carried over.)*
 
 Then **[Open YouTube]** **[Open Settings]**.
@@ -466,7 +466,7 @@ Then **[Open YouTube]** **[Open Settings]**.
 > - **reads what you watch and listen to there,** meaning the video or song, its channel, and how much of it you've played;
 > - **reads and changes your playlists as you,** using YouTube's own requests. It lists them, checks which ones already hold a video, and adds or removes videos when you ask, or when auto-add or automatic gathering does;
 > - **reads the YouTube tabs open in a window when you gather them,** or when automatic gathering does: their addresses and titles, to collect their videos. It closes those tabs only if you've asked it to; *(R138)*
-> - **signs those requests the way YouTube's page does,** with YouTube's sign-in cookie, inside the YouTube tab. It never stores that cookie or sends it anywhere else; *(PROVISIONAL, ticket 25: removed if no shipped route reads the session cookie, R48)*
+> - **signs those requests the way YouTube's page does,** with YouTube's sign-in cookie, inside the YouTube tab. It never stores that cookie or sends it anywhere else;
 > - **watches for the shortcut keys you set** on YouTube and YouTube Music pages, and ignores every other key. Keys you set in your browser for Keys from any tab are caught by the browser itself; *(R88)*
 > - **keeps its settings in this browser,** including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days).
 >
@@ -787,7 +787,7 @@ Gather tabs is a port of [GatherTube](https://github.com/karimelgazar/gathertube
 
 ### 10.2 Text
 
-- **REL-STORE-17** `/privacy/` publishes this text. It's published under the user's name, so the user reads and approves it before it goes live (§19). The user approved the drafted text on 2026-11-01. Its cookie bullet stays PROVISIONAL on ticket 25 (R48). It takes effect from the first beta, 1.99.1, because Chrome's Privacy tab needs it for the first Unlisted upload and beta testers run 1.99.N (R18). Its "What's kept" lines match [DATA-03](04-features-accounts-data.md#41-where-data-lives) (R10, R43, R57). The cookie bullet is PROVISIONAL (ticket 25): it's removed if no shipped route reads the session cookie (R48). The Contact line has no e-mail, as the user decided (R89). It also covers recent adds, keys from any tab, the problem report and the settings file (R86, R88, R89, R90), and gathering tabs, with what a gather reads and what leaves (R138). (R10, R18, R43, R48, R57)
+- **REL-STORE-17** `/privacy/` publishes this text. It's published under the user's name, so the user reads and approves it before it goes live (§19). The user approved the drafted text on 2026-11-01. It takes effect from the first beta, 1.99.1, because Chrome's Privacy tab needs it for the first Unlisted upload and beta testers run 1.99.N (R18). Its "What's kept" lines match [DATA-03](04-features-accounts-data.md#41-where-data-lives) (R10, R43, R57). The cookie bullet stays, because the signed requests read the session cookie ([ticket 25](../issues/25-live-checks.md#signed-in-run-2026-12-27), R48). The Contact line has no e-mail, as the user decided (R89). It also covers recent adds, keys from any tab, the problem report and the settings file (R86, R88, R89, R90), and gathering tabs, with what a gather reads and what leaves (R138). (R10, R18, R43, R48, R57)
 
 > # Privacy policy: Perchling for YouTube™
 >
@@ -801,7 +801,7 @@ Gather tabs is a port of [GatherTube](https://github.com/karimelgazar/gathertube
 > - **Your playlists:** their names, privacy setting, number of items and thumbnail links, and which of them hold a given video. Used to let you choose playlists, to show where a video already is, and to never add it twice.
 > - **Your YouTube account's name, @handle and picture link,** and a code derived from YouTube's internal account ID (the ID itself is never stored). Used to keep a separate setup per account and to show which one is in use.
 > - **Keys you press on YouTube and YouTube Music pages:** only to recognise the shortcut keys you set. Other keys are ignored and never recorded. Keys you set in your browser for Keys from any tab are caught by the browser, which tells the extension only which of its actions you asked for.
-> - **YouTube's sign-in cookie, inside your YouTube tab:** to sign the extension's requests to YouTube the same way YouTube's own page does, where YouTube's code can't send a request itself. It's used on the spot and never stored, logged or sent anywhere but YouTube. *(PROVISIONAL, ticket 25: removed if no shipped route reads the session cookie, R48)*
+> - **YouTube's sign-in cookie, inside your YouTube tab:** to sign the extension's requests to YouTube the same way YouTube's own page does, where YouTube's code can't send a request itself. It's used on the spot and never stored, logged or sent anywhere but YouTube.
 > - **Channels you add to channel filters:** their IDs, names and @handles.
 > - **The YouTube tabs open in a window, when you gather them** (Gather tabs, or its automatic options if you switch them on): their addresses, titles, place in the window and when you last switched to them. Used to collect their videos in the order you chose, and to close those tabs if you asked. Only the videos' IDs leave your browser, sent to YouTube to build the list or add them to your playlist.
 >
@@ -904,7 +904,6 @@ These follow the privacy policy rather than the lightest precedent.
 | User activity | Yes | Playback progress, the shortcut keys pressed, and clicks on the extension's controls |
 | Website content | Yes | Playlist names and thumbnails, and video and channel titles |
 
-*(PROVISIONAL on ticket 25 (R48): untick Authentication information if no shipped route reads the session cookie.)*
 
 Tick all three certifications: the item doesn't sell user data to third parties, doesn't use it for purposes unrelated to its single purpose, and doesn't use it to determine creditworthiness or for lending.
 
@@ -932,13 +931,12 @@ The answers draw on ticket 03 (the data-usage ticks), ticket 10 §3 (the sign-in
   - It lives in `store/notes/reviewer-full.md`.
   - CI fills the `{…}` placeholders from `store/notes/` and the `amo` environment's secrets (REL-CI-46), only through a design the owner approved (REL-STORE-24; R186).
   - The notes describe chapter 06's mechanisms, not ticket 19's draft wording, because reviewer notes must describe the shipped package (R17, R49):
-    - ADR-0008's two registrations per site ([§6.3.3](06-architecture.md#633-runtime-script-registration), ARC-MAN-08 to ARC-MAN-12);
+    - ADR-0017's two registrations per site ([§6.3.3](06-architecture.md#633-runtime-script-registration), ARC-MAN-08 to ARC-MAN-12);
     - `scripting.executeScript` for switching on in open tabs, the on-demand check when the popup or settings needs an account or fresh data (Playing now's read included), the popovers, and the gateway's jobs file on a page's first job (ARC-MAN-13, ARC-MAN-15, ARC-MAN-16, ARC-MAN-26; R200);
     - the start-up reconcile that registers again and re-injects into open tabs after an update ([ARC-MAN-17](06-architecture.md#633-runtime-script-registration));
     - the routes of [06 §6.2.2](06-architecture.md#622-routes) (ARC-ACC-10, ARC-ACC-11), and the resolver found by shape on first use and cached for the page ([§6.2.3](06-architecture.md#623-the-command-resolver-found-by-shape), ARC-ACC-13, ARC-ACC-14; R34, R66).
-  - If no shipped route reads the session cookie, route 4 is described as the same same-origin request without signing, and the `SAPISIDHASH` wording goes (R48).
   - **The residual risk the notes answer** (R83). 2.0 declares data collection `none` without asking AMO first. AMO's policy defines transmission broadly ("collected, used, transferred, shared, or handled outside of the add-on or the local browser"), and lists "access to and placement of cookies" as personal data. A strict reviewer could apply that to route 4, which reads YouTube's session cookie to sign requests sent only to YouTube. So:
-    - the **Data collection** paragraph explains route 4 before the reviewer has to ask (R49);
+    - the **Data collection** paragraph explains route 3 before the reviewer has to ask (R49);
     - if live checks L3/L4 leave no shipped route reading the cookie, the point disappears with the cookie lines, and that sentence goes too (R48);
     - if a reviewer objects anyway, [§13](#13-if-an-amo-reviewer-objects)'s fallback applies. The Firefox 140 floor it needs is already in place.
 
@@ -965,10 +963,8 @@ How it works
 
 Routes, in order of preference
 1. YouTube's own command resolver, found by shape on first use and cached for the page. It is the first default_kevlar_base.<key> whose instance.resolveCommand is a function.
-2. YouTube's yt-service-request action.
-3. YouTube Music's own ytmusic-app handlers (networkManager.fetch, app.queue).
-4. Only where none of these can do a job quietly, a same-origin fetch to /youtubei/v1/… that the page signs from YouTube's session cookie the same way YouTube's code does (SAPISIDHASH).
-*(PROVISIONAL on ticket 25 (R48): if no shipped route reads the session cookie, route 4 becomes the same request without signing, and SAPISIDHASH goes.)*
+2. YouTube Music's own ytmusic-app handlers (networkManager.fetch, app.queue).
+3. Only where neither of these can do a job quietly, a same-origin fetch to /youtubei/v1/… that the page signs from YouTube's session cookie the same way YouTube's code does (SAPISIDHASH).
 
 Public data that needs no account, such as looking up a typed channel or a video's channel when the page doesn't show it, uses the same same-origin fetch without signing.
 
@@ -976,7 +972,6 @@ There is no cookies permission, no Origin rewriting, and no remote code, config 
 
 Endpoints
 playlist/get_add_to_playlist, browse (FEplaylist_aggregation and channel pages), browse/edit_playlist (with several actions per request when gathering), watch_videos (opened as a page, never fetched), playlist/create, account/account_menu, navigation/resolve_url, next, reel/reel_item_watch, music/get_queue, YouTube's queue commands through its resolver (addToPlaylistCommand for the queue, playlistEditEndpoint on the queue list, refreshPlaylistCommand), and like and queue commands through YouTube Music's handlers.
-*(PROVISIONAL: the final list is ticket 25's route table (06 §6.2.6 and §6.2.7).)*
 
 Permissions
 - storage holds the settings.
@@ -986,8 +981,7 @@ Permissions
 - contextMenus is optional, and held only while "Save from the browser's menu" is on.
 
 Data collection: none
-Nothing is sent to the developer or any third party. The only requests are YouTube's own, from the user's YouTube tab, for actions the user takes or for auto-add, which the user switches on. Route 4 reads YouTube's session cookie in that tab only to sign requests that go to YouTube itself. The cookie is never stored, logged or sent anywhere else.
-*(PROVISIONAL on ticket 25 (R48): the two cookie sentences above go if no shipped route reads the session cookie.)*
+Nothing is sent to the developer or any third party. The only requests are YouTube's own, from the user's YouTube tab, for actions the user takes or for auto-add, which the user switches on. Route 3 reads YouTube's session cookie in that tab only to sign requests that go to YouTube itself. The cookie is never stored, logged or sent anywhere else.
 Settings sync is off by default and uses the browser's own storage.sync, which the developer never sees. A first-run screen discloses all of this and requires an explicit Agree before any feature runs. "Report a problem" only opens GitHub's new-issue page in a tab, with the version, browser, feature and status filled in for the user to see. Nothing reaches the developer unless the user submits the issue on GitHub.
 
 Private windows
@@ -1013,7 +1007,7 @@ Without signing in, the queue button and YouTube Music's queue actions still wor
 
 - **REL-STORE-22** Patch releases send the **hotfix template**, `store/notes/reviewer-hotfix.md`, with the test-account lines appended: "{fix} No permission, data or listing changes. Same build instructions as {previous version}, in SOURCE_CODE_REVIEW.md in the sources zip." `{fix}` is the first line of `store/notes/hotfix/{version}.md`, which each hotfix writes. After a YouTube change it reads "Fixes {feature} after a YouTube change to {internal}.", for example "Fixes auto-add after a YouTube change to the watch page's player data." For a bug of our own (REL-CI-39), it reads "Fixes {what went wrong} in {feature}.", for example "Fixes the shortcut recorder in Playlist shortcuts." (R62)
 - **REL-STORE-23** Unlisted betas send the **beta template**, `store/notes/reviewer-beta.md`: "Pre-release {version} of {next release}, self-distributed to beta testers. Same build instructions, in SOURCE_CODE_REVIEW.md in the sources zip."
-- **REL-STORE-24** The reviewer credentials reach CI only through the `amo` environment secret `AMO_REVIEWER_LOGIN`, and never appear in the repo.
+- **REL-STORE-24** The reviewer credentials reach CI only through the `amo-reviewer` environment secret `AMO_REVIEWER_LOGIN`, and never appear in the repo.
   - CI fills them only through a design with credential-free tests that the owner approved, run from a frozen copy agents can't change. A change to that design or its helpers needs the tests and the owner's approval again (R186).
   - This isn't ADR-0005's "no Google account in CI": CI never signs in to anything. It only pastes text that AMO shows to reviewers.
   - *Runner-up:* "any Google account works", with no credentials. It lost because AMO requires test credentials when an account is needed, and reviewers may not use personal accounts.
@@ -1242,8 +1236,9 @@ The watch itself, with its needles, the browser watch and the inconclusive rules
 
 ### 14.6 Secrets, variables and environments
 
-- **REL-CI-46** There are two GitHub environments. Both are free on public repos, have the developer as required reviewer, and allow self-review. A job reads their secrets only through an owner-approved design with credential-free tests, run from a frozen copy (REL-STORE-24; R186).
-  - **`amo`:** the secrets `FIREFOX_JWT_ISSUER`, `FIREFOX_JWT_SECRET` and `AMO_REVIEWER_LOGIN`, The add-on's GUID and slug are public, so `release.yml` holds them itself rather than an environment variable (R21, R148).
+- **REL-CI-46** There are three GitHub environments for the stores. All are free on public repos, have the developer as required reviewer, and allow self-review. A job reads their secrets only through an owner-approved design with credential-free tests, run from a frozen copy (REL-STORE-24; R186).
+  - **`amo`:** the secrets `FIREFOX_JWT_ISSUER` and `FIREFOX_JWT_SECRET`. The add-on's GUID and slug are public, so `release.yml` holds them itself rather than an environment variable (R21, R148).
+  - **`amo-reviewer`:** `AMO_REVIEWER_LOGIN` and its own copies of `FIREFOX_JWT_ISSUER` and `FIREFOX_JWT_SECRET`. Only the two reviewer login jobs use it, and only from `main`.
   - **`cws`:** `CHROME_PUBLISHER_ID`, `CHROME_EXTENSION_ID`, `CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL` and `CHROME_SERVICE_ACCOUNT_PRIVATE_KEY`. Store the PEM with real newlines, because the submit path doesn't convert `\n`. (R21)
 - **REL-CI-47** Repo variables:
   - `PUBLISH_AMO` and `PUBLISH_CWS` are the standing per-store switches. The environment approval is the per-run "go", and **Reject** holds one store for that run.
@@ -1323,31 +1318,30 @@ FIREFOX_AMO_METADATA_FILE=.output/amo-metadata.json
 
 ### 17.1 Harness
 
-- **REL-CHK-11** `scripts/upgrade-test/` provides:
-  - `old.xpi`: 1.4.5's files from `e96dbf7`, with `browser_specific_settings.gecko.update_url` added, unsigned;
-  - `new.xpi`: the release candidate's Firefox build, with the same ID, unsigned;
-  - `updates.json`: lists `new.xpi` with its `sha256`, served over **HTTPS** on localhost with a locally trusted certificate (e.g. mkcert), because Firefox requires HTTPS for update manifests.
-- **REL-CHK-12** The matrix runs on Firefox ESR 140 (the floor), ESR 153 and Developer Edition. All three honour `xpinstall.signatures.required = false`; release builds don't.
-- **REL-CHK-13** Each scenario runs in a fresh profile, seeded by using 1.4.5's own popup and options page as a user would. Then it triggers "Check for Updates".
+- **REL-CHK-11** Two fixtures run the matrix with local pages and disposable profiles:
+  - [`tools/fixtures/firefox-upgrade`](../../../tools/fixtures/firefox-upgrade/README.md) starts from Mozilla's signed 1.4.5 XPI, checked by its SHA-256, and installs the release candidate's Firefox build under the same ID, unsigned. S5, S6, S7 and S14 use Firefox's own update check against a local HTTPS update manifest. The other rows replace the add-on in place;
+  - [`tools/fixtures/installed-recovery`](../../../tools/fixtures/installed-recovery/README.md#update-with-both-sites-open) updates 2.x to a later build in Chromium and Firefox.
+- **REL-CHK-12** The matrix runs on Firefox ESR 140 (the floor), ESR 153 and Developer Edition. All three honour `xpinstall.signatures.required = false`. Release builds don't, so there only the rows that replace the add-on in place run.
+- **REL-CHK-13** Each scenario runs in a fresh profile. The configured upgrade is seeded through 1.4.5's own options page and popup, and must save exactly the storage keys and values the rehearsal expects. Only its two tokens are written directly, since Google issues them. The other scenarios write the same keys to storage directly, some with a lower watch percentage so a video reaches its goal sooner.
 
 ### 17.2 Scenarios
 
 **REL-CHK-14** The upgrade test passes when every row holds on the release candidate.
 
-| # | Seeded state | Must hold after "Check for Updates" |
+| # | Seeded state | Must hold after the update |
 |---|---|---|
 | S1 | Two playlist entries (one pasted URL, one half-typed); key `Shift+S`; percentage and toasts untouched; never authorised, so no `refreshToken` | **No prompt.** `schema: 1`; `unclaimed.autoAdd` has 1 ID and `dropped: 1`; `pct 50` with `wasUnset` and `authorised: false` (R96); feedback off; shortcut on with Shift+S; every legacy key and credential gone; the note tab opens once, in the background, titled "YouTube Playlist Tools is now Perchling" (R98), with the Pin line (R97), the "nothing has been added yet" line, and the percentage question defaulting to "Once half of it is watched"; the badge is "!" |
 | S2 | Percentage `"75"`, toasts on, `Control+Shift+S`, a dummy client ID and secret | `pct 75` with no question; feedback on; the note says Ctrl+Shift+S never worked; `credentialsDeleted` |
 | S3 | 1.4.5 installed, nothing set | No 1.x key, so a fresh install (REL-MIG-03; R64, R76): `schema: 1`, no migration keys, no upgrade note, and no tab opens. The "!" shows on every tab, and the popup's "Waiting for your OK" **Review** opens first run. |
 | S4 | Key `Control+Alt+K` | Shortcut unticked, with "can't be used in 2.0" and `raw` shown |
-| S5 | youtube.com access removed in about:addons | Silent update; the note shows **Give access to YouTube**; after granting, Agree works |
+| S5 | youtube.com access removed in about:addons | Silent update; the note shows **Give access to YouTube**; after granting, Agree works. Agree with the shortcut ticked asks for YouTube Music again, because 1.4.5's access covered it |
 | S6 | Add-on disabled during the update, enabled a day later | No `onInstalled`; the migration still runs on enable, recognised from the 1.x keys (REL-MIG-02), and the note opens |
 | S7 | S1, with the note tab shown once, then a browser restart before and after Agree | The note doesn't reopen; no second migration; Agree survives (R97) |
 | S8 | S1, with Agree while signed out / with no YouTube tab / on an account that doesn't own the playlists | Ticket 11's outcomes, in the note |
 | S9 | S1 on ESR 140, ESR 153 and DevEdition | The same results |
 | S10 | (Optional) the AMO rollback drill: serve "1.4.5's code as 2.0.1", then a fixed 2.0.2 | 1.4.5 stays inert; 2.0.2 finds `schema: 1` and keeps the data |
 | S11 | S1, with a YouTube watch page and the home page already open (a video playing) when the update lands | Before Agree: 1.4.5's leftover script in those tabs does nothing visible (its extension context is gone, so its sends fail), and nothing of 2.0 is injected. After Agree: the registrar injects into those open tabs **without a reload**, and auto-add and the shortcut work there. |
-| S12 | A 2.0 → 2.0 update with features on and YouTube and YouTube Music tabs open: the `1.99.N` → `1.99.N+1` beta updates on both browsers, and the harness on Firefox | Both browsers clear registrations on update. The start-up reconcile registers them again and injects into the open tabs. The new core's `ppt:retire` makes the old core and gateway dispose of themselves. No doubled buttons, toasts or key handling; auto-add keeps counting; fresh tabs get the scripts. **PROVISIONAL until ticket 17's real-browser layer has run an update in both browsers.** |
+| S12 | A 2.x → 2.x update in both browsers, with features on and YouTube and YouTube Music tabs open | Both browsers clear registrations on update. The start-up reconcile registers them again and injects into the open tabs. The new core's `ppt:retire` makes the old core and gateway dispose of themselves. Firefox destroys the old core before that, so the new one removes the elements it left. No doubled buttons, toasts or key handling; auto-add keeps the progress it saved, so a half-watched video needs only its other half. A video that is playing during the update can lose what it played since the last save, at most five minutes (DATA-27); fresh tabs get the scripts. |
 | S13 | S1, plus a `refreshToken` written into `storage.local` (1.4.5 had got access) | `pct 0` with `wasUnset` and `authorised: true`; the Kept row says "Adds to 1 playlist you chose in 1.x."; the question defaults to "As soon as a video starts playing" (R96) |
 | S14 | S1, with the note's background tab closed without ever being shown; then two browser restarts | At the first restart the note opens again, once, in the background, and `reopened` is set; at the second it doesn't. The badge and **Review** stay (R97) |
 
@@ -1377,7 +1371,7 @@ FIREFOX_AMO_METADATA_FILE=.output/amo-metadata.json
 - **REL-CHK-18** The build creates `RELEASING.md` with the checklist below, and `release.yml`'s job summary links to it. Each item is a checkbox.
 
 **Once, before the first beta**
-- [ ] The manifest says Perchling: `name` "Perchling for YouTube™", `short_name` "Perchling", and §9.1's `description` (R141). The icons are Perch (R140). The professional trademark search is under way, or done (R144).
+- [ ] The manifest says Perchling: `name` "Perchling for YouTube™", `short_name` "Perchling", and §9.1's `description` (R141). The icons are Perch (R140).
 - [ ] The Firefox manifest declares `data_collection_permissions: {required: ["none"]}` (R83); §13's fallback is applied only if a reviewer has objected. Ticket 25's route table is filled, and the cookie lines are kept or removed everywhere: the disclosure, the policy, the dashboard and the reviewer notes. They're removed if no shipped route reads the session cookie (R48).
 - [ ] The Chrome Web Store developer account is ready: 2-Step Verification, the fee, the publisher name, a verified contact e-mail, and the trader / non-trader declaration. The Store listing and Privacy tabs are drafted from §9 and §11; the first upload is `v1.99.1` (see Beta).
 - [ ] The service account is created, the Chrome Web Store API is enabled, and the account is added under Account in the dashboard. The `amo` and `cws` environments, the variables and the `main` ruleset are set up (§14.6; R148), and the old secrets are deleted.
@@ -1443,13 +1437,12 @@ The IDs these items rest on:
 **REL-CHK-25** These are the tasks only the user can do. They're tracked in [for-the-user.md](../for-the-user.md) until done.
 
 **Decisions:**
-- Read and approve the privacy policy (§10.2), which is published under the user's name. Done on 2026-11-01, as drafted. The cookie bullet stays PROVISIONAL on ticket 25 and goes if no shipped route reads the session cookie (R48). Ticket 25 runs after the first beta, which ships with the provisional line (R190).
+- Read and approve the privacy policy (§10.2), which is published under the user's name. Done on 2026-11-01, as drafted. The cookie bullet stays (R48).
 - Optionally, choose a custom domain (§10.1).
 
 The name is settled: Perchling for YouTube™, chosen on 2026-10-20 (R141). A support e-mail isn't wanted: the user decided on GitHub issues alone on 2026-10-20 (§16; R89).
 
 **Actions before the beta:**
-- Have a professional trademark search run for "Perchling", the EU above all, since TMview and EUIPO couldn't be checked. It must be done before launch (REL-CHK-04; R144).
 - Run ticket 25's live-check probe, signed in, in Chrome and Firefox, and paste the reports back.
 
 Ticket 23's message to AMO isn't sent: R83 settled its questions from Mozilla's own documentation (§13).
@@ -1488,7 +1481,7 @@ Ticket 23's message to AMO isn't sent: R83 settled its questions from Mozilla's 
 ### Resolved during assembly
 
 Settled by the main session in [resolutions.md](resolutions.md), or by the ticket's own correction:
-- **The reviewer notes' registrations** (was Open 1): they describe ADR-0008's two registrations per site, as this chapter corrected them (REL-STORE-21). R17.
+- **The reviewer notes' registrations** (was Open 1): they describe ADR-0017's two registrations per site, as this chapter corrected them (REL-STORE-21). R17.
 - **The privacy policy's scope and date** (was Open 2): it takes effect from the first beta, 1.99.1, and covers "version 1.99 (beta) and later" (REL-STORE-17). R18.
 - **Ticket 23's Q4** (was Open 3): corrected on 2026-10-19, before sending, to say Bun installs and Node builds (§0, §13). No R-number: the fix is in [ticket 23](../issues/23-ask-amo.md) itself. The message was then never sent (R83, below).
 - **Where the screenshots come from** (was Open 4): the release candidate; the prototypes are layout references only (REL-STORE-10). R19.
@@ -1510,7 +1503,7 @@ Settled in the second round:
 - **The hotfix lane and fix-forward** (was Open 6): the lane takes any fix, our own bugs included, that changes no permission, disclosure, consent version or data schema, and no user-visible behaviour beyond the fix; `hotfix-freeze` also checks `schema` (REL-CI-06, REL-CI-38 to REL-CI-41, REL-STORE-22, REL-CHK-08, §18). R62.
 - **Repo-root files in 06's layout** (was Open 7): 06's folder layout has `store/`, `site/`, `RELEASING.md`, `SOURCE_CODE_REVIEW.md` and the release scripts. R63.
 - **The version in Diagnostics** (was Open 8): shown there with "(beta)" (REL-CI-15). R65.
-- **The cookie lines** (was a PROVISIONAL input): removed together if, after ticket 25, no shipped route reads the session cookie (§0, REL-CON-12, REL-STORE-17, §11, REL-STORE-21, §18). Whether they go is still PROVISIONAL on ticket 25. R48.
+- **The cookie lines** (was a PROVISIONAL input): they stay (§0, REL-CON-12, REL-STORE-17, §11, REL-STORE-21, §18). The signed-in run of 2026-12-27 left the signed request as the only route for four youtube.com jobs, and it reads the session cookie. R48.
 - **What the reviewer notes describe** (detail of R17): chapter 06's mechanisms, `executeScript` for the on-demand check and the popovers, and the resolver found on first use (REL-STORE-21). R49, with R66 for an ambiguous resolver.
 - **06's manifest table** (was Open 2): [ARC-MAN-01](06-architecture.md#631-manifest-per-browser)'s table now has `short_name`, `description` and `icons`, so `check:manifest` (REL-CI-20) can pass with §0's, §9.1's and §18's values. No R-number: 06 fixed it.
 - **`onInstalled` and the reconcile** (was Open 9): [ARC-MAN-12](06-architecture.md#633-runtime-script-registration) no longer reconciles on install and update, because its start-up run covers both, and nothing relies on `onInstalled` but first run's tab (REL-MIG-05). R64.

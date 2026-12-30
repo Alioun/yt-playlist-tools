@@ -51,6 +51,11 @@ function visible(element: Element, document: Document): boolean {
   return true
 }
 
+/** YouTube's Premium and install offers. They are open dialogs that can sit in the corner for hours without taking over the page. */
+const promo = "ytmusic-mealbar-promo-renderer, yt-mealbar-promo-renderer, ytd-mealbar-promo-renderer"
+/** Whether an open dialog asks for the user's attention, so shortcuts stay off. */
+export const takesOver = (dialog: Element): boolean => dialog.querySelector(promo) === null
+
 function domBlockers(event: KeyboardEvent, document: Document): Pick<MatchContext, "menuOpen" | "dialogOpen"> {
   const realm = document.defaultView
   const candidates = new Set(document.querySelectorAll("dialog[open], [role=menu], [role=dialog], [role=alertdialog]"))
@@ -62,7 +67,7 @@ function domBlockers(event: KeyboardEvent, document: Document): Pick<MatchContex
     const roles = node.getAttribute("role")?.toLowerCase().split(/\s+/) ?? []
     if (roles.includes("menu")) menuOpen = true
     const nativeDialog = node.localName === "dialog"
-    if (nativeDialog ? node.hasAttribute("open") : roles.includes("dialog") || roles.includes("alertdialog")) dialogOpen = true
+    if (nativeDialog ? node.hasAttribute("open") : roles.includes("dialog") || roles.includes("alertdialog")) dialogOpen ||= takesOver(node)
   }
   return { menuOpen, dialogOpen }
 }

@@ -193,6 +193,27 @@ test("detached and recycled targets reject delayed page answers", async () => {
   }
 })
 
+test("YouTube's own hover buttons on the thumbnail leave the item the same, and a new title does not", async () => {
+  const h = await fixture()
+  h.items.track(h.owner())
+  const row = card()
+  const thumbnail = document.createElement("a")
+  thumbnail.id = "thumbnail"
+  thumbnail.href = row.anchor.href
+  thumbnail.append(document.createElement("img"))
+  row.element.prepend(thumbnail)
+  h.point(row.button)
+  for (const change of ["hover buttons", "title"] as const) {
+    h.delayAnswers()
+    const pending = h.items.resolve()
+    await flush()
+    if (change === "title") row.anchor.textContent = "Another title"
+    else thumbnail.append(Object.assign(document.createElement("ytd-thumbnail-overlay-toggle-button-renderer"), { textContent: "Add to queue" }))
+    h.releaseAnswers()
+    expect((await pending).kind).toBe(change === "title" ? "stale-target" : "pointed-item")
+  }
+})
+
 test("old navigation and released lifetimes cannot accept delayed details", async () => {
   const h = await fixture()
   const owner = h.owner(), release = h.items.track(owner), row = card()
@@ -284,7 +305,8 @@ test("two owners share resources, last release cancels, and reacquisition is fre
   expect(h.navStarts).toBe(2)
   events.stale("yt-navigate-finish", new Event("yt-navigate-finish"))
   h.timers.advance(3000)
-  expect(h.observations).toEqual([])
+  // Only the page open now is checked, never the navigation of the earlier owners.
+  expect(h.observations).toHaveLength(1)
   const row = card(); h.point(row.button)
   expect(await h.items.resolve()).toHaveProperty("kind", "pointed-item")
   again()
@@ -312,8 +334,10 @@ test("current playback uses fresh nav and player data for watch, Shorts, ads and
   expect(await h.items.resolve()).toMatchObject({ kind: "current-video", video: { videoId: firstVideo } })
   player.root.classList.remove("ad-showing")
   player.update(rawPlayer(secondVideo)); h.navigate(rawNavigation("other"))
-  player.root.dispatchEvent(new Event("onVideoDataChange"))
+  const miniplayer = document.createElement("ytd-miniplayer")
+  document.body.append(miniplayer); miniplayer.append(player.root)
   expect(await h.items.resolve()).toMatchObject({ kind: "current-video", video: { videoId: secondVideo } })
+  document.body.append(player.root); miniplayer.remove()
   player.root.id = "shorts-player"
   player.update(rawPlayer(shortVideo)); h.navigate(rawNavigation("shorts", shortVideo), `/shorts/${shortVideo}`)
   expect(await h.items.resolve()).toMatchObject({ kind: "current-video", video: { videoId: shortVideo, kind: "short" } })

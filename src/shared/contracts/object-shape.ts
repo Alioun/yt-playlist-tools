@@ -1,19 +1,16 @@
-import { isJsonValue } from "./json"
+import { checkJson } from "./json"
 import type { JsonObject } from "./json"
 
-type Check = (value: unknown) => boolean
+export type Check = (value: unknown) => boolean
 
 export function objectShape(value: unknown, required: Record<string, Check>, optional: Record<string, Check> = {}): value is JsonObject {
+  if (value === null || typeof value !== "object") return false
   try {
-    if (value === null || typeof value !== "object" || Array.isArray(value) || !isJsonValue(value)) return false
-    for (const key of Object.keys(required)) {
-      const check: unknown = Object.getOwnPropertyDescriptor(required, key)?.value
-      if (!Object.hasOwn(value, key) || typeof check !== "function" || !check(Object.getOwnPropertyDescriptor(value, key)?.value)) return false
-    }
-    return Object.keys(value).every(key => {
-      if (Object.hasOwn(required, key)) return true
-      const check: unknown = Object.getOwnPropertyDescriptor(optional, key)?.value
-      return typeof check === "function" && check(Object.getOwnPropertyDescriptor(value, key)?.value)
+    return checkJson(value, () => {
+      if (Array.isArray(value)) return false
+      const fields = value as JsonObject
+      const passes = (checks: Record<string, Check>, key: string) => Object.hasOwn(checks, key) && !!checks[key]!(fields[key])
+      return Object.keys(required).every(key => Object.hasOwn(value, key) && passes(required, key)) && Object.keys(value).every(key => Object.hasOwn(required, key) || passes(optional, key))
     })
   } catch {
     return false

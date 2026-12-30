@@ -3,7 +3,7 @@ import type { AgreementRefusal, ChoiceFailure } from "./owner"
 import type { BrowserKind } from "./features"
 
 export type DisclosureContext = "first-run" | "upgrade-note" | "feature"
-export type DisclosureItem = { readonly parts: readonly RichPart[]; readonly provisional?: "ticket-25-cookie" }
+export type DisclosureItem = { readonly parts: readonly RichPart[] }
 export const policyUrl = "https://alioun.github.io/yt-playlist-tools/privacy/"
 
 export function createDisclosure(i18n: I18n) {
@@ -34,7 +34,7 @@ export function createDisclosure(i18n: I18n) {
       { parts: i18n.rich("disclosure_bullet_1") },
       { parts: i18n.rich("disclosure_bullet_2") },
       { parts: i18n.rich("disclosure_bullet_3") },
-      { parts: i18n.rich("disclosure_bullet_4"), provisional: "ticket-25-cookie" },
+      { parts: i18n.rich("disclosure_bullet_4") },
       { parts: i18n.rich("disclosure_bullet_5") },
       { parts: i18n.rich("disclosure_bullet_6") }
     ] satisfies readonly DisclosureItem[],

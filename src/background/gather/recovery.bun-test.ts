@@ -56,6 +56,35 @@ test("a different account cannot take over a refused dispatch", async () => {
   expect(f.yt.count("addBatch")).toBe(0)
 })
 
+test.each([
+  ["changed account", [no<"membership">("accountChanged")]],
+  ["answers with something Perchling can't read", [no<"membership">("unavailable"), no<"membership">("unavailable")]]
+])("a first tab that %s hands an unsent batch to the next tab (YT-GT-20)", async (_name, answers) => {
+  const f = playlist()
+  const gather = createGather({ ...f.ports(), candidates: async () => [1, 2] })
+  // After an account change the tab sends nothing more, so its second read never leaves.
+  f.yt.script.membership.push(...answers.map(answer => () => answer))
+  expect(await gather.now(normalWindow)).toMatchObject({ kind: "playlist", saved: 2, already: 0, closed: 2 })
+  expect(f.yt.calls.filter(call => call.job.kind === "addBatch").map(call => call.lane.slice(0, 5))).toEqual(["tab 2"])
+  expect(f.yt.calls.filter(call => call.lane.startsWith("tab 2")).map(call => call.job.kind)).toEqual(["membership", "membership", "addBatch"])
+})
+
+test.each(["accountChanged", "unavailable"] as const)("a batch that may have reached YouTube stays with its tab after %s", async reason => {
+  const f = playlist()
+  const gather = createGather({ ...f.ports(), candidates: async () => [1, 2] })
+  f.yt.script.addBatch.push(() => no<"addBatch">(reason))
+  expect(await gather.now(normalWindow)).toMatchObject({ saved: 0, closed: 0 })
+  expect(f.yt.count("addBatch")).toBe(1)
+})
+
+test("a tab found on another account hands the batch to the next tab", async () => {
+  const f = playlist()
+  f.yt.tab(1, accounts.b)
+  const gather = createGather({ ...f.ports(), candidates: async () => [1, 2] })
+  expect(await gather.now(normalWindow)).toMatchObject({ saved: 2, closed: 2 })
+  expect(f.yt.entries(accounts.b, later)).toEqual([])
+})
+
 test("a playlist changed during membership prevents dispatch and closure", async () => {
   const f = playlist()
   let current = true

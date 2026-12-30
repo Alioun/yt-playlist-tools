@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, render, screen } from "@testing-library/svelte"
+import { cleanup, render, screen, waitFor } from "@testing-library/svelte"
 import userEvent from "@testing-library/user-event"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { Background } from "../../src/background/boot"
@@ -17,9 +17,9 @@ afterEach(async () => {
 })
 
 // A signed-in YouTube tab with the queue button on, whose site core has said hello and runs the feature.
-async function queueButtonTab() {
+async function queueButtonTab(more: Record<string, unknown> = {}) {
   const world = browser({})
-  await world.seed({ "doc:settings": documented("settings", { queueButton: { on: true, feedback: true, corner: "top-left" } }) })
+  await world.seed({ "doc:settings": documented("settings", { queueButton: { on: true, feedback: true, corner: "top-left" }, ...more }) })
   world.tabs.open(1, "https://www.youtube.com/", { active: true })
   const w = world.worker()
   running.push(w.background)
@@ -34,6 +34,67 @@ test("withdrawing consent in Settings sends every open YouTube tab a view with n
 
   expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
   expect(world.site.views.at(-1)).toMatchObject({ site: "www", signedIn: true, acct, features: [], statuses: [], notices: [] })
+})
+
+test("withdrawing consent leaves the toolbar icon saying that Perchling waits for it", async () => {
+  const { world, w } = await queueButtonTab()
+  const shown = () => world.badges.filter(badge => Array.isArray(badge) && badge[0] === "text" && !("tabId" in badge[1])).at(-1)
+  await waitFor(() => expect(shown()).toEqual(["text", { text: "" }]))
+
+  expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
+  await waitFor(() => expect(shown()).toEqual(["text", { text: "!" }]))
+})
+
+test("the toolbar icon says so too when the browser reports the withdrawal's storage change late", async () => {
+  const { world, w } = await queueButtonTab()
+  // No repaint is due any more.
+  await Bun.sleep(400)
+  fakeBrowser.storage.onChanged.removeAllListeners()
+  expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
+  await waitFor(() => expect(world.badges).toContainEqual(["text", { text: "!" }]))
+
+  const before = world.badges.length
+  expect(await w.onboarding.call("ui.heldAgree", { action: "agree", displayedVersion: 1 })).toMatchObject({ kind: "answered", result: { kind: "agreed" } })
+  await waitFor(() => expect(world.badges.slice(before)).toContainEqual(["text", { text: "" }]))
+  expect(world.badges.at(-1)).toEqual(["title", { title: "Perchling" }])
+})
+
+test("a key's answer on a tab gives way to the withdrawal, and then to the agreement", async () => {
+  const { world, w } = await queueButtonTab({ anyTabKeys: { on: true, feedback: true } })
+  const own = () => ["text", "title"].map(kind => (world.badges as [string, Record<string, unknown>][]).filter(([name, details]) => name === kind && details.tabId === 1).at(-1)?.[1])
+  const { onCommand } = w.native.commands as unknown as { onCommand: { listeners: Set<(name: string) => void> } }
+  for (const listener of [...onCommand.listeners]) listener("watch-later-current-video")
+  await waitFor(() =>
+    expect(own()).toEqual([
+      { text: "✕", tabId: 1 },
+      { title: expect.any(String), tabId: 1 }
+    ])
+  )
+
+  expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
+  await waitFor(() =>
+    expect(own()).toEqual([
+      { text: null, tabId: 1 },
+      { title: "Perchling is waiting for your OK", tabId: 1 }
+    ])
+  )
+  expect(await w.onboarding.call("ui.heldAgree", { action: "agree", displayedVersion: 1 })).toMatchObject({ kind: "answered", result: { kind: "agreed" } })
+  await waitFor(() =>
+    expect(own()).toEqual([
+      { text: null, tabId: 1 },
+      { title: "Perchling", tabId: 1 }
+    ])
+  )
+})
+
+test("a storage change from elsewhere while consent is held doesn't stop the next Agree", async () => {
+  const { w } = await queueButtonTab()
+  expect(await w.settings.call("ui.withdraw", { expected: { v: 1, at: 1 } })).toEqual({ kind: "answered", result: { kind: "withdrawn" } })
+  expect(await w.settings.call("ui.pausedWork", { action: "read" })).toEqual({ kind: "answered", result: { kind: "work", jobs: [] } })
+
+  await fakeBrowser.storage.local.set({ "synthetic:elsewhere": 1 })
+  expect(await w.onboarding.call("ui.heldAgree", { action: "agree", displayedVersion: 1 })).toMatchObject({ kind: "answered", result: { kind: "agreed" } })
+  expect(await fakeBrowser.storage.local.get("synthetic:elsewhere")).toEqual({ "synthetic:elsewhere": 1 })
 })
 
 test("Clear all in Settings answers that it cleared this browser, after the open tab's features are torn down", async () => {

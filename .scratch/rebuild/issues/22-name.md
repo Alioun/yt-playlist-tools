@@ -22,7 +22,7 @@ Part of: [Rebuild (2.0)](../map.md)
   - **Clean:** no listing on Chrome, AMO or Edge, no app on the App Store or Google Play, no mark on USPTO or WIPO Madrid, nothing on the web. GitHub has only a 1-star desktop-pet repo.
   - **The cost:** a fused "Perch-" word reads close to the Perch brands, rated medium: Edge's "Perch" picture-in-picture extension, Perch Reader's registered PERCH mark, and Chrome's seven "Perch" extensions.
   - **Domains:** `perchling.com` is taken; `perchling.app` was free.
-- **Still open:** a professional trademark search before launch, the EU above all. TMview and EUIPO were blocked in round 5, so no EU mark was checked for "Perchling", and neither were UKIPO, DPMA, IP Australia, Singapore or WIPO's Global Brand Database. If it finds a blocking mark, the user picks again from round 5's finalists; the swap stays mechanical.
+- **Waived on 2026-12-25:** the professional trademark search before launch, the EU above all. The user accepted the risk of a later rename. TMview and EUIPO were blocked in round 5, so no EU mark was checked for "Perchling", and neither were UKIPO, DPMA, IP Australia, Singapore or WIPO's Global Brand Database. If a prior mark forces a rename, the user picks again from round 5's finalists; the swap stays mechanical.
 - **Applied:** the spec's [R141–R144](../spec/resolutions.md#the-name-perchling-r141r144), ADR-0013, the glossary's title, and notes in tickets [14](14-in-page-controls.md), [15](15-popup-and-settings.md) and [19](19-upgrade-and-rollout.md). Round 1's "After the user confirms" steps are done.
 
 ## Question

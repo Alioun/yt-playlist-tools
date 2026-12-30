@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite"
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "wxt"
 import { dropAutoImports } from "./build/auto-imports"
+import { keepLiveCheckApart, liveCheckManifest, liveCheckMode } from "./build/livecheck"
 import { keepActionTitle, perchlingManifest } from "./build/manifest"
 import { buildPagesApart, firstViewChunk } from "./build/extension-pages"
 import { mangleOwnerProperties } from "./build/owner-properties"
@@ -14,8 +15,8 @@ import { features } from "./src/shared/features/registry"
 const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url))
 const kitIndex = path("./src/site/kit/index.ts")
 const coreLib = path("./src/site/core/lib.ts")
-// Page scripts share one copy of each module: features link to the kit, which carries Svelte, and the kit links to the core (06 §6.7.2).
-const link = createPageLink({ siteRoot: path("./src/site"), kitIndex, evidenceDir: path("./.output/page-link"), entries: pageLinkEntries(features) })
+// Page scripts share one copy of each module: features link to the kit, and the kit links to the core (06 §6.7.2).
+const link = createPageLink({ siteRoot: path("./src/site"), kitIndex, evidenceDir: path("./.output/page-link"), entries: { ...pageLinkEntries(features), "livecheck-agent": { kind: "page" } } })
 
 export default defineConfig({
   srcDir: "src",
@@ -38,10 +39,8 @@ export default defineConfig({
   },
   hooks: {
     ...link.hooks,
-    "entrypoints:grouped": (wxt, groups) => {
-      buildPagesApart(wxt, groups)
-      link.hooks["entrypoints:grouped"](wxt, groups)
-    },
+    "entrypoints:resolved": keepLiveCheckApart,
+    "entrypoints:grouped": buildPagesApart,
     "vite:build:extendConfig": (entries, config) => {
       link.hooks["vite:build:extendConfig"](entries, config)
       firstViewChunk(entries, config)
@@ -59,5 +58,5 @@ export default defineConfig({
     build: { sourcemap: process.env.PP_SOURCEMAP === "1" },
     resolve: { alias: { $kit: kitIndex, $core: coreLib } }
   }),
-  manifest: ({ browser, mode }) => perchlingManifest({ browser, mode })
+  manifest: ({ browser, mode }) => (mode === liveCheckMode ? liveCheckManifest : perchlingManifest)({ browser, mode })
 })

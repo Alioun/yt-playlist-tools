@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { objectShape } from "./object-shape"
 import { CONTRACT_VERSION, inspectMessageHeader, isBreakageKind, isBuildId, isChangeResult, isFeatureId, isJobFailure, isJobId, isJsonValue, isPrivacy, isSite, isStream, parseJsonText } from "./index"
+import { copyJson, freezeJson, isFrozenJson } from "./json"
 import type { BreakageKind, BuildId, ChangeResult, FeatureId, JobFailure, JobFailureReason, JobId, JsonValue, Origin, Privacy, Site, Stream } from "./index"
 
 function build(value: string): BuildId {
@@ -174,10 +176,32 @@ describe("strict JSON data boundary", () => {
       Object.assign({}, { [Symbol("synthetic")]: 1 }),
       Object.assign([], { [Symbol("synthetic")]: 1 }),
       Object.defineProperty({}, "hidden", { value: 1 }),
+      Object.defineProperty({}, "writeOnly", { set() {}, enumerable: true }),
+      Object.defineProperty([1], "hidden", { value: 1 }),
       Object.defineProperty([1], "0", { value: 1, enumerable: false })
     ]) {
       expect(isJsonValue(value)).toBe(false)
     }
+  })
+
+  test("copies every level of JSON, however deep, and keeps a field named __proto__ as data", () => {
+    const source = JSON.parse('{"list":[1,{"on":true}],"__proto__":{"inner":[null]}}')
+    const copy = copyJson(source)
+    expect(JSON.stringify(copy)).toBe(JSON.stringify(source))
+    expect(Object.getPrototypeOf(copy)).toBe(Object.prototype)
+    copy.list[1].on = false
+    Object.getOwnPropertyDescriptor(copy, "__proto__")?.value.inner.push(1)
+    expect(JSON.stringify(source)).toBe('{"list":[1,{"on":true}],"__proto__":{"inner":[null]}}')
+
+    let deep: Record<string, unknown> = {}
+    for (let i = 0; i < 100_000; i++) deep = { child: deep }
+    let level: unknown = copyJson(deep),
+      depth = 0
+    while (level && typeof level === "object" && "child" in level) {
+      level = level.child
+      depth++
+    }
+    expect(depth).toBe(100_000)
   })
 
   test("rejects cycles but permits shared acyclic references and deep data", () => {
@@ -194,6 +218,39 @@ describe("strict JSON data boundary", () => {
     for (let i = 0; i < 20000; i++) deep = { child: deep }
     expect(isJsonValue(deep)).toBe(true)
     expect(isJsonValue("x".repeat(100000))).toBe(true)
+  })
+
+  test("freezeJson freezes JSON all the way down and leaves any other value alone", () => {
+    const shared = { list: [1] }
+    const value = freezeJson({ first: shared, second: shared })
+    expect(isFrozenJson(value) && isFrozenJson(value.first.list)).toBe(true)
+    expect(isJsonValue(value)).toBe(true)
+    expect(isJsonValue({ value })).toBe(true)
+    expect(() => value.first.list.push(2)).toThrow(TypeError)
+    const other = freezeJson({ when: new Date(0), list: [1] })
+    expect(isFrozenJson(other) || isFrozenJson(other.list) || Object.isFrozen(other)).toBe(false)
+    expect(isJsonValue(other)).toBe(false)
+    expect(isFrozenJson(Object.freeze({ a: 1 }))).toBe(false)
+  })
+
+  test("a nested record check trusts the outer walk only while the outer check runs", () => {
+    const leaf: Record<string, unknown> = { list: [1] }
+    const value = { leaf }
+    const fits = (raw: unknown) => objectShape(raw, { leaf: inner => objectShape(inner, { list: list => isJsonValue(list) }) })
+    expect(fits(value)).toBe(true)
+    leaf.list = [undefined]
+    expect(fits(value)).toBe(false)
+    expect(isJsonValue(leaf)).toBe(false)
+    leaf.list = [1]
+    const throws = () => {
+      throw Error("synthetic")
+    }
+    expect(objectShape(value, { leaf: throws })).toBe(false)
+    leaf.list = [undefined]
+    expect(objectShape(leaf, { list: () => true })).toBe(false)
+    // A check may also read a value from outside the record.
+    expect(objectShape({ other: 1 }, { other: () => isJsonValue(leaf) })).toBe(false)
+    expect(objectShape({ other: 1 }, { other: () => objectShape({ list: [1] }, { list: Array.isArray }) })).toBe(true)
   })
 
   test("never invokes accessors or toJSON", () => {
@@ -255,7 +312,7 @@ describe("strict JSON data boundary", () => {
 
 describe("exact result branches", () => {
   test("accepts all gateway failure reasons and HTTP boundaries", () => {
-    const reasons = ["signedOut", "accountChanged", "unavailable", "unconfirmed", "failed"] satisfies JobFailureReason[]
+    const reasons = ["signedOut", "accountChanged", "unavailable", "unreadable", "unconfirmed", "failed"] satisfies JobFailureReason[]
     for (const reason of reasons) {
       const failure: JobFailure = { ok: false, reason }
       expect(isJobFailure(failure)).toBe(true)

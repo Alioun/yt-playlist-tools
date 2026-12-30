@@ -25,6 +25,8 @@ export function registrarOwner(lifecycle: StoreLifecycle) {
     if (projection.kind === "projection" && projection.projection.settings.kind === "value") {
       return { kind: "ok", consent: true, schemaOk: true, settings: decodeSettings(projection.projection.settings.settings) }
     }
+    // A store that lost track of its last write reads again once the background restarts. Until then the registered scripts stay.
+    if (projection.kind === "unavailable" && projection.reason === "stale") return undefined
     const schemaOk = !(projection.kind === "unavailable" && projection.reason === "newer-layout")
     return { kind: "ok", consent: false, schemaOk, settings: defaultSettings() }
   }
@@ -36,7 +38,7 @@ export function registrarOwner(lifecycle: StoreLifecycle) {
     const same = next === undefined ? snapshot.kind === "held" : snapshot.kind === "ok" && JSON.stringify({ ...snapshot, revision: 0 }) === JSON.stringify({ ...next, revision: 0 })
     if (same) return
     snapshot = next === undefined ? { kind: "held", revision: ++revision } : { ...next, revision: ++revision }
-    if (revision === 1) return
+    if (ticket === 1) return
     for (const listener of [...listeners]) {
       try {
         listener()

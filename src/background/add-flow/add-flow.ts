@@ -67,8 +67,8 @@ export type View = {
   mark(change: Mark, origin: Origin): void
   // `device.recentAdds` (DATA-52). Off, no add is listed in Recent adds.
   recentAdds: boolean
-  // The account's known playlist titles, for Recent adds. An unknown title is listed as empty.
-  titles(acct: AccountKey): Readonly<Partial<Record<PlaylistId, string>>>
+  // This action's own copy of the account's known playlist titles. The action's membership read brings it up to date. Recent adds lists an unknown title as empty.
+  titles(acct: AccountKey): Partial<Record<PlaylistId, string>>
 }
 // `now` is wall time, because persisted deadlines must compare across workers. `generation` names this engine so no handle outlives it by accident.
 export type Ports = {
@@ -96,6 +96,12 @@ export type BatchRecord = {
   readonly closing?: readonly GatherClosing[]
   // Videos YouTube refused this session (DATA-58 `refused`), written in the record's own change.
   readonly refused?: readonly VideoId[]
+}
+// Watch later keeps the name the cache gives it, whatever language YouTube answers in.
+function learnTitles(view: View, acct: AccountKey, membership: Read) {
+  if (membership.kind !== "rows") return
+  const titles = view.titles(acct)
+  for (const { id, title } of membership.rows) if (title && id !== "WL") titles[id] = title
 }
 export type BatchRequest = {
   playlist: PlaylistId
@@ -323,6 +329,7 @@ export function createAddFlow(ports: Ports): AddFlow {
     const fallback =
       picker && request.site === "music" && origin.kind === "tab" && musicChecks ? { playlist: request.playlist, check: () => musicChecks(origin, acct, request.video, request.playlist) } : undefined
     const membership = await read(exec, acct, scope, request.video, fallback)
+    learnTitles(view, acct, membership)
     if (membership.kind === "failed") {
       for (const playlist of pendingTargets) written.outcomes[playlist] = { kind: "failed", failure: membership.failure }
       return written
@@ -645,6 +652,7 @@ export function createAddFlow(ports: Ports): AddFlow {
           const stop = blocked(exec, acct, scope)
           if (stop) return { kind: "failed", failure: stop }
           const membership = await read(exec, acct, scope, request.video)
+          learnTitles(view, acct, membership)
           if (membership.kind === "failed") return { kind: "failed", failure: membership.failure }
           if (!lacks(membership, request.playlist)) {
             const failure = await removeOne(
@@ -863,7 +871,7 @@ export function createAddFlow(ports: Ports): AddFlow {
         reportingAccount = acct
         if (request.acct !== undefined && request.acct !== acct) {
           for (const video of videos) outcomes.set(video, { kind: "failed", failure: "account-changed" })
-          return { kind: "report", outcomes: observed(), undo: null }
+          return { kind: "report", outcomes: observed(), undo: null, ...(request.hasAlternate ? { canSwitch: true } : {}) }
         }
         if (await load()) {
           for (const video of videos) outcomes.set(video, { kind: "failed", failure: "not-sent" })
@@ -979,7 +987,10 @@ export function createAddFlow(ports: Ports): AddFlow {
               request.hasAlternate &&
               !dispatched.size &&
               batch.some(({ outcome }) => outcome.kind === "failed") &&
-              batch.every(({ outcome }) => outcome.kind === "already-in" || (outcome.kind === "failed" && ["not-sent", "account-refused", "membership-unreadable"].includes(outcome.failure)))
+              batch.every(
+                ({ outcome }) =>
+                  outcome.kind === "already-in" || (outcome.kind === "failed" && ["not-sent", "account-changed", "account-refused", "unrecognised", "membership-unreadable"].includes(outcome.failure))
+              )
             ) {
               const replace = request.sources?.tabs.filter(row => pending.has(row.video)).map(({ tabId }) => ({ tabId, video: null })) ?? []
               if (replace.length && scope === "normal") {

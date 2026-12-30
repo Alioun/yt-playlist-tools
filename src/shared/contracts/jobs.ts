@@ -9,6 +9,8 @@ import { isQueueInsertEndpoint, isLikeEndpoint, isLibraryEndpoint, isNavigationE
 import type { VideoInfo, NowPlaying, ItemInfo } from "./media"
 import { isVideoInfo, isNowPlaying, isItemInfo } from "./media"
 import { isJsonValue } from "./json"
+import { objectShape } from "./object-shape"
+import type { Check } from "./object-shape"
 import type { JsonObject } from "./json"
 import type { JobFailure } from "./results"
 import { isJobFailure } from "./results"
@@ -107,7 +109,6 @@ export type JobInvocation<J extends Job = Job> = {
   [K in J["kind"]]: K extends AccountJobId ? { job: J & JobOf<K>; acct: AccountKey } : { job: J & JobOf<K>; acct?: never }
 }[J["kind"]]
 
-type Check = (value: unknown) => boolean
 type Fields = Record<string, Check>
 const text: Check = value => typeof value === "string"
 const nonempty: Check = value => typeof value === "string" && value.length > 0
@@ -115,17 +116,6 @@ const boolean: Check = value => typeof value === "boolean"
 const integer: Check = value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 const noData: Check = value => value === null
 const finite: Check = value => typeof value === "number" && Number.isFinite(value)
-function shape(value: unknown, required: Fields, optional: Fields = {}): value is JsonObject {
-  try {
-    if (value === null || typeof value !== "object" || !isJsonValue(value) || Array.isArray(value)) return false
-    for (const key of Object.keys(required)) {
-      if (!Object.hasOwn(value, key) || !required[key]?.(value[key])) return false
-    }
-    return Object.keys(value).every(key => Object.hasOwn(required, key) || (Object.hasOwn(optional, key) && optional[key]?.(value[key])))
-  } catch {
-    return false
-  }
-}
 function list(value: unknown, check: Check, min = 0, max = Infinity): value is unknown[] {
   return Array.isArray(value) && isJsonValue(value) && value.length >= min && value.length <= max && value.every(check)
 }
@@ -152,7 +142,7 @@ const inputFields = {
   queueUndo: { listId: isQueueListId, setVideoId: isSetVideoId },
   queuePlayNext: { videoId: isVideoId },
   queueAddList: { videoIds: v => list(v, isVideoId, 1, 199) },
-  openCardMenu: { videoId: isVideoId, at: v => shape(v, { x: finite, y: finite }) },
+  openCardMenu: { videoId: isVideoId, at: v => objectShape(v, { x: finite, y: finite }) },
   itemInfo: {},
   queueInsert: { endpoint: isQueueInsertEndpoint, position: v => v === "next" || v === "end" },
   queueRemove: { id: isQueueItemId },
@@ -169,8 +159,8 @@ export function isJob(value: unknown): value is Job {
   try {
     if (value === null || typeof value !== "object" || !isJsonValue(value) || Array.isArray(value) || !Object.hasOwn(value, "kind") || !isJobId(value.kind)) return false
     if (value.kind === "remove" || value.kind === "unsave")
-      return shape(value, { kind: isJobId, playlistId: isPlaylistId, setVideoId: isSetVideoId }) || shape(value, { kind: isJobId, playlistId: isPlaylistId, videoId: isVideoId })
-    if (!shape(value, { kind: isJobId, ...inputFields[value.kind] }, value.kind === "create" ? { videoId: isVideoId } : {})) return false
+      return objectShape(value, { kind: isJobId, playlistId: isPlaylistId, setVideoId: isSetVideoId }) || objectShape(value, { kind: isJobId, playlistId: isPlaylistId, videoId: isVideoId })
+    if (!objectShape(value, { kind: isJobId, ...inputFields[value.kind] }, value.kind === "create" ? { videoId: isVideoId } : {})) return false
     if (value.kind !== "queueInsert") return true
     const endpoint = value.endpoint
     if (!isQueueInsertEndpoint(endpoint)) return false
@@ -181,61 +171,62 @@ export function isJob(value: unknown): value is Job {
   }
 }
 export function isMembershipRow(value: unknown): value is MembershipRow {
-  return shape(value, { id: isPlaylistId, title: text, contains: v => v === null || boolean(v) }, { privacy: isPrivacy, count: integer })
+  return objectShape(value, { id: isPlaylistId, title: text, contains: v => v === null || boolean(v) }, { privacy: isPrivacy, count: integer })
 }
 function playlistRow(value: unknown): boolean {
-  return shape(value, { id: isPlaylistId, title: text }, { privacy: isPrivacy, count: integer, thumb: nonempty })
+  return objectShape(value, { id: isPlaylistId, title: text }, { privacy: isPrivacy, count: integer, thumb: nonempty })
 }
 function batchEntry(value: unknown): boolean {
-  return shape(value, { videoId: isVideoId, setVideoId: addedIdentity }) || shape(value, { videoId: isVideoId, failure: isJobFailure })
+  return objectShape(value, { videoId: isVideoId, setVideoId: addedIdentity }) || objectShape(value, { videoId: isVideoId, failure: isJobFailure })
 }
 const addedIdentity: Check = value => value === null || isSetVideoId(value)
 function removed(value: unknown, maximum: number): boolean {
-  return shape(value, { removed: integer }) && typeof value.removed === "number" && value.removed <= maximum
+  return objectShape(value, { removed: integer }) && typeof value.removed === "number" && value.removed <= maximum
 }
 const dataGuards = {
-  account: v => shape(v, { signedIn: x => x === true, acct: isAccountKey }) || shape(v, { signedIn: x => x === false, acct: noData }),
-  accountLabel: v => shape(v, { name: text }, { handle: text, avatar: nonempty }),
+  account: v => objectShape(v, { signedIn: x => x === true, acct: isAccountKey }) || objectShape(v, { signedIn: x => x === false, acct: noData }),
+  accountLabel: v => objectShape(v, { name: text }, { handle: text, avatar: nonempty }),
   membership: v => list(v, isMembershipRow),
   playlists: v => list(v, playlistRow),
   ownedPlaylists: v => list(v, isPlaylistId, 1) && new Set(v).size === v.length && v.includes("WL"),
-  add: v => shape(v, { setVideoId: addedIdentity }),
+  add: v => objectShape(v, { setVideoId: addedIdentity }),
   remove: noData,
   addBatch: (v, job) =>
     job.kind === "addBatch" &&
-    shape(v, { results: x => list(x, batchEntry) }) &&
+    objectShape(v, { results: x => list(x, batchEntry) }) &&
     Array.isArray(v.results) &&
     v.results.length === job.videoIds.length &&
     v.results.every((entry, index) => entry !== null && typeof entry === "object" && !Array.isArray(entry) && entry.videoId === job.videoIds[index]),
   removeBatch: (v, job) => job.kind === "removeBatch" && removed(v, job.setVideoIds.length),
-  save: v => shape(v, { setVideoId: addedIdentity }),
+  save: v => objectShape(v, { setVideoId: addedIdentity }),
   unsave: noData,
-  create: v => shape(v, { playlistId: isPlaylistId }),
-  channelOf: v => shape(v, { channelId: noData }) || shape(v, { channelId: isChannelId }, { title: text, handle: text }),
-  resolveChannel: v => shape(v, { channelId: isChannelId, title: text }, { handle: text }),
+  create: v => objectShape(v, { playlistId: isPlaylistId }),
+  channelOf: v => objectShape(v, { channelId: noData }) || objectShape(v, { channelId: isChannelId }, { title: text, handle: text }),
+  resolveChannel: v => objectShape(v, { channelId: isChannelId, title: text }, { handle: text }),
   videoInfo: isVideoInfo,
   queueAdd: v =>
-    shape(v, { confirmed: x => x === false, quiet: boolean }) || shape(v, { confirmed: x => x === true, quiet: boolean }, { undo: x => shape(x, { listId: isQueueListId, setVideoId: isSetVideoId }) }),
+    objectShape(v, { confirmed: x => x === false, quiet: boolean }) ||
+    objectShape(v, { confirmed: x => x === true, quiet: boolean }, { undo: x => objectShape(x, { listId: isQueueListId, setVideoId: isSetVideoId }) }),
   queueUndo: noData,
-  queuePlayNext: v => shape(v, { played: x => x === true }),
+  queuePlayNext: v => objectShape(v, { played: x => x === true }),
   queueAddList: (v, job) =>
     job.kind === "queueAddList" &&
-    shape(v, { confirmed: boolean, count: integer }) &&
+    objectShape(v, { confirmed: boolean, count: integer }) &&
     typeof v.count === "number" &&
     v.count <= job.videoIds.length &&
     (!v.confirmed || v.count === job.videoIds.length),
   openCardMenu: noData,
   itemInfo: isItemInfo,
-  queueInsert: v => shape(v, { ids: x => queueIds(x, 1) }),
-  queueRemove: v => shape(v, { index: integer }),
+  queueInsert: v => objectShape(v, { ids: x => queueIds(x, 1) }),
+  queueRemove: v => objectShape(v, { index: integer }),
   queueRemoveIds: (v, job) => job.kind === "queueRemoveIds" && removed(v, job.ids.length),
-  queueMove: v => shape(v, { from: integer, moved: boolean }),
-  queueReinsert: v => shape(v, { id: isQueueItemId }),
+  queueMove: v => objectShape(v, { from: integer, moved: boolean }),
+  queueReinsert: v => objectShape(v, { id: isQueueItemId }),
   like: noData,
-  library: v => shape(v, { inLibrary: boolean }),
-  navigate: v => shape(v, { navigated: x => x === true }),
+  library: v => objectShape(v, { inLibrary: boolean }),
+  navigate: v => objectShape(v, { navigated: x => x === true }),
   nowPlaying: v => v === null || isNowPlaying(v),
-  castState: v => shape(v, { casting: boolean })
+  castState: v => objectShape(v, { casting: boolean })
 } satisfies Record<JobId, (value: unknown, job: Job) => boolean>
 export function isJobDataFor<J extends Job>(job: J, value: unknown): value is JobData<J> {
   try {
@@ -249,7 +240,7 @@ export function isJobResultFor<J extends Job>(job: J, value: unknown): value is 
     return (
       isJob(job) &&
       (isJobFailureFor(job, value) ||
-        shape(value, {
+        objectShape(value, {
           ok: v => v === true,
           route: isRouteId,
           data: v => isJobDataFor(job, v)
@@ -283,7 +274,7 @@ const accountJobs = {
 } satisfies Record<AccountJobId, true>
 export function isJobInvocation(value: unknown): value is JobInvocation {
   try {
-    if (!shape(value, { job: isJob }, { acct: isAccountKey }) || !isJob(value.job)) return false
+    if (!objectShape(value, { job: isJob }, { acct: isAccountKey }) || !isJob(value.job)) return false
     return Object.hasOwn(accountJobs, value.job.kind) === Object.hasOwn(value, "acct")
   } catch {
     return false

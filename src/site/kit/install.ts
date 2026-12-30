@@ -10,7 +10,6 @@ import { Scope } from "$core"
 import { toasterNoticePresenter } from "./feedback/notice"
 import { createFeedbackSession } from "./feedback/session"
 import type { createOverlayKit, OverlayKit } from "./overlay"
-import { svelteScopeMount } from "./scope-mount"
 
 export type Kit = {
   readonly site: Site
@@ -36,7 +35,7 @@ function viewReady(link: AnySiteCore["link"], scope: Scope): Promise<boolean> {
   })
 }
 
-/** One kit per page (06 §6.4.2): the toaster, the moving overlay and Svelte mounting for feature scopes. */
+/** One kit per page (06 §6.4.2): the toaster and the moving overlay. */
 export function installKit(core: AnySiteCore, lib: typeof import("./index"), { quick, overlay: makeOverlay }: KitParts): Kit {
   const { document, i18n, keys, root, site, link } = core
   const labels = siteFeedbackText(i18n)
@@ -58,7 +57,6 @@ export function installKit(core: AnySiteCore, lib: typeof import("./index"), { q
     notices: core.notices as { wouldAct(feature: "music-keys" | "shortcuts"): void }, os: osOf(navigator.platform) }) : null
   const asks = tabAsks({ site, document, actions: core.actions, i18n, feedback: () => feedback.use(root) })
   core.attachKit({
-    mount: svelteScopeMount(ignore),
     asks: music ? { ...asks, async music(payload) {
       // A tab the background has just injected may still be meeting its page half and its view.
       await core.page.hello

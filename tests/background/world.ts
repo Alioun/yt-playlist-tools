@@ -96,11 +96,11 @@ function strip() {
       if (!tab) throw new Error(`No tab with id: ${tabId}.`)
       return { ...tab }
     },
-    async create(props: { windowId: number; url: string; active: boolean; index?: number }) {
-      if (!windows.has(props.windowId)) throw new Error(`No window with id: ${props.windowId}.`)
-      const index = props.index ?? inWindow(props.windowId).length
-      for (const tab of inWindow(props.windowId)) if (tab.index >= index) tab.index++
-      const tab = open(++serial, props.url, { windowId: props.windowId, index, active: props.active })
+    async create({ windowId = 1, ...props }: { windowId?: number; url: string; active: boolean; index?: number }) {
+      if (!windows.has(windowId)) throw new Error(`No window with id: ${windowId}.`)
+      const index = props.index ?? inWindow(windowId).length
+      for (const tab of inWindow(windowId)) if (tab.index >= index) tab.index++
+      const tab = open(++serial, props.url, { windowId, index, active: props.active })
       return { ...tab }
     },
     async remove(tabIds: number[]) {
@@ -135,6 +135,7 @@ function youtube() {
   let entry = 0
   const toasts: unknown[] = []
   const jobs: string[] = []
+  const access: string[][] = []
   const views: { site: string; acct: string | null; features: unknown[] }[] = []
   let playing: string | null = null
   function answer(kind: string, payload: { job: { kind: string; videoId?: string; videoIds?: string[]; setVideoIds?: string[] } }): unknown {
@@ -144,6 +145,9 @@ function youtube() {
       // The page has delivered its health reports and lost none (HEALTH-23).
       case "bg.health":
         return 0
+      case "bg.access":
+        access.push(payload as never)
+        return null
       case "bg.view":
         views.push(payload as never)
         return null
@@ -191,6 +195,7 @@ function youtube() {
     later,
     toasts,
     jobs,
+    access,
     views,
     play(videoId: string) {
       playing = videoId

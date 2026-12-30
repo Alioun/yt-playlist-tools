@@ -266,7 +266,7 @@ test("a page that runs no job never asks for the jobs file, whatever it reads or
   tab.scripted.emit("navigation")
   const current = await tab.link.run({ job: { kind: "videoInfo" } })
   stop()
-  expect([current.ok, navigations.length]).toEqual([true, 1])
+  expect([current.ok, navigations.length]).toEqual([true, 2])
   expect([tab.needs(), tab.injections(), tab.made.length, here(pageJobsPresenceEvent)]).toEqual([0, 0, 0, false])
 })
 

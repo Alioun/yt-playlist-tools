@@ -10,6 +10,7 @@ Enter the listing fields by hand. The patch release check freezes this directory
 |---|---|
 | [Description](description.md) | Paste into both stores. In Firefox Add-ons, put `Formerly YouTube Playlist Tools.` and a blank line first through 2.x. |
 | [Small promo tile](promo-small-440x280.png) and [marquee](marquee-1400x560.png) | Chrome graphic assets. Keep both identical to the [brand files](../../assets/brand/). |
+| `screenshot-1-save.png` to `screenshot-5-settings.png` | Screenshots in both stores, in this order. |
 | [Firefox icon](../../assets/icon/amo-128.png) | Upload in the Developer Hub. Chrome uses the packaged `brand/store-128.png`. |
 | [Chrome dashboard answers](../cws-dashboard.md) | Privacy, test instructions and manual publication settings. |
 | [Release notes](../release-notes/2.0.0.md) | Public notes for version 2.0.0. Reserve the [reviewer instructions](../notes/reviewer-full.md) for the private review field. |
@@ -45,7 +46,7 @@ For both stores, capture the same five 1280×800 PNGs from the release candidate
 
 | # | Shows | Caption |
 |---|---|---|
-| 1 | The YouTube home page with the thumbnail stack, and the picker open with check marks and keys | Save to any playlist in one click. |
+| 1 | A YouTube channel's videos with the thumbnail stack, and the picker open with check marks and keys | Save to any playlist in one click. |
 | 2 | Settings › YouTube › Playlist shortcuts, with three labelled shortcuts and the recorder | Your keys, your labels. |
 | 3 | A YouTube Music album page with Play next and Add to queue in the header and on rows, and the toast after the header's Add to queue, with Undo | YouTube Music, one click away. |
 | 4 | A watch page with the popup open, This video showing a partly added status line, and the auto-add playlists unfolded | Auto-add what you actually watch. |

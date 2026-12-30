@@ -3,7 +3,7 @@
     "www": {
       "page": 13.8,
       "core": 28.4,
-      "kit": 28.2,
+      "kit": 12.2,
       "auto-add": 5.6,
       "shortcuts": 2.0,
       "quick-save": 3.6,
@@ -14,15 +14,15 @@
     "music": {
       "page": 14.0,
       "core": 28.9,
-      "kit": 31.7,
+      "kit": 14.1,
       "shortcuts": 1,
       "music-actions": 7.7,
       "music-keys": 1
     }
   },
   "totals": {
-    "www": 91.3,
-    "music": 84.3
+    "www": 75.3,
+    "music": 66.7
   },
   "lazy": {
     "popovers": 50,
@@ -53,21 +53,21 @@
   "exceptions": [
     {
       "row": "www/page",
-      "kb": 14.62,
+      "kb": 15,
       "since": "2026-12-10",
-      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery."
+      "why": "Modern thumbnail reads use rawProps.data() when YouTube's data property is a Symbol placeholder, and YouTube's live reads also probe the accessor. A search channel card's shelf lockups hold no data, so theirs is read from the card's. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery. A tab that was open before the features started reports its current video, which adds 0.1 KB. A page half that starts before the page has finished loading reports its video at the load event, once the player exists, which adds 0.03 KB. It tells an open miniplayer by the player's place in the page, which adds 0.06 KB. An unreadable playlist list has its own failure reason, so a one-click save can go ahead, which adds 0.01 KB. A playing video passes only the ticks auto-add and the song details need, instead of four a second, which adds 0.16 KB."
     },
     {
       "row": "www/core",
-      "kb": 32.66,
+      "kb": 32.92,
       "since": "2026-12-10",
-      "why": "The shared site core validates picker membership and timestamped health reports, delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. The membership messages carry the YouTube Music picker's second read, which asks a YouTube tab for check marks. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them. The read schema keys gained the nine names nowPlaying parses, which adds 0.01 KB. On return, the tab checks its connection, settings, feature starts and key handlers. It shares one bounded recovery attempt and a delayed recheck. Health reports now identify the recovered job or control. A missing feature definition triggers one check of the files in the current document."
+      "why": "The shared site core validates picker membership and timestamped health reports, delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. The membership messages carry the YouTube Music picker's second read, which asks a YouTube tab for check marks. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them. The read schema keys gained the nine names nowPlaying parses, which adds 0.01 KB. On return, the tab checks its connection, settings, feature starts and key handlers. It shares one bounded recovery attempt and a delayed recheck. Health reports now identify the recovered job or control. A missing feature definition triggers one check of the files in the current document. A new build removes the elements an updated one left in the page by name, so another extension's elements stay, which adds 0.01 KB. Watch-progress saves name their tab, because Firefox leaves the tab out of a closing page's last message, which adds 0.05 KB. A tab hears which sites Perchling may run on when a permission changes, and ends its features without access, which adds 0.08 KB. A page where Perchling cannot start says so to the background, for the popup and the badge, and YouTube reads check marks again when they were lost, which adds 0.11 KB."
     },
     {
       "row": "music/core",
-      "kb": 33.33,
+      "kb": 33.6,
       "since": "2026-12-10",
-      "why": "The Music picker asks the background for membership so the fallback uses a tab with the same account and privacy mode. It asks in two parts, so the rows show before the YouTube tab answers. The core delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them. The read schema keys gained the nine names nowPlaying parses, which adds 0.01 KB. On return, the tab checks its connection, settings, feature starts and key handlers. It shares one bounded recovery attempt and a delayed recheck. Health reports now identify the recovered job or control. A missing feature definition triggers one check of the files in the current document."
+      "why": "The Music picker asks the background for membership so the fallback uses a tab with the same account and privacy mode. It asks in two parts, so the rows show before the YouTube tab answers. The core delivers its health batch at once when Check now asks, reports a lost batch again, asks the background for a broken feature's not-working notice while the tab is visible, gives the notice back if the tab is hidden before showing it, and waits for that to be answered before it claims again. It also asks the background for the last view it kept, so the features start while a woken background still opens its store. The UI polish of 2026-11-30 draws the not-working notice's dismiss as a 24 px close glyph and lets its text take the free width. The ownedPlaylists job for the 1.x setup claim (ACC-35) adds a job ID and its data guard to the shared contracts, which adds 0.04 KB. The kit links to the core's Scope and notice layer host through `$core` (ARC-MOD-11) instead of bundling its own copies, which adds 0.03 KB here for the object that lends them. The read schema keys gained the nine names nowPlaying parses, which adds 0.01 KB. On return, the tab checks its connection, settings, feature starts and key handlers. It shares one bounded recovery attempt and a delayed recheck. Health reports now identify the recovered job or control. A missing feature definition triggers one check of the files in the current document. A new build removes the elements an updated one left in the page, and answers the background before its settings arrive, which adds 0.02 KB. It removes them by name, so another extension's elements stay, which adds 0.01 KB. Watch-progress saves name their tab, because Firefox leaves the tab out of a closing page's last message, which adds 0.05 KB. A tab hears which sites Perchling may run on when a permission changes, and ends its features without access, which adds 0.07 KB. A page where Perchling cannot start says so to the background, for the popup and the badge, and each menu without its commands is counted, which adds 0.11 KB."
     },
     {
       "row": "popup/www/js",
@@ -101,9 +101,9 @@
     },
     {
       "row": "www/queue-button",
-      "kb": 4.35,
+      "kb": 4.36,
       "since": "2026-11-29",
-      "why": "A click on an end-screen video while the queue plays runs queuePlayNext, so the video plays next instead of behind the next queued entry. The feature replays the click for YouTube when the page sent nothing, and otherwise shows the queue's own toast. The Add to queue button also shows on end-screen videos while the queue plays. Recognizing a card now clears its missing-control warning and restores the button."
+      "why": "A click on an end-screen video while the queue plays runs queuePlayNext, so the video plays next instead of behind the next queued entry. The feature replays the click for YouTube when the page sent nothing, and otherwise shows the queue's own toast. The Add to queue button also shows on end-screen videos while the queue plays. Recognizing a card now clears its missing-control warning and restores the button. The file is plain ASCII, so the browser holds it at one byte a character, which adds 0.01 KB."
     },
     {
       "row": "page-jobs-www",
@@ -119,27 +119,27 @@
     },
     {
       "row": "music/page",
-      "kb": 14.58,
+      "kb": 14.85,
       "since": "2026-12-10",
-      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery."
+      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds about 0.56 KB. Page requests now carry their start time so a late failure cannot replace newer proof of recovery. The shared listener that lets a YouTube page report its video at the load event adds 0.02 KB. It does nothing on Music. It reads YouTube Music's cast state from the connection's state, which adds 0.07 KB. A playing video passes only the ticks auto-add and the song details need, instead of four a second, which adds 0.16 KB."
     },
     {
       "row": "page-jobs-music",
-      "kb": 18.8,
+      "kb": 19.51,
       "since": "2026-12-10",
-      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds 0.21 KB. The episode parser checks each queue command against the play target and reports a readable menu with no matching commands."
+      "why": "Breakage signals outline page values that aren't JSON, such as MediaMetadata, so a report shows what changed, which adds 0.21 KB. The episode parser checks each queue command against the play target and reports a readable menu with no matching commands. Likes and Save to library read their state from YouTube Music's app store, and a toggle's icon tells the library from the pin, which adds 0.66 KB. Reading official live performances as videos adds 0.02 KB. An unreadable playlist list has its own failure reason, which adds 0.02 KB."
     },
     {
       "row": "www/auto-add",
-      "kb": 5.82,
+      "kb": 5.95,
       "since": "2026-12-23",
-      "why": "Restoring a page preserves progress. Auto-add waits for a new playback sample before acting on a restored goal. Auto-add checks the goal after reading the channel and releases a canceled reservation."
+      "why": "Restoring a page preserves progress. Auto-add waits for a new playback sample before acting on a restored goal. Auto-add checks the goal after reading the channel and releases a canceled reservation. It asks for earlier progress again once the background has confirmed the tab, which adds 0.04 KB. It saves at beforeunload as well as pagehide, because Firefox can end a closing page before its pagehide message leaves, which adds 0.02 KB. An ad or a seek counts the seconds that played since the last event the page passed on, which adds 0.04 KB."
     },
     {
       "row": "www/shortcuts",
-      "kb": 2.1,
+      "kb": 2.12,
       "since": "2026-12-23",
-      "why": "A shortcut explains a blocked press and offers a one-off save when its destination is unknown."
+      "why": "A shortcut explains a blocked press and offers a one-off save when its destination is unknown. The playlist picker's key reads the pointed video's check marks again when they were lost, which adds 0.02 KB."
     },
     {
       "row": "www/quick-save",
@@ -155,9 +155,9 @@
     },
     {
       "row": "background",
-      "kb": 234.91,
+      "kb": 236.08,
       "since": "2026-12-23",
-      "why": "The background verifies script registrations per site, isolates Gather retries by destination, checks playlist assignments and keeps recovery evidence for each tab. The registrar checks the requesting document for missing files. Gather restores unresolved attempts by video after navigation or a worker restart."
+      "why": "The background verifies script registrations per site, isolates Gather retries by destination, checks playlist assignments and keeps recovery evidence for each tab. The registrar checks the requesting document for missing files. Gather restores unresolved attempts by video after navigation or a worker restart. The 1.x setup claim reads the account's playlists outside the store's lane and tells open tabs when it commits, which adds 0.09 KB. Looking the account's name up right after that claim adds 0.03 KB. A second lookup after one with no answer adds 0.1 KB. Accepting a watch-progress save from a closing Firefox tab, which arrives without its tab or window, adds 0.09 KB. Registration after an update waits longer than a repair, a claim waits for a busy page, and a view that a page's report interrupts is built again, which adds 0.16 KB. It tells every open tab which sites Perchling may run on when a permission changes, which adds 0.11 KB. A gather hands an unsent batch to the next tab after an account change or an unreadable answer, and a private window's pages read the health of its own tabs, which adds 0.09 KB. It keeps which pages could not start, restores a tab's own title after a recovery, rates a refused save as a failure, and tells an unreadable playlist list from other failures, which adds 0.21 KB. A save names its playlist from the list YouTube just sent, which adds 0.04 KB. Number and text formatters are created on first use, which adds 0.01 KB. Storage is read once and answered from memory, and withdrawn consent still repaints the badge, which adds 0.07 KB."
     }
   ]
 }

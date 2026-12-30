@@ -1,5 +1,6 @@
 import { test } from "bun:test"
 import { isBreakageSignal } from "../../../src/shared/contracts"
+import type { Job } from "../../../src/shared/contracts"
 import { createGateway } from "../../../src/page/gateway"
 import { wwwGateway } from "../../../src/page/gateway/www"
 import { createLanes } from "../../../src/page/gateway/lanes"
@@ -25,39 +26,33 @@ import {
   secondVideo,
   unconfirmed,
   unavailable,
+  unreadable,
   video
 } from "./specimens"
 
-test("www routes preserve command service signed order and exact edit fields", async () => {
+test("www routes preserve command signed order and exact edit fields", async () => {
   const p = recorded()
-  p.scripts.push(
-    () => ({ kind: "not-sent", cause: "missing" }),
-    () => ({ kind: "not-sent", cause: "preflight" }),
-    response(added())
-  )
+  p.scripts.push(() => ({ kind: "not-sent", cause: "missing" }), response(added()))
   const result = await p.gateway.run({ kind: "add", playlistId: playlist, videoId: video })
   same(
     p.calls.map(call => call.via),
-    ["command", "service", "signed"],
+    ["command", "signed"],
     "Route order changed"
   )
-  same(p.calls[2]?.spec.body, { playlistId: playlist, actions: [{ action: "ACTION_ADD_VIDEO", addedVideoId: video }], params: "IAE%3D" }, "Exact add fields changed")
+  same(p.calls[1]?.spec.body, { playlistId: playlist, actions: [{ action: "ACTION_ADD_VIDEO", addedVideoId: video }], params: "IAE%3D" }, "Exact add fields changed")
   check(result.ok && result.data.setVideoId === entry, "Confirmed occurrence was lost")
   p.gateway.dispose()
   check(p.clock.count === 0, "Deadline leaked")
 })
 
-test("www reads and create try the signed request before YouTube's service route, which no longer answers them", async () => {
+test("www reads and create go out as the signed request alone", async () => {
   for (const job of [{ kind: "accountLabel" }, { kind: "playlists" }, { kind: "membership", videoId: video }, { kind: "create", title: "New list", privacy: "PRIVATE" }] as const) {
     const p = recorded()
-    p.scripts.push(
-      () => ({ kind: "not-sent", cause: "preflight" }),
-      () => ({ kind: "not-sent", cause: "preflight" })
-    )
-    await p.gateway.run(job)
+    p.scripts.push(() => ({ kind: "not-sent", cause: "preflight" }))
+    same(await p.gateway.run(job), unavailable, `${job.kind} claimed an answer`)
     same(
       p.calls.map(call => call.via),
-      ["signed", "service"],
+      ["signed"],
       `${job.kind} route order changed`
     )
     p.gateway.dispose()
@@ -115,6 +110,17 @@ test("Music keeps Save-dialog playlists whose renderer omits the selection state
   music.gateway.dispose()
 })
 
+test("Music's message in place of a playlist list is an empty list", async () => {
+  const list = (renderer: object) => ({ ...identity(), contents: [{ addToPlaylistRenderer: { title: { runs: [{ text: "Save to playlist" }] }, actions: [], ...renderer } }] })
+  const message = { topShelf: { messageRenderer: { text: { runs: [{ text: "No playlists yet" }] } } } }
+  const p = recorded("music")
+  p.scripts.push(response(list(message)), response(list({})))
+  same(await p.gateway.run({ kind: "membership", videoId: video }), { ok: true, data: [], route: "music.membership" }, "An account without playlists couldn't open the picker")
+  same(p.signals, [], "An empty list was reported as breakage")
+  same(await p.gateway.run({ kind: "membership", videoId: video }), unreadable, "A list without playlists or a message became an empty success")
+  p.gateway.dispose()
+})
+
 test("uncertain writes never fall back after throws rejections or lost answers", async () => {
   for (const mode of ["sync", "prepare-rejection", "answer-rejection", "timeout"] as const) {
     const p = recorded(),
@@ -136,6 +142,11 @@ test("uncertain writes never fall back after throws rejections or lost answers",
     if (mode === "timeout") p.clock.advance(10_100)
     same(await result, unconfirmed, "Uncertain write was confirmed or retried")
     check(p.calls.length === 1, "Uncertain write was retried")
+    same(
+      p.signals.map(signal => field(signal, "kind")),
+      [mode === "sync" || mode === "prepare-rejection" ? "threw" : "timeout"],
+      "A reply lost after sending was reported as a broken route"
+    )
     p.gateway.dispose()
     check(p.clock.count === 0, "Uncertain write leaked deadlines")
   }
@@ -203,12 +214,12 @@ test("a playlist request reports each route that times out at the job deadline, 
   slow.gateway.dispose()
   const fallback = recorded()
   fallback.scripts.push(() => ({ kind: "not-sent", cause: "preflight" }), held().script)
-  const second = fallback.gateway.run({ kind: "playlists" })
+  const second = fallback.gateway.run({ kind: "add", playlistId: playlist, videoId: video })
   await drain()
   fallback.clock.advance(10_100)
   await second
   await drain()
-  same(timeouts(fallback), ["service.playlists"], "The fallback timed out without leaving health evidence")
+  same(timeouts(fallback), ["signed.add"], "The fallback timed out without leaving health evidence")
   fallback.gateway.dispose()
 })
 
@@ -409,10 +420,9 @@ test("playlist pagination deduplicates Watch Later and preserves optional metada
   p.gateway.dispose()
 })
 
-test("a fallback page followed by a broken continuation does not report a successful fallback", async () => {
+test("a page followed by a broken continuation fails the whole list", async () => {
   const p = recorded()
   p.scripts.push(
-    () => ({ kind: "not-sent", cause: "missing" }),
     response({ ...identity(), gridRenderer: { items: [{ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token: "synthetic-next-page" } } } }] } }),
     response({ ...identity(), contents: [{ unknownRenderer: {} }] })
   )
@@ -421,7 +431,6 @@ test("a fallback page followed by a broken continuation does not report a succes
     p.signals.some(signal => isBreakageSignal(signal, p.gateway.vocabulary) && signal.kind === "unrecognised"),
     "Missing parser failure signal"
   )
-  check(!p.signals.some(signal => isBreakageSignal(signal, p.gateway.vocabulary) && signal.kind === "fell-back"), "A failed list claimed fallback success")
   p.gateway.dispose()
 })
 
@@ -432,7 +441,7 @@ test("unknown shapes repeated continuations and continuation account changes fai
     p.scripts.push(response(mode === "unknown" ? { ...identity(), contents: [] } : page))
     if (mode !== "unknown") p.scripts.push(response(mode === "repeated" ? page : { ...page, ...identity("continuation-other-account") }, mode === "account" ? 403 : 200))
     const result = await p.gateway.run({ kind: "membership", videoId: video })
-    check(!result.ok && result.reason === (mode === "account" ? "accountChanged" : "unavailable"), "Invalid paging became an empty success")
+    check(!result.ok && result.reason === (mode === "account" ? "accountChanged" : "unreadable"), "Invalid paging became an empty success")
     check(p.calls.length <= 2, "Continuation loop was not bounded")
     p.gateway.dispose()
   }
@@ -444,8 +453,45 @@ test("confirmed missing occurrence uses video fallback and uncertainty never doe
   const result = await p.gateway.run({ kind: "add", playlistId: playlist, videoId: video })
   check(result.ok && result.data.setVideoId === null, "Confirmed missing ID did not normalize to null")
   check((await p.gateway.run({ kind: "remove", playlistId: playlist, videoId: video })).ok, "Missing-ID fallback removal failed")
-  same(field(p.calls[1]?.spec.body, "actions"), [{ action: "ACTION_REMOVE_VIDEO", removedVideoId: video }], "Video fallback was not explicit")
+  same(field(p.calls[1]?.spec.body, "actions"), [{ action: "ACTION_REMOVE_VIDEO_BY_VIDEO_ID", removedVideoId: video }], "Video fallback was not explicit")
   p.gateway.dispose()
+})
+
+test("Music removes a song by its video when the entry is unknown", async () => {
+  const p = recorded("music")
+  p.scripts.push(response({ status: "STATUS_SUCCEEDED" }))
+  check((await p.gateway.run({ kind: "unsave", playlistId: playlist, videoId: video })).ok, "Music removal by video failed")
+  same(field(p.calls[0]?.spec.body, "actions"), [{ action: "ACTION_REMOVE_VIDEO_BY_VIDEO_ID", removedVideoId: video }], "Music removal by video used the entry action")
+  p.gateway.dispose()
+})
+
+test("an add YouTube calls a success but lists no result for is unconfirmed", async () => {
+  for (const site of ["www", "music"] as const) {
+    const p = recorded(site)
+    p.scripts.push(response({ ...identity(), status: "STATUS_SUCCEEDED" }))
+    same(await p.gateway.run({ kind: site === "www" ? "add" : "save", playlistId: playlist, videoId: video }), unconfirmed, "An add without a result was confirmed")
+    p.gateway.dispose()
+  }
+})
+
+test("an edit of a deleted playlist names the missing playlist and isn't breakage", async () => {
+  const jobs: Job[] = [
+    { kind: "add", playlistId: playlist, videoId: video },
+    { kind: "addBatch", playlistId: playlist, videoIds: [video] },
+    { kind: "removeBatch", playlistId: playlist, setVideoIds: [entry] }
+  ]
+  for (const job of jobs) {
+    const p = recorded()
+    p.scripts.push(response({ ...identity(), error: { code: 404, message: "Requested entity was not found.", status: "NOT_FOUND" } }, 404))
+    same(await p.gateway.run(job), { ok: false, reason: "failed", http: 404, status: "STATUS_PLAYLIST_NOT_FOUND" }, `${job.kind} lost the missing playlist`)
+    same(p.signals, [], "A deleted playlist was reported as breakage")
+    p.gateway.dispose()
+  }
+  const read = recorded()
+  read.scripts.push(response({ ...identity(), error: { code: 404, status: "NOT_FOUND" } }, 404))
+  same(await read.gateway.run({ kind: "playlists" }), { ok: false, reason: "failed", http: 404 }, "A missing page was called a missing playlist")
+  check(read.signals.length === 1, "A missing page wasn't reported")
+  read.gateway.dispose()
 })
 
 test("batch outcomes are correlated in input order and preserve partial refusal facts", async () => {
@@ -505,6 +551,14 @@ test("removeBatch uses exact entry IDs and confirms each removal", async () => {
     ],
     "Batch remove IDs changed"
   )
+  p.gateway.dispose()
+})
+
+test("removeBatch takes YouTube's success without per-entry results as every entry removed", async () => {
+  const p = recorded()
+  p.scripts.push(response({ ...identity(), status: "STATUS_SUCCEEDED" }))
+  const result = await p.gateway.run({ kind: "removeBatch", playlistId: playlist, setVideoIds: [entry, secondEntry] })
+  check(result.ok && result.data.removed === 2, "A confirmed batch removal was dropped")
   p.gateway.dispose()
 })
 
@@ -572,7 +626,7 @@ test("malformed empty containers do not invent empty successful lists", async ()
   ] as const) {
     const p = recorded()
     p.scripts.push(response({ ...identity(), ...body }))
-    check(!(await p.gateway.run(job)).ok, "Malformed empty container became success")
+    same(await p.gateway.run(job), job.kind === "membership" ? unreadable : unavailable, "Malformed empty container became success")
     p.gateway.dispose()
   }
 })

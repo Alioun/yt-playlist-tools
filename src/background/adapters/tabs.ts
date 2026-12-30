@@ -51,6 +51,16 @@ export function createBrowserTabs(browser: TabsBrowser, options: { readonly buil
   let disposed = false
   const active = new Set<() => void>()
   const receivers = new Set<() => void>()
+  // A window stays private or normal for as long as it is open, so each one is asked once.
+  const privacy = new Map<number, boolean>()
+  async function isPrivate(windowId: number): Promise<boolean | undefined> {
+    const known = privacy.get(windowId)
+    if (known !== undefined) return known
+    const window = await browser.windows.get(windowId)
+    if (window.id !== windowId || typeof window.incognito !== "boolean") return
+    privacy.set(windowId, window.incognito)
+    return window.incognito
+  }
   async function facts(tab: BrowserTab): Promise<NativeTab | undefined> {
     if (disposed) return
     if (
@@ -63,8 +73,7 @@ export function createBrowserTabs(browser: TabsBrowser, options: { readonly buil
       (tab.lastAccessed !== undefined && (typeof tab.lastAccessed !== "number" || !Number.isFinite(tab.lastAccessed) || tab.lastAccessed < 0))
     )
       return
-    const window = await browser.windows.get(tab.windowId)
-    if (disposed || window.id !== tab.windowId || window.incognito !== tab.incognito) return
+    if ((await isPrivate(tab.windowId)) !== tab.incognito || disposed) return
     return {
       tabId: tab.id,
       windowId: tab.windowId,
@@ -208,7 +217,7 @@ export function createBrowserTabs(browser: TabsBrowser, options: { readonly buil
             return null
           const result = await tabs.seen(context.origin.tabId, hello, producer)
           if (result.kind !== "seen") return null
-          if (hello.recovery) return result.view
+          if (hello.recovery || hello.broken) return result.view
           try {
             onSeen?.(
               {
@@ -236,8 +245,8 @@ export function createBrowserTabs(browser: TabsBrowser, options: { readonly buil
 }
 
 /**
- * Answers `tab.lastView` from session storage. It listens on the native runtime, outside the gate that holds every other
- * message until the store is ready, so it joins the first turn. A private tab gets no last view.
+ * Answers `tab.lastView` from session storage. It listens through the gate's `early` runtime, which never holds a message
+ * until the store is ready. A private tab gets no last view.
  */
 export function bindLastView(
   browser: SenderOriginPorts & { readonly runtime: RuntimePort },

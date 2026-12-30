@@ -13,5 +13,5 @@ We chose this because the Chrome Web Store doesn't allow Google's trademarks as 
 ## Consequences
 
 - The store summaries must carry the word "playlist", because the name doesn't.
-- "Perchling" reads close to other "Perch" brands. A professional trademark search, the EU above all, is due before launch, because the EU registers couldn't be checked from here.
+- "Perchling" reads close to other "Perch" brands. The EU registers couldn't be checked. On 2026-12-25 the maintainer decided to launch without a professional trademark search and accepted that a prior mark may force a rename later.
 - Both public addresses depend on the [release and link checks](0016-direct-firefox-release.md).

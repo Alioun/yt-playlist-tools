@@ -246,7 +246,7 @@ export function createOwnerSettings(owner: Owner) {
           )
           const after = await owner.ownerStorage.get(null)
           owner.ownerAccess.recognize(after)
-          if (result.kind === "unconfirmed" || (result.kind === "failed" && result.stage === "set")) {
+          if (result.kind === "unconfirmed" || (result.kind === "failed" && owner.ownerAccess.pending("feature"))) {
             owner.cancelTicket()
             owner.revokeViews()
             if (!owner.ownerAccess.pending("feature")) {
@@ -292,7 +292,7 @@ export function createOwnerSettings(owner: Owner) {
           },
           requested
         )
-        if (result.kind === "unconfirmed" || (result.kind === "failed" && result.stage === "set")) {
+        if (result.kind === "unconfirmed") {
           owner.ownerState.claimConfirmation = "unconfirmed"
           owner.deactivate("stopped")
         }

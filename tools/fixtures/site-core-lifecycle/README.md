@@ -1,6 +1,6 @@
 # Site core lifecycle qualification
 
-The fixture supplies complete TabView values to FeatureHost, Scope, ExtLink, memory RPC and PageLink. The source consumer test compares the lifecycle transcript with `expected.jsonl`. `Owned.svelte` and `svelte-props.ts` check the scope component API.
+The fixture supplies complete TabView values to FeatureHost, Scope, ExtLink, memory RPC and PageLink. The source consumer test compares the lifecycle transcript with `expected.jsonl`.
 
 ## Checks
 

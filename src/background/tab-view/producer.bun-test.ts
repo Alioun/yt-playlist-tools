@@ -304,6 +304,32 @@ test("status and notice generations must still be current after awaited work", a
   }
 })
 
+for (const part of ["statuses", "notices"] as const)
+  test(`a view starts over when a report makes its ${part} out of date`, async () => {
+    const health = syntheticHealth()
+    let generation = 0
+    const statusRead = health.statuses.read,
+      noticeRead = health.notices.read
+    health.statuses.read = async (context, enabled) => {
+      const result = await statusRead(context, enabled),
+        read = generation
+      return result.kind === "statuses" ? { ...result, current: () => part !== "statuses" || read === generation } : result
+    }
+    health.notices.read = async (context, statuses) => {
+      const result = await noticeRead(context, statuses),
+        read = generation
+      if (generation < 2) generation++
+      return result.kind === "notices" ? { ...result, current: () => part !== "notices" || read === generation } : result
+    }
+    const h = viewWorld(projectionSeed(), health)
+    try {
+      expect((await h.producer.produce(tabContext())).kind).toBe("view")
+      expect(generation).toBe(2)
+    } finally {
+      await h.dispose()
+    }
+  })
+
 test("a pending actual private-memory read cannot revive a disposed producer", async () => {
   const h = viewWorld(),
     gate = deferred()

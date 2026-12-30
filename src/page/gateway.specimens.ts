@@ -70,8 +70,27 @@ export function rawSong(videoId = syntheticVideo, index = 7) {
     }
   }
 }
+/** YouTube Music's cast state, as its app store holds it signed in on 2026-12-27. */
+export function rawCastStatus(castConnectionState = "DISCONNECTED") {
+  return { castAvailable: false, castConnectionData: { castConnectionState, castReceiverName: "" }, remoteWatchEndpoint: null }
+}
+/** One toggle of an item's ⋮. Its icon is all that tells Save to library from Listen again's pin and the rest. */
+export function rawToggle(icon: string, toggledIcon: string, defaultServiceEndpoint: unknown, toggledServiceEndpoint: unknown, isToggled?: boolean) {
+  return {
+    toggleMenuServiceItemRenderer: {
+      defaultIcon: { iconType: icon },
+      toggledIcon: { iconType: toggledIcon },
+      defaultServiceEndpoint,
+      toggledServiceEndpoint,
+      ...(isToggled !== undefined ? { isToggled } : {})
+    }
+  }
+}
+export const feedback = (feedbackToken: string) => ({ feedbackEndpoint: { feedbackToken } })
+export const likes = (status: "LIKE" | "INDIFFERENT", target: { videoId: string } | { playlistId: string }) => ({ likeEndpoint: { status, target } })
+
 /** A song row in a YouTube Music list, as search and playlist pages send it: the title sits in the first column. */
-export function rawListRow(videoId = syntheticVideo, library: Record<string, unknown> = { feedbackEndpoint: { feedbackToken: "synthetic-add" } }) {
+export function rawListRow(videoId = syntheticVideo, library: Record<string, unknown> = feedback("synthetic-add")) {
   const watch = { watchEndpoint: { videoId, watchEndpointMusicSupportedConfigs: { watchEndpointMusicConfig: { musicVideoType: "MUSIC_VIDEO_TYPE_ATV" } } } }
   const column = (runs: unknown[]) => ({ musicResponsiveListItemFlexColumnRenderer: { text: { runs } } })
   return {
@@ -84,7 +103,7 @@ export function rawListRow(videoId = syntheticVideo, library: Record<string, unk
           { menuNavigationItemRenderer: { navigationEndpoint: { modalEndpoint: {} } } },
           { menuServiceItemRenderer: { serviceEndpoint: { queueAddEndpoint: { queueTarget: { videoId }, queueInsertPosition: "INSERT_AFTER_CURRENT_VIDEO" } } } },
           { menuServiceItemRenderer: { serviceEndpoint: { queueAddEndpoint: { queueTarget: { videoId }, queueInsertPosition: "INSERT_AT_END" } } } },
-          { toggleMenuServiceItemRenderer: { defaultServiceEndpoint: library, toggledServiceEndpoint: { feedbackEndpoint: { feedbackToken: "synthetic-remove" } } } }
+          rawToggle("BOOKMARK_BORDER", "BOOKMARK", library, feedback("synthetic-remove"))
         ]
       }
     }
@@ -159,6 +178,7 @@ export function scriptedPage(initial: Partial<Record<PageRead, unknown>> = {}) {
         }
       }
     },
+    settle() {},
     has(id) {
       if (faults.has("has")) throw new Error(syntheticIdentity)
       if (id === readWatches.identity) return config.LOGGED_IN !== undefined

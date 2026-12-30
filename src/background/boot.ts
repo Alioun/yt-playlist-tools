@@ -4,6 +4,7 @@ import { timerDeadline } from "./adapters/runtime"
 import { createRuntimeGate } from "./adapters/runtime-gate"
 import { bindLastView, createBrowserTabs } from "./adapters/tabs"
 import { createLastViews } from "./tab-view/last-view"
+import { snapshotStorage } from "./adapters/storage-snapshot"
 import { createClearAllTeardown } from "./adapters/store-lifecycle"
 import { composeRegistrar, registrarOwner } from "./compose/registrar"
 import { composeHeldRoutes, composeServices, type Services } from "./compose/services"
@@ -11,6 +12,7 @@ import { composeStore } from "./compose/store"
 import type { StoreLifecycle } from "./store/store-lifecycle"
 import type { Platform } from "../shared/platform"
 import type { SiteDiagnostics } from "./monitor/ports"
+import { createAccessNotice } from "./tabs/access"
 import { tearDownOpenTabs } from "./tabs/teardown"
 
 /**
@@ -20,15 +22,19 @@ import { tearDownOpenTabs } from "./tabs/teardown"
  */
 export type Background = { readonly lifecycle: StoreLifecycle; readonly ready: Promise<void>; dispose(): Promise<void> }
 
-export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiagnostics): Background {
+export function boot(browser: NativeBrowser, platform: Platform, sites?: SiteDiagnostics): Background {
+  const { native, changed: storageChanged } = snapshotStorage(browser)
+  // Added before every other listener and kept while consent is held, so whoever reads after a change reads it anew.
+  native.storage.onChanged.addListener(storageChanged)
   const gate = createRuntimeGate(native.runtime)
   // A page's hello waits behind the gate while the store's IndexedDB opens, which took 0.8 to 4.4 s after a wake in
   // Firefox. Its last view answers from session storage in the meantime, so the page's features start at once.
   const lastViews = createLastViews(native.storage.session)
+  const badged = new Set<number>()
   const unbindLastView = bindLastView(
     {
       ...native,
-      runtime: { sendMessage: message => native.runtime.sendMessage(message), onMessage: native.runtime.onMessage, id: native.runtime.id, getURL: path => native.runtime.getURL(path as never) }
+      runtime: { ...gate.early, id: native.runtime.id, getURL: path => native.runtime.getURL(path as never) }
     },
     { build: platform.build, deadline: timerDeadline, area: native.storage.session }
   )
@@ -44,18 +50,32 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
   native.contextMenus?.onClicked.addListener((info, tab) => {
     void ready.then(() => services?.anyTab.clicked(info, tab))
   })
+  // Removed site access ends the features in open tabs, and returned access brings them back without a reload (FT-51).
+  const tellAccess = createAccessNotice(native, platform.build)
+  const accessChanged = () => {
+    void tellAccess()
+    void ready.then(() => services?.accessChanged())
+  }
+  native.permissions.onAdded.addListener(accessChanged)
+  native.permissions.onRemoved.addListener(accessChanged)
   // The upgrade note reopens only at a browser start, which this first-turn listener is the one witness of (REL-CON-25).
   let browserStart = false,
-    noteChecked = false
+    noteChecked = false,
+    noteCheck: Promise<"opened" | "reopened" | "none"> = Promise.resolve("none")
   const checkNote = () => {
     const state = lifecycle.state()
     if (state.kind !== "active" || (noteChecked && !browserStart)) return
+    const atBrowserStart = browserStart
+    browserStart = false
     noteChecked = true
-    void openUpgradeNote({ device: async () => (await native.storage.local.get("device")).device, mark: flag => state.owner.markUpgradeNote(flag), open: () => openNoteTab(native) }, browserStart)
-      .catch(() => {})
-      .finally(() => {
-        browserStart = false
-      })
+    // Checks run one after another, and a background that has opened the note doesn't open it again.
+    noteCheck = noteCheck
+      .then(shown =>
+        shown !== "none"
+          ? shown
+          : openUpgradeNote({ device: async () => (await native.storage.local.get("device")).device, mark: flag => state.owner.markUpgradeNote(flag), open: () => openNoteTab(native) }, atBrowserStart)
+      )
+      .catch(() => "none")
   }
   // A browser start is also when automatic gathering looks for unvisited tabs, and the minute trigger 2 ignores begins (ARC-MOD-39).
   native.runtime.onStartup.addListener(() => {
@@ -146,6 +166,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       consented,
       menuClicksHeard,
       lastViews,
+      badged,
       sites,
       lifecycle: routed
     })
@@ -187,6 +208,7 @@ export function boot(native: NativeBrowser, platform: Platform, sites?: SiteDiag
       held?.dispose()
       current.registrar.dispose()
       await lifecycle.dispose()
+      native.storage.onChanged.removeListener(storageChanged)
     }
   }
 }

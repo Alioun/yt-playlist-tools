@@ -257,3 +257,12 @@ test("late failures cannot reopen a newer healthy read that needed no report", (
   r.advance(0)
   expect(r.batches[0]?.map(report => report.kind === "success" ? report.at : report.kind)).toEqual(["signal", 10_030])
 })
+
+test("every item without its commands is counted, and a batch keeps three at most", () => {
+  const r = reporter("music")
+  r.emit(r.signal("unrecognised", "itemInfo"))
+  r.advance(0)
+  for (let n = 0; n < 5; n++) r.emit(r.signal("unrecognised", "itemInfo"))
+  r.advance(HEALTH_SEND_MS)
+  expect(r.batches.map(batch => batch.length)).toEqual([1, 3])
+})

@@ -2,6 +2,7 @@ import { isJsonValue } from "../../shared/contracts/json"
 import { isAccountKey, isPlaylistId } from "../../shared/model"
 import { resolveSenderOrigin } from "./sender-origin"
 import { acquireLocalFilterWriterArea } from "./starting-owner-area"
+import { storeSession } from "../store/account-removal-session"
 import type { SessionPort } from "../store/session-memory"
 import {
   createLocalFilterWriter,
@@ -58,7 +59,7 @@ export function createBrowserLocalFilterWriter(
   try {
     const writer = createLocalFilterWriter({
       session: {
-        get: () => nativeBrowser.storage.session.get(null),
+        get: async () => storeSession(await nativeBrowser.storage.session.get(null)),
         set: items => nativeBrowser.storage.session.set(items),
         remove: keys => nativeBrowser.storage.session.remove(keys.map(key => `${key.kind}:${key.acct}`))
       },

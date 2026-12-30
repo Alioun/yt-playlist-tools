@@ -22,6 +22,13 @@ export function musicGateway(port?: MusicPagePort): SiteGateway {
     table: musicRoutes,
     paged: port !== undefined,
     jobs({ reads, clock, lanes, guard, signal }) {
+      function appState(): unknown {
+        try {
+          return port?.state()
+        } catch {
+          return undefined
+        }
+      }
       function item(target: Element | undefined): ItemInfo | undefined {
         if (!target) return undefined
         const raw = reads.read("targetData", "itemInfo", target)
@@ -35,7 +42,7 @@ export function musicGateway(port?: MusicPagePort): SiteGateway {
           readWatches.targetData,
           raw,
           "itemInfo",
-          () => parseItem(raw, inAutomix),
+          () => parseItem(raw, inAutomix, appState()),
           result => result.incompleteQueue
         )?.info
       }
@@ -51,7 +58,11 @@ export function musicGateway(port?: MusicPagePort): SiteGateway {
             signal(kind, route, musicJobs.find(id => musicRoutes[id].some(entry => entry.id === route.id)) ?? "queueInsert", raw)
           }
         })
-        return { ...createMusicQueue(context), ...createMusicQueueEdits(context), ...createMusicLibrary(context, { item, location: () => reads.read("location") }) }
+        return {
+          ...createMusicQueue(context),
+          ...createMusicQueueEdits(context),
+          ...createMusicLibrary(context, { item, raw: target => reads.read("targetData", "library", target), location: () => reads.read("location") })
+        }
       }
       async function musicJob(job: JobOf<MusicJobId>, target: Element | undefined, budget: number | undefined): Promise<PageJobResult> {
         if (!music) return { ok: false, reason: "unavailable" }
@@ -81,7 +92,7 @@ export function musicGateway(port?: MusicPagePort): SiteGateway {
           case "like":
             return jobs.like(job, scope)
           case "library":
-            return jobs.library(job, target)
+            return jobs.library(job, target, scope)
           case "navigate":
             return jobs.navigate(job, scope)
         }

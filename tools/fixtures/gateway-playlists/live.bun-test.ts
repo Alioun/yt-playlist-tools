@@ -220,64 +220,6 @@ test("command callbacks settle once and rejected promises never trigger a second
   Reflect.deleteProperty(window, "default_kevlar_base")
 })
 
-test("service request owns a hidden element and releases completion listeners", async () => {
-  const page = scriptedPage(),
-    clock = new Clock(),
-    app = document.createElement("ytd-app")
-  document.body.append(app)
-  let calls = 0,
-    target: EventTarget | null = null
-  const listener: EventListener = event => {
-    if (field(event, "detail", "actionName") !== "yt-service-request") return
-    calls++
-    target = event.target
-    check(target instanceof HTMLElement && target.hidden && target.parentElement === app, "Service request did not use an owned hidden node")
-    const args = field(event, "detail", "args")
-    check(Array.isArray(args) && field(args[0], "createPlaylistServiceEndpoint", "videoIds") !== undefined, "Service create endpoint changed")
-    target.dispatchEvent(new CustomEvent("yt-service-request-completed", { detail: { response: { ...identity(), playlistId: playlist } } }))
-    target.dispatchEvent(new CustomEvent("yt-service-request-completed", { detail: { response: { ...identity(), playlistId: "PLwrong" } } }))
-  }
-  app.addEventListener("yt-action", listener)
-  const requests = createLiveWwwRequests({ window: wwwWindow, document, page: page.port })
-  const gateway = createGateway({ site: wwwGateway(), page: page.port, requests, clock })
-  try {
-    const result = await gateway.run({ kind: "create", title: "Created", privacy: "PRIVATE", videoId: video })
-    check(result.ok && result.data.playlistId === playlist && calls === 1 && app.children.length === 0, "Service completion did not settle once or clean its node")
-    check(clock.count === 0, "Service completion leaked deadlines")
-  } finally {
-    gateway.dispose()
-    app.removeEventListener("yt-action", listener)
-    app.remove()
-  }
-})
-
-test("service timeout removes its node and an uncertain create is not retried", async () => {
-  const page = scriptedPage(),
-    clock = new Clock(),
-    app = document.createElement("ytd-app")
-  document.body.append(app)
-  let actions = 0
-  const listener = () => {
-    actions++
-  }
-  app.addEventListener("yt-action", listener)
-  const native = createLiveWwwRequests({ window: wwwWindow, document, page: page.port })
-  const gateway = createGateway({ site: wwwGateway(), page: page.port, clock, requests: { has: via => via === "service", send: (...args) => native.send(...args) } })
-  try {
-    const pending = gateway.run({ kind: "create", title: "Created", privacy: "PRIVATE" })
-    await drain()
-    same(app.children.length, 1, "Service node was never attached")
-    clock.advance(10_100)
-    await drain()
-    const result = await pending
-    check(!result.ok && result.reason === "unconfirmed" && actions === 1 && app.children.length === 0, "Service timeout retried or leaked its node")
-  } finally {
-    gateway.dispose()
-    app.removeEventListener("yt-action", listener)
-    app.remove()
-  }
-})
-
 test("Music saves use networkManager fetch without response action replay or www signing", async () => {
   const page = scriptedPage(),
     clock = new Clock(),

@@ -1,4 +1,4 @@
-import type { BreakageSignal, FeatureId, ItemInfo, Job, JobFailure, JobInvocation, JobOf, JobResult, LikeEndpoint, NowPlaying } from "../../../shared/contracts"
+import type { BreakageSignal, FeatureId, ItemInfo, Job, JobFailure, JobInvocation, JobOf, JobResult, NowPlaying } from "../../../shared/contracts"
 import { isMusicAdFailure } from "../../../shared/contracts"
 import type { TabView } from "../../../shared/contracts/tab-view"
 import { cut, musicHintText, toastText, type MusicHint } from "../../../shared/copy"
@@ -78,12 +78,6 @@ export type MusicQuickDeps = {
 
 const queueItems = "ytmusic-player-queue ytmusic-player-queue-item, ytmusic-player-queue-item"
 const playingReads = 25
-const likeStatus = { liked: "LIKE", "not-liked": "INDIFFERENT", disliked: "DISLIKE" } as const
-
-function withStatus(endpoint: LikeEndpoint, status: string): LikeEndpoint {
-  const body = endpoint.likeEndpoint
-  return { ...endpoint, likeEndpoint: { ...(body !== null && typeof body === "object" && !Array.isArray(body) ? body : {}), status } } as LikeEndpoint
-}
 
 /**
  * The quick actions on YouTube Music (03 §6 to §11, §21): what each does to an item or the playing song, its
@@ -124,6 +118,13 @@ export function createMusicQuick(deps: MusicQuickDeps) {
       show({ text, tone: "confirmation", auto: false, action: undo ? feedback.action("undo", undo) : null })
     }
     return { kind: "done", text }
+  }
+  /**
+   * YouTube Music shows its own toast for every like and library change, so ours stays away (YM-LIKE-7, YM-MORE-3).
+   * A click's answer is the icon. A key's words still reach the toolbar icon of a key from any tab (YM-ANY-4).
+   */
+  function quietly(input: QuickInput, text: string): QuickAnswer {
+    return { kind: "done", text: input.by === "click" ? null : text }
   }
   function undoFailed(): ToastContent {
     return { text: i18n.message("feedback_www_manual_untitled_undo_failed"), tone: "failure", auto: false, action: null }
@@ -263,14 +264,7 @@ export function createMusicQuick(deps: MusicQuickDeps) {
     const liking = likeStatusOf(endpoint) === "LIKE"
     const result = await page.run<JobOf<"like">>({ job: { kind: "like", endpoint }, acct })
     if (!result.ok) return failed("like", result, i18n.message("musicFail_like", { title }))
-    // A click's answer is the icon, as with YouTube Music's own like; a key may have no button in view (YM-LIKE-3, YM-LIKE-4).
-    if (input.by === "click") return { kind: "done", text: null }
-    const state = subject.item?.likeState
-    const previous = state ? likeStatus[state] : liking ? likeStatus["not-liked"] : likeStatus.liked
-    return confirm(input, i18n.message(liking ? "musicToast_liked" : "musicToast_unliked", { title }), async () => {
-      const undone = await page.run<JobOf<"like">>({ job: { kind: "like", endpoint: withStatus(endpoint, previous) }, acct })
-      return undone.ok ? null : undoFailed()
-    })
+    return quietly(input, i18n.message(liking ? "musicToast_liked" : "musicToast_unliked", { title }))
   }
 
   async function library(subject: QuickTarget, input: QuickInput, acct: AccountKey): Promise<QuickAnswer> {
@@ -279,16 +273,7 @@ export function createMusicQuick(deps: MusicQuickDeps) {
     if (!slot || !element) return failure(i18n.message("musicFail_library", { title }))
     const result = await page.run<JobOf<"library">>({ job: { kind: "library", endpoint: slot.endpoint }, acct }, { target: element })
     if (!result.ok) return failed("library", result, i18n.message("musicFail_library", { title }))
-    if (input.by === "click") return { kind: "done", text: null }
-    const now = result.data.inLibrary
-    // Undo toggles back through the item's own endpoint, read again because the toggle swapped it (YM-MORE-3).
-    return confirm(input, i18n.message(now ? "musicToast_librarySaved" : "musicToast_libraryRemoved", { title }), async () => {
-      const read = await page.run<JobOf<"itemInfo">>({ job: { kind: "itemInfo" } }, { target: element })
-      const back = read.ok ? read.data.endpoints.library : undefined
-      if (!back || back.inLibrary !== now) return undoFailed()
-      const undone = await page.run<JobOf<"library">>({ job: { kind: "library", endpoint: back.endpoint }, acct }, { target: element })
-      return undone.ok ? null : undoFailed()
-    })
+    return quietly(input, i18n.message(result.data.inLibrary ? "musicToast_librarySaved" : "musicToast_libraryRemoved", { title }))
   }
 
   async function navigate(action: "mix" | "album" | "artist", subject: QuickTarget): Promise<QuickAnswer> {

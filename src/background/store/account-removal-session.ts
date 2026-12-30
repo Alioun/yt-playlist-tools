@@ -1,5 +1,5 @@
 import { isAccountKey, isPlaylistId, isVideoId, type AccountKey } from "../../shared/model"
-import { isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
+import { freezeJson, isJsonObject, type JsonObject, type JsonValue } from "../../shared/contracts/json"
 import { parseTabRecords, tabRecordsJson } from "../tabs/records"
 import { isNatural } from "../../shared/model/codec"
 
@@ -7,6 +7,20 @@ export type RemovalSessionKey = { readonly kind: "skips" | "cooldown"; readonly 
 // Every name the session port may set. The removal executor's host port carries this name; removal itself sets only CleanedCollection.
 export type RemovalSessionCollection = CleanedCollection | "paused" | `${RemovalSessionKey["kind"]}:${string}`
 type CleanedCollection = "recent" | "recentAdds" | "shown" | "breakage" | "gather" | "tabs"
+/**
+ * What the store may see of session storage: the names above. Other parts of the background keep records there too, such as
+ * the last tab views, and write them at any time. The store compares what it reads back with what it wrote, and would take
+ * their writes for a failure of its own.
+ */
+export function storeSession(raw: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const known = picked.get(raw)
+  if (known) return known
+  const records = Object.fromEntries(Object.entries(raw).filter(([name]) => /^(recent|recentAdds|shown|breakage|gather|tabs|paused|(skips|cooldown):.*)$/.test(name)))
+  // A frozen record never changes, so its readers share one pick, and the store parses that pick once.
+  if (Object.isFrozen(raw)) picked.set(raw, freezeJson(records))
+  return records
+}
+const picked = new WeakMap<Readonly<Record<string, unknown>>, Record<string, unknown>>()
 export type RemovalSessionEffect = { readonly kind: "set"; readonly key: CleanedCollection; readonly value: JsonValue } | { readonly kind: "remove"; readonly key: RemovalSessionKey }
 export type RemovalSessionPlan = { readonly kind: "unsupported" } | { readonly kind: "supported"; readonly effects: readonly RemovalSessionEffect[]; readonly expected: JsonObject }
 function titledVideo(value: unknown): boolean {

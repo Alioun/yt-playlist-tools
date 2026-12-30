@@ -1,37 +1,42 @@
-import type { ItemInfo, JobOf, LibraryEndpoint } from "../../shared/contracts"
+import type { ItemInfo, JobFailure, JobOf, LibraryEndpoint } from "../../shared/contracts"
 import type { PageJobResult } from "../../shared/contracts/page"
-import { field, queueRenderer } from "../read-parsers"
+import { field, libraryToggled, queueRenderer } from "../read-parsers"
 import type { JobScope } from "./lanes"
 import { failed, unavailable } from "./music-queue"
+import type { HandlerRoute } from "./port"
 import type { MusicContext } from "./music-queue"
 
-export function createMusicLibrary(ctx: MusicContext, options: { item(target: Element): ItemInfo | undefined; location(): unknown }) {
+export function createMusicLibrary(ctx: MusicContext, options: { item(target: Element): ItemInfo | undefined; raw(target: Element): unknown; location(): unknown }) {
   async function like(job: JobOf<"like">, scope: JobScope): Promise<PageJobResult<JobOf<"like">>> {
     const route = ctx.handlers("like")[0]
     if (!route || !ctx.present(route)) return unavailable
-    const status = field(job.endpoint, "likeEndpoint", "status"),
-      videoId = field(job.endpoint, "likeEndpoint", "target", "videoId")
     if (!ctx.fire(route, () => ctx.port.service(job.endpoint))) return unavailable
-    const done = { ok: true as const, data: null, route: route.id }
-    if (typeof status !== "string" || typeof videoId !== "string") {
+    return (await likeFailure(route, job.endpoint, "videos", scope)) ?? { ok: true, data: null, route: route.id }
+  }
+
+  /** Waits for YouTube Music's like state to show the new status. Answers a failure, or nothing once it stands. */
+  async function likeFailure(route: HandlerRoute, endpoint: unknown, kind: "videos" | "playlists", scope: JobScope): Promise<JobFailure | undefined> {
+    const status = field(endpoint, "likeEndpoint", "status"),
+      id = field(endpoint, "likeEndpoint", "target", kind === "videos" ? "videoId" : "playlistId")
+    if (typeof status !== "string" || typeof id !== "string") {
       ctx.notice("cannot-measure", route)
-      return done
+      return undefined
     }
     let readable = false
     const confirmed = await ctx.until(
       scope,
       () => {
-        const value = field(ctx.state(route), "likeStatus", "videos", videoId)
+        const value = field(ctx.state(route), "likeStatus", kind, id)
         readable ||= value !== undefined
         return value === status
       },
       false
     )
-    if (confirmed) return done
+    if (confirmed) return undefined
     if (!scope.active) return { ok: false, reason: "unconfirmed" }
     if (!readable) {
       ctx.notice("cannot-measure", route)
-      return done
+      return undefined
     }
     ctx.notice("no-effect", route)
     return failed
@@ -43,11 +48,18 @@ export function createMusicLibrary(ctx: MusicContext, options: { item(target: El
     const slot = target ? options.item(target)?.endpoints.library : undefined
     return slot && JSON.stringify(slot.endpoint) === JSON.stringify(endpoint) ? !slot.inLibrary : undefined
   }
-  async function library(job: JobOf<"library">, target: Element | undefined): Promise<PageJobResult<JobOf<"library">>> {
+  async function library(job: JobOf<"library">, target: Element | undefined, scope: JobScope): Promise<PageJobResult<JobOf<"library">>> {
     const route = ctx.handlers("library")[0]
     if (!route || !ctx.present(route)) return unavailable
     const inLibrary = inLibraryAfter(job.endpoint, target)
+    const toggled = target ? libraryToggled(options.raw(target), job.endpoint) : undefined
     if (inLibrary === undefined || !ctx.fire(route, () => ctx.port.service(job.endpoint))) return unavailable
+    if (field(job.endpoint, "likeEndpoint") !== undefined) {
+      const failure = await likeFailure(route, job.endpoint, "playlists", scope)
+      if (failure) return failure
+    }
+    // YouTube Music's ⋮ writes this state itself and the endpoint doesn't, so without it the row keeps offering the old action.
+    if (toggled) ctx.fire(route, () => ctx.port.dispatch({ type: "SET_FEEDBACK_TOGGLE_STATE", payload: toggled }))
     return { ok: true, data: { inLibrary }, route: route.id }
   }
 

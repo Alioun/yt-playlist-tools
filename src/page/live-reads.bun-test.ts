@@ -6,9 +6,26 @@ import { createLiveReadPort } from "./live-reads"
 import { musicLiveReads } from "./live-reads/music"
 import { wwwLiveReads } from "./live-reads/www"
 import { defineRaw, installRawPlayer, trackNativeEvents } from "./live-read.specimens"
-import { rawListRow, rawNavigation, rawPageHeader, rawPlayer, rawQueueItem, rawSong, syntheticIdentity, syntheticNextVideo, syntheticVideo } from "./gateway.specimens"
+import {
+  feedback,
+  rawCastStatus,
+  rawListRow,
+  rawNavigation,
+  rawPageHeader,
+  rawPlayer,
+  rawQueueItem,
+  rawSong,
+  rawToggle,
+  syntheticIdentity,
+  syntheticNextVideo,
+  syntheticVideo
+} from "./gateway.specimens"
+import { field } from "./read-parsers"
 import { readRoutes, readWatches } from "./read-port"
 import { accountLabelRoute } from "./gateway/port"
+import type { PlayerData } from "../shared/contracts/streams"
+import type { PlaylistId, VideoId } from "../shared/model"
+import { createTracker, evaluateGoals, progress, recordReading } from "../site/features/auto-add/tracker"
 import { readLiveAccountMenu } from "./adapters/live-account-menu"
 
 const siteGateways = { www: wwwGateway(), music: musicGateway() }
@@ -76,6 +93,18 @@ test("counting player beats an earlier inline preview and media position comes f
   ])
   expect(preview.calls).toEqual([])
   stop()
+})
+
+test("the miniplayer read follows where YouTube puts its player", () => {
+  const h = localPage(),
+    player = installRawPlayer(h.doc)
+  const mini = () => field(h.page.read("watchPlayer"), "miniplayer")
+  expect(mini()).toBe(false)
+  const miniplayer = h.doc.createElement("ytd-miniplayer")
+  h.doc.body.append(miniplayer)
+  miniplayer.append(player.root)
+  expect(mini()).toBe(true)
+  miniplayer.remove()
 })
 
 test("exact native listener counts stay shared and all release once on the last watcher", () => {
@@ -166,6 +195,57 @@ test("the raw event cache exists only while navigation is watched and nav stream
   expect(page.has(readWatches.navigation)).toBe(false)
 })
 
+test("a tab whose navigation event has passed reports its video to every new watcher", () => {
+  const doc = document.implementation.createHTMLDocument("Synthetic open tab"),
+    oldUrl = window.location.href
+  let state = "loading"
+  Object.defineProperty(doc, "readyState", { get: () => state })
+  window.history.replaceState(null, "", `https://www.youtube.com/watch?v=${syntheticVideo}`)
+  const page = createLiveReadPort({ site: wwwLiveReads, window, document: doc }),
+    signals: unknown[] = [],
+    gateway = createGateway({ site: wwwGateway(), page, now: () => 10, signals: value => signals.push(value.job) })
+  cleanups.push(
+    () => window.history.replaceState(null, "", oldUrl),
+    () => page.dispose(),
+    () => gateway.dispose()
+  )
+  const early: unknown[] = [],
+    late: unknown[] = [],
+    playing: unknown[] = []
+  gateway.watch("nav", value => early.push(value))
+  expect(early).toEqual([])
+  state = "complete"
+  // A page that loads before its player exists reports nothing, and no missing player either.
+  window.dispatchEvent(new Event("load"))
+  expect(early).toEqual([])
+  const empty = doc.body.appendChild(doc.createElement("div"))
+  empty.id = "movie_player"
+  window.dispatchEvent(new Event("load"))
+  expect(early).toEqual([])
+  empty.remove()
+  const player = installRawPlayer(doc)
+  installRawPlayer(doc, "shorts-player")
+  window.dispatchEvent(new Event("load"))
+  expect(early).toMatchObject([{ navigation: { kind: "watch", videoId: syntheticVideo }, video: { videoId: syntheticVideo } }])
+  gateway.watch("nav", value => late.push(value))
+  expect(late).toMatchObject([{ navigation: { kind: "watch", videoId: syntheticVideo }, video: { videoId: syntheticVideo } }])
+  expect(early).toHaveLength(1)
+  gateway.watch("player", value => playing.push(value))
+  player.video.dispatchEvent(new Event("timeupdate"))
+  expect(playing).toMatchObject([{ ad: false, videoId: syntheticVideo }])
+  for (const [path, navigation] of [
+    [`/shorts/${syntheticNextVideo}`, { kind: "shorts", videoId: syntheticNextVideo }],
+    ["/watch", undefined],
+    ["/", undefined]
+  ] as const) {
+    window.history.replaceState(null, "", "https://www.youtube.com" + path)
+    const values: { navigation: unknown }[] = []
+    gateway.watch("nav", value => values.push(value))()
+    expect(values.map(value => value.navigation)).toEqual(navigation ? [navigation] : [])
+  }
+  expect(signals).not.toContain("videoInfo")
+})
+
 test("ad classes and native ad events suppress content API reads and resume after onAdEnd", () => {
   const h = localPage(),
     player = installRawPlayer(h.doc),
@@ -211,6 +291,26 @@ test("a list row's song comes from its title column, with its queue and library 
   const signedOut = await h.gateway.run({ kind: "itemInfo" }, { target: row })
   expect(signedOut).toMatchObject({ ok: true, data: { kind: "song", videoId: syntheticVideo } })
   expect(signedOut.ok && signedOut.data.endpoints.library).toBeUndefined()
+})
+
+test("a row's library toggle is the one with a library icon, whatever else its menu toggles", async () => {
+  const h = localPage("music"),
+    row = h.doc.createElement("ytmusic-responsive-list-item-renderer")
+  h.doc.body.append(row)
+  const library = async (...toggles: unknown[]) => {
+    const raw = rawListRow()
+    raw.menu.menuRenderer.items.splice(3, 1, ...(toggles as typeof raw.menu.menuRenderer.items))
+    defineRaw(row, "data", raw)
+    const read = await h.gateway.run({ kind: "itemInfo" }, { target: row })
+    return read.ok ? read.data.endpoints.library : "unreadable"
+  }
+  const pin = rawToggle("KEEP", "KEEP_OFF", feedback("pin"), feedback("unpin"))
+  const save = (isToggled?: boolean) => rawToggle("BOOKMARK_BORDER", "BOOKMARK", feedback("save"), feedback("forget"), isToggled)
+  expect(await library(save(), pin)).toEqual<unknown>({ inLibrary: false, endpoint: feedback("save") })
+  expect(await library(pin, save(true))).toEqual<unknown>({ inLibrary: true, endpoint: feedback("forget") })
+  // A toggle that starts from the saved state reads the other way round.
+  expect(await library(rawToggle("BOOKMARK", "BOOKMARK_BORDER", feedback("forget"), feedback("save")), pin)).toEqual<unknown>({ inLibrary: true, endpoint: feedback("forget") })
+  expect(await library(pin)).toBeUndefined()
 })
 
 test("an album or playlist page header reads as its page, with the queue actions from its own ⋮ (YM-QA-9)", async () => {
@@ -339,6 +439,217 @@ test("Music notifications have one owned binding, with exact release and no stal
   expect(stops).toBe(1)
 })
 
+test("a playing video is read each hundredth of its length, each second at first and near the end, and on every other event at once", () => {
+  const h = localPage(),
+    player = installRawPlayer(h.doc)
+  const read: number[] = []
+  let at = 0
+  h.gateway.watch("player", () => read.push(at))
+  const play = (from: number, to: number, duration: number) => {
+    read.length = 0
+    for (at = from; at < to; at += 0.25) {
+      player.update(rawPlayer(syntheticVideo, { currentTime: at, video: { currentTime: at, duration, paused: false, seeking: false, playbackRate: 1 } }))
+      player.calls.length = 0
+      player.video.dispatchEvent(new Event("timeupdate"))
+    }
+    return [...read]
+  }
+  const event = (name: string) => {
+    read.length = 0
+    player.video.dispatchEvent(new Event(name))
+    return read.length
+  }
+  expect(play(20, 40, 3600)).toEqual([20, 21, 22, 27, 32, 37])
+  expect(player.calls).toEqual([])
+  // The seconds held back since 37 come first, then the pause.
+  expect(event("pause")).toBe(2)
+  // The first tick after an event passes, and so does one that moved back.
+  expect(play(39.75, 45, 300)).toEqual([39.75, 40.75, 41.75, 44.75])
+  expect(play(5, 10, 300)).toEqual([5, 6, 7])
+  expect(event("durationchange")).toBe(2)
+  expect(play(20, 25, 60)).toEqual([20, 21, 22, 23, 24])
+  expect(play(588, 595, 600)).toEqual([588, 590.25, 591.25, 592.25, 593.25, 594.25])
+  // A two-second Short that loops is read up to its end each time. The first 0 brings what was held back before it.
+  expect(play(0, 2, 2)).toEqual([0, 0, 1, 1.25, 1.5, 1.75])
+  expect(play(0, 2, 2)).toEqual([0, 1, 1.25, 1.5, 1.75])
+})
+
+/** A page whose video plays, and what auto-add's own tracker counts from the readings. */
+function countedPage() {
+  const h = localPage(),
+    player = installRawPlayer(h.doc)
+  const readings: PlayerData[] = []
+  let now = 0,
+    counted = createTracker({
+      video: syntheticVideo as VideoId,
+      kind: "videos",
+      facts: { content: "video", duration: 600, listedDuration: 600 },
+      settings: { playlists: [{ pl: "PL-fixture" as PlaylistId, takes: "both", pct: 100 }], defaultPct: 100, paused: false, skipped: [] }
+    })
+  h.gateway.watch("player", raw => {
+    const data = raw as PlayerData
+    readings.push(data)
+    const kind = data.ad ? "ad" : data.seeking ? "seeking" : "paused"
+    counted = recordReading(counted, !data.ad && data.playing && !data.seeking ? { kind: "playing", video: counted.video, at: now, position: data.pos, rate: 1 } : { kind })
+  })
+  const show = (at: number, more: Record<string, unknown> = {}, clock = at) =>
+    player.update({ ...rawPlayer(syntheticVideo, { currentTime: clock, video: { currentTime: at, duration: 600, paused: false, seeking: false, playbackRate: 1, ...more } }) })
+  const fire = (name: string, on: EventTarget = player.video) => on.dispatchEvent(new Event(name))
+  return {
+    ...h,
+    player,
+    readings,
+    show,
+    fire,
+    get tracker() {
+      return counted
+    },
+    play(from: number, to: number, ahead = 0) {
+      for (let at = from; at <= to; at += 0.25, now += 0.25) {
+        show(at, {}, at + ahead)
+        fire("timeupdate")
+      }
+    }
+  }
+}
+
+test.each(["ad", "seeking"] as const)("what played before %s counts whole, though the last ticks before it were held back", interruption => {
+  const h = countedPage()
+  h.play(0, 304.75)
+  if (interruption === "ad") {
+    h.show(0)
+    h.fire("onVideoDataChange", h.player.root)
+    h.fire("onAdStart", h.player.root)
+    h.play(0, 15)
+    h.show(304.75)
+    h.fire("onAdEnd", h.player.root)
+  } else {
+    // This tick was on its way when the seek moved the player.
+    h.show(10, { seeking: true })
+    h.fire("timeupdate")
+    h.fire("seeking")
+    h.show(304.75, { seeking: true })
+    h.fire("seeking")
+  }
+  expect(progress(h.tracker).counted).toBe(304.75)
+  h.play(304.75, 600)
+  expect(progress(h.tracker).counted).toBe(600)
+  expect(evaluateGoals(h.tracker).due).toEqual(["PL-fixture" as PlaylistId])
+})
+
+test.each(["pause", "beforeunload", "pagehide", "yt-navigate-finish", "onVideoDataChange"])("the held-back seconds arrive as a reading of their own before %s", name => {
+  const h = countedPage()
+  // The player's own clock can differ from the video element's.
+  h.play(0, 44.75, 30)
+  expect(h.readings.at(-1)).toMatchObject({ pos: 72 })
+  if (name === "pause") h.show(44.75, { paused: true }, 74.75)
+  // By then the player has the next video, whose data don't match the page yet.
+  else if (name.startsWith("yt-") || name.startsWith("on")) h.player.update(rawPlayer(syntheticNextVideo, { currentTime: 0 }))
+  h.readings.length = 0
+  h.fire(name, name === "pause" ? h.player.video : name === "onVideoDataChange" ? h.player.root : name === "yt-navigate-finish" ? h.doc : window)
+  expect(h.readings[0]).toMatchObject({ videoId: syntheticVideo, pos: 74.75, playing: true })
+  expect(progress(h.tracker).counted).toBe(44.75)
+  // They arrive once.
+  h.readings.length = 0
+  h.fire("pagehide", window)
+  expect(h.readings).toEqual([])
+})
+
+test.each(["beforeunload", "pagehide"])("a save at %s that was set up before the page listened still finds the held-back seconds", name => {
+  const saved: number[] = []
+  let page: ReturnType<typeof countedPage> | undefined
+  const save = () => saved.push(page ? progress(page.tracker).counted : 0)
+  window.addEventListener(name, save)
+  cleanups.push(() => window.removeEventListener(name, save))
+  page = countedPage()
+  page.play(0, 44.75)
+  page.fire(name, window)
+  expect(saved).toEqual([44.75])
+})
+
+test("a replaced video that plays on adds nothing to what the player had played", () => {
+  const h = countedPage()
+  h.play(0, 7.25)
+  const old = h.player.video
+  old.replaceWith(h.doc.createElement("video"))
+  h.play(7.5, 11.75)
+  h.fire("yt-navigate-finish", h.doc)
+  expect(progress(h.tracker).counted).toBe(7.25)
+})
+
+test("a tick whose player can't be read yet is tried again at the next one", () => {
+  const h = countedPage()
+  h.player.update(rawPlayer(syntheticNextVideo, { currentTime: 0 }))
+  h.fire("timeupdate")
+  expect(h.readings).toEqual([])
+  h.play(0.25, 0.25)
+  expect(h.readings).toMatchObject([{ pos: 0.25 }])
+})
+
+test("a song that keeps playing is read every five seconds, and sooner after an event, so late details show", () => {
+  const h = localPage("music"),
+    player = installRawPlayer(h.doc)
+  const session = { metadata: { title: "Earlier song", artist: "Artist", artwork: [] } }
+  cleanups.push(defineRaw(window.navigator, "mediaSession", session))
+  const songs: unknown[] = []
+  h.gateway.watch("nowPlaying", value => songs.push(value))
+  const play = (from: number, videoId = syntheticVideo, late = 1) => {
+    for (let at = from; at < from + 20; at += 0.25) {
+      if (at === from + late) session.metadata = { title: `Song ${videoId}`, artist: "Artist", artwork: [] }
+      player.update(rawPlayer(videoId, { currentTime: at, video: { currentTime: at, duration: 180, paused: false, seeking: false, playbackRate: 1 } }))
+      player.video.dispatchEvent(new Event("timeupdate"))
+    }
+  }
+  play(20)
+  expect(songs).toHaveLength(6)
+  expect(songs[1]).toMatchObject({ videoId: syntheticVideo, title: `Song ${syntheticVideo}` })
+  player.calls.length = 0
+  play(40)
+  expect(songs).toHaveLength(10)
+  player.update(rawPlayer(syntheticNextVideo))
+  player.root.dispatchEvent(new Event("onVideoDataChange"))
+  play(0, syntheticNextVideo, 4)
+  expect(songs).toHaveLength(17)
+  expect(songs.at(-4)).not.toMatchObject({ title: `Song ${syntheticNextVideo}` })
+  expect(songs.at(-1)).toMatchObject({ videoId: syntheticNextVideo, title: `Song ${syntheticNextVideo}` })
+})
+
+test.each([
+  ["music", "nowPlaying"],
+  ["www", "player"]
+] as const)("on %s, whoever starts to follow %s beside others gets the very next tick", (site, stream) => {
+  const h = localPage(site),
+    player = installRawPlayer(h.doc)
+  cleanups.push(defineRaw(window.navigator, "mediaSession", { metadata: { title: "Song", artist: "Artist", artwork: [] } }))
+  const tick = (at: number) => {
+    player.update(rawPlayer(syntheticVideo, { currentTime: at, video: { currentTime: at, duration: 600, paused: false, seeking: false, playbackRate: 1 } }))
+    player.video.dispatchEvent(new Event("timeupdate"))
+  }
+  const first: { pos: number }[] = [],
+    second: { pos: number }[] = []
+  h.gateway.watch(stream, value => first.push(value as { pos: number }))
+  for (const at of [20, 21, 22, 23, 24]) tick(at)
+  const before = first.length
+  h.gateway.watch(stream, value => second.push(value as { pos: number }))
+  tick(24.25)
+  expect(second.at(-1)).toMatchObject({ pos: 24.25 })
+  expect(first.slice(before).map(value => value.pos)).toEqual(stream === "player" ? [24, 24.25] : [24.25])
+})
+
+test("an ad that ends while nobody follows the player is over for the next one who does", () => {
+  const h = localPage(),
+    player = installRawPlayer(h.doc)
+  h.gateway.watch("nav", () => {})
+  const stop = h.gateway.watch("player", () => {})
+  player.root.dispatchEvent(new Event("onAdStart"))
+  stop()
+  player.root.dispatchEvent(new Event("onAdEnd"))
+  const values: unknown[] = []
+  h.gateway.watch("player", value => values.push(value))
+  player.video.dispatchEvent(new Event("play"))
+  expect(values).toMatchObject([{ ad: false, videoId: syntheticVideo }])
+})
+
 test("an ad event survives media listener release and reacquisition while nav remains watched", () => {
   const h = localPage(),
     player = installRawPlayer(h.doc)
@@ -416,7 +727,7 @@ function bothSitesFurniture(doc: Document) {
     defineRaw(window, "ytcfg", { get: (key: string) => (key === "LOGGED_IN" ? false : undefined) })
   )
   return {
-    musicState: { read: () => ({ castStatus: false }) },
+    musicState: { read: () => ({ castStatus: rawCastStatus() }) },
     castPlayer: { read: () => false },
     queueChanges: { onChange: () => () => {} }
   }
@@ -476,7 +787,7 @@ test("a YouTube Music page answers its own reads, and no Shorts player or modern
   expect(page.read("targetContext", row)).toEqual({ inAutomix: false })
   expect(page.read("mediaMetadata")).toEqual({ title: "Song", artist: "Artist", artwork: [] })
   expect(page.read("musicQueue")).toEqual([rawQueueItem()])
-  expect(page.read("musicState")).toEqual({ castStatus: false })
+  expect(page.read("musicState")).toEqual({ castStatus: rawCastStatus() })
   expect(page.read("castPlayer")).toBe(false)
   row.remove()
   const lockup = doc.createElement("yt-lockup-view-model")

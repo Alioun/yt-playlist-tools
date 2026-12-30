@@ -63,7 +63,7 @@ export type CatalogueRelationships = [
   Assert<Equal<PageJobData<Exclude<Job, JobOf<"account">>>, JobData<Exclude<Job, JobOf<"account">>>>>,
   Assert<Equal<Extract<PageAccountData, { signedIn: true }>["datasyncId"], string>>,
   Assert<Equal<Extract<JobData<JobOf<"account">>, { signedIn: true }>["acct"], AccountKey>>,
-  Assert<Equal<JobFailureReason, "signedOut" | "accountChanged" | "unavailable" | "unconfirmed" | "failed">>,
+  Assert<Equal<JobFailureReason, "signedOut" | "accountChanged" | "unavailable" | "unreadable" | "unconfirmed" | "failed">>,
   Assert<Equal<AccountJobId, "accountLabel" | "membership" | "playlists" | "ownedPlaylists" | "add" | "remove" | "addBatch" | "removeBatch" | "save" | "unsave" | "create" | "like" | "library">>
 ]
 

@@ -24,7 +24,8 @@ export type AccountLabelWrite =
   | { readonly kind: "stale" }
   | { readonly kind: "setup"; readonly result: Exclude<SetupDestinationResult, { kind: "committed" | "unchanged" }> }
 export type AccountLabelsOwner = {
-  seeAccountLabel(request: { readonly acct: AccountKey; readonly private: false; readonly at: number }): Promise<AccountLabelSeen>
+  /** A visit makes this the last account used. `afterClaim` only looks the name up, because a slow claim can end after a newer visit. */
+  seeAccountLabel(request: { readonly acct: AccountKey; readonly private: false; readonly at: number; readonly afterClaim?: boolean }): Promise<AccountLabelSeen>
   completeAccountLabel<A extends AccountKey>(capture: PlaylistCacheCapture<A>, input: { readonly acct: NoInfer<A>; readonly label: JobData<LabelJob> }): Promise<AccountLabelWrite>
 }
 

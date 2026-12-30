@@ -163,6 +163,120 @@ test("a hello answered with no view withdraws the last view, and a hello that ne
   }
 })
 
+test("lost access ends the view before and against every answer on its way, and returned access asks for it again (FT-51)", async () => {
+  const account = { signedIn: true, acct: expectedKey(rawIdentity) } as const
+  const last = deferred<FixtureView | null>()
+  const answers = [deferred<FixtureView | null>(), deferred<FixtureView | null>(), deferred<FixtureView | null>()]
+  let asked = 0
+  const h = extlinkHarness({ hello: () => answers[asked++]!.promise, lastView: () => last.promise })
+  const settled = () => ({ view: h.ext.view, confirmed: h.ext.confirmed })
+  const off = { view: null, confirmed: false }
+  try {
+    await h.page.link.hello
+    await settle()
+    // The page is starting. Its first settings and the kept ones both arrive after access went.
+    await h.raw("bg.access", ["music"])
+    last.resolve(fixtureView(account, 1))
+    answers[0]!.resolve(fixtureView(account, 1))
+    await settle()
+    expect(settled()).toEqual(off)
+
+    await h.raw("bg.access", ["www", "music"])
+    await settle()
+    expect(asked).toBe(2)
+    // Access goes and returns while that request is out, so only the answer to the newest request counts.
+    await h.raw("bg.access", ["music"])
+    await h.raw("bg.access", ["www", "music"])
+    await settle()
+    expect(asked).toBe(3)
+    answers[1]!.resolve(fixtureView(account, 2))
+    await settle()
+    expect(settled()).toEqual(off)
+    answers[2]!.resolve(fixtureView(account, 3))
+    await settle()
+    expect(settled()).toEqual({ view: fixtureView(account, 3), confirmed: true })
+
+    // A working page stays as it is when the other site's access changes.
+    await h.raw("bg.access", ["www"])
+    await settle()
+    expect(asked).toBe(3)
+    expect(settled()).toEqual({ view: fixtureView(account, 3), confirmed: true })
+    await h.raw("bg.access", [])
+    expect(settled()).toEqual(off)
+    // A view that was on its way when access went arrives late.
+    await h.view(fixtureView(account, 4))
+    expect(settled()).toEqual(off)
+  } finally { h.dispose() }
+})
+
+test("a page that is still starting while access goes and returns gets its settings (FT-51)", async () => {
+  const digest = deferred<ArrayBuffer>()
+  const h = extlinkHarness({ page: { link: { digest: () => digest.promise } } })
+  try {
+    await h.raw("bg.access", [])
+    await h.raw("bg.access", ["www"])
+    digest.resolve(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rawIdentity)))
+    await h.page.link.hello
+    await settle()
+    expect(h.ext.confirmed).toBe(true)
+    expect(h.ext.view).toEqual(fixtureView({ signedIn: true, acct: expectedKey(rawIdentity) }))
+  } finally { h.dispose() }
+})
+
+test("returned access survives an answer that a settings change emptied, before and after the new settings arrive (FT-51)", async () => {
+  const account = { signedIn: true, acct: expectedKey(rawIdentity) } as const
+  for (const order of ["answer first", "settings first"] as const) {
+    const empty = deferred<FixtureView | null>()
+    let asked = 0
+    const h = extlinkHarness({ hello: async value => ++asked === 2 ? empty.promise : fixtureView(value, asked) })
+    try {
+      await h.page.link.hello
+      await settle()
+      await h.raw("bg.access", [])
+      await h.raw("bg.access", ["www"])
+      if (order === "answer first") { empty.resolve(null); await settle() }
+      await h.view(fixtureView(account, 9))
+      if (order === "settings first") empty.resolve(null)
+      await settle()
+      expect(h.ext.confirmed).toBe(true)
+      expect(h.ext.view).toEqual(fixtureView(account, 3))
+    } finally { h.dispose() }
+  }
+})
+
+test("returned access waits for a background that opens its store slowly, and a page that missed the news still recovers (FT-51)", async () => {
+  const account = { signedIn: true, acct: expectedKey(rawIdentity) } as const
+  for (const news of ["heard", "missed"] as const) {
+    const slow = deferred<FixtureView | null>()
+    let asked = 0
+    const h = extlinkHarness({ hello: async value => asked++ === 0 || news === "missed" ? fixtureView(value) : slow.promise })
+    try {
+      await h.page.link.hello
+      await settle()
+      await h.raw("bg.access", [])
+      expect(h.ext.view).toBeNull()
+      if (news === "missed") expect(await h.ext.recover()).toBe(true)
+      else {
+        // The user comes back to the tab before and after the news. Neither return check may cut the wait short.
+        const before = h.ext.recover()
+        await h.raw("bg.access", ["www"])
+        expect(await before).toBe(false)
+        void h.ext.recover()
+        h.ext.cancelRecovery()
+        // A view from before the removal still doesn't count.
+        await h.view(fixtureView(account, 1))
+        expect(h.ext.view).toBeNull()
+        h.page.clock.advance(9_000)
+        slow.resolve(fixtureView(account, 2))
+        await settle()
+      }
+      expect(h.ext.confirmed).toBe(true)
+      await h.view(fixtureView(account, 3))
+      expect(h.ext.view).toEqual(fixtureView(account, 3))
+    } finally { h.dispose() }
+  }
+})
+
 test("a last view arriving after the hello's answer or a push is ignored", async () => {
   const account = { signedIn: true, acct: expectedKey(rawIdentity) } as const
   for (const mode of ["answered", "pushed"] as const) {

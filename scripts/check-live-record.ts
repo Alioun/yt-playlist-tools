@@ -1,23 +1,10 @@
 import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { musicRoutes } from "../src/page/routes/music"
-import { wwwRoutes } from "../src/page/routes/www"
+import { requiredChecks } from "../src/livecheck/record"
 import { exactKeys, isJsonObject, parseJsonText } from "../src/shared/contracts/json"
 import { isJobId } from "../src/shared/contracts/vocabulary"
 
-const sites = { www: wwwRoutes, music: musicRoutes }
-const fullChecks = ["quietness", "scratch-playlist", "cleanup", "duplicate", "made-for-kids", "deleted-playlist", "watch-player", "miniplayer", "shorts-player"]
-
-export function requiredChecks(affected: readonly string[]): string[] {
-  const keys = affected.length ? [] : [...fullChecks]
-  for (const [site, jobs] of Object.entries(sites)) {
-    for (const [job, routes] of Object.entries(jobs)) {
-      if (affected.length && !affected.includes(job)) continue
-      for (const route of routes) keys.push(`${site}.${job}.${route.id}`)
-    }
-  }
-  return keys
-}
+export { requiredChecks }
 
 export function validateRecord(value: unknown, version: string, kind: string, now: number): string | null {
   if (!isJsonObject(value) || !exactKeys(value, ["version", "commit", "scope", "affected", "chrome", "firefox"])) return null

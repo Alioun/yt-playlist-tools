@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createPageStatus } from "./page-status"
+import { createPageStatus, readTabStatuses } from "./page-status"
 import { createDiagnostics } from "./diagnostics"
 import { defaultSettings } from "../../shared/model/defaults"
 import type { EnabledMonitorFeature, MonitorStatus } from "../monitor/ports"
@@ -139,6 +139,32 @@ test("a status read reports each registered tab the browser no longer shows on i
   expect(left.sort(numerically)).toEqual([6, 7, 8])
 })
 
+test("a private window's pages read its own tabs, and a normal window's never do (HEALTH-05, HEALTH-16)", async () => {
+  const settings = defaultSettings()
+  settings.cardMenu.on = true
+  const rows = (tabId: number) => new Map([[tabId, { site: "www", signedIn: true, acct }]]) as never
+  const read = (requester: UiRequester) =>
+    createPageStatus({
+      owner: { readSession: async () => ({ kind: "memory", memory: { tabs: rows(4) } }) as never, read: async () => ({ kind: "value", settings }) as never },
+      statuses: { read: async () => ({ kind: "unavailable" }) as never },
+      tab: async tabId =>
+        ({
+          kind: "tab",
+          tab: { tabId, windowId: tabId === 9 ? 9 : 3, incognito: tabId === 9, site: tabId === 99 ? null : "www", lastAccessed: tabId, active: true, discarded: false, frozen: false }
+        }) as never,
+      build: "build" as never,
+      monitor: async (context, enabled) => ({ kind: "statuses", statuses: enabled.map(feature => status(feature.id, context.tab.incognito ? "not-working" : "working")) }),
+      privateTabs: async () => rows(9)
+    })(requester)
+  const page = (incognito: boolean, activeTabId: number) => Object.assign({}, ui, { requester: { windowId: incognito ? 9 : 3, incognito, activeTabId } }) as UiRequester
+  const warning = [{ feature: "card-menu", site: "www", state: "not-working", gaps: [] }]
+  const well = [{ feature: "card-menu", site: "www", state: "working", gaps: [] }]
+  expect(await read(page(true, 9))).toEqual({ tab: { kind: "site", site: "www", tabId: 9, signedIn: true, acct } as never, health: warning as never })
+  expect((await read(page(true, 99)))?.health).toEqual(warning as never)
+  expect((await read(page(false, 4)))?.health).toEqual(well as never)
+  expect((await read(page(false, 99)))?.health).toEqual(well as never)
+})
+
 test("the popup never borrows health from another tab when this site's tab has no record", async () => {
   const settings = defaultSettings()
   settings.queueButton.on = true
@@ -170,4 +196,36 @@ test("the popup names the enabled queue control and the operation it lost", asyn
     monitor: async () => ({ kind: "statuses", statuses: [{ ...status("music-actions", "partly-working"), jobs: ["queueMove"] }] })
   })(ui)
   expect(answer?.health).toContainEqual({ feature: "music-actions", site: "music", state: "partly-working", gaps: [], operation: "move", queueActions: ["next"] })
+})
+
+test("a page where Perchling could not start has every page feature not working, and its account stays unknown", async () => {
+  const settings = defaultSettings()
+  settings.queueButton.on = true
+  settings.gather.on = true
+  const deps = {
+    statuses: {
+      read: async () => {
+        throw Error("asked")
+      }
+    },
+    tab: async () => native(4, "www"),
+    build: "build" as never
+  }
+  const tabs = new Map([[4, { site: "www", signedIn: false, acct: null, broken: true }]])
+  const source = createPageStatus({
+    ...deps,
+    owner: { readSession: async () => ({ kind: "memory", memory: { tabs } }) as never, read: async () => ({ kind: "value", settings }) as never },
+    syncOn: async () => true,
+    monitor: async () => {
+      throw Error("asked")
+    }
+  })
+  const answer = await source(ui)
+  expect(answer?.tab).toEqual({ kind: "other" })
+  expect(answer?.health).toEqual([
+    { feature: "queue-button", site: "www", state: "not-working", gaps: [] },
+    { feature: "gather", site: "www", state: "not-working", gaps: [] },
+    { feature: "sync", site: "www", state: "working", gaps: [] }
+  ])
+  expect(await readTabStatuses(deps, settings, 4, tabs.get(4) as never, false)).toMatchObject([{ feature: "queue-button", state: "not-working" }])
 })

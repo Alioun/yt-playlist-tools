@@ -11,6 +11,7 @@ import type { PageLink } from "./page-link"
 export const HEALTH_SEND_MS = 5_000
 const ANSWERED_MS = 60_000
 // Timeouts and no-effects count in a row, so a batch keeps up to their threshold of each instead of one.
+// Each menu that YouTube Music opens without its commands counts too, so the report tells one odd song from a change.
 const repeats: Partial<Record<BreakageSignal["kind"], number>> = { timeout: 3, "no-effect": 2, "cannot-measure": 3 }
 
 /** What a page's own features tell the Monitor besides the gateway's signals (HEALTH-01, HEALTH-11). */
@@ -87,7 +88,7 @@ export function createSiteHealth(options: {
   }
   const keyOf = (signal: BreakageSignal) => JSON.stringify([signal.feature, signal.job, signal.route, signal.kind, signal.watchId, signal.pageType])
   function admit(signal: BreakageSignal): boolean {
-    const key = keyOf(signal), limit = repeats[signal.kind]
+    const key = keyOf(signal), limit = signal.job === "itemInfo" && signal.kind === "unrecognised" ? 3 : repeats[signal.kind]
     if (limit === undefined) {
       // The background can clear this job through a YouTube fallback without the tab seeing a success.
       if (options.site === "music" && signal.job === "membership") return true

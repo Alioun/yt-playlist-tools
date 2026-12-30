@@ -59,9 +59,7 @@ export type ClaimTransactionResult =
 type Refusal = Extract<ClaimTransactionResult, { kind: "unavailable" | "invalid" }>
 const unavailable = (reason: Extract<Refusal, { kind: "unavailable" }>["reason"]): Refusal => ({ kind: "unavailable", reason })
 function snapshot(raw: unknown): JsonObject | undefined {
-  if (!isJsonObject(raw) || Object.keys(Object.prototype).length > 0) return
-  const copy = copyJson(raw)
-  return isJsonObject(copy) ? copy : undefined
+  return isJsonObject(raw) && !Object.keys(Object.prototype).length ? copyJson(raw) : undefined
 }
 function validAuthority(state: ClaimAuthorityState): ClaimAuthority | undefined {
   if (state.kind !== "ready") return

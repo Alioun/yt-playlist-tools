@@ -296,7 +296,7 @@ describe("step 2, Before you start", () => {
     expect(choice("Gather tabs")).toHaveAttribute("aria-checked", "true")
   })
 
-  test("shows the disclosure text exactly, its cookie line still provisional", async () => {
+  test("shows the disclosure text exactly, its cookie line included", async () => {
     show(scriptedOwner("firefox").owner)
     await reachConsentWithout()
     const section = screen.getByRole("region", { name: "Before you start" })
@@ -312,7 +312,6 @@ describe("step 2, Before you start", () => {
       "watches for the shortcut keys you set on YouTube and YouTube Music pages, and ignores every other key. Keys you set in your browser for Keys from any tab are caught by the browser itself;",
       "keeps its settings in this browser, including your account's name, @handle and picture, a list of your playlists, and how much of each video you've watched (for up to 30 days)."
     ])
-    expect(within(section).getAllByRole("listitem")[3]).toHaveAttribute("data-provisional", "ticket-25-cookie")
     expect(within(section).getByText("Perchling works inside your YouTube and YouTube Music tabs, as the account you're signed in to there. For the features you switch on, it:")).toBeVisible()
     expect(
       within(section).getByText(

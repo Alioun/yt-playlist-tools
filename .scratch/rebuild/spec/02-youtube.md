@@ -229,7 +229,7 @@ Its options are:
 
 **YT-AA-11: clips never count.** A clip plays in the ordinary watch player with its source video's ID and length, looping over a range. It's recognised by the player response's `clipConfig`, including when the clip continues in the miniplayer.
 
-**YT-AA-12: made-for-kids videos aren't tracked.** YouTube refuses to save them.
+**YT-AA-12: made-for-kids videos aren't tracked.** YouTube refused to save them when this was decided. On 2026-12-27 it accepted one in the signed-in live check, so the reason no longer holds, and whether auto-add should cover them is open.
 - They're recognised by `playabilityStatus.miniplayer.miniplayerRenderer.playbackMode` being `PLAYBACK_MODE_PAUSED_ONLY`.
 - PROVISIONAL (ticket 25: ticket 07's check 7, signed in). If the signal turns out not to be specific to made-for-kids videos, these videos are tracked, and the refusal toast (YT-ADD-28) is the fallback, shown once per browser session.
 
@@ -240,7 +240,7 @@ Its options are:
 - **Jumps don't count.** None of these count: seeking, clicking a chapter, the arrow keys' 5 s jumps, Premium's "Jump ahead", automatic skips such as SponsorBlock's, a `&t=` start, or YouTube's resume point.
 
 **YT-AA-14: the exact rule.**
-- **Readings:** on each `timeupdate` of the right player's `<video>`, read the player's own position (`getCurrentTime()`).
+- **Readings:** read the player's own position (`getCurrentTime()`) on every media event of the right player's `<video>`, such as a pause or a seek. While it plays, read it on `timeupdate` too: a second of media apart for the first three readings after an event and in the last 10 seconds, and otherwise a hundredth of the video's length apart, at least 1 s and at most 5 s. In the last second every `timeupdate` is read, so a looping Short counts whole. So a seek can lose up to 5 s of what played before it.
 - **A stretch counts** between two readings only if all of these held:
   - the same video was loaded;
   - no ad showed;
@@ -1013,7 +1013,7 @@ One engine serves every shortcut on both sites.
 **YT-KEY-19: a key is ignored, and passes through untouched,** when any of these holds:
 - **Typing:** the event's composed path holds an editable field. That's a text-type `input` (any type except checkbox, radio, range, button, submit, reset, image, color and file), a `textarea`, a `select`, anything contenteditable, or `role` textbox, searchbox, combobox or spinbutton.
 - **IME:** a composition is under way (`isComposing`, or keyCode 229).
-- **A menu or dialog is open:** YouTube's (including its own Save dialog) or the extension's, such as the picker.
+- **A menu or dialog is open:** YouTube's (including its own Save dialog) or the extension's, such as the picker. YouTube's corner promo, such as the YouTube Music Premium offer, is a dialog in its markup only. It stays open beside the page, so shortcuts keep working while it shows.
 - **Auto-repeat:** the event is an auto-repeat.
 - **Pending:** the same shortcut's previous action hasn't finished.
 

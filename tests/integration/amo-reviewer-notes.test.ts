@@ -361,26 +361,23 @@ describe("the workflows", () => {
 })
 
 describe("the reviewer jobs", () => {
-  // Each job's whole condition once G28 is on. A prefix check would pass `false && … || anything`.
+  // Each job's whole condition. A prefix check would pass `… || anything`.
   const gates: Record<string, string> = {
     "check-reviewer-login":
       "github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.meta.outputs.release == 'true' && needs.meta.outputs.channel == 'stable' && vars.PUBLISH_AMO == 'true'",
     "fill-reviewer-notes": "needs.check-reviewer-login.result == 'success' && needs.submit-amo.result == 'success'"
   }
 
-  test("stay off until the owner approves G28", () => {
-    for (const id of reviewerJobs) expect({ id, if: release.jobs[id]!.if }).toEqual({ id, if: `false && ${gates[id]}` })
+  test("run only under the approved conditions", () => {
+    for (const id of reviewerJobs) expect({ id, if: release.jobs[id]!.if }).toEqual({ id, if: gates[id] })
   })
 
   // A moved tag in g28-proof could fake the proof the approval rests on.
-  test("can't be turned on while an action in them or in g28-proof is unpinned", () => {
-    const proofSteps = workflows["ci.yml"]!.jobs["g28-proof"]!.steps!
-    for (const id of reviewerJobs) {
-      const job = release.jobs[id]!
-      const unpinned = [...job.steps!, ...proofSteps].some(step => step.uses && !/@[0-9a-f]{40}$/.test(step.uses))
-      const allowed = unpinned ? [`false && ${gates[id]}`] : [`false && ${gates[id]}`, gates[id]]
-      expect({ id, allowed: allowed.includes(String(job.if)) }).toEqual({ id, allowed: true })
-    }
+  test("use only actions pinned to a commit, as g28-proof does", () => {
+    const jobs = [workflows["ci.yml"]!.jobs["g28-proof"]!, ...reviewerJobs.map(id => release.jobs[id]!)]
+    const uses = jobs.flatMap(job => job.steps!.flatMap(step => step.uses ?? []))
+    expect(uses.length).toBeGreaterThan(0)
+    expect(uses.filter(action => !/@[0-9a-f]{40}$/.test(action))).toEqual([])
   })
 
   // Whole, so no container, services, defaults, permissions, shell, working
@@ -706,8 +703,8 @@ describe("the CI job that runs these tests", () => {
     expect(Object.keys(job).sort()).toEqual(["runs-on", "steps"])
     expect(job["runs-on" as keyof Job]).toBe("ubuntu-latest")
     expect(job.steps!.map(({ run, ...step }) => ({ ...step, run: typeof run }))).toEqual([
-      { uses: "actions/checkout@v7", run: "undefined" },
-      { uses: "oven-sh/setup-bun@v2", with: { "bun-version-file": "package.json", "no-cache": true }, run: "undefined" },
+      { uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", run: "undefined" },
+      { uses: "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6", with: { "bun-version-file": "package.json", "no-cache": true }, run: "undefined" },
       { name: "Test the reviewer-login secret flow (G28)", run: "string" }
     ])
     expect(proof.run).toContain("./tests/integration/amo-reviewer-notes.test.ts")

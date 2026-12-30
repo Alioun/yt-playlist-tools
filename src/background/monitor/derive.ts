@@ -24,6 +24,8 @@ function dependencies(feature: EnabledMonitorFeature, facts: HealthFacts): Healt
   return { ...health, required: [...new Set([...health.required, ...required])], optional: feature.options.to === "playlist" ? [...health.optional, "playlists"] : health.optional }
 }
 const unique = <T>(rows: readonly T[]): T[] => [...new Set(rows)]
+// YouTube gets these requests once. A refusal or an unreadable answer ends the job, so a second route that could still send it helps nobody.
+const oneAnswer = new Set<JobId>(["playlists", "add", "remove", "addBatch", "removeBatch"])
 const routeFailures = new Set<string>(["missing", "threw", "timeout", "rejected", "unrecognised"])
 /** A route's own active signal says how it last failed in this tab; a route with none keeps the authority's fact. */
 function withEvidence(routes: JobRoutes | undefined, records: readonly MonitorRecord[]): JobRoutes | undefined {
@@ -87,8 +89,7 @@ export function deriveStatus(input: {
         records.filter(row => row.signal.job === job)
       )
       if (failure.some(row => row.signal.kind === "no-effect")) return true
-      // Both playlist-list transports use the same response parser, and a rejection ends the request.
-      if (job === "playlists" && failure.some(row => row.signal.kind === "unrecognised" || row.signal.kind === "rejected")) return true
+      if (oneAnswer.has(job) && failure.some(row => row.signal.kind === "unrecognised" || row.signal.kind === "rejected")) return true
       if (!routes || routes.routes.some(route => route.state === "usable")) return false
       return routes.routes.every(route => route.state !== "timeout" || failure.some(row => row.signal.kind === "timeout"))
     }
@@ -99,7 +100,9 @@ export function deriveStatus(input: {
       return (observation !== undefined && anchorMissing(observation)) || records.some(row => row.signal.kind === "anchor-missing" && row.evidence.kind === "anchor" && row.evidence.anchor === anchor)
     })
     const membership = records.filter(row => row.signal.job === "membership" && relevant(row)).sort((a, b) => b.signal.lastSeen - a.signal.lastSeen)[0]?.evidence
-    const pickerBlocked = music && jobs.includes("membership") && (membership?.kind !== "checks" || membership.pickerBlocked)
+    // A picker key without any shortcut key has nothing left once no check mark can be read.
+    const pickerAlone = feature.id === "shortcuts" && facts.site === "www" && feature.options.picker !== null && !feature.options.list.some(entry => entry.key)
+    const pickerBlocked = (music || pickerAlone) && jobs.includes("membership") && (membership?.kind !== "checks" || membership.pickerBlocked)
     const pointed = !jobs.includes("itemInfo") && !missingAnchors.includes("music-items")
     const playing = !jobs.includes("nowPlaying")
     const actions = actionsEnabled.filter(action => {
@@ -119,7 +122,7 @@ export function deriveStatus(input: {
     })
     let whole = facts.core === "missing" || health.required.some(failed) || health.anchors.some(anchor => missingAnchors.includes(anchor))
     let partial = jobs.length > 0 || missingAnchors.length > 0 || actions.length > 0
-    if (actions.length && actions.length === actionsEnabled.length) whole = true
+    if ((actions.length && actions.length === actionsEnabled.length) || (pickerAlone && pickerBlocked)) whole = true
     const kinds: BreakageKind[] = []
     if (facts.core === "missing" || (facts.accountKeys === "missing" && jobs.includes("account"))) kinds.push("missing")
     if (missingAnchors.length) kinds.push("anchor-missing")

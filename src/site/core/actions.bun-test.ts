@@ -58,3 +58,31 @@ test("an add with no outcomes logs nothing", async () => {
   expect(info).not.toHaveBeenCalled()
   actions.dispose()
 })
+
+test("a progress save names the tab its last load named, and a refused load is no answer", async () => {
+  const video = "dQw4w9WgXcQ" as VideoId, progress = { len: 100, parts: [[0, 10]] as const }
+  let loaded: unknown = null
+  const saves: unknown[] = []
+  const actions = createTabActions({
+    transport: {
+      send: async message => {
+        const { payload, ...envelope } = message as { kind: string; payload: { request: unknown } }
+        if (envelope.kind === "tab.progress.save") saves.push(payload.request)
+        return { ...envelope, result: envelope.kind === "tab.progress.load" ? loaded : null }
+      }
+    },
+    build,
+    deadline: () => () => {},
+    account: () => "AAAAAAAAAAAAAAAA" as AccountKey
+  })
+  expect(await actions.progress.load(video)).toBeUndefined()
+  await actions.progress.save(video, progress)
+  loaded = { tab: 7, progress: null }
+  expect(await actions.progress.load(video)).toBeNull()
+  await actions.progress.save(video, progress)
+  expect(saves).toEqual([
+    { video, progress },
+    { video, progress, tab: 7 }
+  ])
+  actions.dispose()
+})

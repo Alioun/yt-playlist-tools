@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import { isTabView, type TabView } from "../../shared/contracts/tab-view"
-import { tabHelloMessages, tabMessages, type TabHelloMessages, type TabMessages } from "../../shared/contracts/tabs"
+import type { JobOf } from "../../shared/contracts/jobs"
+import { tabHelloMessages, tabJobMessages, tabMessages, type TabHelloMessages, type TabJobMessages, type TabMessages } from "../../shared/contracts/tabs"
 import { tabActionContract, tabAskContract, type TabActionMessages, type TabAskMessages } from "../../shared/contracts/tab-actions"
 import { tabHealthContract, type TabHealthMessages, type TabNoticeClaim } from "../../shared/contracts/tab-health"
 import { createMemoryNetwork } from "../../shared/rpc/memory"
@@ -60,7 +61,7 @@ function shadowText(): string {
   return [...document.querySelectorAll("*")].map(element => element.shadowRoot?.textContent ?? "").join(" ")
 }
 
-async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | null | Promise<TabNoticeClaim | null>; heard: string[]; released?(token: string): Promise<void> }) {
+async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | null | Promise<TabNoticeClaim | null>; heard: string[]; released?(token: string): Promise<void> }, answer?: Promise<void>) {
   Object.assign(window, { ytcfg: { get: (key: string) => ({ LOGGED_IN: true, DATASYNC_ID: rawIdentity } as Record<string, unknown>)[key] } })
   const channel = createDirectPageChannel()
   const page = startPage({ site: "www", build, window, document, channel, createReads: createLiveWwwReads })
@@ -70,7 +71,7 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
   const deadline = (ms: number, expire: () => void) => { const timer = setTimeout(expire, ms); return () => clearTimeout(timer) }
   let current = view, hellos = 0, sent = 0
   const hello = createRpc<TabHelloMessages<TabView>, Sender>(background, { build, deadline, contract: tabHelloMessages(isTabView) })
-  hello.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: { "tab.hello": () => { hellos++; return current } } })
+  hello.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: { "tab.hello": async () => { hellos++; await answer; return current } } })
   // The background's tab.need: Registrar.ensure injects the jobs file unless the probe finds it, then confirms with the probe.
   let needs = 0, injections = 0
   const here = () => !document.dispatchEvent(new CustomEvent(pageJobsPresenceEvent, { detail: build, cancelable: true }))
@@ -110,9 +111,10 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
   await core.page.hello
   await settle()
   const asks = createRpcCaller<TabAskMessages>(background, { build, deadline, contract: tabAskContract })
-  cleanups.push(() => asks.dispose())
+  const jobs = createRpcCaller<TabJobMessages<JobOf<"account">>>(background, { build, deadline, contract: tabJobMessages({ job: { kind: "account" } }, 10_000) })
+  cleanups.push(() => asks.dispose(), () => jobs.dispose())
   return {
-    core, stack, asks, sent: () => sent, hellos: () => hellos, needs: () => needs, injections: () => injections, here,
+    core, stack, asks, jobs, sent: () => sent, hellos: () => hellos, needs: () => needs, injections: () => injections, here,
     async publish(next: TabView) { current = next; await push.call("bg.view", next); await settle() },
     button() {
       const found = document.querySelector("pp-overlay")?.shadowRoot?.querySelector("[data-slot=queue] button")
@@ -124,7 +126,7 @@ async function startTab(view: TabView, monitor?: { claim(): TabNoticeClaim | nul
 test("the assembled core runs the real queue-button and card-menu files once the tab view switches them on", async () => {
   const tab = await startTab(withCardMenu(queueView()))
   expect(tab.core.link.state.kind).toBe("ready")
-  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
+  startKit("www", kitLibrary, { overlay: createOverlayKit })
   queueButtonEntry.main()
   cardMenuEntry.main()
   await settle()
@@ -153,7 +155,7 @@ test("the assembled core runs the real queue-button and card-menu files once the
 test("the view the background sends at withdrawal or Clear all removes every feature the tab drew", async () => {
   const view = withCardMenu(queueView())
   const tab = await startTab(view)
-  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
+  startKit("www", kitLibrary, { overlay: createOverlayKit })
   queueButtonEntry.main()
   cardMenuEntry.main()
   await settle()
@@ -561,7 +563,7 @@ test("the Monitor's notice reaches a tab that was hidden and shown again before 
 test("a broken queue button tells the background at the first hover and draws nothing (YT-Q-10)", async () => {
   const heard: string[] = []
   const tab = await startTab({ ...queueView({ state: "not-working" }), notices: [] }, { heard, claim: () => null })
-  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
+  startKit("www", kitLibrary, { overlay: createOverlayKit })
   queueButtonEntry.main()
   await settle()
   const first = card()
@@ -574,21 +576,41 @@ test("a broken queue button tells the background at the first hover and draws no
 
 test("a core that replaces a retired one gets a kit of its own", async () => {
   const first = await startTab(queueView())
-  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
+  startKit("www", kitLibrary, { overlay: createOverlayKit })
   expect(pageGlobal().kit?.core).toBe(first.core)
-  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
+  startKit("www", kitLibrary, { overlay: createOverlayKit })
   const kit = pageGlobal().kit
   expect(kit?.core).toBe(first.core)
   first.core.dispose()
   const second = await startTab(queueView())
-  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
+  startKit("www", kitLibrary, { overlay: createOverlayKit })
   expect(pageGlobal().kit).not.toBe(kit)
   expect(pageGlobal().kit?.core).toBe(second.core)
 })
 
+test("a core clears the elements of an older one that the browser destroyed before it could retire", async () => {
+  const row = document.createElement("ytd-menu-renderer")
+  for (const name of ["pp-watch-button", "pp-music-actions", "span"]) row.append(document.createElement(name))
+  for (const name of ["pp-toast-layer", "pp-picker", "pp-watch-menu", "pp-music-tip", "pp-overlay", "pp-other-extension"]) document.body.append(document.createElement(name))
+  document.body.prepend(row)
+  await startTab(queueView())
+  expect([...document.body.querySelectorAll("*")].map(element => element.localName)).toEqual(["ytd-menu-renderer", "span", "pp-other-extension"])
+})
+
+test("the background's jobs run before it answers the hello, and a feature's jobs wait for that answer (ACC-30)", async () => {
+  const hello = Promise.withResolvers<void>()
+  const tab = await startTab(queueView(), undefined, hello.promise)
+  const invocation = { job: { kind: "account" } } as const
+  expect(await tab.core.page.run(invocation)).toEqual({ ok: false, reason: "unavailable" })
+  expect(await tab.jobs.call("bg.job", invocation)).toMatchObject({ kind: "answered", result: { ok: true, data: { signedIn: true } } })
+  hello.resolve()
+  await settle()
+  expect(await tab.core.page.run(invocation)).toMatchObject({ ok: true })
+})
+
 test("the assembled core keeps ten focus and visibility returns local", async () => {
   const tab = await startTab(queueView())
-  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
+  startKit("www", kitLibrary, { overlay: createOverlayKit })
   queueButtonEntry.main()
   await settle()
   const before = tab.sent()
@@ -606,7 +628,7 @@ test("the assembled core keeps ten focus and visibility returns local", async ()
 
 test("returning with confirmed settings and a missing definition requests one inventory check", async () => {
   const tab = await startTab(queueView({ on: false }))
-  startKit("www", {}, kitLibrary, { overlay: createOverlayKit })
+  startKit("www", kitLibrary, { overlay: createOverlayKit })
   await tab.publish(queueView())
   expect(tab.core.link.confirmed).toBe(true)
   expect(pageGlobal().loaded.has("feature-queue-button")).toBe(false)
@@ -635,3 +657,28 @@ test("a confirmed file without a definition stays unverified and is never loaded
   expect(tab.needs()).toBe(1)
   expect(tab.injections()).toBe(0)
 })
+
+for (const [page, app, reports] of [["an app page that never tells its account", "ytd-app", 1], ["a static YouTube page", "div", 0]] as const) {
+  test(`${page} is ${reports ? "" : "not "}reported as one where Perchling could not start`, async () => {
+    document.body.append(document.createElement(app))
+    const network = createMemoryNetwork<Sender>({ delivery: "immediate" })
+    const background = network.connect({ id: extensionId }), tab = network.connect({ id: extensionId })
+    const deadline = (ms: number, expire: () => void) => { const timer = setTimeout(expire, ms / 100); return () => clearTimeout(timer) }
+    const heard: unknown[] = []
+    const hello = createRpc<TabHelloMessages<TabView>, Sender>(background, { build, deadline, contract: tabHelloMessages(isTabView) })
+    hello.handle({ authenticate: () => ({ kind: "accepted", context: null }), handlers: { "tab.hello": value => { heard.push(value); return null } } })
+    const core = startSiteCore({
+      site: "www", build, document, channel: createDirectPageChannel(), i18n: englishI18n(), vocabulary: vocabularyFor(wwwRoutes), deadline,
+      items: options => new WwwItems(options),
+      runtime: { transport: tab, identity: () => extensionId, senderId: sender => sender.id }
+    })
+    cleanups.push(() => core.dispose(), () => hello.dispose())
+    // A navigation during the first check starts over instead of reporting the page it interrupted.
+    history.pushState(null, "", "/watch?v=abcdefghijk")
+    document.dispatchEvent(new Event("yt-navigate-finish"))
+    await settle()
+    expect(heard).toEqual([])
+    await new Promise(resolve => setTimeout(resolve, 150))
+    expect(heard).toEqual(Array.from({ length: reports }, () => ({ site: "www", build, signedIn: false, acct: null, hidden: false, fresh: false, broken: true })))
+  })
+}

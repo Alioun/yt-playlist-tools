@@ -1,6 +1,6 @@
 import { CONSENT_VERSION, STORAGE_SCHEMA_VERSION, decodeDevice, type Device } from "../../shared/model"
 import { isJsonValue, type JsonObject, type JsonValue, isJsonObject } from "../../shared/contracts/json"
-import { sameSyncJson } from "./sync-write-admission"
+import { sameJson, sameSyncJson } from "./sync-write-admission"
 import { isNatural } from "../../shared/model/codec"
 
 export type Agreement = NonNullable<Device["consent"]>
@@ -141,23 +141,4 @@ export function freezeConsentValue<T>(value: T): T {
   return value
 }
 
-export function sameConsentValue(left: unknown, right: unknown): boolean {
-  if (!isJsonValue(left) || !isJsonValue(right)) return false
-  const pending: [JsonValue, JsonValue][] = [[left, right]]
-  while (pending.length) {
-    const pair = pending.pop()
-    if (!pair) break
-    const [a, b] = pair
-    if (a === b) continue
-    if (a === null || b === null || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false
-    const entries: [string, JsonValue][] = Object.entries(a),
-      other = new Map<string, JsonValue>(Object.entries(b))
-    if (entries.length !== other.size) return false
-    for (const [key, value] of entries) {
-      const counterpart = other.get(key)
-      if (counterpart === undefined) return false
-      pending.push([value, counterpart])
-    }
-  }
-  return true
-}
+export const sameConsentValue = sameJson
