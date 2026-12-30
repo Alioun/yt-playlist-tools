@@ -83,7 +83,7 @@ async function openChromium() {
   const page = context.pages().find(p => p.url().endsWith("/onboarding.html")) ?? (await context.waitForEvent("page"))
   await page.waitForURL("**/onboarding.html")
   for (const other of context.pages()) if (other !== page) await other.close()
-  const origin = new URL(page.url()).origin
+  const origin = page.url().slice(0, page.url().lastIndexOf("/"))
   return {
     version: context.browser()?.version() ?? "chromium",
     evaluate: expression => page.evaluate(expression),
@@ -152,6 +152,7 @@ async function openFirefox() {
     page = (await command("browsingContext.getTree", {})).contexts.find(c => c.url.startsWith("moz-extension:") && c.url.endsWith("/onboarding.html"))
   }
   const context = page.context
+  for (const other of (await command("browsingContext.getTree", {})).contexts) if (other.context !== context) await command("browsingContext.close", { context: other.context })
   const origin = page.url.slice(0, page.url.lastIndexOf("/"))
   await command("script.addPreloadScript", { functionDeclaration: `() => (${answer})(${JSON.stringify({ replies, playlists })})` })
   async function evaluate(expression) {
@@ -165,10 +166,10 @@ async function openFirefox() {
     async goto(file) {
       await command("browsingContext.navigate", { context, url: "about:blank", wait: "complete" })
       await command("browsingContext.navigate", { context, url: origin + "/" + file, wait: "complete" })
-      await command("browsingContext.activate", { context })
     },
     async close() {
-      child.kill()
+      spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore" })
+      await sleep(1000)
     }
   }
 }
@@ -235,3 +236,4 @@ try {
   await nvda.stop().catch(error => console.error(error))
   await browser.close().catch(error => console.error(error))
 }
+process.exit()

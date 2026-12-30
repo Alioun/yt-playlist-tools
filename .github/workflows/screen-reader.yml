@@ -16,7 +16,7 @@ concurrency:
 jobs:
   walk:
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
